@@ -45,6 +45,7 @@
           "HttpEndpoint": {},
           "PartyClient": {
             "App": {
+              "TypeScript": true,
               "Hosting": true,
               "NgApp": {
                 "RequestPath": "/",
