@@ -64,14 +64,14 @@ public class ConfiguratorFormsTests
                             Configurable = new ConfigurableType( "PartyFeature", "Endpoint", "Optional" ),
                             ConfigurationSchema = (JsonObject)JsonNode.Parse( _schema )!
                         },
-                        // A feature with a compile time model only ("build time" keys), one without any model, and one
-                        // with a key read on the party's own section only.
+                        // A feature whose model has a Compile key, one without any model, and one with a key read on the
+                        // party's own section only.
                         new TypeAnalysis
                         {
                             FullName = "Sample.Build",
                             CSharpName = "Build",
                             Configurable = new ConfigurableType( "PartyFeature", "Build", "Optional" ),
-                            CompileConfigurationSchema = (JsonObject)JsonNode.Parse( """{ "type": "object", "properties": { "Port": { "type": "integer" } }, "additionalProperties": false }""" )!
+                            ConfigurationSchema = (JsonObject)JsonNode.Parse( """{ "type": "object", "properties": { "Port": { "type": "integer", "x-ck-level": "Compile" } }, "additionalProperties": false }""" )!
                         },
                         new TypeAnalysis
                         {
@@ -92,8 +92,17 @@ public class ConfiguratorFormsTests
                             CSharpName = "Opt",
                             Configurable = new ConfigurableType( "PartyFeatureOption", "Opt", "Optional" ),
                             OptionOwners = ["Sample.Endpoint"]
+                        },
+                        // A singleton that declares its section.
+                        new TypeAnalysis
+                        {
+                            FullName = "Sample.Runner",
+                            CSharpName = "Runner",
+                            Section = "Runner"
                         }
-                    ]
+                    ],
+                    // A section of the host.
+                    HostSections = [new HostSection( "Logging", null, null, null )]
                 }
             ]
         }
@@ -196,7 +205,24 @@ public class ConfiguratorFormsTests
     }
 
     [Test]
-    public void the_compile_time_keys_are_checked_against_their_schema()
+    public void the_root_keys_of_an_App_are_known()
+    {
+        var text = """
+            {
+              "Defaults": { "App": { "Logging": { "LogLevel": { "Default": "Warning" } } } },
+              "AppContexts": { "B": { "App": { "Name": "$B", "InstanceCount": 2, "Logging": {}, "Runner": { "Count": 3 }, "Local": {}, "Nope": 1 } } }
+            }
+            """;
+        var (nodes, problems) = ConfigurationChecker.Check( ConfiguratorEditorService.ReadNodes( text ), _catalog );
+        var p = problems.ShouldHaveSingleItem();
+        p.Path.ShouldBe( "AppContexts:B:App:Nope" );
+        p.Message.ShouldContain( "Unknown key 'Nope' of the App" );
+        nodes.Single( n => n.Path == "AppContexts:B:App:Logging" ).Role.ShouldBe( "HostSection" );
+        nodes.Single( n => n.Path == "Defaults:App:Logging" ).Role.ShouldBe( "HostSection" );
+    }
+
+    [Test]
+    public void the_Compile_keys_are_checked_against_the_schema_of_the_model()
     {
         Check( """{ "Build": { "Port": 4200 } }""" ).ShouldBeEmpty();
         var p = Check( """{ "Build": { "Port": "x" } }""" ).ShouldHaveSingleItem();
@@ -211,7 +237,7 @@ public class ConfiguratorFormsTests
         Check( """{ "Bare": true }""" ).ShouldBeEmpty();
         var p = Check( """{ "Bare": { "Size": 3 } }""" ).ShouldHaveSingleItem();
         p.Path.ShouldBe( _local + ":Bare:Size" );
-        p.Message.ShouldContain( "'Bare' has no configuration of its own" );
+        p.Message.ShouldContain( "'Bare' has no configuration model, its keys are its options" );
     }
 
     [Test]

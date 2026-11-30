@@ -16,7 +16,9 @@ namespace CK.Configurator;
 ///   The structure: the root keys (<c>$schema</c>, <c>$configurator</c>, <c>Deployment</c>, <c>Domain</c>,
 ///   <c>GlobalDomainPrefix</c>, <c>AppContexts</c>, <c>Defaults</c> and the keys that the packages declare:
 ///   <c>[assembly: CentralConfigurationKey]</c>), the keys of an AppContext (<c>RootPath</c>, <c>App</c>, <c>Apps</c>,
-///   <c>Aspects</c>), the levels of an App (<c>Aspects</c>, <c>Local</c>, <c>Defaults</c>).
+///   <c>Aspects</c>), the levels of an App (<c>Aspects</c>, <c>Local</c>, <c>Defaults</c>), the root keys of an App (its
+///   structural keys, the sections of the host that the packages declare, <c>[assembly: ConfigurationAnchor]</c>, and the
+///   sections of its singletons: another key is a warning).
 ///   </item>
 ///   <item>
 ///   The configurable types: an AppContext aspect, an App aspect, a party feature, a client feature and their options must be
@@ -44,6 +46,16 @@ public static class ConfigurationChecker
     static readonly HashSet<string> _rootKeys = new( StringComparer.OrdinalIgnoreCase ) { "$schema", "$configurator", "$PER_DEPLOYMENT", "Deployment", "AppContexts", "Defaults" };
     static readonly HashSet<string> _appContextKeys = new( StringComparer.OrdinalIgnoreCase ) { "RootPath", "App", "Apps", "Aspects", "$schema", "$PER_DEPLOYMENT" };
     static readonly HashSet<string> _partyKeys = new( StringComparer.OrdinalIgnoreCase ) { "PublicUrl", "Assemblies", "DefaultAssembly" };
+    // The structural keys of an App: the App builder's (its compile time keys, the fleet), the root keys of its party
+    // (CK.AppIdentity's StructuralKeys). The other root keys of an App are the host sections that the packages declare
+    // ([assembly: ConfigurationAnchor]) and the sections of its singletons ([ConfigurationSection]).
+    static readonly HashSet<string> _appKeys = new( StringComparer.OrdinalIgnoreCase )
+    {
+        "Name", "Types", "ExcludedTypes", "Assemblies", "DiscoverAssembliesFromPath", "CompileOption", "GenerateSourceFiles",
+        "AppProject", "HostProject", "Aspects", "InstanceCount", "Instances", "MaxInstanceCount",
+        "FullName", "DomainName", "PartyName", "EnvironmentName", "Parties", "Local", "Defaults",
+        "StoreRootPath", "TrashBinRetention", "StrictConfigurationMode"
+    };
     static readonly HashSet<string> _clientKeys = new( StringComparer.OrdinalIgnoreCase ) { "Types", "ExcludedTypes" };
     static readonly HashSet<string> _lockLevels = new( StringComparer.Ordinal ) { "\"Compile\"", "\"Init\"", "\"Run\"" };
 
@@ -70,6 +82,9 @@ public static class ConfigurationChecker
         readonly Dictionary<string, List<EditorNodeData>> _children = new( StringComparer.OrdinalIgnoreCase );
         readonly Dictionary<string, EditorNodeData> _byPath = new( StringComparer.OrdinalIgnoreCase );
         readonly HashSet<string> _centralKeys;
+        // The host sections ([assembly: ConfigurationAnchor]) and the sections of the singletons ([ConfigurationSection]).
+        readonly HashSet<string> _hostSections;
+        readonly HashSet<string> _sections;
         readonly bool _isDeployment;
         public readonly Dictionary<string, (string Role, string? TypeName)> Roles = new( StringComparer.OrdinalIgnoreCase );
         public readonly List<EditorProblemData> Problems = new();
@@ -92,6 +107,10 @@ public static class ConfigurationChecker
             }
             _centralKeys = new HashSet<string>( catalog.Packages.SelectMany( p => p.Assemblies ).SelectMany( a => a.CentralKeys ).Select( k => k.Key ),
                                                 StringComparer.OrdinalIgnoreCase );
+            _hostSections = new HashSet<string>( catalog.Packages.SelectMany( p => p.Assemblies ).SelectMany( a => a.HostSections ).Select( s => s.Name ),
+                                                 StringComparer.OrdinalIgnoreCase );
+            _sections = new HashSet<string>( catalog.Packages.SelectMany( p => p.Assemblies ).SelectMany( a => a.Types ).Select( t => t.Section ).OfType<string>(),
+                                             StringComparer.OrdinalIgnoreCase );
         }
 
         static string ParentPath( string path )
@@ -176,6 +195,11 @@ public static class ConfigurationChecker
                 if( k.Name.Equals( "Aspects", StringComparison.OrdinalIgnoreCase ) ) CheckAspects( k, "AppAspect", "AppAspect", "an App aspect" );
                 else if( k.Name.Equals( "Local", StringComparison.OrdinalIgnoreCase ) ) CheckParty( k, "Party", isLocal: true );
                 else if( k.Name.Equals( "Defaults", StringComparison.OrdinalIgnoreCase ) ) CheckParty( k, "PartyDefaults", isLocal: false );
+                else if( _hostSections.Contains( k.Name ) ) Roles[k.Path] = ("HostSection", null);
+                else if( !k.Name.StartsWith( '$' ) && !_appKeys.Contains( k.Name ) && !_sections.Contains( k.Name ) )
+                {
+                    Warn( k.Path, $"Unknown key '{k.Name}' of the App: no package of the catalog declares it (a section of the host is declared by [assembly: ConfigurationAnchor])." );
+                }
             }
         }
 
@@ -282,8 +306,8 @@ public static class ConfigurationChecker
             }
             if( n.Kind == "Object" && partyKind != null ) CheckSecrets( n, t, partyKind );
             if( n.Kind != "Object" && n.Value != "true" ) return;
-            // The keys of a section: its options, the keys of its model and the keys of its compile time model ("build
-            // time"). Each model is checked against its schema (true is its defaults), the other keys reserved.
+            // The keys of a section: its options and the keys of its model. The model is checked against its schema (true
+            // is its defaults), the options reserved.
             var options = AllTypes.Where( o => o.OptionOwners.Contains( t.FullName ) && o.Configurable != null )
                                   .Select( o => o.Configurable!.Name )
                                   .ToHashSet( StringComparer.OrdinalIgnoreCase );
@@ -291,34 +315,21 @@ public static class ConfigurationChecker
             var checker = new SchemaChecker( Children, p => _byPath.GetValueOrDefault( p ), Error );
             if( t.ConfigurationSchema != null )
             {
-                checker.Check( n, t.ConfigurationSchema, t.Configurable.Name, Reserved( options, t.CompileConfigurationSchema ), checkRequired: !isDefaults, isDefaults );
+                checker.Check( n, t.ConfigurationSchema, t.Configurable.Name, options, checkRequired: !isDefaults, isDefaults );
             }
-            if( t.CompileConfigurationSchema != null )
-            {
-                checker.Check( n, t.CompileConfigurationSchema, t.Configurable.Name, Reserved( options, t.ConfigurationSchema ), checkRequired: !isDefaults, isDefaults );
-            }
-            // No model, no configuration: a party component without model has only its options (and its compile time keys).
+            // No model, no configuration: a party component without model has only its options.
             // "PartyClient" is the set of the clients of the party: its keys are the clients.
             if( t.ConfigurationSchema == null
                 && t.Configurable.Kind is "PartyFeature" or "PartyClientFeature"
                 && !t.Configurable.Name.Equals( "PartyClient", StringComparison.OrdinalIgnoreCase ) )
             {
-                var compileKeys = SchemaChecker.PropertyNames( t.CompileConfigurationSchema );
                 foreach( var k in Children( n.Path ) )
                 {
-                    if( k.Name.StartsWith( '$' ) || options.Contains( k.Name ) || compileKeys.Contains( k.Name ) ) continue;
+                    if( k.Name.StartsWith( '$' ) || options.Contains( k.Name ) ) continue;
                     // An option of another owner is reported by the check of the options.
                     if( _catalog.FindConfigurable( k.Name ).Any( c => c.Type.Configurable!.Kind is "PartyFeatureOption" or "PartyClientFeatureOption" ) ) continue;
-                    Error( k.Path, $"Unknown key '{k.Name}': '{t.Configurable.Name}' has no configuration of its own, its keys are its options ({(options.Count > 0 ? $"'{string.Join( "', '", options )}'" : "none")})." );
+                    Error( k.Path, $"Unknown key '{k.Name}': '{t.Configurable.Name}' has no configuration model, its keys are its options ({(options.Count > 0 ? $"'{string.Join( "', '", options )}'" : "none")})." );
                 }
-            }
-
-            // The options and the keys of the other model of the section.
-            static HashSet<string> Reserved( HashSet<string> options, System.Text.Json.Nodes.JsonObject? other )
-            {
-                var r = new HashSet<string>( options, StringComparer.OrdinalIgnoreCase );
-                r.UnionWith( SchemaChecker.PropertyNames( other ) );
-                return r;
             }
         }
 

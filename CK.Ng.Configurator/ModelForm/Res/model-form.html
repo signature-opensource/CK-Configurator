@@ -15,8 +15,11 @@
             <div class="ck-model-form-label">
                 <a (click)="n && selectPath.emit( n.path )" [class.ck-model-form-written]="!!n">{{ p.name }}</a>
                 @if ( p.required ) { <nz-tag nzColor="red">{{ 'CK.Configurator.ModelForm.Required' | translate }}</nz-tag> }
-                @if ( p.level ) { <nz-tag>{{ p.level }}</nz-tag> }
+                @if ( p.level ) { <nz-tag nz-tooltip [nzTooltipTitle]="('CK.Configurator.ModelForm.Level.' + p.level) | translate">{{ p.level }}</nz-tag> }
                 @if ( p.secret ) { <nz-tag nzColor="purple">{{ 'CK.Configurator.ModelForm.Secret' | translate }}</nz-tag> }
+                @if ( p.secret && p.level === 'Compile' ) {
+                    <nz-tag nzColor="orange" nz-tooltip [nzTooltipTitle]="'CK.Configurator.ModelForm.BurntSecretInfo' | translate">{{ 'CK.Configurator.ModelForm.BurntSecret' | translate }}</nz-tag>
+                }
                 @if ( p.perDeployment ) { <nz-tag nzColor="blue">{{ 'CK.Configurator.ModelForm.PerDeployment' | translate }}</nz-tag> }
                 @if ( n?.lockLevel ) { <span nz-tooltip [nzTooltipTitle]="n!.lockLevel + ': ' + n!.lockSource">&#128274;</span> }
                 @if ( n?.secretName ) { <span nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.SecretOf' | translate: { name: n!.secretName }">&#128273;</span> }

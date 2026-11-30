@@ -104,11 +104,6 @@ export class CatalogPage {
         const schema = this.current()?.configurationSchema;
         return schema ? schemaKeys( schema ) : [];
     } );
-    /** The keys of the compile time model of the current type ("build time" keys: empty without one). */
-    readonly currentCompileKeys = computed( () => {
-        const schema = this.current()?.compileConfigurationSchema;
-        return schema ? schemaKeys( schema ) : [];
-    } );
 
     /**
      * The configurable types by level (the empty levels are omitted), each option under its owner (an option of an

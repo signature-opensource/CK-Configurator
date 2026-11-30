@@ -20,7 +20,8 @@ namespace CK.Configurator.Catalog.Worker;
 /// CK.AppIdentity.PartyClient).
 /// </para>
 /// <para>
-/// The configuration model of a type (<c>[Configuration&lt;TModel&gt;]</c>, read by its name) gives its JSON Schema:
+/// The configuration model of a type (designated by its constructor, see <see cref="ConfigurationOwner"/>; by its base
+/// type for a feature driver, <c>ApplicationIdentityFeatureDriver&lt;TModel&gt;</c>) gives its JSON Schema:
 /// <see cref="ConfigurationModelSchema"/> on the description of the model, built by reflection
 /// (<see cref="ConfigurationModelDescription.TryGet"/>; its documentation from the Xml documentation file of the package).
 /// </para>
@@ -46,9 +47,9 @@ sealed class TypeAnalyzer
     const string _configurableOption = "CK.Core.IConfigurableOption`1";
     // Read by name: an older CK.ResourceSpace.Abstractions (in an older profile) doesn't have it.
     const string _centralKey = "CK.Core.CentralConfigurationKeyAttribute";
-    // Read by name: an older CK.Abstractions (in an older profile) doesn't have it.
-    const string _configuration = "CK.Core.ConfigurationAttribute`1";
-    const string _compileConfiguration = "CK.Core.CompileConfigurationAttribute`1";
+    // A feature driver designates the model of its feature by its base type (CK.AppIdentity, not referenced).
+    const string _featureDriver = "CK.AppIdentity.ApplicationIdentityFeatureDriver`1";
+    const string _staticFeatureDriver = "CK.AppIdentity.ApplicationIdentityStaticFeatureDriver`1";
 
     readonly IActivityMonitor _monitor;
     readonly GlobalTypeCache _typeCache;
@@ -92,11 +93,21 @@ sealed class TypeAnalyzer
         // The assembly declarations: read on any assembly (an engine declares the structure it reads).
         var perDeployment = new List<string>();
         var centralKeys = new List<CentralKey>();
+        var anchors = new List<HostSection>();
         foreach( var a in assembly.CustomAttributes )
         {
             if( a.AttributeType == typeof( ConfigurationPerDeploymentAttribute ) )
             {
                 perDeployment.Add( (string)a.ConstructorArguments[0].Value! );
+            }
+            else if( typeof( ConfigurationAnchorAttribute ).IsAssignableFrom( a.AttributeType ) )
+            {
+                // A host section: free JSON, an external JSON Schema, or a model (ConfigurationAnchor<TModel>).
+                var model = a.AttributeType.IsGenericType ? a.AttributeType.GetGenericArguments()[0] : null;
+                anchors.Add( new HostSection( (string)a.ConstructorArguments[0].Value!,
+                                              (string?)GetNamed( a, nameof( ConfigurationAnchorAttribute.SchemaUri ) ),
+                                              model?.FullName,
+                                              model != null ? GetSchema( model, model ) : null ) );
             }
             else if( a.AttributeType.FullName == _centralKey )
             {
@@ -113,7 +124,8 @@ sealed class TypeAnalyzer
             RequiredEngines = assembly.RequiredEngines.Select( e => new RequiredEngine( e.Name, e.VersionRange ) ).ToList(),
             Types = types,
             PerDeployment = perDeployment,
-            CentralKeys = centralKeys
+            CentralKeys = centralKeys,
+            HostSections = anchors
         };
     }
 
@@ -162,8 +174,7 @@ sealed class TypeAnalyzer
         bool isInternal = false;
         bool isPrivate = false;
         string? externalName = null;
-        Type? modelType = null;
-        Type? compileModelType = null;
+        var modelType = GetModelType( type );
 
         foreach( var a in t.AttributesData )
         {
@@ -185,14 +196,6 @@ sealed class TypeAnalyzer
             else if( aType == typeof( ConfigurationPerDeploymentAttribute ) )
             {
                 (perDeployment ??= []).Add( (string)a.ConstructorArguments[0].Value! );
-            }
-            else if( aType.IsGenericType && aType.GetGenericTypeDefinition().FullName == _configuration )
-            {
-                modelType = aType.GetGenericArguments()[0];
-            }
-            else if( aType.IsGenericType && aType.GetGenericTypeDefinition().FullName == _compileConfiguration )
-            {
-                compileModelType = aType.GetGenericArguments()[0];
             }
             else if( aType.FullName == _partyClientFact )
             {
@@ -221,17 +224,19 @@ sealed class TypeAnalyzer
         // The relations: read by the reader of the ResourceSpace (the rules and the checks of the space).
         var relationCollector = new RelationCollector();
         if( !ResPackageRelationReader.Read( _monitor, t, ref relationCollector ) ) _success = false;
+        // The types that come with this one ([AlsoRegisterType], [OptionalAlsoRegisterType]): the impact and the checks
+        // of the editor know them.
+        foreach( var also in t.AlsoRegisterTypes ) relationCollector.Add( "AlsoRegisterType", also, isOptional: false );
+        foreach( var also in t.OptionalAlsoRegisterTypes ) relationCollector.Add( "AlsoRegisterType", also, isOptional: true );
         relations = relationCollector.Relations;
 
+        // The levels of its own properties ([Compile], [Init], [Run]).
         List<PropertyLevel>? levels = null;
         foreach( var p in type.GetProperties( BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly ) )
         {
-            foreach( var a in p.CustomAttributes )
+            if( p.GetCustomAttribute<ConfigurationLevelAttribute>( inherit: true ) is { } level )
             {
-                if( a.AttributeType == typeof( ConfigurationLevelAttribute ) )
-                {
-                    (levels ??= []).Add( new PropertyLevel( p.Name, ((ConfigurationLevel)(int)a.ConstructorArguments[0].Value!).ToString() ) );
-                }
+                (levels ??= []).Add( new PropertyLevel( p.Name, level.Level.ToString() ) );
             }
         }
 
@@ -263,14 +268,13 @@ sealed class TypeAnalyzer
 
         if( configurable == null && section == null && locks == null && secrets == null && perDeployment == null
             && relations == null && facts == null && typeScriptPackage == null && levels == null && command == null
-            && optionOwners == null && modelType == null && compileModelType == null
+            && optionOwners == null && modelType == null
             && groupKind == ResourceGroupKind.None )
         {
             return null;
         }
         var documentation = XmlDocumentationReader.GetDocumentationFor( _monitor, type, _documentationCache );
         var schema = modelType != null ? GetSchema( type, modelType ) : null;
-        var compileSchema = compileModelType != null ? GetSchema( type, compileModelType ) : null;
         return new TypeAnalysis
         {
             FullName = type.FullName,
@@ -289,13 +293,35 @@ sealed class TypeAnalyzer
             Command = command,
             ConfigurationModel = modelType?.FullName,
             ConfigurationSchema = schema,
-            CompileConfigurationModel = compileModelType?.FullName,
-            CompileConfigurationSchema = compileSchema,
             SourceUrl = _sources.GetSourceUrl( type ),
             ConfigurationModelSourceUrl = modelType != null ? _sources.GetSourceUrl( modelType ) : null,
             Summary = ToMarkdown( documentation?.Element( "summary" ) ),
             Remarks = ToMarkdown( documentation?.Element( "remarks" ) )
         };
+    }
+
+    // The configuration model of a type (its one configuration): a feature driver designates it by its base type, any
+    // other type by its construction (ConfigurationOwner: the rule of CK.ConfigurationModel, written once).
+    Type? GetModelType( Type type )
+    {
+        for( var b = type.BaseType; b != null; b = b.BaseType )
+        {
+            if( b.IsGenericType && b.GetGenericTypeDefinition().FullName is _featureDriver or _staticFeatureDriver )
+            {
+                return b.GetGenericArguments()[0];
+            }
+        }
+        if( !type.IsClass || type.IsAbstract ) return null;
+        try
+        {
+            if( ConfigurationOwner.TryGet( type, out var modelType, out _, out var error ) ) return modelType;
+            _monitor.Warn( $"Invalid configuration of '{type:N}'. {error}" );
+        }
+        catch( Exception ex )
+        {
+            _monitor.Warn( $"Unable to read the configuration of '{type:N}'.", ex );
+        }
+        return null;
     }
 
     // The generated description of a model (its static ModelDescription) gives its JSON Schema.
@@ -361,6 +387,11 @@ sealed class TypeAnalyzer
         public void OnRelation( ResRelationKind kind, ResPackageDescriptor.Ref target )
         {
             (Relations ??= []).Add( new TypeRelation( kind.ToString(), target.FullName!, target.IsOptional ) );
+        }
+
+        public void Add( string kind, ICachedType target, bool isOptional )
+        {
+            if( target.Type.FullName is string name ) (Relations ??= []).Add( new TypeRelation( kind, name, isOptional ) );
         }
     }
 }

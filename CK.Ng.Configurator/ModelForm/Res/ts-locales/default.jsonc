@@ -11,5 +11,9 @@
     "CK.Configurator.ModelForm.InvalidSchema": "The schema of this model can't be read.",
     "CK.Configurator.ModelForm.Default": "default: {{value}}",
     "CK.Configurator.ModelForm.Reset": "Reset to default",
-    "CK.Configurator.ModelForm.Json": "Keys"
+    "CK.Configurator.ModelForm.Json": "Keys",
+    "CK.Configurator.ModelForm.Level.Compile": "Burnt in the binary: a change takes effect at the next build of the App.",
+    "CK.Configurator.ModelForm.Level.Run": "Can change while the App runs.",
+    "CK.Configurator.ModelForm.BurntSecret": "name burnt in the binary",
+    "CK.Configurator.ModelForm.BurntSecretInfo": "The name of the secret is burnt in the binary (choosing another secret needs a build); its value never is: the host reads it from its secret store when it starts."
 }

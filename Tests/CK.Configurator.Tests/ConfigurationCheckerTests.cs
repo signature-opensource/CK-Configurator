@@ -32,6 +32,9 @@ public class ConfigurationCheckerTests
                 {
                     Name = "Sample",
                     CentralKeys = [new CentralKey( "Domain", [] )],
+                    // The sections of the host (CK.AppHost declares them).
+                    HostSections = [new HostSection( "Logging", "https://json.schemastore.org/appsettings.json#/definitions/logging", null, null ),
+                                    new HostSection( "CK-Monitoring", null, null, null )],
                     Types =
                     [
                         Configurable( "Sample.SqlServerAspect", "AppContextAspect", "SqlServer" ),
@@ -97,7 +100,8 @@ public class ConfigurationCheckerTests
         Role( _app + ":Local:PartyClient:App" ).ShouldBe( "Client" );
         Role( _app + ":Local:PartyClient:App:NgApp" ).ShouldBe( "ClientFeature" );
         Role( _app + ":Local:PublicUrl" ).ShouldBeNull();
-        Role( _app + ":CK-Monitoring" ).ShouldBeNull();
+        Role( _app + ":CK-Monitoring" ).ShouldBe( "HostSection" );
+        Role( "Defaults:App:Logging" ).ShouldBe( "HostSection" );
         nodes.Single( n => n.Path == _app + ":Local:AuthCenter:Oidc" ).TypeName.ShouldBe( "Oidc" );
     }
 
@@ -115,7 +119,8 @@ public class ConfigurationCheckerTests
     [TestCase( """{ "AppContexts": { "B": { "Aspects": { "SqlServer": { "$LOCK": { "Db": "Later" } } } } } }""", "AppContexts:B:Aspects:SqlServer:$LOCK", "Error", "\"$LOCK\" must be an object" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "$LOCK": { "Local:HttpEndpoint:Urls": "Later" } } } } }""", "AppContexts:B:App:$LOCK", "Error", "\"$LOCK\" must be an object" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "$PER_DEPLOYMENT": [ 1 ] } } } }""", "AppContexts:B:App:$PER_DEPLOYMENT", "Error", "\"$PER_DEPLOYMENT\" must be an array of paths" )]
-    [TestCase( """{ "AppContexts": { "B": { "App": { "X": { "$SECRET": "k", "Other": 1 } } } } }""", "AppContexts:B:App:X:$SECRET", "Error", "must be the only key of its object" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "Logging": { "$SECRET": "k", "Other": 1 } } } } }""", "AppContexts:B:App:Logging:$SECRET", "Error", "must be the only key of its object" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "Nope": {} } } } }""", "AppContexts:B:App:Nope", "Warning", "Unknown key 'Nope' of the App" )]
     [TestCase( """{ "Defaults": { "Party": {} } }""", "Defaults:Party", "Warning", "Unknown key 'Party' in \"Defaults\"" )]
     [TestCase( """{ "$LOCK": { "Domain": "Compile" } }""", "$LOCK", "Error", "it is outside them" )]
     [TestCase( """{ "AppContexts": { "B": { "Aspects": { "$LOCK": { "X": "Compile" } } } } }""", "AppContexts:B:Aspects:$LOCK", "Error", "it is outside them" )]

@@ -11,5 +11,9 @@
     "CK.Configurator.ModelForm.InvalidSchema": "Le schéma de ce modèle ne peut pas être lu.",
     "CK.Configurator.ModelForm.Default": "défaut : {{value}}",
     "CK.Configurator.ModelForm.Reset": "Revenir au défaut",
-    "CK.Configurator.ModelForm.Json": "Clés"
+    "CK.Configurator.ModelForm.Json": "Clés",
+    "CK.Configurator.ModelForm.Level.Compile": "Gravée dans le binaire : un changement prend effet à la prochaine construction de l'App.",
+    "CK.Configurator.ModelForm.Level.Run": "Peut changer pendant que l'App s'exécute.",
+    "CK.Configurator.ModelForm.BurntSecret": "nom gravé dans le binaire",
+    "CK.Configurator.ModelForm.BurntSecretInfo": "Le nom du secret est gravé dans le binaire (choisir un autre secret demande une construction) ; sa valeur ne l'est jamais : l'hôte la lit dans son magasin de secrets au démarrage."
 }

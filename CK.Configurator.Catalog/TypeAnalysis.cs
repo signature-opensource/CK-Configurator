@@ -50,33 +50,21 @@ public sealed class TypeAnalysis
     public IReadOnlyList<string> PerDeployment { get => field ?? []; init; }
 
     /// <summary>
-    /// Gets the capabilities of the properties of the type (<c>[ConfigurationLevel]</c>).
+    /// Gets the levels of the own properties of the type (<c>[Compile]</c>, <c>[Init]</c>, <c>[Run]</c>).
     /// </summary>
     public IReadOnlyList<PropertyLevel> PropertyLevels { get => field ?? []; init; }
 
     /// <summary>
-    /// Gets the full name of the configuration model of the type (<c>[Configuration&lt;TModel&gt;]</c>): the type
-    /// receives its configuration as this model. Null when the type has none.
+    /// Gets the full name of the configuration model of the type (designated by its constructor; by its base type for a
+    /// feature driver): the type receives its configuration as this model. Null when the type has none.
     /// </summary>
     public string? ConfigurationModel { get; init; }
 
     /// <summary>
     /// Gets the JSON Schema (2020-12 with the <c>x-ck-*</c> vocabulary) of the <see cref="ConfigurationModel"/>: the
-    /// shape of the section of the type. Null when the type has no model.
+    /// shape of the section of the type, each key with its level (<c>"x-ck-level"</c>). Null when the type has no model.
     /// </summary>
     public JsonObject? ConfigurationSchema { get; init; }
-
-    /// <summary>
-    /// Gets the full name of the compile time configuration model of the type (<c>[CompileConfiguration&lt;TModel&gt;]</c>):
-    /// the keys of its section that the build reads (the run time ignores them). Null when the type has none.
-    /// </summary>
-    public string? CompileConfigurationModel { get; init; }
-
-    /// <summary>
-    /// Gets the JSON Schema of the <see cref="CompileConfigurationModel"/> (see <see cref="ConfigurationSchema"/>): the
-    /// "build time" keys of the section of the type. Null when the type has none.
-    /// </summary>
-    public JsonObject? CompileConfigurationSchema { get; init; }
 
     /// <summary>
     /// Gets the raw URL of the source file of the type, from the SourceLink of the PDB of its assembly (see
