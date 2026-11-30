@@ -14,6 +14,6 @@
     "CK.Configurator.ModelForm.Json": "Clés",
     "CK.Configurator.ModelForm.Level.Compile": "Gravée dans le binaire : un changement prend effet à la prochaine construction de l'App.",
     "CK.Configurator.ModelForm.Level.Run": "Peut changer pendant que l'App s'exécute.",
-    "CK.Configurator.ModelForm.BurntSecret": "nom gravé dans le binaire",
-    "CK.Configurator.ModelForm.BurntSecretInfo": "Le nom du secret est gravé dans le binaire (choisir un autre secret demande une construction) ; sa valeur ne l'est jamais : l'hôte la lit dans son magasin de secrets au démarrage."
+    "CK.Configurator.ModelForm.BurntSecret": "gravé dans le binaire",
+    "CK.Configurator.ModelForm.BurntSecretInfo": "La construction lit la valeur du secret et la grave dans le binaire : qui a le binaire a le secret, et le changer demande une construction (la construction d'un déploiement le lit dans son dossier CK_SECRETS_DIRECTORY)."
 }

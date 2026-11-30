@@ -19,8 +19,8 @@ export interface SchemaKey {
     readonly required: boolean;
     readonly defaultValue?: string;
     /**
-     * The level when it is not Init, "secret" ("secret (name burnt in the binary)" at the Compile level: the engine burns
-     * its handle, never its value), "per deployment", "no defaults".
+     * The level when it is not Init, "secret" ("secret (burnt in the binary)" at the Compile level: the build burns its
+     * value), "per deployment", "no defaults".
      */
     readonly flags: ReadonlyArray<string>;
     readonly description?: string;
@@ -153,7 +153,7 @@ export function schemaKeys( schemaText: string ): ReadonlyArray<SchemaKey> {
             const p: JsonSchema = properties[name];
             const flags: string[] = [];
             if( p['x-ck-level'] ) flags.push( p['x-ck-level'] );
-            if( p['x-ck-secret'] ) flags.push( p['x-ck-level'] === 'Compile' ? 'secret (name burnt in the binary)' : 'secret' );
+            if( p['x-ck-secret'] ) flags.push( p['x-ck-level'] === 'Compile' ? 'secret (burnt in the binary)' : 'secret' );
             if( p['x-ck-perDeployment'] ) flags.push( 'per deployment' );
             if( p['x-ck-noDefaults'] ) flags.push( 'no defaults' );
             const path = prefix + name;
