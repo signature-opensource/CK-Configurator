@@ -6,8 +6,8 @@
   <ItemGroup>
     <!-- The packages of the test profiles (FixturePackages): their versions are the ones of the profiles. -->
     <PackageReference Include="CK.AppIdentity.PartyClient" Version="3.0.0-0.uc.4.ci.226" />
-    <PackageReference Include="CK.AppIdentity.TransportLayer" Version="4.0.0-0.uc.4.ci.118" />
-    <PackageReference Include="CK.AppIdentity.HttpEndpoint" Version="25.0.0-0.uc.4.ci.107" />
+    <PackageReference Include="CK.AppIdentity.TransportLayer" Version="4.0.0-0.uc.4.ci.119" />
+    <PackageReference Include="CK.AppIdentity.HttpEndpoint" Version="25.0.0-0.uc.4.ci.108" />
     <PackageReference Include="CK.IO.DynamicConfiguration" Version="3.0.0-0.uc.4.ci.144" />
     <PackageReference Include="CK.Globalization.StObj" Version="3.0.0-0.uc.4.ci.113" />
     <PackageReference Include="CK.Testing.Nunit" Version="18.0.0-0.uc.1" />
