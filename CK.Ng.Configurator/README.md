@@ -33,7 +33,7 @@ otherwise the pages show the picker.
 `CatalogPageComponent` is routed at `ckomposable/catalog` (the `ckomposable/` prefix leaves the other routes to the
 application: a web application can host the page as it is). It shows the opened catalog:
 
-- **the configurable types**, by level (the AppContext aspects, the App aspects, the party features, the client features),
+- **the configurable types**, by level (the AppContext aspects, the party features, the client features),
   each option under its owner (`IConfigurableTypeInfo.OptionOwners`) in the level of its owner, with a detail panel
   (section, values per deployment, secrets, restrictions, levels of the properties);
 - **what a selection brings in:** the checked types are the roots of `IGetClosureQCommand` (the candidates are the
@@ -96,8 +96,8 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   removes it ("Revert to inherited" in a deployment); a secret property offers "Make it a secret". The form is driven by
   `ModelSchema` (`config-schema.ts`, shared with the catalog page's table of the keys, `schemaKeys`).
 - **The palette** (right): what the catalog offers at the selected property, added as `true`: the party features of a
-  party, the client features of a client, the options of a feature or of a client feature, the aspects of an
-  `"Aspects"`. Then **the problems** of the document: a click selects the property.
+  party, the client features of a client, the options of a feature or of a client feature, the aspects of the
+  `"Aspects"` of an AppContext. Then **the problems** of the document: a click selects the property.
 - **Undo, Redo, Save, Close**, the "Not saved" tag; a file that changed on disk offers "Reload" or "Overwrite".
 - **The check by the builders:** its status after a save (running, checked, problems found, "changed since") and
   "Check"; the state is polled while it runs, and its problems are tagged "build".

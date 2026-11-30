@@ -30,7 +30,8 @@ public sealed class TypeAnalysis
     public ConfigurableType? Configurable { get; init; }
 
     /// <summary>
-    /// Gets the section of the configurable type when it differs from its name (<c>[ConfigurationSection]</c>).
+    /// Gets the section of a singleton of an App (<c>[ConfigurationSection]</c>): its key in the <c>"Singletons"</c> of
+    /// the App.
     /// </summary>
     public string? Section { get; init; }
 
@@ -56,7 +57,8 @@ public sealed class TypeAnalysis
 
     /// <summary>
     /// Gets the full name of the configuration model of the type (designated by its constructor; by its base type for a
-    /// feature driver): the type receives its configuration as this model. Null when the type has none.
+    /// feature driver; the type itself for a singleton that is its own model): the type receives its configuration as this
+    /// model. Null when the type has none.
     /// </summary>
     public string? ConfigurationModel { get; init; }
 
@@ -145,7 +147,7 @@ public enum ResourceGroupKind
 /// <summary>
 /// A configurable type: the configuration names it, configures it and switches it.
 /// </summary>
-/// <param name="Kind">The attribute without its "Attribute" suffix: "PartyFeature", "PartyClientFeatureOption", "AppAspect"...</param>
+/// <param name="Kind">The attribute without its "Attribute" suffix: "PartyFeature", "PartyClientFeatureOption", "AppContextAspect"...</param>
 /// <param name="Name">The configuration name.</param>
 /// <param name="Activation">The activation: "Optional", "ByDefault" or "Required".</param>
 public sealed record ConfigurableType( string Kind, string Name, string Activation );

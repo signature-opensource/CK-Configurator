@@ -217,7 +217,7 @@ export class EditorPage {
 
     /**
      * The palette: what the catalog offers at the selected property. A party: the party features; a client: the client
-     * features; a feature or a client feature: its options; an App: nothing yet (its aspects are under "Aspects").
+     * features; a feature or a client feature: its options; the "Aspects" of an AppContext: its aspects.
      */
     readonly palette = computed<ReadonlyArray<PaletteItem>>( () => {
         const n = this.selected();
@@ -243,7 +243,7 @@ export class EditorPage {
             default:
                 if( n.name.toLowerCase() === 'aspects' ) {
                     const parent = this.state()?.nodes.find( p => p.path === n.path.substring( 0, n.path.lastIndexOf( ':' ) ) );
-                    offered = types.filter( t => t.kind === ( parent?.role === 'AppContext' ? 'AppContextAspect' : 'AppAspect' ) );
+                    if( parent?.role === 'AppContext' ) offered = types.filter( t => t.kind === 'AppContextAspect' );
                 }
         }
         return offered.map( type => ( { type, present: present.has( type.name.toLowerCase() ) } ) )
@@ -296,8 +296,6 @@ export class EditorPage {
         if( !n?.typeName ) return undefined;
         const kind = n.role === 'AppContextAspect' ? 'AppContextAspect'
                    : n.role === 'AppContextAspectOption' ? 'AppContextAspectOption'
-                   : n.role === 'AppAspect' ? 'AppAspect'
-                   : n.role === 'AppAspectOption' ? 'AppAspectOption'
                    : n.role === 'PartyFeature' ? 'PartyFeature'
                    : n.role === 'PartyFeatureOption' ? 'PartyFeatureOption'
                    : n.role === 'ClientFeature' ? 'PartyClientFeature'

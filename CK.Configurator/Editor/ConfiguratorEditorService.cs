@@ -1160,10 +1160,10 @@ public sealed record EditorDocumentData( string? Name, string? Base, string File
 /// <param name="Comment">The comments above the property, or null.</param>
 /// <param name="Role">
 /// What the property is in the configuration, given by the catalog: "AppContext", "AppContextAspect", "AppContextAspectOption",
-/// "App", "AppAspect", "AppAspectOption", "Party", "PartyDefaults", "PartyFeature", "PartyFeatureOption", "Client",
+/// "App", "Singleton", "HostSection", "Party", "PartyDefaults", "PartyFeature", "PartyFeatureOption", "Client",
 /// "ClientFeature", "ClientFeatureOption", or null (a key).
 /// </param>
-/// <param name="TypeName">The configuration name of the configurable type of the property, or null.</param>
+/// <param name="TypeName">The configuration name of the configurable type of the property (the section name of a singleton), or null.</param>
 /// <param name="Origin">
 /// Where the property comes from in the view of a deployment (null in the central view): "Central", the name of a base
 /// deployment, "Deployment" (written by its overlay) or "Removed" (a <c>null</c> of its overlay removes it).

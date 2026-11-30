@@ -312,6 +312,8 @@ sealed class TypeAnalyzer
             }
         }
         if( !type.IsClass || type.IsAbstract ) return null;
+        // A singleton that is its own model ([ConfigurationSection] and [ConfigurationModel]: GlobalizationConfiguration).
+        if( ConfigurationOwner.IsModel( type ) && type.IsDefined( typeof( ConfigurationSectionAttribute ), inherit: false ) ) return type;
         try
         {
             if( ConfigurationOwner.TryGet( type, out var modelType, out _, out var error ) ) return modelType;

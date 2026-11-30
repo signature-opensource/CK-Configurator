@@ -277,17 +277,19 @@ static class EditorAnnotations
     }
 
     /// <summary>
-    /// Finds the configurable type of a typed property (its configuration name and its role).
+    /// Finds the configurable type of a typed property (its configuration name and its role), or the singleton of a
+    /// "Singleton" property (its section name).
     /// </summary>
     public static TypeAnalysis? FindType( CatalogModel catalog, string typeName, string? role )
-        => catalog.FindConfigurable( typeName ).Select( c => c.Type ).FirstOrDefault( t => KindOf( role ) == t.Configurable!.Kind );
+        => role == "Singleton"
+            ? catalog.Packages.SelectMany( p => p.Assemblies ).SelectMany( a => a.Types )
+                              .FirstOrDefault( t => typeName.Equals( t.Section, StringComparison.OrdinalIgnoreCase ) )
+            : catalog.FindConfigurable( typeName ).Select( c => c.Type ).FirstOrDefault( t => KindOf( role ) == t.Configurable!.Kind );
 
     static string? KindOf( string? role ) => role switch
     {
         "AppContextAspect" => "AppContextAspect",
         "AppContextAspectOption" => "AppContextAspectOption",
-        "AppAspect" => "AppAspect",
-        "AppAspectOption" => "AppAspectOption",
         "PartyFeature" => "PartyFeature",
         "PartyFeatureOption" => "PartyFeatureOption",
         "ClientFeature" => "PartyClientFeature",

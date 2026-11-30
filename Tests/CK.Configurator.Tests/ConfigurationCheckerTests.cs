@@ -2,6 +2,7 @@ using CK.Configurator.Catalog;
 using NUnit.Framework;
 using Shouldly;
 using System.Linq;
+using System.Text.Json.Nodes;
 using static CK.Testing.MonitorTestHelper;
 using CatalogModel = CK.Configurator.Catalog.Catalog;
 
@@ -38,7 +39,15 @@ public class ConfigurationCheckerTests
                     Types =
                     [
                         Configurable( "Sample.SqlServerAspect", "AppContextAspect", "SqlServer" ),
-                        Configurable( "Sample.GlobalizationAspect", "AppAspect", "Globalization" ),
+                        // A singleton that is its own model.
+                        new TypeAnalysis
+                        {
+                            FullName = "Sample.GlobalizationConfiguration",
+                            CSharpName = "GlobalizationConfiguration",
+                            Section = "Globalization",
+                            ConfigurationModel = "Sample.GlobalizationConfiguration",
+                            ConfigurationSchema = (JsonObject)JsonNode.Parse( """{ "type": "object", "properties": { "ActiveCultures": { "type": "string" } }, "additionalProperties": false }""" )!
+                        },
                         Configurable( "Sample.HttpEndpoint", "PartyFeature", "HttpEndpoint" ),
                         Configurable( "Sample.InProcess", "PartyFeatureOption", "InProcess", owners: ["Sample.HttpEndpoint"] ),
                         Configurable( "Sample.AuthCenter", "PartyFeature", "AuthCenter" ),
@@ -74,7 +83,7 @@ public class ConfigurationCheckerTests
                   "$PER_DEPLOYMENT": [ "App:Local:PublicUrl" ],
                   "Aspects": { "SqlServer": { "Db": "x", "$LOCK": { "Db": "Compile" }, "$PER_DEPLOYMENT": [ "Db" ] } },
                   "App": {
-                    "Aspects": { "Globalization": true },
+                    "Singletons": { "Globalization": { "ActiveCultures": "fr, en" } },
                     "Local": {
                       "PublicUrl": "https://example.com",
                       "HttpEndpoint": { "InProcess": true },
@@ -93,7 +102,9 @@ public class ConfigurationCheckerTests
         Role( "AppContexts:App" ).ShouldBe( "AppContext" );
         Role( "AppContexts:App:Aspects:SqlServer" ).ShouldBe( "AppContextAspect" );
         Role( _app ).ShouldBe( "App" );
-        Role( _app + ":Aspects:Globalization" ).ShouldBe( "AppAspect" );
+        Role( _app + ":Singletons" ).ShouldBeNull();
+        Role( _app + ":Singletons:Globalization" ).ShouldBe( "Singleton" );
+        nodes.Single( n => n.Path == _app + ":Singletons:Globalization" ).TypeName.ShouldBe( "Globalization" );
         Role( _app + ":Local" ).ShouldBe( "Party" );
         Role( _app + ":Local:HttpEndpoint" ).ShouldBe( "PartyFeature" );
         Role( _app + ":Local:HttpEndpoint:InProcess" ).ShouldBe( "PartyFeatureOption" );
@@ -109,7 +120,12 @@ public class ConfigurationCheckerTests
     [TestCase( """{ "$configurator": { "World": "w" } }""", "$configurator", "Error", "\"$configurator\" must be" )]
     [TestCase( """{ "AppContexts": { "B": { "Apps2": [] } } }""", "AppContexts:B:Apps2", "Error", "Unknown key 'Apps2' in the AppContext 'B'" )]
     [TestCase( """{ "AppContexts": { "B": { "Aspects": { "Oracle": {} } } } }""", "AppContexts:B:Aspects:Oracle", "Warning", "'Oracle' is not an AppContext aspect of the catalog." )]
-    [TestCase( """{ "AppContexts": { "B": { "App": { "Aspects": { "SqlServer": {} } } } } }""", "AppContexts:B:App:Aspects:SqlServer", "Warning", "'SqlServer' is not an App aspect of the catalog." )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "Singletons": { "SqlServer": {} } } } } }""", "AppContexts:B:App:Singletons:SqlServer", "Warning", "'SqlServer' is not a singleton of the catalog." )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "Globalization": {} } } } }""", "AppContexts:B:App:Globalization", "Warning", "'Globalization' is a singleton: its section belongs under \"Singletons\" (\"Singletons:Globalization\")" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "Singletons": { "Globalization": false } } } } }""", "AppContexts:B:App:Singletons:Globalization", "Error", "The singleton 'Globalization' must be true or a section" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "Singletons": { "Globalization": { "Cultures": "fr" } } } } } }""", "AppContexts:B:App:Singletons:Globalization:Cultures", "Error", "Unknown key 'Cultures'" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "Singletons": true } } } }""", "AppContexts:B:App:Singletons", "Error", "\"Singletons\" must be an object" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "Aspects": {} } } } }""", "AppContexts:B:App:Aspects", "Warning", "Unknown key 'Aspects' of the App" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "Local": { "Nope": true } } } } }""", "AppContexts:B:App:Local:Nope", "Warning", "'Nope' is not a party feature of the catalog" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "Local": { "Core": false } } } } }""", "AppContexts:B:App:Local:Core", "Error", "'Core' is required: it can't be disabled." )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "Local": { "HttpEndpoint": "yes" } } } } }""", "AppContexts:B:App:Local:HttpEndpoint", "Error", "'HttpEndpoint' must be true, false or a section." )]
@@ -157,8 +173,8 @@ public class ConfigurationCheckerTests
                                    "Sample.AutoLost" ),
                         Configurable( "Sample.SqlServer", "AppContextAspect", "SqlServer" ),
                         Requiring( Configurable( "Sample.Pool", "AppContextAspectOption", "Pool", owners: ["Sample.SqlServer"] ),
-                                   "Sample.Globalization" ),
-                        Configurable( "Sample.Globalization", "AppAspect", "Globalization", activation: "ByDefault" )
+                                   "Sample.Replication" ),
+                        Configurable( "Sample.Replication", "AppContextAspect", "Replication", activation: "ByDefault" )
                     ]
                 }
             ]
@@ -222,11 +238,11 @@ public class ConfigurationCheckerTests
     [Test]
     public void the_options_of_the_aspects_are_typed_and_checked()
     {
-        var text = """{ "AppContexts": { "B": { "Aspects": { "SqlServer": { "Pool": true } }, "App": { "Aspects": { "Globalization": false } } } } }""";
+        var text = """{ "AppContexts": { "B": { "Aspects": { "SqlServer": { "Pool": true }, "Replication": false }, "App": {} } } }""";
         var (nodes, problems) = ConfigurationChecker.Check( ConfiguratorEditorService.ReadNodes( text ), _requirements );
         nodes.Single( n => n.Path == "AppContexts:B:Aspects:SqlServer:Pool" ).Role.ShouldBe( "AppContextAspectOption" );
-        problems.ShouldHaveSingleItem().Message.ShouldBe( "The option 'Pool' requires the App aspect 'Globalization' that is disabled." );
-        // Globalization is ByDefault: not declared, it is active.
+        problems.ShouldHaveSingleItem().Message.ShouldBe( "The option 'Pool' requires the AppContext aspect 'Replication' that is disabled." );
+        // Replication is ByDefault: not declared, it is active.
         CheckRequirements( "{}", aspects: """{ "SqlServer": { "Pool": true } }""" ).ShouldBeEmpty();
     }
 

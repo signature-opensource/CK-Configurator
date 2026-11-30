@@ -45,7 +45,7 @@ public class ConfiguratorCommandsTests
                 { "Url": "https://github.com/signature-opensource/CK-Cris-Abstractions", "Id": "NuqgNBQFZL0",
                   "Packages": [ "{{FixturePackages.Pin( "CK.IO.DynamicConfiguration" )}}" ] },
                 { "Url": "https://github.com/signature-opensource/CK-Globalization-Engine", "Id": "2fEdV71a5BA",
-                  "Packages": [ "{{FixturePackages.Pin( "CK.Globalization.StObj" )}}" ] }
+                  "Packages": [ "{{FixturePackages.Pin( "CK.Globalization.Abstractions" )}}" ] }
               ],
               "Feeds": [
                 {{localFeed}}
@@ -155,9 +155,9 @@ public class ConfiguratorCommandsTests
         // A feature driver has a configuration model: its schema is in the catalog (the forms of the editor).
         http.ConfigurationModel.ShouldBe( "CK.AppIdentity.HttpEndpointConfiguration" );
         http.ConfigurationSchema.ShouldNotBeNull().ShouldContain( "\"Urls\"" );
-        var globalization = types.Single( t => t.Name == "Globalization" );
-        globalization.ConfigurationModel.ShouldBe( "CK.Globalization.GlobalizationAppAspectConfiguration" );
-        globalization.ConfigurationSchema.ShouldNotBeNull().ShouldContain( "\"ActiveCultures\"" );
+        // A singleton is not a configurable type: "Globalization" is described by the catalog (its section, its model),
+        // not listed here.
+        types.ShouldNotContain( t => t.Name == "Globalization" );
 
         var kept = (IList<string>)(await ExecuteAsync<IGetClosureQCommand>( services, c =>
         {

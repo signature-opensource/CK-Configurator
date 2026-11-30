@@ -210,7 +210,7 @@ public class ConfiguratorFormsTests
         var text = """
             {
               "Defaults": { "App": { "Logging": { "LogLevel": { "Default": "Warning" } } } },
-              "AppContexts": { "B": { "App": { "Name": "$B", "InstanceCount": 2, "Logging": {}, "Runner": { "Count": 3 }, "Local": {}, "Nope": 1 } } }
+              "AppContexts": { "B": { "App": { "Name": "$B", "InstanceCount": 2, "Logging": {}, "Singletons": { "Runner": { "Count": 3 } }, "Local": {}, "Nope": 1 } } }
             }
             """;
         var (nodes, problems) = ConfigurationChecker.Check( ConfiguratorEditorService.ReadNodes( text ), _catalog );
@@ -218,6 +218,7 @@ public class ConfiguratorFormsTests
         p.Path.ShouldBe( "AppContexts:B:App:Nope" );
         p.Message.ShouldContain( "Unknown key 'Nope' of the App" );
         nodes.Single( n => n.Path == "AppContexts:B:App:Logging" ).Role.ShouldBe( "HostSection" );
+        nodes.Single( n => n.Path == "AppContexts:B:App:Singletons:Runner" ).Role.ShouldBe( "Singleton" );
         nodes.Single( n => n.Path == "Defaults:App:Logging" ).Role.ShouldBe( "HostSection" );
     }
 

@@ -12,14 +12,14 @@ namespace CK.Configurator;
 ///   <item>"AppContexts:{b}:App:Local:..." (the local party, its features, their options, its clients): the App's "Local",
 ///   the central "Defaults:App:Local", the App's "Defaults", the central "Defaults:App:Defaults".</item>
 ///   <item>"AppContexts:{b}:App:Defaults:...": the App's "Defaults", the central "Defaults:App:Defaults".</item>
-///   <item>"AppContexts:{b}:App:Aspects:...": the App's "Aspects", the central "Defaults:App:Aspects".</item>
+///   <item>"AppContexts:{b}:App:Singletons:...": the App's "Singletons", the central "Defaults:App:Singletons".</item>
 ///   <item>"Defaults:App:Local:...": itself, then "Defaults:App:Defaults".</item>
 ///   <item>Anything else: itself.</item>
 /// </list>
 /// </summary>
 static partial class EditorLevels
 {
-    [GeneratedRegex( @"^(AppContexts:[^:]+:App):(Local|Defaults|Aspects)(:.*)?$", RegexOptions.IgnoreCase )]
+    [GeneratedRegex( @"^(AppContexts:[^:]+:App):(Local|Defaults|Singletons)(:.*)?$", RegexOptions.IgnoreCase )]
     private static partial Regex AppSection();
 
     [GeneratedRegex( @"^Defaults:App:Local(:.*)?$", RegexOptions.IgnoreCase )]
@@ -41,7 +41,7 @@ static partial class EditorLevels
             {
                 "local" => [path, $"Defaults:App:Local{rest}", $"{app}:Defaults{rest}", $"Defaults:App:Defaults{rest}"],
                 "defaults" => [path, $"Defaults:App:Defaults{rest}"],
-                _ => [path, $"Defaults:App:Aspects{rest}"]
+                _ => [path, $"Defaults:App:Singletons{rest}"]
             };
         }
         m = DefaultsLocal().Match( path );

@@ -33,7 +33,7 @@ public class CatalogTests
             { "Url": "https://github.com/signature-opensource/CK-Cris-Abstractions", "Id": "NuqgNBQFZL0",
               "Packages": [ "{{FixturePackages.Pin( "CK.IO.DynamicConfiguration" )}}" ] },
             { "Url": "https://github.com/signature-opensource/CK-Globalization-Engine", "Id": "2fEdV71a5BA",
-              "Packages": [ "{{FixturePackages.Pin( "CK.Globalization.StObj" )}}" ] }
+              "Packages": [ "{{FixturePackages.Pin( "CK.Globalization.Abstractions" )}}" ] }
           ]
         }
         """;
@@ -176,10 +176,11 @@ public class CatalogTests
         catalog.FindConfigurable( "ForwardedHeaders" ).ShouldHaveSingleItem()
                .Type.OptionOwners.ShouldBe( ["CK.AppIdentity.HttpEndpointFeatureDriver"] );
 
-        // A configuration model gives the JSON Schema of the section.
-        var globalization = catalog.FindConfigurable( "Globalization" ).ShouldHaveSingleItem();
-        globalization.Type.Configurable!.Kind.ShouldBe( "AppAspect" );
-        globalization.Type.ConfigurationModel.ShouldBe( "CK.Globalization.GlobalizationAppAspectConfiguration" );
+        // A configuration model gives the JSON Schema of the section: the "Globalization" singleton is its own model.
+        var globalization = catalog.FindType( "CK.Globalization.GlobalizationConfiguration" ).ShouldNotBeNull();
+        globalization.Type.Configurable.ShouldBeNull();
+        globalization.Type.Section.ShouldBe( "Globalization" );
+        globalization.Type.ConfigurationModel.ShouldBe( "CK.Globalization.GlobalizationConfiguration" );
         var schema = globalization.Type.ConfigurationSchema.ShouldNotBeNull();
         schema["$schema"]!.GetValue<string>().ShouldBe( "https://json-schema.org/draft/2020-12/schema" );
         schema["properties"]!["ActiveCultures"].ShouldNotBeNull();

@@ -16,22 +16,27 @@ namespace CK.Configurator;
 ///   The structure: the root keys (<c>$schema</c>, <c>$configurator</c>, <c>Deployment</c>, <c>Domain</c>,
 ///   <c>GlobalDomainPrefix</c>, <c>AppContexts</c>, <c>Defaults</c> and the keys that the packages declare:
 ///   <c>[assembly: CentralConfigurationKey]</c>), the keys of an AppContext (<c>RootPath</c>, <c>App</c>, <c>Apps</c>,
-///   <c>Aspects</c>), the levels of an App (<c>Aspects</c>, <c>Local</c>, <c>Defaults</c>), the root keys of an App (its
-///   structural keys, the sections of the host that the packages declare, <c>[assembly: ConfigurationAnchor]</c>, and the
-///   sections of its singletons: another key is a warning).
+///   <c>Aspects</c>), the levels of an App (<c>Singletons</c>, <c>Local</c>, <c>Defaults</c>), the root keys of an App (its
+///   structural keys and the sections of the host that the packages declare, <c>[assembly: ConfigurationAnchor]</c>:
+///   another key is a warning, a key named like a singleton too: its section belongs under <c>Singletons</c>).
 ///   </item>
 ///   <item>
-///   The configurable types: an AppContext aspect, an App aspect, a party feature, a client feature and their options must be
+///   The singletons of an App (<c>[ConfigurationSection]</c>, in its <c>"Singletons"</c>) must be known by the catalog
+///   (a warning); a singleton is <c>true</c> or a section (it has no activation: <c>false</c> is an error), checked
+///   against the schema of its model.
+///   </item>
+///   <item>
+///   The configurable types: an AppContext aspect, a party feature, a client feature and their options must be
 ///   known by the catalog (a key of a party that is no feature is left to the run time by the build: a warning); an
 ///   option under another owner is a warning; a required type can't be <c>false</c>; a configurable type is
 ///   <c>true</c>, <c>false</c> or a section.
 ///   </item>
 ///   <item>
 ///   The required types of the options ("only with it", as the build selects the options): an option enabled explicitly
-///   that requires a disabled type (another option of its owner, a party feature, a client feature, an App or an AppContext
+///   that requires a disabled type (another option of its owner, a party feature, a client feature or an AppContext
 ///   aspect) is an error; an option enabled by default is disabled with it (an information on its owner), and so are
-///   the options that require it in turn. A declaration is looked up as the run time does: in the party (or the client,
-///   the aspects of the App), then in the "Defaults" above it, the central "Defaults:App" merged under each App.
+///   the options that require it in turn. A declaration is looked up as the run time does: in the party (or the client),
+///   then in the "Defaults" above it, the central "Defaults:App" merged under each App.
 ///   </item>
 ///   <item>
 ///   The syntax of <c>"$LOCK"</c> (levels "Compile", "Init" or "Run"), <c>"$PER_DEPLOYMENT"</c> (an array of paths) and
@@ -47,12 +52,12 @@ public static class ConfigurationChecker
     static readonly HashSet<string> _appContextKeys = new( StringComparer.OrdinalIgnoreCase ) { "RootPath", "App", "Apps", "Aspects", "$schema", "$PER_DEPLOYMENT" };
     static readonly HashSet<string> _partyKeys = new( StringComparer.OrdinalIgnoreCase ) { "PublicUrl", "Assemblies", "DefaultAssembly" };
     // The structural keys of an App: the App builder's (its compile time keys, the fleet), the root keys of its party
-    // (CK.AppIdentity's StructuralKeys). The other root keys of an App are the host sections that the packages declare
-    // ([assembly: ConfigurationAnchor]) and the sections of its singletons ([ConfigurationSection]).
+    // (CK.AppIdentity's StructuralKeys) and its "Singletons" (the sections of its singletons, [ConfigurationSection]). The
+    // other root keys of an App are the host sections that the packages declare ([assembly: ConfigurationAnchor]).
     static readonly HashSet<string> _appKeys = new( StringComparer.OrdinalIgnoreCase )
     {
         "Name", "Types", "ExcludedTypes", "Assemblies", "DiscoverAssembliesFromPath", "CompileOption", "GenerateSourceFiles",
-        "AppProject", "HostProject", "Aspects", "InstanceCount", "Instances", "MaxInstanceCount",
+        "AppProject", "HostProject", "Singletons", "InstanceCount", "Instances", "MaxInstanceCount",
         "FullName", "DomainName", "PartyName", "EnvironmentName", "Parties", "Local", "Defaults",
         "StoreRootPath", "TrashBinRetention", "StrictConfigurationMode"
     };
@@ -82,9 +87,9 @@ public static class ConfigurationChecker
         readonly Dictionary<string, List<EditorNodeData>> _children = new( StringComparer.OrdinalIgnoreCase );
         readonly Dictionary<string, EditorNodeData> _byPath = new( StringComparer.OrdinalIgnoreCase );
         readonly HashSet<string> _centralKeys;
-        // The host sections ([assembly: ConfigurationAnchor]) and the sections of the singletons ([ConfigurationSection]).
+        // The host sections ([assembly: ConfigurationAnchor]) and the singletons by their section ([ConfigurationSection]).
         readonly HashSet<string> _hostSections;
-        readonly HashSet<string> _sections;
+        readonly Dictionary<string, TypeAnalysis> _singletons;
         readonly bool _isDeployment;
         public readonly Dictionary<string, (string Role, string? TypeName)> Roles = new( StringComparer.OrdinalIgnoreCase );
         public readonly List<EditorProblemData> Problems = new();
@@ -109,8 +114,11 @@ public static class ConfigurationChecker
                                                 StringComparer.OrdinalIgnoreCase );
             _hostSections = new HashSet<string>( catalog.Packages.SelectMany( p => p.Assemblies ).SelectMany( a => a.HostSections ).Select( s => s.Name ),
                                                  StringComparer.OrdinalIgnoreCase );
-            _sections = new HashSet<string>( catalog.Packages.SelectMany( p => p.Assemblies ).SelectMany( a => a.Types ).Select( t => t.Section ).OfType<string>(),
-                                             StringComparer.OrdinalIgnoreCase );
+            _singletons = new Dictionary<string, TypeAnalysis>( StringComparer.OrdinalIgnoreCase );
+            foreach( var t in catalog.Packages.SelectMany( p => p.Assemblies ).SelectMany( a => a.Types ) )
+            {
+                if( t.Section != null ) _singletons.TryAdd( t.Section, t );
+            }
         }
 
         static string ParentPath( string path )
@@ -192,13 +200,51 @@ public static class ConfigurationChecker
             Roles[app.Path] = ("App", null);
             foreach( var k in Children( app.Path ) )
             {
-                if( k.Name.Equals( "Aspects", StringComparison.OrdinalIgnoreCase ) ) CheckAspects( k, "AppAspect", "AppAspect", "an App aspect" );
+                if( k.Name.Equals( "Singletons", StringComparison.OrdinalIgnoreCase ) ) CheckSingletons( k );
                 else if( k.Name.Equals( "Local", StringComparison.OrdinalIgnoreCase ) ) CheckParty( k, "Party", isLocal: true );
                 else if( k.Name.Equals( "Defaults", StringComparison.OrdinalIgnoreCase ) ) CheckParty( k, "PartyDefaults", isLocal: false );
                 else if( _hostSections.Contains( k.Name ) ) Roles[k.Path] = ("HostSection", null);
-                else if( !k.Name.StartsWith( '$' ) && !_appKeys.Contains( k.Name ) && !_sections.Contains( k.Name ) )
+                else if( k.Name.StartsWith( '$' ) || _appKeys.Contains( k.Name ) ) continue;
+                else if( _singletons.ContainsKey( k.Name ) )
+                {
+                    Warn( k.Path, $"'{k.Name}' is a singleton: its section belongs under \"Singletons\" (\"Singletons:{k.Name}\"), not at the root of the App." );
+                }
+                else
                 {
                     Warn( k.Path, $"Unknown key '{k.Name}' of the App: no package of the catalog declares it (a section of the host is declared by [assembly: ConfigurationAnchor])." );
+                }
+            }
+        }
+
+        // The singletons of an App: their sections, keyed by their name ([ConfigurationSection]). A singleton has no
+        // activation (it applies in every App whose type set holds it): true or a section, never false.
+        void CheckSingletons( EditorNodeData singletons )
+        {
+            if( singletons.Kind != "Object" )
+            {
+                Error( singletons.Path, "\"Singletons\" must be an object: the singletons are keyed by their section name." );
+                return;
+            }
+            foreach( var s in Children( singletons.Path ) )
+            {
+                if( s.Name.StartsWith( '$' ) ) continue;
+                if( !_singletons.TryGetValue( s.Name, out var t ) )
+                {
+                    Warn( s.Path, $"'{s.Name}' is not a singleton of the catalog." );
+                    continue;
+                }
+                Roles[s.Path] = ("Singleton", s.Name);
+                if( s.Kind == "Boolean" && s.Value == "true" ) continue;
+                if( s.Kind != "Object" )
+                {
+                    Error( s.Path, $"The singleton '{s.Name}' must be true or a section: it has no activation (it applies in every App that contains it)." );
+                    continue;
+                }
+                if( t.ConfigurationSchema != null )
+                {
+                    bool isDefaults = s.Path.StartsWith( "Defaults:", StringComparison.OrdinalIgnoreCase );
+                    new SchemaChecker( Children, p => _byPath.GetValueOrDefault( p ), Error )
+                        .Check( s, t.ConfigurationSchema, s.Name, new HashSet<string>( StringComparer.OrdinalIgnoreCase ), checkRequired: !isDefaults, isDefaults );
                 }
             }
         }
@@ -367,9 +413,9 @@ public static class ConfigurationChecker
         // level, the first one wins).
         sealed record Scope( IReadOnlyList<string> Levels );
 
-        // The scopes of the owners of options in an AppContext: its AppContext aspects; for its App: the App aspects, the local
-        // party and each of its clients.
-        sealed record BuilderScopes( Scope BuilderAspects, Scope? AppAspects, Scope? Party, IReadOnlyList<(string Client, Scope Scope)> Clients );
+        // The scopes of the owners of options in an AppContext: its AppContext aspects; for its App: the local party and each
+        // of its clients.
+        sealed record BuilderScopes( Scope BuilderAspects, Scope? Party, IReadOnlyList<(string Client, Scope Scope)> Clients );
 
         IEnumerable<BuilderScopes> GetScopes()
         {
@@ -379,10 +425,9 @@ public static class ConfigurationChecker
                 var app = $"{b}:App";
                 if( !_byPath.TryGetValue( app, out var appNode ) || appNode.Kind != "Object" )
                 {
-                    yield return new BuilderScopes( builderAspects, null, null, [] );
+                    yield return new BuilderScopes( builderAspects, null, [] );
                     continue;
                 }
-                var appAspects = new Scope( [$"{app}:Aspects", "Defaults:App:Aspects"] );
                 var party = new Scope( [$"{app}:Local", "Defaults:App:Local", $"{app}:Defaults", "Defaults:App:Defaults"] );
                 var clients = party.Levels.SelectMany( l => Children( $"{l}:PartyClient" ) )
                                    .Where( c => Roles.TryGetValue( c.Path, out var r ) && r.Role == "Client" )
@@ -390,7 +435,7 @@ public static class ConfigurationChecker
                                    .Distinct( StringComparer.OrdinalIgnoreCase )
                                    .Select( c => (c, new Scope( party.Levels.Select( l => $"{l}:PartyClient:{c}" ).ToList() )) )
                                    .ToList();
-                yield return new BuilderScopes( builderAspects, appAspects, party, clients );
+                yield return new BuilderScopes( builderAspects, party, clients );
             }
         }
 
@@ -417,7 +462,6 @@ public static class ConfigurationChecker
             foreach( var s in GetScopes() )
             {
                 CheckOwners( s, s.BuilderAspects, "AppContextAspect" );
-                if( s.AppAspects != null ) CheckOwners( s, s.AppAspects, "AppAspect" );
                 if( s.Party != null ) CheckOwners( s, s.Party, "PartyFeature" );
                 foreach( var (_, client) in s.Clients ) CheckOwners( s, client, "PartyClientFeature", client );
             }
@@ -488,7 +532,6 @@ public static class ConfigurationChecker
                 {
                     "PartyFeature" => (scopes.Party, "the party feature"),
                     "PartyClientFeature" => (client, "the client feature"),
-                    "AppAspect" => (scopes.AppAspects, "the App aspect"),
                     "AppContextAspect" => (scopes.BuilderAspects, "the AppContext aspect"),
                     _ => (null, "")
                 };

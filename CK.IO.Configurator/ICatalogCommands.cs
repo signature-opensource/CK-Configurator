@@ -151,7 +151,7 @@ public interface ICatalogInfo : IPoco
 
 /// <summary>
 /// Lists the configurable types of a catalog: the party features and their options, the client features and their
-/// options, the App aspects.
+/// options, the AppContext aspects and their options.
 /// </summary>
 public interface IGetConfigurableTypesQCommand : ICommand<IList<IConfigurableTypeInfo>>, ICommandCatalogSource
 {
@@ -169,7 +169,7 @@ public interface IConfigurableTypeInfo : IPoco
 
     /// <summary>
     /// Gets or sets the kind: "PartyFeature", "PartyFeatureOption", "PartyClientFeature", "PartyClientFeatureOption",
-    /// "AppAspect"...
+    /// "AppContextAspect", "AppContextAspectOption".
     /// </summary>
     string Kind { get; set; }
 

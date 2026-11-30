@@ -21,7 +21,7 @@ static class FixturePackages
                                                         "CK.AppIdentity.TransportLayer",
                                                         "CK.AppIdentity.HttpEndpoint",
                                                         "CK.IO.DynamicConfiguration",
-                                                        "CK.Globalization.StObj"];
+                                                        "CK.Globalization.Abstractions"];
 
     /// <summary>
     /// Gets the version of a package: the informational version ("Version/Sha/Date") of its assembly.

@@ -6,7 +6,6 @@
     "CK.Configurator.Catalog.Types": "Configurable types",
     "CK.Configurator.Catalog.Commands": "Commands",
     "CK.Configurator.Catalog.Level.AppContextAspect": "AppContext aspects",
-    "CK.Configurator.Catalog.Level.AppAspect": "App aspects",
     "CK.Configurator.Catalog.Level.PartyFeature": "Party features",
     "CK.Configurator.Catalog.Level.PartyClientFeature": "Client features",
     "CK.Configurator.Catalog.Level.Other": "Other configurable types",

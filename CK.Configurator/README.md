@@ -50,10 +50,12 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
 - **The catalog of the document** is the one of its `"$configurator"` root key (`ConfiguratorEditorService.SetCatalogSourceAsync`
   writes it: an edit). When it is opened (`ConfiguratorCatalogService.TryGetOpened`: the editor never opens a catalog,
   this takes a minute), [`ConfigurationChecker`](Editor/ConfigurationChecker.cs) types the properties (their role: a
-  AppContext, an AppContext aspect, an App, an App aspect, a party, a party feature, a client, a client feature, an option) and
+  AppContext, an AppContext aspect, an App, a singleton, a party, a party feature, a client, a client feature, an option) and
   checks the document statically, with the rules of the build: the root keys, the keys of an AppContext and the root
-  keys of an App (its structural keys, the sections of the host that the packages declare with
-  `[assembly: ConfigurationAnchor]`, a role "HostSection", and the sections of the singletons: another key is a warning), the
+  keys of an App (its structural keys and the sections of the host that the packages declare with
+  `[assembly: ConfigurationAnchor]`, a role "HostSection": another key is a warning, and a key named like a singleton
+  too: its section belongs under `"Singletons"`), the singletons of an App (its `"Singletons"`: known by the catalog,
+  `true` or a section checked against the schema of their model, never `false`), the
   configurable types known by the catalog (a key of a party that is no feature is a warning: the build leaves it to the
   run time), an option under another owner, a required type set to `false`, a configurable type that is not `true`,
   `false` or a section, the syntax of `"$LOCK"`, `"$PER_DEPLOYMENT"` and `{ "$SECRET": "..." }`, a secret written as a
