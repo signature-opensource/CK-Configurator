@@ -57,7 +57,9 @@
             }
           }
         },
-        "Configurator": {}
+        "Singletons": {
+          "Configurator": {}
+        }
       }
     }
   },
