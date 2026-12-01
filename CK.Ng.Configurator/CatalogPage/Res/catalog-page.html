@@ -60,7 +60,7 @@
                             <dl>
                                 <dt>{{ 'CK.Configurator.Catalog.Package' | translate }}</dt>
                                 <dd><a class="ck-catalog-package" (click)="openPackageAsync( t.packageId )">{{ t.packageId }}</a></dd>
-                                <dt>{{ 'CK.Configurator.Catalog.Section' | translate }}</dt><dd>{{ t.section ?? t.name }}</dd>
+                                <dt>{{ 'CK.Configurator.Catalog.Section' | translate }}</dt><dd>{{ t.name }}</dd>
                                 @if ( t.optionOwners.length > 0 ) {
                                     <dt>{{ 'CK.Configurator.Catalog.OptionOf' | translate }}</dt>
                                     <dd>@for ( o of t.optionOwners; track o ) { <nz-tag>{{ displayName( o ) }}</nz-tag> }</dd>
