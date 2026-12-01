@@ -13,7 +13,7 @@ namespace CK.Configurator.Catalog.Worker;
 /// <summary>
 /// Reads what an assembly declares for the configurator.
 /// <para>
-/// The attributes of CK.AppBuilder.Abstractions (the configurable types, the configuration declarations) are known
+/// The attributes of CK.Abstractions (the configurable types, the configuration declarations) are known
 /// types; the topology is read by <see cref="ResPackageRelationReader"/> (the rules and the checks of the ResourceSpace).
 /// The others are read by their name: the ones of the packages that the analyzer doesn't reference (CK.TypeScript's
 /// <c>[TypeScriptPackage]</c>, CK.Cris' commands) and <c>[PartyClientFact]</c> (an older profile has it in
