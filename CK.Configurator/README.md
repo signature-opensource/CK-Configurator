@@ -8,9 +8,10 @@ the catalogs of [CK.Configurator.Catalog](../CK.Configurator.Catalog/README.md).
   `OpenedCatalog.GetServerAsync` starts its worker server on the first request that needs it (a closure). The workers
   stop when the service is disposed. `ConfiguratorCatalogService.GetWorldsAsync`, `ConfiguratorCatalogService.GetBranchesAsync` and
   `ConfiguratorCatalogService.GetProfilesAsync` list what a World published (the profiles read are kept in the
-  `profiles` folder of the cache). It is the singleton "Configurator" of the App: its section, `"Singletons:Configurator"`
-  (the same path in the App's `ckonf.json` and in the host's configuration), is read at start:
-  `"Singletons": { "Configurator": { "CacheRoot": "...", "AnalyzerProject": "CK.Configurator.Catalog.Worker/CK.Configurator.Catalog.Worker.csproj" } }`.
+  `profiles` folder of the cache). Its configuration is `ConfiguratorConfiguration`, the "Configurator" configurable
+  singleton of the App: its section is the root key `"Configurator"` (in the App's `ckonf.json` and in the host's
+  configuration), and the service receives it configured:
+  `"Configurator": { "CacheRoot": "...", "AnalyzerProject": "CK.Configurator.Catalog.Worker/CK.Configurator.Catalog.Worker.csproj" }`.
   The cache defaults to `CatalogCache.DefaultRoot`; the analyzer (`ConfiguratorCatalogService.Analyzer`) defaults to
   the CK.Configurator.Catalog.Worker package of the version of CK.Configurator.Catalog: a development build (the zero
   version) configures the worker project (absolute or relative to the folder of the development solution).
@@ -51,17 +52,19 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
   writes it: an edit). When it is opened (`ConfiguratorCatalogService.TryGetOpened`: the editor never opens a catalog,
   this takes a minute), [`ConfigurationChecker`](Editor/ConfigurationChecker.cs) types the properties (their role: a
   AppContext, a configurable real object, an App, a singleton, a party, a party feature, a client, a client feature, an option) and
-  checks the document statically, with the rules of the build: the root keys, the keys of an AppContext and the root
-  keys of an App (its structural keys and the sections of the host that the packages declare with
-  `[assembly: ConfigurationAnchor]`, a role "HostSection": another key is a warning, and a key named like a singleton
-  too: its section belongs under `"Singletons"`), the singletons of an App (its `"Singletons"`: known by the catalog,
-  `true` or a section checked against the schema of their model, never `false`), the configurable real objects of an
-  AppContext (its `"RealObjects"`, a role "RealObject": known by the catalog, `true` or a section, never `false`; the
-  configurator never guesses the most specialized type, the catalog holds every package and not the type set of the
-  AppContext: the keys of the type that declares `[ConfigurableRealObject]` are checked strictly against its schema, a
-  key that only a specialization has is a warning that names it and its package, "valid only if the AppContext holds
-  it", its value checked against the schema of the specialization, a key in none is an error; `"RealObjects"` in an App
-  is an error), the configurable types known by the catalog (a key of a party that is no feature is a warning: the
+  checks the document statically, with the rules of the build: the root keys, the keys of an AppContext (its
+  structural keys, published by the App builder: `AppContextConfiguration.StructuralKeys`; its other keys are its
+  configurable real objects, by their name, a role "RealObject"; one that the catalog doesn't know is a warning) and
+  the root keys of an App (its structural keys, `AppContextConfiguration.AppStructuralKeys` and the ones of its party;
+  its configurable singletons, by their name, a role "Singleton"; the sections of the host that the packages declare
+  with `[assembly: ConfigurationAnchor]`, a role "HostSection"; another key is a warning: the build doesn't judge it,
+  the host reads it). A configurable real object and a configurable singleton have no activation (`true` or a section
+  checked against the schema of their model, never `false`); a real object in an App and a singleton in an AppContext
+  are errors. The configurator never guesses the most specialized type (the catalog holds every package and not the
+  type set of an App): the keys of the type that declares the name are checked strictly against its schema, a key that
+  only specializations have is a warning that names them and their packages, "valid only if the AppContext holds it"
+  (the App, for a singleton), its value is checked against the schema of each of them (an error when none accepts it),
+  a key in none is an error. Then the configurable types known by the catalog (a key of a party that is no feature is a warning: the
   build leaves it to the run time), an option under another owner, a configurable type that is not `true`, `false` or a
   section, `false` on an opt-in type of a local party or a client (redundant, a warning, unless it turns off a
   declaration of a `"Defaults"` above), the syntax of `"$LOCK"`, `"$PER_DEPLOYMENT"` and `{ "$SECRET": "..." }`, a secret written as a

@@ -56,7 +56,7 @@ public class ConfiguratorDeploymentTests
 
     const string _local = "AppContexts:App:App:Local";
 
-    static ConfiguratorEditorService CreateEditor() => new( new ConfiguratorCatalogService( new ConfigurationBuilder().Build() ) );
+    static ConfiguratorEditorService CreateEditor() => new( new ConfiguratorCatalogService( new ConfiguratorConfiguration() ) );
 
     static string CreateSolution( string name, params (string Name, string Text)[] deployments )
     {
@@ -125,8 +125,8 @@ public class ConfiguratorDeploymentTests
         s.Nodes.Single( n => n.Path == "Domain" ).Origin.ShouldBe( "Deployment" );
         s = await editor.SetValueAsync( TestHelper.Monitor, "#Production", _local + ":HttpEndpoint:Limit", "20" );
         s.Nodes.Single( n => n.Path == _local + ":HttpEndpoint:Limit" ).ShouldSatisfyAllConditions( n => n.Value.ShouldBe( "20" ), n => n.Origin.ShouldBe( "Deployment" ) );
-        s = await editor.AddPropertyAsync( TestHelper.Monitor, "#Production", "AppContexts:App:App", "Singletons", "{ \"Globalization\": true }" );
-        s.Nodes.Single( n => n.Path == "AppContexts:App:App:Singletons:Globalization" ).Origin.ShouldBe( "Deployment" );
+        s = await editor.AddPropertyAsync( TestHelper.Monitor, "#Production", "AppContexts:App:App", "Globalization", "{ \"ActiveCultures\": \"fr\" }" );
+        s.Nodes.Single( n => n.Path == "AppContexts:App:App:Globalization:ActiveCultures" ).Origin.ShouldBe( "Deployment" );
         await Should.ThrowAsync<CKException>( () => editor.AddPropertyAsync( TestHelper.Monitor, "#Production", "", "Domain", "1" ) );
         // The central document is unchanged.
         (await editor.GetStateAsync()).Nodes.Single( n => n.Path == "Domain" ).Value.ShouldBe( "\"CK\"" );
@@ -134,8 +134,8 @@ public class ConfiguratorDeploymentTests
         // "Remove here": a null for an inherited property, a removal for one that only the overlay writes.
         s = await editor.RemovePropertyAsync( TestHelper.Monitor, "#Production", _local + ":HttpEndpoint:Limit" );
         s.Nodes.Single( n => n.Path == _local + ":HttpEndpoint:Limit" ).Origin.ShouldBe( "Removed" );
-        s = await editor.RemovePropertyAsync( TestHelper.Monitor, "#Production", "AppContexts:App:App:Singletons" );
-        s.Nodes.ShouldNotContain( n => n.Name == "Singletons" );
+        s = await editor.RemovePropertyAsync( TestHelper.Monitor, "#Production", "AppContexts:App:App:Globalization" );
+        s.Nodes.ShouldNotContain( n => n.Name == "Globalization" );
 
         // Revert: the inherited value again; the objects that become empty "{}" are removed when an object is inherited.
         s = await editor.RevertPropertyAsync( TestHelper.Monitor, "#Production", _local + ":HttpEndpoint:Limit" );

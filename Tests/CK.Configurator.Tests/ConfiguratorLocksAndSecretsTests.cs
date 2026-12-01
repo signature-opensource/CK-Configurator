@@ -37,7 +37,7 @@ public class ConfiguratorLocksAndSecretsTests
     const string _app = "AppContexts:App:App";
     const string _local = _app + ":Local";
 
-    static ConfiguratorEditorService CreateEditor() => new( new ConfiguratorCatalogService( new ConfigurationBuilder().Build() ) );
+    static ConfiguratorEditorService CreateEditor() => new( new ConfiguratorCatalogService( new ConfiguratorConfiguration() ) );
 
     static string CreateSolution( string name, string? production = null )
     {
@@ -130,7 +130,7 @@ public class ConfiguratorLocksAndSecretsTests
             {
               "AppContexts": {
                 "App": {
-                  "RealObjects": { "SqlServer": { "DefaultDatabaseConnectionString": "Server=.;Database=Db" } },
+                  "SqlServer": { "DefaultDatabaseConnectionString": "Server=.;Database=Db" },
                   "App": {}
                 }
               }
@@ -138,11 +138,11 @@ public class ConfiguratorLocksAndSecretsTests
             """ );
         var editor = CreateEditor();
         await editor.OpenAsync( TestHelper.Monitor, folder );
-        const string section = "AppContexts:App:RealObjects:SqlServer";
+        const string section = "AppContexts:App:SqlServer";
         var s = await editor.LockPropertyAsync( TestHelper.Monitor, null, section + ":DefaultDatabaseConnectionString", "Compile" );
         s.Nodes.Single( n => n.Path == section + ":$LOCK:DefaultDatabaseConnectionString" ).Value.ShouldBe( "\"Compile\"" );
-        // "RealObjects" itself is in no App and in no real object.
-        (await Should.ThrowAsync<CKException>( () => editor.LockPropertyAsync( TestHelper.Monitor, null, "AppContexts:App:RealObjects", "Compile" ) ))
+        // The section itself is in no App and in no real object: its values are locked, not the section.
+        (await Should.ThrowAsync<CKException>( () => editor.LockPropertyAsync( TestHelper.Monitor, null, section, "Compile" ) ))
             .Message.ShouldContain( "can't be locked" );
     }
 

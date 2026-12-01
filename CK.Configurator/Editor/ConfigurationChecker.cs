@@ -1,4 +1,5 @@
 using CK.Configurator.Catalog;
+using CK.Setup;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -15,24 +16,27 @@ namespace CK.Configurator;
 ///   <item>
 ///   The structure: the root keys (<c>$schema</c>, <c>$configurator</c>, <c>Deployment</c>, <c>Domain</c>,
 ///   <c>GlobalDomainPrefix</c>, <c>AppContexts</c>, <c>Defaults</c> and the keys that the packages declare:
-///   <c>[assembly: CentralConfigurationKey]</c>), the keys of an AppContext (<c>RootPath</c>, <c>App</c>, <c>Apps</c>,
-///   <c>RealObjects</c>), the levels of an App (<c>Singletons</c>, <c>Local</c>, <c>Defaults</c>), the root keys of an App (its
-///   structural keys and the sections of the host that the packages declare, <c>[assembly: ConfigurationAnchor]</c>:
-///   another key is a warning, a key named like a singleton too: its section belongs under <c>Singletons</c>).
+///   <c>[assembly: CentralConfigurationKey]</c>), the keys of an AppContext (its structural keys, <c>RootPath</c>,
+///   <c>App</c> and <c>Apps</c>: <see cref="AppContextConfiguration.StructuralKeys"/>; its other keys are its
+///   configurable real objects, by their name), the levels of an App (<c>Local</c>, <c>Defaults</c>), the root keys of an
+///   App (its structural keys: <see cref="AppContextConfiguration.AppStructuralKeys"/> and the ones of its party; its
+///   configurable singletons, by their name; the sections of the host that the packages declare,
+///   <c>[assembly: ConfigurationAnchor]</c>). Another root key of an App is a warning: the build doesn't judge it, the
+///   host reads it.
 ///   </item>
 ///   <item>
-///   The singletons of an App (<c>[ConfigurationSection]</c>, in its <c>"Singletons"</c>) must be known by the catalog
-///   (a warning); a singleton is <c>true</c> or a section (it has no activation: <c>false</c> is an error), checked
-///   against the schema of its model.
+///   The configurable real objects of an AppContext (<c>[ConfigurableRealObject]</c>: a root key of the AppContext) and
+///   the configurable singletons of an App (<c>[ConfigurableSingleton]</c>: a root key of the App) have no activation:
+///   <c>true</c> or a section, <c>false</c> is an error. A root key of an AppContext that is no real object of the
+///   catalog is a warning (the build refuses it unless a package of the AppContext declares it); a real object in an App
+///   and a singleton in an AppContext are errors.
 ///   </item>
 ///   <item>
-///   The configurable real objects of an AppContext (<c>[ConfigurableRealObject]</c>, in its <c>"RealObjects"</c>) must
-///   be known by the catalog (a warning); a real object is <c>true</c> or a section (it has no activation: <c>false</c> is
-///   an error). The configurator never guesses the most specialized type (the catalog holds every package, not the type
-///   set of the AppContext): the keys of the type that declares it are checked strictly against its schema, a key that
-///   exists only in a specialization is a warning that names the specialization and its package ("valid only if the
-///   AppContext holds it", its value checked against the schema of the specialization), a key in none is an error.
-///   <c>"RealObjects"</c> in an App is an error: the AppContext configures them for all its Apps.
+///   The configurator never guesses the most specialized type of a real object or of a singleton (the catalog holds every
+///   package, not the type set of an App): the keys of the type that declares the name are checked strictly against its
+///   schema; a key that exists only in specializations is a warning that names them and their packages ("valid only if
+///   the AppContext holds it"), its value is checked against the schema of each of them (an error when none accepts
+///   it); a key in none is an error.
 ///   </item>
 ///   <item>
 ///   The configurable types: a party feature, a client feature and their options must be
@@ -58,15 +62,13 @@ public static class ConfigurationChecker
 {
     // "$PER_DEPLOYMENT" markers are accepted on any object (CentralDeployment.PerDeploymentKey).
     static readonly HashSet<string> _rootKeys = new( StringComparer.OrdinalIgnoreCase ) { "$schema", "$configurator", "$PER_DEPLOYMENT", "Deployment", "AppContexts", "Defaults" };
-    static readonly HashSet<string> _appContextKeys = new( StringComparer.OrdinalIgnoreCase ) { "RootPath", "App", "Apps", "RealObjects", "$schema", "$PER_DEPLOYMENT" };
     static readonly HashSet<string> _partyKeys = new( StringComparer.OrdinalIgnoreCase ) { "PublicUrl", "Assemblies", "DefaultAssembly" };
-    // The structural keys of an App: the App builder's (its compile time keys, the fleet), the root keys of its party
-    // (CK.AppIdentity's StructuralKeys) and its "Singletons" (the sections of its singletons, [ConfigurationSection]). The
-    // other root keys of an App are the host sections that the packages declare ([assembly: ConfigurationAnchor]).
-    static readonly HashSet<string> _appKeys = new( StringComparer.OrdinalIgnoreCase )
+    // The root keys of the party of an App (CK.AppIdentity's StructuralKeys). The structural keys of an AppContext and
+    // of an App are the App builder's (AppContextConfiguration.StructuralKeys and AppStructuralKeys: published once).
+    // The other root keys of an App are its configurable singletons, by their name, and the host sections that the
+    // packages declare ([assembly: ConfigurationAnchor]).
+    static readonly HashSet<string> _appPartyKeys = new( StringComparer.OrdinalIgnoreCase )
     {
-        "Name", "Types", "ExcludedTypes", "Assemblies", "DiscoverAssembliesFromPath", "CompileOption", "GenerateSourceFiles",
-        "AppProject", "HostProject", "Singletons", "InstanceCount", "Instances", "MaxInstanceCount",
         "FullName", "DomainName", "PartyName", "EnvironmentName", "Parties", "Local", "Defaults",
         "StoreRootPath", "TrashBinRetention", "StrictConfigurationMode"
     };
@@ -96,9 +98,8 @@ public static class ConfigurationChecker
         readonly Dictionary<string, List<EditorNodeData>> _children = new( StringComparer.OrdinalIgnoreCase );
         readonly Dictionary<string, EditorNodeData> _byPath = new( StringComparer.OrdinalIgnoreCase );
         readonly HashSet<string> _centralKeys;
-        // The host sections ([assembly: ConfigurationAnchor]) and the singletons by their section ([ConfigurationSection]).
+        // The host sections ([assembly: ConfigurationAnchor]).
         readonly HashSet<string> _hostSections;
-        readonly Dictionary<string, TypeAnalysis> _singletons;
         readonly bool _isDeployment;
         public readonly Dictionary<string, (string Role, string? TypeName)> Roles = new( StringComparer.OrdinalIgnoreCase );
         public readonly List<EditorProblemData> Problems = new();
@@ -123,11 +124,6 @@ public static class ConfigurationChecker
                                                 StringComparer.OrdinalIgnoreCase );
             _hostSections = new HashSet<string>( catalog.Packages.SelectMany( p => p.Assemblies ).SelectMany( a => a.HostSections ).Select( s => s.Name ),
                                                  StringComparer.OrdinalIgnoreCase );
-            _singletons = new Dictionary<string, TypeAnalysis>( StringComparer.OrdinalIgnoreCase );
-            foreach( var t in catalog.Packages.SelectMany( p => p.Assemblies ).SelectMany( a => a.Types ) )
-            {
-                if( t.Section != null ) _singletons.TryAdd( t.Section, t );
-            }
         }
 
         static string ParentPath( string path )
@@ -194,11 +190,20 @@ public static class ConfigurationChecker
                 }
                 foreach( var k in Children( b.Path ) )
                 {
-                    if( k.Name.Equals( "RealObjects", StringComparison.OrdinalIgnoreCase ) ) CheckRealObjects( k );
-                    else if( k.Name.Equals( "App", StringComparison.OrdinalIgnoreCase ) ) CheckApp( k );
-                    else if( !_appContextKeys.Contains( k.Name ) )
+                    if( k.Name.Equals( "App", StringComparison.OrdinalIgnoreCase ) ) CheckApp( k );
+                    else if( k.Name.StartsWith( '$' ) || AppContextConfiguration.StructuralKeys.Contains( k.Name ) ) continue;
+                    // Another key is a configurable real object, by its name.
+                    else if( _catalog.FindRealObject( k.Name )?.Type is { } realObject )
                     {
-                        Error( k.Path, $"Unknown key '{k.Name}' in the AppContext '{b.Name}': its keys are RootPath, App (or Apps) and RealObjects." );
+                        CheckWithoutActivation( k, realObject, "RealObject", "real object", _catalog.FindRealObjectSpecializations( realObject.RealObject! ) );
+                    }
+                    else if( _catalog.FindSingleton( k.Name ) != null )
+                    {
+                        Error( k.Path, $"'{k.Name}' is a configurable singleton: it is configured by an App (its root key \"{k.Name}\"), not by the AppContext." );
+                    }
+                    else
+                    {
+                        Warn( k.Path, $"Unknown key '{k.Name}' in the AppContext '{b.Name}': its keys are RootPath, App (or Apps) and its configurable real objects, and '{k.Name}' is not a configurable real object of the catalog (the build refuses it unless a package of the AppContext declares it)." );
                     }
                 }
             }
@@ -209,96 +214,63 @@ public static class ConfigurationChecker
             Roles[app.Path] = ("App", null);
             foreach( var k in Children( app.Path ) )
             {
-                if( k.Name.Equals( "Singletons", StringComparison.OrdinalIgnoreCase ) ) CheckSingletons( k );
-                else if( k.Name.Equals( "RealObjects", StringComparison.OrdinalIgnoreCase ) )
-                {
-                    Error( k.Path, "The configurable real objects are configured by the AppContext (its \"RealObjects\"), for all its Apps: not by an App." );
-                }
-                else if( k.Name.Equals( "Local", StringComparison.OrdinalIgnoreCase ) ) CheckParty( k, "Party", isLocal: true );
+                if( k.Name.Equals( "Local", StringComparison.OrdinalIgnoreCase ) ) CheckParty( k, "Party", isLocal: true );
                 else if( k.Name.Equals( "Defaults", StringComparison.OrdinalIgnoreCase ) ) CheckParty( k, "PartyDefaults", isLocal: false );
-                else if( _hostSections.Contains( k.Name ) ) Roles[k.Path] = ("HostSection", null);
-                else if( k.Name.StartsWith( '$' ) || _appKeys.Contains( k.Name ) ) continue;
-                else if( _singletons.ContainsKey( k.Name ) )
+                else if( k.Name.StartsWith( '$' ) || AppContextConfiguration.AppStructuralKeys.Contains( k.Name ) || _appPartyKeys.Contains( k.Name ) ) continue;
+                // A configurable singleton, by its name.
+                else if( _catalog.FindSingleton( k.Name )?.Type is { } singleton )
                 {
-                    Warn( k.Path, $"'{k.Name}' is a singleton: its section belongs under \"Singletons\" (\"Singletons:{k.Name}\"), not at the root of the App." );
+                    CheckWithoutActivation( k, singleton, "Singleton", "singleton", _catalog.FindSingletonSpecializations( singleton.Singleton! ) );
                 }
+                else if( _catalog.FindRealObject( k.Name ) != null )
+                {
+                    Error( k.Path, $"'{k.Name}' is a configurable real object: it is configured by the AppContext (its root key \"{k.Name}\"), for all its Apps, not by an App." );
+                }
+                else if( _hostSections.Contains( k.Name ) ) Roles[k.Path] = ("HostSection", null);
                 else
                 {
-                    Warn( k.Path, $"Unknown key '{k.Name}' of the App: no package of the catalog declares it (a section of the host is declared by [assembly: ConfigurationAnchor])." );
+                    Warn( k.Path, $"Unknown key '{k.Name}' of the App: no package of the catalog declares it (a configurable singleton, or a section of the host declared by [assembly: ConfigurationAnchor]). The build doesn't judge it: the host reads it." );
                 }
             }
         }
 
-        // The singletons of an App: their sections, keyed by their name ([ConfigurationSection]). A singleton has no
-        // activation (it applies in every App whose type set holds it): true or a section, never false.
-        void CheckSingletons( EditorNodeData singletons )
+        // A configurable real object (a root key of an AppContext) or a configurable singleton (a root key of an App,
+        // or of the central "Defaults:App"): it has no activation (it applies when its type is there), it is true or a
+        // section, never false.
+        void CheckWithoutActivation( EditorNodeData n,
+                                     TypeAnalysis declaring,
+                                     string role,
+                                     string kind,
+                                     IReadOnlyList<(PackageAnalysis Package, TypeAnalysis Type)> specializations )
         {
-            if( singletons.Kind != "Object" )
+            var name = declaring.Configurable?.Name ?? n.Name;
+            Roles[n.Path] = (role, name);
+            if( n.Kind == "Boolean" && n.Value == "true" ) return;
+            if( n.Kind != "Object" )
             {
-                Error( singletons.Path, "\"Singletons\" must be an object: the singletons are keyed by their section name." );
+                Error( n.Path, $"The {kind} '{n.Name}' must be true or a section: it has no activation (it applies when {(role == "RealObject" ? "an App" : "the App")} contains it)." );
                 return;
             }
-            foreach( var s in Children( singletons.Path ) )
-            {
-                if( s.Name.StartsWith( '$' ) ) continue;
-                if( !_singletons.TryGetValue( s.Name, out var t ) )
-                {
-                    Warn( s.Path, $"'{s.Name}' is not a singleton of the catalog." );
-                    continue;
-                }
-                Roles[s.Path] = ("Singleton", s.Name);
-                if( s.Kind == "Boolean" && s.Value == "true" ) continue;
-                if( s.Kind != "Object" )
-                {
-                    Error( s.Path, $"The singleton '{s.Name}' must be true or a section: it has no activation (it applies in every App that contains it)." );
-                    continue;
-                }
-                if( t.ConfigurationSchema != null )
-                {
-                    bool isDefaults = s.Path.StartsWith( "Defaults:", StringComparison.OrdinalIgnoreCase );
-                    new SchemaChecker( Children, p => _byPath.GetValueOrDefault( p ), Error )
-                        .Check( s, t.ConfigurationSchema, s.Name, new HashSet<string>( StringComparer.OrdinalIgnoreCase ), checkRequired: !isDefaults, isDefaults );
-                }
-            }
+            if( declaring.ConfigurationSchema != null ) CheckKeys( n, declaring, name, role, kind, specializations );
         }
 
-        // The configurable real objects of an AppContext, keyed by their name ([ConfigurableRealObject]). A real object has
-        // no activation (it applies when an App contains it): true or a section, never false.
-        void CheckRealObjects( EditorNodeData realObjects )
+        // The keys of a real object or of a singleton: the keys of the type that declares it are checked strictly; a key
+        // that only specializations have is a warning that names them (valid only if the AppContext, or the App, holds
+        // one of them), its value is checked against the schema of each of them: an error when none accepts it. A key in
+        // none is an error (an unknown key of the declaring type).
+        void CheckKeys( EditorNodeData r,
+                        TypeAnalysis declaring,
+                        string name,
+                        string role,
+                        string kind,
+                        IReadOnlyList<(PackageAnalysis Package, TypeAnalysis Type)> specializations )
         {
-            if( realObjects.Kind != "Object" )
-            {
-                Error( realObjects.Path, "\"RealObjects\" must be an object: the configurable real objects are keyed by their name." );
-                return;
-            }
-            foreach( var r in Children( realObjects.Path ) )
-            {
-                if( r.Name.StartsWith( '$' ) ) continue;
-                if( _catalog.FindRealObject( r.Name )?.Type is not { } t )
-                {
-                    Warn( r.Path, $"'{r.Name}' is not a configurable real object of the catalog." );
-                    continue;
-                }
-                Roles[r.Path] = ("RealObject", t.RealObject);
-                if( r.Kind == "Boolean" && r.Value == "true" ) continue;
-                if( r.Kind != "Object" )
-                {
-                    Error( r.Path, $"The real object '{r.Name}' must be true or a section: it has no activation (it applies when an App contains it)." );
-                    continue;
-                }
-                if( t.ConfigurationSchema != null ) CheckRealObjectKeys( r, t );
-            }
-        }
-
-        // The keys of a real object: the keys of the type that declares it are checked strictly; a key that only
-        // specializations have is a warning that names them (valid only if the AppContext holds one of them), its value
-        // checked against the schema of the first one; a key in none is an error (an unknown key of the declaring type).
-        void CheckRealObjectKeys( EditorNodeData r, TypeAnalysis declaring )
-        {
-            var name = declaring.RealObject!;
+            var holder = role == "RealObject" ? "AppContext" : "App";
+            // The central defaults of the Apps ("Defaults:App"): the required keys are checked in the Apps.
+            bool isDefaults = r.Path.StartsWith( "Defaults:", StringComparison.OrdinalIgnoreCase );
             var declared = SchemaChecker.PropertyNames( declaring.ConfigurationSchema );
             var byKey = new Dictionary<string, List<(PackageAnalysis Package, TypeAnalysis Type)>>( StringComparer.OrdinalIgnoreCase );
-            foreach( var s in _catalog.FindRealObjectSpecializations( name ) )
+            foreach( var s in specializations )
             {
                 foreach( var k in SchemaChecker.PropertyNames( s.Type.ConfigurationSchema ) )
                 {
@@ -310,18 +282,39 @@ public static class ConfigurationChecker
             var keys = Children( r.Path ).Where( c => !c.Name.StartsWith( '$' ) ).Select( c => c.Name ).ToHashSet( StringComparer.OrdinalIgnoreCase );
             var ofSpecializations = keys.Where( byKey.ContainsKey ).ToHashSet( StringComparer.OrdinalIgnoreCase );
             new SchemaChecker( Children, p => _byPath.GetValueOrDefault( p ), Error )
-                .Check( r, declaring.ConfigurationSchema!, name, ofSpecializations, checkRequired: true, isDefaults: false );
+                .Check( r, declaring.ConfigurationSchema!, name, ofSpecializations, checkRequired: !isDefaults, isDefaults );
             foreach( var c in Children( r.Path ).Where( c => ofSpecializations.Contains( c.Name ) ) )
             {
                 var owners = byKey[c.Name];
                 var holders = string.Join( ", ", owners.Select( o => $"'{o.Type.CSharpName}' (package '{o.Package.PackageId}')" ) );
                 Warn( c.Path, owners.Count == 1
-                                ? $"'{c.Name}' is a key of {holders}, a specialization of the real object '{name}': valid only if the AppContext holds '{owners[0].Type.CSharpName}'."
-                                : $"'{c.Name}' is a key of {holders}, specializations of the real object '{name}': valid only if the AppContext holds one of them." );
-                // Its value, with the schema of a specialization that has it (the other keys are left to the first check).
+                                ? $"'{c.Name}' is a key of {holders}, a specialization of the {kind} '{name}': valid only if the {holder} holds '{owners[0].Type.CSharpName}'."
+                                : $"'{c.Name}' is a key of {holders}, specializations of the {kind} '{name}': valid only if the {holder} holds one of them." );
+                // Its value, with the schema of each specialization that has it (the other keys are left to the first
+                // check): the configurator can't know which one is held, the value is wrong when none accepts it.
                 var others = keys.Where( k => !k.Equals( c.Name, StringComparison.OrdinalIgnoreCase ) ).ToHashSet( StringComparer.OrdinalIgnoreCase );
-                new SchemaChecker( Children, p => _byPath.GetValueOrDefault( p ), Error )
-                    .Check( r, owners[0].Type.ConfigurationSchema!, name, others, checkRequired: false, isDefaults: false );
+                List<(string Path, string Message)>? refused = null;
+                foreach( var o in owners )
+                {
+                    var errors = new List<(string Path, string Message)>();
+                    new SchemaChecker( Children, p => _byPath.GetValueOrDefault( p ), ( path, message ) => errors.Add( (path, message) ) )
+                        .Check( r, o.Type.ConfigurationSchema!, name, others, checkRequired: false, isDefaults );
+                    if( errors.Count == 0 )
+                    {
+                        refused = null;
+                        break;
+                    }
+                    refused ??= errors;
+                }
+                if( refused != null )
+                {
+                    foreach( var (path, message) in refused )
+                    {
+                        Error( path, owners.Count == 1
+                                        ? message
+                                        : $"{message} No specialization that declares '{c.Name}' accepts this value (checked first with '{owners[0].Type.CSharpName}')." );
+                    }
+                }
             }
         }
 
@@ -654,15 +647,14 @@ public static class ConfigurationChecker
         }
 
         // The objects where a "$LOCK" can be (AppContextConfiguration): in an App ("AppContexts:{b}:App", "AppContexts:{b}:Apps",
-        // "Defaults:App") or in the configurable real objects ("AppContexts:{b}:RealObjects").
+        // "Defaults:App"), in the section of a configurable real object ("AppContexts:{b}:{realObject}") or at the root
+        // of an AppContext ("AppContexts:{b}": its patterns then start with the name of a configurable real object).
         static bool IsLockable( string objectPath )
         {
             var s = objectPath.Split( ':' );
             if( s.Length >= 2 && s[0].Equals( "Defaults", StringComparison.OrdinalIgnoreCase ) && s[1].Equals( "App", StringComparison.OrdinalIgnoreCase ) ) return true;
-            if( s.Length < 3 || !s[0].Equals( "AppContexts", StringComparison.OrdinalIgnoreCase ) ) return false;
-            return s[2].Equals( "App", StringComparison.OrdinalIgnoreCase )
-                   || s[2].Equals( "Apps", StringComparison.OrdinalIgnoreCase )
-                   || s[2].Equals( "RealObjects", StringComparison.OrdinalIgnoreCase );
+            if( s.Length < 2 || !s[0].Equals( "AppContexts", StringComparison.OrdinalIgnoreCase ) ) return false;
+            return s.Length == 2 || !s[2].Equals( CentralConfiguration.RootPathKey, StringComparison.OrdinalIgnoreCase );
         }
 
         static bool IsStringArray( string json )

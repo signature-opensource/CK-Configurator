@@ -21,72 +21,51 @@ namespace CK.Configurator;
 /// listed by <see cref="GetBranchesAsync"/> and <see cref="GetProfilesAsync"/> (the profiles read are kept in the
 /// "profiles" folder of the <see cref="Cache"/>).
 /// <para>
-/// It is the singleton "Configurator" of the App: its section <c>"Singletons:Configurator"</c> is read at start,
-/// <c>"Singletons": { "Configurator": { "CacheRoot": "...", "AnalyzerProject": "..." } }</c> (see <see cref="CacheRoot"/>
-/// and <see cref="AnalyzerProject"/>).
+/// Its configuration is the <see cref="ConfiguratorConfiguration"/> (the "Configurator" configurable singleton of the
+/// App): the root of its cache and the analyzer of its workers.
 /// </para>
 /// </summary>
-[ConfigurationSection( "Configurator" )]
+[AlsoRegisterType<ConfiguratorConfiguration>]
 public sealed class ConfiguratorCatalogService : ISingletonAutoService, IAsyncDisposable
 {
     readonly SemaphoreSlim _gate;
     // Written under the gate, read without it (TryGetOpened).
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, OpenedCatalog> _catalogs;
-    CatalogCache _cache;
-    CatalogSources _sources;
-    AnalyzerReference? _analyzer;
+    readonly CatalogCache _cache;
+    readonly CatalogSources _sources;
+    readonly AnalyzerReference? _analyzer;
 
     /// <summary>
-    /// Initializes the service from its "Singletons:Configurator" section.
+    /// Initializes the service with its configuration.
     /// </summary>
-    /// <param name="configuration">The configuration of the application.</param>
-    public ConfiguratorCatalogService( IConfiguration configuration )
+    /// <param name="configuration">The "Configurator" configurable singleton of the App.</param>
+    public ConfiguratorCatalogService( ConfiguratorConfiguration configuration )
     {
+        Throw.CheckNotNullArgument( configuration );
         _gate = new SemaphoreSlim( 1, 1 );
         _catalogs = new System.Collections.Concurrent.ConcurrentDictionary<string, OpenedCatalog>( StringComparer.OrdinalIgnoreCase );
-        var section = configuration.GetSection( "Singletons:Configurator" );
-        CacheRoot = section["CacheRoot"];
-        AnalyzerProject = section["AnalyzerProject"];
-        _cache = new CatalogCache( CacheRoot ?? CatalogCache.DefaultRoot );
+        _cache = new CatalogCache( configuration.CacheRoot ?? CatalogCache.DefaultRoot );
         _sources = CreateSources( _cache );
-        if( AnalyzerProject != null )
+        if( configuration.AnalyzerProject != null )
         {
             // Relative to the solution of the development (the solution of CK-Configurator).
-            var path = Path.IsPathRooted( AnalyzerProject ) || LocalDevSolution.SolutionFolder.IsEmptyPath
-                        ? AnalyzerProject
-                        : Path.Combine( LocalDevSolution.SolutionFolder, AnalyzerProject );
+            var path = Path.IsPathRooted( configuration.AnalyzerProject ) || LocalDevSolution.SolutionFolder.IsEmptyPath
+                        ? configuration.AnalyzerProject
+                        : Path.Combine( LocalDevSolution.SolutionFolder, configuration.AnalyzerProject );
             _analyzer = AnalyzerReference.FromProject( path );
         }
-    }
-
-    /// <summary>
-    /// Gets the configured root of the cache of the analyses ("Singletons:Configurator:CacheRoot"). When null,
-    /// <see cref="CatalogCache.DefaultRoot"/> is used.
-    /// </summary>
-    public string? CacheRoot { get; }
-
-    /// <summary>
-    /// Gets the configured analyzer project ("Singletons:Configurator:AnalyzerProject": the path of the CK.Configurator.Catalog.Worker
-    /// project, absolute or relative to the folder of the development solution). A development build of the configurator
-    /// (the zero version: there is no worker package of its version) sets it.
-    /// </summary>
-    public string? AnalyzerProject { get; }
-
-    /// <summary>
-    /// Gets or sets the cache of the analyses (the workers of the sources are in its "sources" folder, the profiles read
-    /// in its "profiles" folder). Set by the host before the first catalog is opened.
-    /// </summary>
-    public CatalogCache Cache
-    {
-        get => _cache;
-        set
+        else
         {
-            ArgumentNullException.ThrowIfNull( value );
-            _sources.Dispose();
-            _sources = CreateSources( value );
-            _cache = value;
+            _analyzer = GetDefaultAnalyzer();
         }
     }
+
+    /// <summary>
+    /// Gets the cache of the analyses (the workers of the sources are in its "sources" folder, the profiles read in its
+    /// "profiles" folder): its root is the configured <see cref="ConfiguratorConfiguration.CacheRoot"/>, otherwise
+    /// <see cref="CatalogCache.DefaultRoot"/>.
+    /// </summary>
+    public CatalogCache Cache => _cache;
 
     static CatalogSources CreateSources( CatalogCache cache ) => new CatalogSources( cacheFolder: Path.Combine( cache.Root, "profiles" ) );
 
@@ -153,15 +132,12 @@ public sealed class ConfiguratorCatalogService : ISingletonAutoService, IAsyncDi
     }
 
     /// <summary>
-    /// Gets or sets how the workers reference the analyzer. Defaults to the CK.Configurator.Catalog.Worker package of
-    /// the version of CK.Configurator.Catalog: a development build (the zero version) must set it (to the worker
-    /// project, see <see cref="AnalyzerReference.FromProject(string)"/>).
+    /// Gets how the workers reference the analyzer: the configured <see cref="ConfiguratorConfiguration.AnalyzerProject"/>
+    /// (see <see cref="AnalyzerReference.FromProject(string)"/>), otherwise the CK.Configurator.Catalog.Worker package of
+    /// the version of CK.Configurator.Catalog. Null for a development build (the zero version) that doesn't configure
+    /// its analyzer project.
     /// </summary>
-    public AnalyzerReference? Analyzer
-    {
-        get => _analyzer ??= GetDefaultAnalyzer();
-        set => _analyzer = value;
-    }
+    public AnalyzerReference? Analyzer => _analyzer;
 
     static AnalyzerReference? GetDefaultAnalyzer()
     {
@@ -312,7 +288,7 @@ public sealed class ConfiguratorCatalogService : ISingletonAutoService, IAsyncDi
         }
         if( fallback == null )
         {
-            monitor.Error( "The analyzer of the workers is unknown (a development build): ConfiguratorCatalogService.Analyzer must be set." );
+            monitor.Error( "The analyzer of the workers is unknown (a development build): \"Configurator\": { \"AnalyzerProject\": \"...\" } must configure it (ConfiguratorConfiguration.AnalyzerProject)." );
             return null;
         }
         return await CatalogWorker.AnalyzeAsync( monitor, source, _cache, workerFolder, fallback, cancel ).ConfigureAwait( false )

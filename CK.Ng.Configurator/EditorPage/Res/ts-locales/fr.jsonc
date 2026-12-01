@@ -29,7 +29,7 @@
     "CK.Configurator.Editor.OptOut": "opt-out",
     "CK.Configurator.Editor.NoActivation": "sans activation",
     "CK.Configurator.Editor.Specializations": "Les clés de ses spécialisations",
-    "CK.Configurator.Editor.SpecializationsNote": "Une clé d'une spécialisation n'est valide que si l'AppContext contient la spécialisation (le catalogue ne connaît pas les types d'un AppContext) : c'est un avertissement.",
+    "CK.Configurator.Editor.SpecializationsNote": "Une clé d'une spécialisation n'est valide que si l'AppContext (l'App, pour un singleton) contient la spécialisation (le catalogue ne connaît pas leurs types) : c'est un avertissement.",
     "CK.Configurator.Editor.Problems": "Problèmes ({{count}})",
     "CK.Configurator.Editor.Role.AppContext": "AppContext",
     "CK.Configurator.Editor.Role.RealObject": "objet réel",

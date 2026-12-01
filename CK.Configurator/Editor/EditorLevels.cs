@@ -12,15 +12,19 @@ namespace CK.Configurator;
 ///   <item>"AppContexts:{b}:App:Local:..." (the local party, its features, their options, its clients): the App's "Local",
 ///   the central "Defaults:App:Local", the App's "Defaults", the central "Defaults:App:Defaults".</item>
 ///   <item>"AppContexts:{b}:App:Defaults:...": the App's "Defaults", the central "Defaults:App:Defaults".</item>
-///   <item>"AppContexts:{b}:App:Singletons:...": the App's "Singletons", the central "Defaults:App:Singletons".</item>
+///   <item>"AppContexts:{b}:App:{X}:..." (another root key of the App: a configurable singleton, a section of the host):
+///   the App's "X", the central "Defaults:App:X".</item>
 ///   <item>"Defaults:App:Local:...": itself, then "Defaults:App:Defaults".</item>
 ///   <item>Anything else: itself.</item>
 /// </list>
 /// </summary>
 static partial class EditorLevels
 {
-    [GeneratedRegex( @"^(AppContexts:[^:]+:App):(Local|Defaults|Singletons)(:.*)?$", RegexOptions.IgnoreCase )]
+    [GeneratedRegex( @"^(AppContexts:[^:]+:App):(Local|Defaults)(:.*)?$", RegexOptions.IgnoreCase )]
     private static partial Regex AppSection();
+
+    [GeneratedRegex( @"^AppContexts:[^:]+:App:(.+)$", RegexOptions.IgnoreCase )]
+    private static partial Regex AppKey();
 
     [GeneratedRegex( @"^Defaults:App:Local(:.*)?$", RegexOptions.IgnoreCase )]
     private static partial Regex DefaultsLocal();
@@ -40,10 +44,12 @@ static partial class EditorLevels
             return m.Groups[2].Value.ToLowerInvariant() switch
             {
                 "local" => [path, $"Defaults:App:Local{rest}", $"{app}:Defaults{rest}", $"Defaults:App:Defaults{rest}"],
-                "defaults" => [path, $"Defaults:App:Defaults{rest}"],
-                _ => [path, $"Defaults:App:Singletons{rest}"]
+                _ => [path, $"Defaults:App:Defaults{rest}"]
             };
         }
+        // Another root key of the App (a configurable singleton, a section of the host): the central defaults of the Apps.
+        m = AppKey().Match( path );
+        if( m.Success ) return [path, $"Defaults:App:{m.Groups[1].Value}"];
         m = DefaultsLocal().Match( path );
         if( m.Success ) return [path, $"Defaults:App:Defaults{m.Groups[1].Value}"];
         return [path];

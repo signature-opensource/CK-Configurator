@@ -48,12 +48,13 @@ public class ConfigurationCheckerTests
                             ConfigurationModel = "Sample.SqlServerConfiguration",
                             ConfigurationSchema = (JsonObject)JsonNode.Parse( """{ "type": "object", "properties": { "Db": { "type": "string" } }, "additionalProperties": false }""" )!
                         },
-                        // A singleton that is its own model.
+                        // A configurable singleton (its own model). Its specialization is in another package.
                         new TypeAnalysis
                         {
                             FullName = "Sample.GlobalizationConfiguration",
                             CSharpName = "GlobalizationConfiguration",
-                            Section = "Globalization",
+                            Singleton = "Globalization",
+                            Configurable = new ConfigurableType( "ConfigurableSingleton", "Globalization", false ),
                             ConfigurationModel = "Sample.GlobalizationConfiguration",
                             ConfigurationSchema = (JsonObject)JsonNode.Parse( """{ "type": "object", "properties": { "ActiveCultures": { "type": "string" } }, "additionalProperties": false }""" )!
                         },
@@ -68,14 +69,18 @@ public class ConfigurationCheckerTests
                 }
             ]
         },
-        // Two independent specializations of the real object "SqlServer" (the keys of their base and their own).
-        RealObjectSpecialization( "Sample.Pooled", "Sample.PooledSqlServerConfiguration", "PooledSqlServerConfiguration",
-                                  """{ "Db": { "type": "string" }, "Pool": { "type": "integer" } }""" ),
-        RealObjectSpecialization( "Sample.Replicated", "Sample.ReplicatedSqlServerConfiguration", "ReplicatedSqlServerConfiguration",
-                                  """{ "Db": { "type": "string" }, "Replicas": { "type": "integer" } }""" )
+        // Two independent specializations of the real object "SqlServer" (the keys of their base and their own). They
+        // both declare "Mode", with another type.
+        Specialization( "Sample.Pooled", "Sample.PooledSqlServerConfiguration", "PooledSqlServerConfiguration",
+                        """{ "Db": { "type": "string" }, "Pool": { "type": "integer" }, "Mode": { "type": "integer" } }""", realObject: "SqlServer" ),
+        Specialization( "Sample.Replicated", "Sample.ReplicatedSqlServerConfiguration", "ReplicatedSqlServerConfiguration",
+                        """{ "Db": { "type": "string" }, "Replicas": { "type": "integer" }, "Mode": { "type": "string" } }""", realObject: "SqlServer" ),
+        // A specialization of the singleton "Globalization".
+        Specialization( "Sample.Regional", "Sample.RegionalGlobalizationConfiguration", "RegionalGlobalizationConfiguration",
+                        """{ "ActiveCultures": { "type": "string" }, "Region": { "type": "string" } }""", singleton: "Globalization" )
     ] );
 
-    static PackageAnalysis RealObjectSpecialization( string packageId, string fullName, string csharpName, string properties )
+    static PackageAnalysis Specialization( string packageId, string fullName, string csharpName, string properties, string? realObject = null, string? singleton = null )
         => new()
         {
             PackageId = packageId,
@@ -91,7 +96,8 @@ public class ConfigurationCheckerTests
                         {
                             FullName = fullName,
                             CSharpName = csharpName,
-                            RealObject = "SqlServer",
+                            RealObject = realObject,
+                            Singleton = singleton,
                             ConfigurationModel = fullName,
                             ConfigurationSchema = (JsonObject)JsonNode.Parse( $$"""{ "type": "object", "properties": {{properties}}, "additionalProperties": false }""" )!
                         }
@@ -116,13 +122,14 @@ public class ConfigurationCheckerTests
               "$configurator": { "World": "w", "Version": "v" },
               "Domain": "CK",
               "$PER_DEPLOYMENT": [ "Links:[*]:Link:KeyManagement:AutoTrustKey" ],
-              "Defaults": { "App": { "Logging": {}, "$LOCK": { "Logging": "Init" } } },
+              "Defaults": { "App": { "Logging": {}, "Globalization": { "ActiveCultures": "en" }, "$LOCK": { "Logging": "Init" } } },
               "AppContexts": {
                 "App": {
                   "$PER_DEPLOYMENT": [ "App:Local:PublicUrl" ],
-                  "RealObjects": { "SqlServer": { "Db": "x", "$LOCK": { "Db": "Compile" }, "$PER_DEPLOYMENT": [ "Db" ] } },
+                  "SqlServer": { "Db": "x", "$LOCK": { "Db": "Compile" }, "$PER_DEPLOYMENT": [ "Db" ] },
+                  "$LOCK": { "SqlServer:Db": "Compile" },
                   "App": {
-                    "Singletons": { "Globalization": { "ActiveCultures": "fr, en" } },
+                    "Globalization": { "ActiveCultures": "fr, en" },
                     "Local": {
                       "PublicUrl": "https://example.com",
                       "HttpEndpoint": { "InProcess": true },
@@ -139,13 +146,13 @@ public class ConfigurationCheckerTests
         problems.ShouldBeEmpty();
         string? Role( string path ) => nodes.Single( n => n.Path == path ).Role;
         Role( "AppContexts:App" ).ShouldBe( "AppContext" );
-        Role( "AppContexts:App:RealObjects" ).ShouldBeNull();
-        Role( "AppContexts:App:RealObjects:SqlServer" ).ShouldBe( "RealObject" );
-        nodes.Single( n => n.Path == "AppContexts:App:RealObjects:SqlServer" ).TypeName.ShouldBe( "SqlServer" );
+        // A configurable real object is a root key of its AppContext, a configurable singleton a root key of its App.
+        Role( "AppContexts:App:SqlServer" ).ShouldBe( "RealObject" );
+        nodes.Single( n => n.Path == "AppContexts:App:SqlServer" ).TypeName.ShouldBe( "SqlServer" );
         Role( _app ).ShouldBe( "App" );
-        Role( _app + ":Singletons" ).ShouldBeNull();
-        Role( _app + ":Singletons:Globalization" ).ShouldBe( "Singleton" );
-        nodes.Single( n => n.Path == _app + ":Singletons:Globalization" ).TypeName.ShouldBe( "Globalization" );
+        Role( _app + ":Globalization" ).ShouldBe( "Singleton" );
+        nodes.Single( n => n.Path == _app + ":Globalization" ).TypeName.ShouldBe( "Globalization" );
+        Role( "Defaults:App:Globalization" ).ShouldBe( "Singleton" );
         Role( _app + ":Local" ).ShouldBe( "Party" );
         Role( _app + ":Local:HttpEndpoint" ).ShouldBe( "PartyFeature" );
         Role( _app + ":Local:HttpEndpoint:InProcess" ).ShouldBe( "PartyFeatureOption" );
@@ -159,19 +166,19 @@ public class ConfigurationCheckerTests
 
     [TestCase( """{ "Unknown": 1 }""", "Unknown", "Warning", "Unknown root key 'Unknown'" )]
     [TestCase( """{ "$configurator": { "World": "w" } }""", "$configurator", "Error", "\"$configurator\" must be" )]
-    [TestCase( """{ "AppContexts": { "B": { "Apps2": [] } } }""", "AppContexts:B:Apps2", "Error", "Unknown key 'Apps2' in the AppContext 'B'" )]
-    [TestCase( """{ "AppContexts": { "B": { "Aspects": {} } } }""", "AppContexts:B:Aspects", "Error", "Unknown key 'Aspects' in the AppContext 'B': its keys are RootPath, App (or Apps) and RealObjects." )]
-    [TestCase( """{ "AppContexts": { "B": { "RealObjects": { "Oracle": {} } } } }""", "AppContexts:B:RealObjects:Oracle", "Warning", "'Oracle' is not a configurable real object of the catalog." )]
-    [TestCase( """{ "AppContexts": { "B": { "RealObjects": { "SqlServer": false } } } }""", "AppContexts:B:RealObjects:SqlServer", "Error", "The real object 'SqlServer' must be true or a section" )]
-    [TestCase( """{ "AppContexts": { "B": { "RealObjects": { "SqlServer": { "Nope": 1 } } } } }""", "AppContexts:B:RealObjects:SqlServer:Nope", "Error", "Unknown key 'Nope'" )]
-    [TestCase( """{ "AppContexts": { "B": { "RealObjects": true } } }""", "AppContexts:B:RealObjects", "Error", "\"RealObjects\" must be an object" )]
-    [TestCase( """{ "AppContexts": { "B": { "App": { "RealObjects": {} } } } }""", "AppContexts:B:App:RealObjects", "Error", "The configurable real objects are configured by the AppContext" )]
-    [TestCase( """{ "AppContexts": { "B": { "RealObjects": { "SqlServer": { "$LOCK": { "Db": "Later" } } } } } }""", "AppContexts:B:RealObjects:SqlServer:$LOCK", "Error", "\"$LOCK\" must be an object" )]
-    [TestCase( """{ "AppContexts": { "B": { "App": { "Singletons": { "SqlServer": {} } } } } }""", "AppContexts:B:App:Singletons:SqlServer", "Warning", "'SqlServer' is not a singleton of the catalog." )]
-    [TestCase( """{ "AppContexts": { "B": { "App": { "Globalization": {} } } } }""", "AppContexts:B:App:Globalization", "Warning", "'Globalization' is a singleton: its section belongs under \"Singletons\" (\"Singletons:Globalization\")" )]
-    [TestCase( """{ "AppContexts": { "B": { "App": { "Singletons": { "Globalization": false } } } } }""", "AppContexts:B:App:Singletons:Globalization", "Error", "The singleton 'Globalization' must be true or a section" )]
-    [TestCase( """{ "AppContexts": { "B": { "App": { "Singletons": { "Globalization": { "Cultures": "fr" } } } } } }""", "AppContexts:B:App:Singletons:Globalization:Cultures", "Error", "Unknown key 'Cultures'" )]
-    [TestCase( """{ "AppContexts": { "B": { "App": { "Singletons": true } } } }""", "AppContexts:B:App:Singletons", "Error", "\"Singletons\" must be an object" )]
+    [TestCase( """{ "AppContexts": { "B": { "Apps2": [] } } }""", "AppContexts:B:Apps2", "Warning", "Unknown key 'Apps2' in the AppContext 'B'" )]
+    [TestCase( """{ "AppContexts": { "B": { "Aspects": {} } } }""", "AppContexts:B:Aspects", "Warning", "Unknown key 'Aspects' in the AppContext 'B': its keys are RootPath, App (or Apps) and its configurable real objects" )]
+    [TestCase( """{ "AppContexts": { "B": { "Oracle": {} } } }""", "AppContexts:B:Oracle", "Warning", "'Oracle' is not a configurable real object of the catalog" )]
+    [TestCase( """{ "AppContexts": { "B": { "SqlServer": false } } }""", "AppContexts:B:SqlServer", "Error", "The real object 'SqlServer' must be true or a section" )]
+    [TestCase( """{ "AppContexts": { "B": { "SqlServer": { "Nope": 1 } } } }""", "AppContexts:B:SqlServer:Nope", "Error", "Unknown key 'Nope'" )]
+    [TestCase( """{ "AppContexts": { "B": { "Globalization": {} } } }""", "AppContexts:B:Globalization", "Error", "'Globalization' is a configurable singleton: it is configured by an App" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "SqlServer": {} } } } }""", "AppContexts:B:App:SqlServer", "Error", "'SqlServer' is a configurable real object: it is configured by the AppContext" )]
+    [TestCase( """{ "AppContexts": { "B": { "SqlServer": { "$LOCK": { "Db": "Later" } } } } }""", "AppContexts:B:SqlServer:$LOCK", "Error", "\"$LOCK\" must be an object" )]
+    [TestCase( """{ "AppContexts": { "B": { "$LOCK": { "SqlServer:Db": "Later" } } } }""", "AppContexts:B:$LOCK", "Error", "\"$LOCK\" must be an object" )]
+    [TestCase( """{ "AppContexts": { "B": { "RootPath": { "$LOCK": { "X": "Init" } } } } }""", "AppContexts:B:RootPath:$LOCK", "Error", "it is outside them" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "Globalization": false } } } }""", "AppContexts:B:App:Globalization", "Error", "The singleton 'Globalization' must be true or a section" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "Globalization": { "Cultures": "fr" } } } } }""", "AppContexts:B:App:Globalization:Cultures", "Error", "Unknown key 'Cultures'" )]
+    [TestCase( """{ "Defaults": { "App": { "Globalization": { "ActiveCultures": 3 } } } }""", "Defaults:App:Globalization:ActiveCultures", "Error", "ActiveCultures" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "Aspects": {} } } } }""", "AppContexts:B:App:Aspects", "Warning", "Unknown key 'Aspects' of the App" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "Local": { "Nope": true } } } } }""", "AppContexts:B:App:Local:Nope", "Warning", "'Nope' is not a party feature of the catalog" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "Local": { "HttpEndpoint": false } } } } }""", "AppContexts:B:App:Local:HttpEndpoint", "Warning", "'HttpEndpoint' is opt-in: false is redundant (it is off unless declared)." )]
@@ -293,9 +300,9 @@ public class ConfigurationCheckerTests
     }
 
     static EditorProblemData[] CheckSqlServer( string section )
-        => Check( $$"""{ "AppContexts": { "B": { "RealObjects": { "SqlServer": {{section}} } } } }""" ).Problems;
+        => Check( $$"""{ "AppContexts": { "B": { "SqlServer": {{section}} } } }""" ).Problems;
 
-    const string _sqlServer = "AppContexts:B:RealObjects:SqlServer";
+    const string _sqlServer = "AppContexts:B:SqlServer";
 
     [Test]
     public void the_keys_of_the_type_that_declares_a_real_object_are_checked_strictly()
@@ -326,6 +333,40 @@ public class ConfigurationCheckerTests
         [
             (_sqlServer + ":Pool", "Warning"),
             (_sqlServer + ":Pool", "Error")
+        ], ignoreOrder: true );
+    }
+
+    [Test]
+    public void the_value_of_a_key_of_several_specializations_is_checked_against_each_of_them()
+    {
+        // "Mode" is an integer for a specialization, a string for the other one: the configurator can't know which one
+        // the AppContext holds, a value that one of them accepts is only the warning of a key of specializations.
+        const string warning = "'Mode' is a key of 'PooledSqlServerConfiguration' (package 'Sample.Pooled'), 'ReplicatedSqlServerConfiguration' (package 'Sample.Replicated'), specializations of the real object 'SqlServer': valid only if the AppContext holds one of them.";
+        CheckSqlServer( """{ "Mode": 3 }""" ).ShouldHaveSingleItem().Message.ShouldBe( warning );
+        CheckSqlServer( """{ "Mode": "fast" }""" ).ShouldHaveSingleItem().Message.ShouldBe( warning );
+        // A value that none accepts is an error.
+        var problems = CheckSqlServer( """{ "Mode": true }""" );
+        problems.Select( p => (p.Path, p.Severity) ).ShouldBe(
+        [
+            (_sqlServer + ":Mode", "Warning"),
+            (_sqlServer + ":Mode", "Error")
+        ], ignoreOrder: true );
+        problems.Single( p => p.Severity == "Error" ).Message.ShouldContain( "No specialization that declares 'Mode' accepts this value" );
+    }
+
+    [Test]
+    public void a_key_of_a_specialization_of_a_singleton_is_a_warning_that_names_it_and_its_package()
+    {
+        const string globalization = "AppContexts:B:App:Globalization";
+        var region = Check( """{ "AppContexts": { "B": { "App": { "Globalization": { "ActiveCultures": "fr", "Region": "EU" } } } } }""" ).Problems.ShouldHaveSingleItem();
+        region.Path.ShouldBe( globalization + ":Region" );
+        region.Severity.ShouldBe( "Warning" );
+        region.Message.ShouldBe( "'Region' is a key of 'RegionalGlobalizationConfiguration' (package 'Sample.Regional'), a specialization of the singleton 'Globalization': valid only if the App holds 'RegionalGlobalizationConfiguration'." );
+        // Its value is checked against the schema of the specialization.
+        Check( """{ "AppContexts": { "B": { "App": { "Globalization": { "Region": 3 } } } } }""" ).Problems.Select( p => (p.Path, p.Severity) ).ShouldBe(
+        [
+            (globalization + ":Region", "Warning"),
+            (globalization + ":Region", "Error")
         ], ignoreOrder: true );
     }
 

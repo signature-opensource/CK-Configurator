@@ -14,6 +14,7 @@ public sealed class Catalog
     readonly Dictionary<string, (PackageAnalysis Package, AssemblyAnalysis Assembly, TypeAnalysis Type)> _types;
     readonly Dictionary<string, List<(PackageAnalysis Package, TypeAnalysis Type)>> _configurables;
     readonly Dictionary<string, List<(PackageAnalysis Package, TypeAnalysis Type)>> _realObjects;
+    readonly Dictionary<string, List<(PackageAnalysis Package, TypeAnalysis Type)>> _singletons;
     readonly Dictionary<string, CommandFamily> _commandsByInterface;
     readonly Dictionary<string, CommandFamily> _commandsByName;
 
@@ -24,6 +25,7 @@ public sealed class Catalog
         _types = new Dictionary<string, (PackageAnalysis, AssemblyAnalysis, TypeAnalysis)>( StringComparer.Ordinal );
         _configurables = new Dictionary<string, List<(PackageAnalysis, TypeAnalysis)>>( StringComparer.OrdinalIgnoreCase );
         _realObjects = new Dictionary<string, List<(PackageAnalysis, TypeAnalysis)>>( StringComparer.OrdinalIgnoreCase );
+        _singletons = new Dictionary<string, List<(PackageAnalysis, TypeAnalysis)>>( StringComparer.OrdinalIgnoreCase );
         foreach( var p in packages )
         {
             foreach( var a in p.Assemblies )
@@ -39,18 +41,19 @@ public sealed class Catalog
                         }
                         list.Add( (p, t) );
                     }
-                    if( t.RealObject != null )
-                    {
-                        if( !_realObjects.TryGetValue( t.RealObject, out var list ) )
-                        {
-                            _realObjects.Add( t.RealObject, list = new List<(PackageAnalysis, TypeAnalysis)>() );
-                        }
-                        list.Add( (p, t) );
-                    }
+                    if( t.RealObject != null ) Add( _realObjects, t.RealObject, p, t );
+                    if( t.Singleton != null ) Add( _singletons, t.Singleton, p, t );
                 }
             }
         }
         _commandsByInterface = CommandFamily.Compute( monitor, _types );
+
+        static void Add( Dictionary<string, List<(PackageAnalysis, TypeAnalysis)>> byName, string name, PackageAnalysis p, TypeAnalysis t )
+        {
+            if( !byName.TryGetValue( name, out var list ) ) byName.Add( name, list = new List<(PackageAnalysis, TypeAnalysis)>() );
+            list.Add( (p, t) );
+        }
+
         _commandsByName = new Dictionary<string, CommandFamily>( StringComparer.Ordinal );
         foreach( var f in _commandsByInterface.Values.Distinct() )
         {
@@ -148,12 +151,37 @@ public sealed class Catalog
     /// </summary>
     /// <param name="name">The name of the real object (case insensitive).</param>
     /// <returns>The declaring type and its package, or null.</returns>
-    public (PackageAnalysis Package, TypeAnalysis Type)? FindRealObject( string name )
+    public (PackageAnalysis Package, TypeAnalysis Type)? FindRealObject( string name ) => FindDeclaring( _realObjects, name, "ConfigurableRealObject" );
+
+    /// <summary>
+    /// Finds the type that declares a configurable singleton (<c>[ConfigurableSingleton]</c>, its configurable type of
+    /// kind "ConfigurableSingleton"): its keys are the ones that a configuration can always write.
+    /// </summary>
+    /// <param name="name">The name of the singleton (case insensitive).</param>
+    /// <returns>The declaring type and its package, or null.</returns>
+    public (PackageAnalysis Package, TypeAnalysis Type)? FindSingleton( string name ) => FindDeclaring( _singletons, name, "ConfigurableSingleton" );
+
+    /// <summary>
+    /// Finds the specializations of a configurable singleton in the catalog: the types that inherit its name and don't
+    /// declare it. As for a real object (see <see cref="FindRealObjectSpecializations(string)"/>), the catalog never
+    /// knows which one is the most specialized type of an App: a key of a specialization is valid only if the App holds
+    /// it.
+    /// </summary>
+    /// <param name="name">The name of the singleton (case insensitive).</param>
+    /// <returns>The specializations and their packages (empty when none).</returns>
+    public IReadOnlyList<(PackageAnalysis Package, TypeAnalysis Type)> FindSingletonSpecializations( string name )
     {
-        if( !_realObjects.TryGetValue( name, out var list ) ) return null;
+        return _singletons.TryGetValue( name, out var list )
+                ? list.Where( t => t.Type.Configurable?.Kind != "ConfigurableSingleton" ).ToList()
+                : [];
+    }
+
+    static (PackageAnalysis Package, TypeAnalysis Type)? FindDeclaring( Dictionary<string, List<(PackageAnalysis Package, TypeAnalysis Type)>> byName, string name, string kind )
+    {
+        if( !byName.TryGetValue( name, out var list ) ) return null;
         foreach( var t in list )
         {
-            if( t.Type.Configurable?.Kind == "ConfigurableRealObject" ) return t;
+            if( t.Type.Configurable?.Kind == kind ) return t;
         }
         return null;
     }

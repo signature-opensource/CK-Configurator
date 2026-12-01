@@ -97,8 +97,8 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   `ModelSchema` (`config-schema.ts`, shared with the catalog page's table of the keys, `schemaKeys`).
 - **The palette** (right): what the catalog offers at the selected property, added as `true`: the party features of a
   party, the client features of a client, the options of a feature or of a client feature (each one opt-in or
-  opt-out), the configurable real objects of the `"RealObjects"` of an AppContext. The form of a real object has the keys
-  of the type that declares it; its documentation lists the keys of its specializations in the catalog, each with its
+  opt-out), the configurable real objects of an AppContext, the configurable singletons of an App. The form of a real
+  object or of a singleton has the keys of the type that declares it; its documentation lists the keys of its specializations in the catalog, each with its
   package (a key of a specialization is valid only if the AppContext holds it: a warning). Then **the problems** of the document: a click selects the property.
 - **Undo, Redo, Save, Close**, the "Not saved" tag; a file that changed on disk offers "Reload" or "Overwrite".
 - **The check by the builders:** its status after a save (running, checked, problems found, "changed since") and

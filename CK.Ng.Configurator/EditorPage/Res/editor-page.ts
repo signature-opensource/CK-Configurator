@@ -216,9 +216,9 @@ export class EditorPage {
     } );
 
     /**
-     * The palette: what the catalog offers at the selected property. A party: the party features; a client: the client
-     * features; a feature or a client feature: its options; the "RealObjects" of an AppContext: its configurable real
-     * objects.
+     * The palette: what the catalog offers at the selected property. An AppContext: its configurable real objects; an
+     * App: its configurable singletons; a party: the party features; a client: the client features; a feature or a
+     * client feature: its options.
      */
     readonly palette = computed<ReadonlyArray<PaletteItem>>( () => {
         const n = this.selected();
@@ -227,6 +227,12 @@ export class EditorPage {
         const present = new Set( ( this.state()?.nodes ?? [] ).filter( c => c.path.startsWith( n.path + ':' ) && c.depth === n.depth + 1 ).map( c => c.name.toLowerCase() ) );
         let offered: ConfigurableTypeInfo[] = [];
         switch( n.role ) {
+            case 'AppContext':
+                offered = types.filter( t => t.kind === 'ConfigurableRealObject' );
+                break;
+            case 'App':
+                offered = types.filter( t => t.kind === 'ConfigurableSingleton' );
+                break;
             case 'Party':
             case 'PartyDefaults':
                 offered = types.filter( t => t.kind === 'PartyFeature' );
@@ -241,11 +247,6 @@ export class EditorPage {
                 if( owner ) offered = types.filter( t => t.kind === optionKind && t.optionOwners.includes( owner.typeName ) );
                 break;
             }
-            default:
-                if( n.name.toLowerCase() === 'realobjects' ) {
-                    const parent = this.state()?.nodes.find( p => p.path === n.path.substring( 0, n.path.lastIndexOf( ':' ) ) );
-                    if( parent?.role === 'AppContext' ) offered = types.filter( t => t.kind === 'ConfigurableRealObject' );
-                }
         }
         return offered.map( type => ( { type, present: present.has( type.name.toLowerCase() ) } ) )
                       .sort( ( a, b ) => a.type.name.localeCompare( b.type.name ) );
@@ -293,15 +294,16 @@ export class EditorPage {
         }
     }
 
-    /** The translation key of the activation of a type: opt-in, opt-out, or none (a configurable real object). */
+    /** The translation key of the activation of a type: opt-in, opt-out, or none (a configurable real object or singleton). */
     activationKey( t: ConfigurableTypeInfo ): string {
-        return t.kind === 'ConfigurableRealObject' ? 'CK.Configurator.Editor.NoActivation'
+        return t.kind === 'ConfigurableRealObject' || t.kind === 'ConfigurableSingleton' ? 'CK.Configurator.Editor.NoActivation'
              : t.optOut ? 'CK.Configurator.Editor.OptOut' : 'CK.Configurator.Editor.OptIn';
     }
 
     typeOf( n: EditorNode | undefined ): ConfigurableTypeInfo | undefined {
         if( !n?.typeName ) return undefined;
         const kind = n.role === 'RealObject' ? 'ConfigurableRealObject'
+                   : n.role === 'Singleton' ? 'ConfigurableSingleton'
                    : n.role === 'PartyFeature' ? 'PartyFeature'
                    : n.role === 'PartyFeatureOption' ? 'PartyFeatureOption'
                    : n.role === 'ClientFeature' ? 'PartyClientFeature'
@@ -437,7 +439,9 @@ export class EditorPage {
             const p = s.slice( 0, i );
             const isApp = (p.length === 3 && p[0] === 'AppContexts' && p[2].toLowerCase() === 'app')
                           || (p.length === 2 && p[0].toLowerCase() === 'defaults' && p[1].toLowerCase() === 'app');
-            const isRealObject = p.length === 4 && p[0] === 'AppContexts' && p[2].toLowerCase() === 'realobjects' && !p[3].startsWith( '$' );
+            // A configurable real object is a root key of its AppContext that is not structural.
+            const isRealObject = p.length === 3 && p[0] === 'AppContexts' && !p[2].startsWith( '$' )
+                                 && !['app', 'apps', 'rootpath'].includes( p[2].toLowerCase() );
             if( isApp || isRealObject ) return true;
         }
         return false;

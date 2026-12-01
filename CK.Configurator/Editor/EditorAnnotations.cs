@@ -61,13 +61,15 @@ static class EditorAnnotations
     }
 
     /// <summary>
-    /// Whether a path is the one of a configurable real object: "AppContexts:{name}:RealObjects:{realObject}".
+    /// Whether a path is the one of a configurable real object: "AppContexts:{name}:{realObject}", a root key of an
+    /// AppContext that is not structural (<see cref="CK.Setup.AppContextConfiguration.StructuralKeys"/>).
     /// </summary>
     public static bool IsRealObjectPath( string path )
     {
         var s = path.Split( ':' );
-        return s.Length == 4 && s[0].Equals( "AppContexts", StringComparison.OrdinalIgnoreCase ) && s[2].Equals( "RealObjects", StringComparison.OrdinalIgnoreCase )
-               && !s[3].StartsWith( '$' );
+        return s.Length == 3 && s[0].Equals( "AppContexts", StringComparison.OrdinalIgnoreCase )
+               && !s[2].StartsWith( '$' )
+               && !CK.Setup.AppContextConfiguration.StructuralKeys.Contains( s[2] );
     }
 
     /// <summary>
@@ -271,12 +273,17 @@ static class EditorAnnotations
                 var property = n.Path.Substring( parent.Length + 1 ).Split( ':' )[0];
                 var type = FindType( catalog, p.TypeName, p.Role );
                 var level = type?.PropertyLevels.FirstOrDefault( l => l.Property.Equals( property, StringComparison.OrdinalIgnoreCase ) )?.Level;
-                // A key of a specialization of a real object: its level is the one of the specialization.
-                if( level == null && p.Role == "RealObject" )
+                // A key of specializations of a real object or of a singleton: the catalog doesn't know which one the
+                // AppContext (or the App) holds, its capability is the highest level that one of them declares.
+                if( level == null && p.Role is "RealObject" or "Singleton" )
                 {
-                    level = catalog.FindRealObjectSpecializations( p.TypeName )
-                                   .SelectMany( s => s.Type.PropertyLevels )
-                                   .FirstOrDefault( l => l.Property.Equals( property, StringComparison.OrdinalIgnoreCase ) )?.Level;
+                    var specializations = p.Role == "RealObject"
+                                            ? catalog.FindRealObjectSpecializations( p.TypeName )
+                                            : catalog.FindSingletonSpecializations( p.TypeName );
+                    level = specializations.SelectMany( s => s.Type.PropertyLevels )
+                                           .Where( l => l.Property.Equals( property, StringComparison.OrdinalIgnoreCase ) )
+                                           .Select( l => l.Level )
+                                           .MaxBy( Rank );
                 }
                 return level;
             }
@@ -285,16 +292,15 @@ static class EditorAnnotations
     }
 
     /// <summary>
-    /// Finds the configurable type of a typed property (its configuration name and its role), the singleton of a
-    /// "Singleton" property (its section name) or the configurable real object of a "RealObject" property (its name: the
-    /// type that declares it, never a specialization: the catalog doesn't know the type set of an AppContext, see
+    /// Finds the configurable type of a typed property (its configuration name and its role), the configurable singleton
+    /// of a "Singleton" property or the configurable real object of a "RealObject" property (its name: the type that
+    /// declares it, never a specialization: the catalog doesn't know the type set of an App, see
     /// <see cref="CatalogModel.FindRealObjectSpecializations(string)"/>).
     /// </summary>
     public static TypeAnalysis? FindType( CatalogModel catalog, string typeName, string? role )
         => role switch
         {
-            "Singleton" => catalog.Packages.SelectMany( p => p.Assemblies ).SelectMany( a => a.Types )
-                                  .FirstOrDefault( t => typeName.Equals( t.Section, StringComparison.OrdinalIgnoreCase ) ),
+            "Singleton" => catalog.FindSingleton( typeName )?.Type,
             "RealObject" => catalog.FindRealObject( typeName )?.Type,
             _ => catalog.FindConfigurable( typeName ).Select( c => c.Type ).FirstOrDefault( t => KindOf( role ) == t.Configurable!.Kind )
         };

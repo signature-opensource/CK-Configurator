@@ -442,7 +442,8 @@ public interface IEditorNode : IPoco
     /// <summary>
     /// Gets or sets what the property is in the configuration, given by the catalog: "AppContext", "RealObject", "App",
     /// "Singleton", "HostSection", "Party", "PartyDefaults", "PartyFeature", "PartyFeatureOption", "Client", "ClientFeature",
-    /// "ClientFeatureOption", or null (a key of a section, or no catalog).
+    /// "ClientFeatureOption", or null (a key of a section, or no catalog). A "RealObject" is a root key of an AppContext, a
+    /// "Singleton" or a "HostSection" a root key of an App.
     /// </summary>
     string? Role { get; set; }
 

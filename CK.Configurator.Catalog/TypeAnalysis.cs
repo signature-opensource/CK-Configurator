@@ -30,16 +30,18 @@ public sealed class TypeAnalysis
     public ConfigurableType? Configurable { get; init; }
 
     /// <summary>
-    /// Gets the section of a singleton of an App (<c>[ConfigurationSection]</c>): its key in the <c>"Singletons"</c> of
-    /// the App.
+    /// Gets the name of a configurable singleton (<c>[ConfigurableSingleton]</c>, read on the base that declares it):
+    /// its root key in an App. A specialization has the name of its base: its schema has the keys of the specialization.
+    /// The type that declares it is also a configurable type (<see cref="Configurable"/>, of kind
+    /// "ConfigurableSingleton": it has no activation).
     /// </summary>
-    public string? Section { get; init; }
+    public string? Singleton { get; init; }
 
     /// <summary>
     /// Gets the name of a configurable real object (<c>[ConfigurableRealObject]</c>, read on the base that declares it):
-    /// its key in the <c>"RealObjects"</c> of the AppContext. A specialization has the name of its base: its schema has
-    /// the keys of the specialization. The type that declares it is also a configurable type
-    /// (<see cref="Configurable"/>, of kind "ConfigurableRealObject": it has no activation).
+    /// its root key in an AppContext. A specialization has the name of its base: its schema has the keys of the
+    /// specialization. The type that declares it is also a configurable type (<see cref="Configurable"/>, of kind
+    /// "ConfigurableRealObject": it has no activation).
     /// </summary>
     public string? RealObject { get; init; }
 
@@ -154,14 +156,18 @@ public enum ResourceGroupKind
 }
 
 /// <summary>
-/// A configurable type: the configuration names it, configures it and switches it.
+/// A configurable type: the configuration names it and configures it; it also switches a configurable package (a feature,
+/// an option).
 /// </summary>
-/// <param name="Kind">The attribute without its "Attribute" suffix: "PartyFeature", "PartyClientFeatureOption", "ConfigurableRealObject"...</param>
+/// <param name="Kind">
+/// The attribute without its "Attribute" suffix: "PartyFeature", "PartyClientFeatureOption", "ConfigurableRealObject",
+/// "ConfigurableSingleton"...
+/// </param>
 /// <param name="Name">The configuration name.</param>
 /// <param name="OptOut">
-/// Whether the type is opt-out (<c>IConfigurableTypeAttribute.OptOut</c>): there unless the configuration turns it off.
-/// False for an opt-in type (there only when the configuration declares it) and for a configurable real object (it has no
-/// activation: there when an App holds it, never <c>false</c>).
+/// Whether the type is opt-out (<c>IConfigurablePackageAttribute.OptOut</c>): there unless the configuration turns it off.
+/// False for an opt-in type (there only when the configuration declares it) and for a configurable real object or
+/// singleton (they have no activation: there when their type is, never <c>false</c>).
 /// </param>
 public sealed record ConfigurableType( string Kind, string Name, bool OptOut );
 

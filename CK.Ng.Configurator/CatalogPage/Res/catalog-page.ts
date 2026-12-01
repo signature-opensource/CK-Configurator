@@ -27,8 +27,8 @@ export interface CatalogLevel {
     readonly rows: ReadonlyArray<CatalogRow>;
 }
 
-/** The levels, in the order of the configuration: the AppContext, a party, a client application. */
-const levelKinds = ['ConfigurableRealObject', 'PartyFeature', 'PartyClientFeature'];
+/** The levels, in the order of the configuration: the AppContext, an App, a party, a client application. */
+const levelKinds = ['ConfigurableRealObject', 'ConfigurableSingleton', 'PartyFeature', 'PartyClientFeature'];
 
 /** The level of a kind: an option ("PartyFeatureOption") is in the level of its owners ("PartyFeature"). */
 function levelOf( kind: string ): string {
@@ -99,9 +99,9 @@ export class CatalogPage {
     readonly selection = signal<ReadonlySet<string>>( new Set() );
     /** The closure of the selection (undefined before it is computed). */
     readonly closure = signal<ReadonlyArray<string> | undefined>( undefined );
-    /** The translation key of the activation of a type: opt-in, opt-out, or none (a configurable real object). */
+    /** The translation key of the activation of a type: opt-in, opt-out, or none (a configurable real object or singleton). */
     activationKey( t: ConfigurableTypeInfo ): string {
-        return t.kind === 'ConfigurableRealObject' ? 'CK.Configurator.Catalog.NoActivation'
+        return t.kind === 'ConfigurableRealObject' || t.kind === 'ConfigurableSingleton' ? 'CK.Configurator.Catalog.NoActivation'
              : t.optOut ? 'CK.Configurator.Catalog.OptOut' : 'CK.Configurator.Catalog.OptIn';
     }
 

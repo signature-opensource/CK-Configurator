@@ -91,7 +91,7 @@ public class CatalogTests
         };
         var json = Encoding.UTF8.GetString( CatalogJson.Write( a ) );
         json.ShouldNotContain( "\"Locks\"" );
-        json.ShouldNotContain( "\"Section\"" );
+        json.ShouldNotContain( "\"Singleton\"" );
         json.ShouldContain( "\"Role\": \"Model\"" );
         json.ShouldContain( "\"OptOut\": true" );
 
@@ -176,10 +176,15 @@ public class CatalogTests
         catalog.FindConfigurable( "ForwardedHeaders" ).ShouldHaveSingleItem()
                .Type.OptionOwners.ShouldBe( ["CK.AppIdentity.HttpEndpointFeatureDriver"] );
 
-        // A configuration model gives the JSON Schema of the section: the "Globalization" singleton is its own model.
-        var globalization = catalog.FindType( "CK.Globalization.GlobalizationConfiguration" ).ShouldNotBeNull();
-        globalization.Type.Configurable.ShouldBeNull();
-        globalization.Type.Section.ShouldBe( "Globalization" );
+        // A configurable singleton is a configurable type without activation, and its own model: the model gives the
+        // JSON Schema of its section.
+        var globalization = catalog.FindSingleton( "Globalization" ).ShouldNotBeNull();
+        globalization.Type.FullName.ShouldBe( "CK.Globalization.GlobalizationConfiguration" );
+        globalization.Type.Singleton.ShouldBe( "Globalization" );
+        var configurable = globalization.Type.Configurable.ShouldNotBeNull();
+        configurable.Kind.ShouldBe( "ConfigurableSingleton" );
+        configurable.OptOut.ShouldBeFalse();
+        catalog.FindSingletonSpecializations( "Globalization" ).ShouldBeEmpty();
         globalization.Type.ConfigurationModel.ShouldBe( "CK.Globalization.GlobalizationConfiguration" );
         var schema = globalization.Type.ConfigurationSchema.ShouldNotBeNull();
         schema["$schema"]!.GetValue<string>().ShouldBe( "https://json-schema.org/draft/2020-12/schema" );

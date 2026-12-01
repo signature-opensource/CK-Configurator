@@ -38,7 +38,7 @@ public class ConfiguratorEditorServiceTests
 
     const string _local = "AppContexts:App:App:Local";
 
-    static ConfiguratorEditorService CreateEditor() => new( new ConfiguratorCatalogService( new ConfigurationBuilder().Build() ) );
+    static ConfiguratorEditorService CreateEditor() => new( new ConfiguratorCatalogService( new ConfiguratorConfiguration() ) );
 
     static string CreateSolution( string name, string text, bool bom = false )
     {

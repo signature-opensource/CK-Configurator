@@ -93,12 +93,13 @@ public class ConfiguratorFormsTests
                             Configurable = new ConfigurableType( "PartyFeatureOption", "Opt", false ),
                             OptionOwners = ["Sample.Endpoint"]
                         },
-                        // A singleton that declares its section.
+                        // A configurable singleton.
                         new TypeAnalysis
                         {
                             FullName = "Sample.Runner",
                             CSharpName = "Runner",
-                            Section = "Runner"
+                            Singleton = "Runner",
+                            Configurable = new ConfigurableType( "ConfigurableSingleton", "Runner", false )
                         }
                     ],
                     // A section of the host.
@@ -186,7 +187,7 @@ public class ConfiguratorFormsTests
               "AppContexts": { "B": { "App": { "Local": { "Endpoint": true } } } }
             }
             """ );
-        var editor = new ConfiguratorEditorService( new ConfiguratorCatalogService( new ConfigurationBuilder().Build() ) );
+        var editor = new ConfiguratorEditorService( new ConfiguratorCatalogService( new ConfiguratorConfiguration() ) );
         await editor.OpenAsync( TestHelper.Monitor, folder );
         // Without CreatePath: an existing property only.
         await Should.ThrowAsync<CKException>( () => editor.SetValueAsync( TestHelper.Monitor, null, _local + ":Endpoint:Url", "\"x\"" ) );
@@ -210,7 +211,7 @@ public class ConfiguratorFormsTests
         var text = """
             {
               "Defaults": { "App": { "Logging": { "LogLevel": { "Default": "Warning" } } } },
-              "AppContexts": { "B": { "App": { "Name": "$B", "InstanceCount": 2, "Logging": {}, "Singletons": { "Runner": { "Count": 3 } }, "Local": {}, "Nope": 1 } } }
+              "AppContexts": { "B": { "App": { "Name": "$B", "InstanceCount": 2, "Logging": {}, "Runner": { "Count": 3 }, "Local": {}, "Nope": 1 } } }
             }
             """;
         var (nodes, problems) = ConfigurationChecker.Check( ConfiguratorEditorService.ReadNodes( text ), _catalog );
@@ -218,7 +219,7 @@ public class ConfiguratorFormsTests
         p.Path.ShouldBe( "AppContexts:B:App:Nope" );
         p.Message.ShouldContain( "Unknown key 'Nope' of the App" );
         nodes.Single( n => n.Path == "AppContexts:B:App:Logging" ).Role.ShouldBe( "HostSection" );
-        nodes.Single( n => n.Path == "AppContexts:B:App:Singletons:Runner" ).Role.ShouldBe( "Singleton" );
+        nodes.Single( n => n.Path == "AppContexts:B:App:Runner" ).Role.ShouldBe( "Singleton" );
         nodes.Single( n => n.Path == "Defaults:App:Logging" ).Role.ShouldBe( "HostSection" );
     }
 

@@ -6,6 +6,7 @@
     "CK.Configurator.Catalog.Types": "Types configurables",
     "CK.Configurator.Catalog.Commands": "Commandes",
     "CK.Configurator.Catalog.Level.ConfigurableRealObject": "Objets réels configurables",
+    "CK.Configurator.Catalog.Level.ConfigurableSingleton": "Singletons configurables",
     "CK.Configurator.Catalog.Level.PartyFeature": "Features des parties",
     "CK.Configurator.Catalog.Level.PartyClientFeature": "Features des clients",
     "CK.Configurator.Catalog.Level.Other": "Autres types configurables",

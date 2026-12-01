@@ -66,19 +66,15 @@ public class ConfiguratorCommandsTests
     }
 
     [Test]
-    public async Task the_catalog_service_reads_its_section_in_the_Singletons_Async()
+    public async Task the_catalog_service_is_configured_by_the_Configurator_singleton_Async()
     {
-        // The section of the singleton "Configurator" has the same path in the host's configuration as in the App of the
-        // ckonf.json: a root key "Configurator" is another section.
+        // The service receives its configuration object: it never reads the configuration of the host.
         var cache = Path.Combine( TestHelper.TestProjectFolder, "bin", "Cache" );
-        var config = new ConfigurationBuilder().AddInMemoryCollection( new Dictionary<string, string?>
-        {
-            ["Singletons:Configurator:CacheRoot"] = cache,
-            ["Configurator:AnalyzerProject"] = "Not/Read.csproj"
-        } ).Build();
-        await using var service = new ConfiguratorCatalogService( config );
-        service.CacheRoot.ShouldBe( cache );
-        service.AnalyzerProject.ShouldBeNull();
+        await using var service = new ConfiguratorCatalogService( new ConfiguratorConfiguration { CacheRoot = cache } );
+        service.Cache.Root.ShouldBe( Path.GetFullPath( cache ) );
+        await using var development = new ConfiguratorCatalogService( new ConfiguratorConfiguration { AnalyzerProject = "CK.Configurator.Catalog.Worker/CK.Configurator.Catalog.Worker.csproj" } );
+        development.Analyzer.ShouldNotBeNull().ProjectPath.ShouldNotBeNull().ShouldEndWith( "CK.Configurator.Catalog.Worker.csproj" );
+        development.Cache.Root.ShouldBe( Path.GetFullPath( CK.Configurator.Catalog.CatalogCache.DefaultRoot ) );
     }
 
     [Test]
@@ -111,14 +107,18 @@ public class ConfiguratorCommandsTests
         // A development build: the workers reference the analyzer project (relative to the solution).
         var config = new ConfigurationBuilder().AddInMemoryCollection( new Dictionary<string, string?>
         {
-            ["Singletons:Configurator:CacheRoot"] = Path.Combine( TestHelper.TestProjectFolder, "bin", "Cache" ),
-            ["Singletons:Configurator:AnalyzerProject"] = "CK.Configurator.Catalog.Worker/CK.Configurator.Catalog.Worker.csproj"
+            ["Configurator:CacheRoot"] = Path.Combine( TestHelper.TestProjectFolder, "bin", "Cache" ),
+            ["Configurator:AnalyzerProject"] = "CK.Configurator.Catalog.Worker/CK.Configurator.Catalog.Worker.csproj"
         } ).Build();
-        await using var auto = (await configuration.RunSuccessfullyAsync()).CreateAutomaticServices( configureServices: services =>
+        // The host gives its configuration to its startup services: the generated code creates the "Configurator"
+        // singleton (ConfiguratorConfiguration), sets its values and provides it to the catalog service.
+        var startup = new SimpleServiceContainer();
+        startup.Add( typeof( IConfiguration ), config );
+        await using var auto = (await configuration.RunSuccessfullyAsync()).LoadMap().CreateAutomaticServices( configureServices: services =>
         {
             services.AddSingleton<IConfiguration>( config );
             services.AddScoped<IActivityMonitor>( s => TestHelper.Monitor );
-        } );
+        }, startupServices: startup );
         var catalogs = auto.Services.GetRequiredService<ConfiguratorCatalogService>();
         catalogs.Analyzer!.ProjectPath.ShouldBe( Path.GetFullPath( Path.Combine( TestHelper.SolutionFolder, "CK.Configurator.Catalog.Worker", "CK.Configurator.Catalog.Worker.csproj" ) ) );
         using var scope = auto.Services.CreateScope();
@@ -171,9 +171,12 @@ public class ConfiguratorCommandsTests
         // A feature driver has a configuration model: its schema is in the catalog (the forms of the editor).
         http.ConfigurationModel.ShouldBe( "CK.AppIdentity.HttpEndpointConfiguration" );
         http.ConfigurationSchema.ShouldNotBeNull().ShouldContain( "\"Urls\"" );
-        // A singleton is not a configurable type: "Globalization" is described by the catalog (its section, its model),
-        // not listed here.
-        types.ShouldNotContain( t => t.Name == "Globalization" );
+        // A configurable singleton is a configurable type without activation: "Globalization" is listed, with the
+        // schema of its model.
+        var globalization = types.Single( t => t.Name == "Globalization" );
+        globalization.Kind.ShouldBe( "ConfigurableSingleton" );
+        globalization.OptOut.ShouldBeFalse();
+        globalization.ConfigurationSchema.ShouldNotBeNull().ShouldContain( "\"ActiveCultures\"" );
 
         var kept = (IList<string>)(await ExecuteAsync<IGetClosureQCommand>( services, c =>
         {

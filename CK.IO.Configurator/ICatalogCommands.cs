@@ -169,22 +169,24 @@ public interface IConfigurableTypeInfo : IPoco
 
     /// <summary>
     /// Gets or sets the kind: "PartyFeature", "PartyFeatureOption", "PartyClientFeature", "PartyClientFeatureOption",
-    /// "ConfigurableRealObject" (it has no activation: there when an App holds it, never <c>false</c>).
+    /// "ConfigurableRealObject" or "ConfigurableSingleton" (they have no activation: there when their type is, never
+    /// <c>false</c>).
     /// </summary>
     string Kind { get; set; }
 
     /// <summary>
     /// Gets or sets whether the type is opt-out: there unless the configuration turns it off (<c>"Name": false</c>).
     /// False for an opt-in type (there only when the configuration declares it: <c>true</c> or its section; a client
-    /// feature always is) and for a "ConfigurableRealObject" (it has no activation).
+    /// feature always is) and for a "ConfigurableRealObject" or a "ConfigurableSingleton" (they have no activation).
     /// </summary>
     bool OptOut { get; set; }
 
     /// <summary>
-    /// Gets the specializations of a "ConfigurableRealObject" in the catalog (empty for the other kinds): their keys are
-    /// valid only if the AppContext holds them (the catalog doesn't know the type set of an AppContext).
+    /// Gets the specializations of a "ConfigurableRealObject" or of a "ConfigurableSingleton" in the catalog (empty for
+    /// the other kinds): their keys are valid only if the AppContext (the App for a singleton) holds them (the catalog
+    /// doesn't know the type set of an App).
     /// </summary>
-    IList<IRealObjectSpecializationInfo> Specializations { get; }
+    IList<IConfigurableTypeSpecializationInfo> Specializations { get; }
 
     /// <summary>
     /// Gets or sets the full name of the type (the name of its package in the ResourceSpace, see <see cref="IGetClosureQCommand"/>).
@@ -195,11 +197,6 @@ public interface IConfigurableTypeInfo : IPoco
     /// Gets or sets the NuGet package that offers it.
     /// </summary>
     string PackageId { get; set; }
-
-    /// <summary>
-    /// Gets or sets the section of the type when it differs from its name.
-    /// </summary>
-    string? Section { get; set; }
 
     /// <summary>
     /// Gets the paths of the values that each deployment must write ("Party:Urls": the kind of the parties, then the path
@@ -261,9 +258,9 @@ public interface IConfigurableTypeInfo : IPoco
 }
 
 /// <summary>
-/// A specialization of a configurable real object: a type of the catalog that inherits its name.
+/// A specialization of a configurable real object or singleton: a type of the catalog that inherits its name.
 /// </summary>
-public interface IRealObjectSpecializationInfo : IPoco
+public interface IConfigurableTypeSpecializationInfo : IPoco
 {
     /// <summary>
     /// Gets or sets the full name of the specialization.

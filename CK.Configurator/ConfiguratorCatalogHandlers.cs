@@ -142,18 +142,21 @@ public sealed class ConfiguratorCatalogHandlers : ISingletonAutoService
             i.Name = configurable.Name;
             i.Kind = configurable.Kind;
             i.OptOut = configurable.OptOut;
-            if( configurable.Kind == "ConfigurableRealObject" )
+            // The specializations of a configurable real object or singleton.
+            var specializations = configurable.Kind switch
             {
-                i.Specializations.AddRange( catalog.FindRealObjectSpecializations( configurable.Name ).Select( s => pocos.Create<IRealObjectSpecializationInfo>( x =>
-                {
-                    x.TypeName = s.Type.FullName;
-                    x.PackageId = s.Package.PackageId;
-                    x.Keys.AddRange( SchemaChecker.PropertyNames( s.Type.ConfigurationSchema ).Where( k => !declared.Contains( k ) ).Order( System.StringComparer.Ordinal ) );
-                } ) ) );
-            }
+                "ConfigurableRealObject" => catalog.FindRealObjectSpecializations( configurable.Name ),
+                "ConfigurableSingleton" => catalog.FindSingletonSpecializations( configurable.Name ),
+                _ => []
+            };
+            i.Specializations.AddRange( specializations.Select( s => pocos.Create<IConfigurableTypeSpecializationInfo>( x =>
+            {
+                x.TypeName = s.Type.FullName;
+                x.PackageId = s.Package.PackageId;
+                x.Keys.AddRange( SchemaChecker.PropertyNames( s.Type.ConfigurationSchema ).Where( k => !declared.Contains( k ) ).Order( System.StringComparer.Ordinal ) );
+            } ) ) );
             i.TypeName = type.FullName;
             i.PackageId = package.PackageId;
-            i.Section = type.Section;
             i.PerDeployment.AddRange( type.PerDeployment );
             i.Secrets.AddRange( type.Secrets );
             i.Locks.AddRange( type.Locks.Select( l => pocos.Create<ILockInfo>( x => { x.Path = l.Path; x.Level = l.Level; x.Value = l.Value; } ) ) );
