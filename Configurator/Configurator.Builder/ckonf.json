@@ -17,10 +17,8 @@
         }
       }
     },
-    "Singletons": {
-      "Configurator": {
-        "AnalyzerProject": "CK.Configurator.Catalog.Worker/CK.Configurator.Catalog.Worker.csproj"
-      }
+    "Configurator": {
+      "AnalyzerProject": "CK.Configurator.Catalog.Worker/CK.Configurator.Catalog.Worker.csproj"
     },
     "AppProject": "../Configurator.App",
     "HostProject": "../Configurator.Host",

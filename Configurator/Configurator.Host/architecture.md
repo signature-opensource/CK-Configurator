@@ -19,9 +19,30 @@ The types of the packages of the App project (discovered from its folder).
 | CK.AppIdentity | DevRunningStatus |
 | CK.AppIdentity.HttpEndpoint | ForwardedHeaders, HttpEndpoint |
 | CK.AppIdentity.PartyClient | PartyClient |
+| CK.Configurator | Configurator |
+| CK.Cris.Executor | CrisExecutionHost |
 | CK.TS.Angular | NgApp |
 | CK.TS.AspNet.Clients | Hosting, StaticFiles |
 | CK.TypeScript | TypeScript |
+
+## The singletons
+
+### Singleton `Configurator`
+
+Package: `CK.Configurator`, type: `CK.Configurator.ConfiguratorConfiguration`
+
+| Key | Value |
+|---|---|
+| CacheRoot | *(none)* *(default)* |
+| AnalyzerProject | `CK.Configurator.Catalog.Worker/CK.Configurator.Catalog.Worker.csproj` |
+
+### Singleton `CrisExecutionHost`
+
+Package: `CK.Cris.Executor`, type: `CK.Cris.CrisExecutionHostConfiguration`
+
+| Key | Value |
+|---|---|
+| ParallelRunnerCount | `1` *(default)* |
 
 ## The party '$Configurator'
 
@@ -74,3 +95,9 @@ Build time:
 ### Client feature `Hosting`
 
 Package: `CK.TS.AspNet.Clients`
+
+## The other root keys
+
+The App owns none of them (no configurable type, no structural key): they are the sections that its host reads.
+
+`Logging`, `CK-Monitoring`
