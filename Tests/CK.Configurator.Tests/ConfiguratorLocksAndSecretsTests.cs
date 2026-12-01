@@ -105,7 +105,7 @@ public class ConfiguratorLocksAndSecretsTests
         var p = await editor.GetStateAsync( "#Production" );
         p.Nodes.Single( n => n.Path == _local + ":HttpEndpoint:Urls" ).LockLevel.ShouldBe( "Compile" );
         await Should.ThrowAsync<CKException>( () => editor.LockPropertyAsync( TestHelper.Monitor, "#Production", _local + ":HttpEndpoint", "Init" ) );
-        // Outside an App or an AppContext aspect.
+        // Outside an App or a configurable real object.
         (await Should.ThrowAsync<CKException>( () => editor.LockPropertyAsync( TestHelper.Monitor, null, "Domain", "Compile" ) )).Message.ShouldContain( "can't be locked" );
         await Should.ThrowAsync<CKException>( () => editor.LockPropertyAsync( TestHelper.Monitor, null, _local + ":HttpEndpoint", "Later" ) );
         // Only a literal pattern at the path of the property is unlocked.
@@ -118,6 +118,32 @@ public class ConfiguratorLocksAndSecretsTests
         // The "$LOCK" that became empty is removed: back to the file as it was.
         await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
         File.ReadAllText( Path.Combine( folder, "ckonf.json" ) ).ShouldBe( _central );
+    }
+
+    [Test]
+    public async Task a_value_of_a_configurable_real_object_is_locked_in_its_section_Async()
+    {
+        var folder = Path.Combine( TestHelper.TestProjectFolder, "bin", "EditorLocks", "real-object" );
+        if( Directory.Exists( folder ) ) Directory.Delete( folder, recursive: true );
+        Directory.CreateDirectory( folder );
+        File.WriteAllText( Path.Combine( folder, "ckonf.json" ), """
+            {
+              "AppContexts": {
+                "App": {
+                  "RealObjects": { "SqlServer": { "DefaultDatabaseConnectionString": "Server=.;Database=Db" } },
+                  "App": {}
+                }
+              }
+            }
+            """ );
+        var editor = CreateEditor();
+        await editor.OpenAsync( TestHelper.Monitor, folder );
+        const string section = "AppContexts:App:RealObjects:SqlServer";
+        var s = await editor.LockPropertyAsync( TestHelper.Monitor, null, section + ":DefaultDatabaseConnectionString", "Compile" );
+        s.Nodes.Single( n => n.Path == section + ":$LOCK:DefaultDatabaseConnectionString" ).Value.ShouldBe( "\"Compile\"" );
+        // "RealObjects" itself is in no App and in no real object.
+        (await Should.ThrowAsync<CKException>( () => editor.LockPropertyAsync( TestHelper.Monitor, null, "AppContexts:App:RealObjects", "Compile" ) ))
+            .Message.ShouldContain( "can't be locked" );
     }
 
     [Test]

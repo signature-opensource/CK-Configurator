@@ -94,7 +94,7 @@ public sealed class TypeAnalysis
     public IReadOnlyList<TypeRelation> Relations { get => field ?? []; init; }
 
     /// <summary>
-    /// Gets the full names of the owners (an aspect, a party feature, a client feature) of which the type is an option
+    /// Gets the full names of the owners (a party feature, a client feature) of which the type is an option
     /// (<c>IConfigurableOption&lt;TOwner&gt;</c>): the engine of a level attaches an option to its owner (a relation that
     /// the ResourceSpace doesn't see). An abstract owner stands for each of its concrete implementations.
     /// </summary>

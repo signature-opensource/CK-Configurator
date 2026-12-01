@@ -16,7 +16,7 @@ namespace CK.Configurator;
 ///   The structure: the root keys (<c>$schema</c>, <c>$configurator</c>, <c>Deployment</c>, <c>Domain</c>,
 ///   <c>GlobalDomainPrefix</c>, <c>AppContexts</c>, <c>Defaults</c> and the keys that the packages declare:
 ///   <c>[assembly: CentralConfigurationKey]</c>), the keys of an AppContext (<c>RootPath</c>, <c>App</c>, <c>Apps</c>,
-///   <c>Aspects</c>), the levels of an App (<c>Singletons</c>, <c>Local</c>, <c>Defaults</c>), the root keys of an App (its
+///   <c>RealObjects</c>), the levels of an App (<c>Singletons</c>, <c>Local</c>, <c>Defaults</c>), the root keys of an App (its
 ///   structural keys and the sections of the host that the packages declare, <c>[assembly: ConfigurationAnchor]</c>:
 ///   another key is a warning, a key named like a singleton too: its section belongs under <c>Singletons</c>).
 ///   </item>
@@ -32,15 +32,14 @@ namespace CK.Configurator;
 ///   an error: the AppContext configures them for all its Apps.
 ///   </item>
 ///   <item>
-///   The configurable types: an AppContext aspect, a party feature, a client feature and their options must be
+///   The configurable types: a party feature, a client feature and their options must be
 ///   known by the catalog (a key of a party that is no feature is left to the run time by the build: a warning); an
 ///   option under another owner is a warning; a required type can't be <c>false</c>; a configurable type is
 ///   <c>true</c>, <c>false</c> or a section.
 ///   </item>
 ///   <item>
 ///   The required types of the options ("only with it", as the build selects the options): an option enabled explicitly
-///   that requires a disabled type (another option of its owner, a party feature, a client feature or an AppContext
-///   aspect) is an error; an option enabled by default is disabled with it (an information on its owner), and so are
+///   that requires a disabled type (another option of its owner, a party feature or a client feature) is an error; an option enabled by default is disabled with it (an information on its owner), and so are
 ///   the options that require it in turn. A declaration is looked up as the run time does: in the party (or the client),
 ///   then in the "Defaults" above it, the central "Defaults:App" merged under each App.
 ///   </item>
@@ -55,7 +54,7 @@ public static class ConfigurationChecker
 {
     // "$PER_DEPLOYMENT" markers are accepted on any object (CentralDeployment.PerDeploymentKey).
     static readonly HashSet<string> _rootKeys = new( StringComparer.OrdinalIgnoreCase ) { "$schema", "$configurator", "$PER_DEPLOYMENT", "Deployment", "AppContexts", "Defaults" };
-    static readonly HashSet<string> _appContextKeys = new( StringComparer.OrdinalIgnoreCase ) { "RootPath", "App", "Apps", "Aspects", "RealObjects", "$schema", "$PER_DEPLOYMENT" };
+    static readonly HashSet<string> _appContextKeys = new( StringComparer.OrdinalIgnoreCase ) { "RootPath", "App", "Apps", "RealObjects", "$schema", "$PER_DEPLOYMENT" };
     static readonly HashSet<string> _partyKeys = new( StringComparer.OrdinalIgnoreCase ) { "PublicUrl", "Assemblies", "DefaultAssembly" };
     // The structural keys of an App: the App builder's (its compile time keys, the fleet), the root keys of its party
     // (CK.AppIdentity's StructuralKeys) and its "Singletons" (the sections of its singletons, [ConfigurationSection]). The
@@ -156,7 +155,7 @@ public static class ConfigurationChecker
                 if( n.Name.Equals( "$configurator", StringComparison.OrdinalIgnoreCase ) ) CheckConfigurator( n );
                 else if( n.Name.Equals( "AppContexts", StringComparison.OrdinalIgnoreCase ) ) CheckAppContexts( n );
                 else if( n.Name.Equals( "Defaults", StringComparison.OrdinalIgnoreCase ) ) CheckDefaults( n );
-                // A "$LOCK" is reported by CheckSyntax (it is outside the Apps and the AppContext aspects).
+                // A "$LOCK" is reported by CheckSyntax (it is outside the Apps and the configurable real objects).
                 else if( _isDeployment && n.Name.Equals( "$BASE", StringComparison.OrdinalIgnoreCase ) ) continue;
                 else if( !_rootKeys.Contains( n.Name ) && !_centralKeys.Contains( n.Name ) && !n.Name.Equals( "$LOCK", StringComparison.OrdinalIgnoreCase ) )
                 {
@@ -202,12 +201,11 @@ public static class ConfigurationChecker
                 }
                 foreach( var k in Children( b.Path ) )
                 {
-                    if( k.Name.Equals( "Aspects", StringComparison.OrdinalIgnoreCase ) ) CheckAspects( k, "AppContextAspect", "AppContextAspect", "an AppContext aspect" );
-                    else if( k.Name.Equals( "RealObjects", StringComparison.OrdinalIgnoreCase ) ) CheckRealObjects( k );
+                    if( k.Name.Equals( "RealObjects", StringComparison.OrdinalIgnoreCase ) ) CheckRealObjects( k );
                     else if( k.Name.Equals( "App", StringComparison.OrdinalIgnoreCase ) ) CheckApp( k );
                     else if( !_appContextKeys.Contains( k.Name ) )
                     {
-                        Error( k.Path, $"Unknown key '{k.Name}' in the AppContext '{b.Name}': its keys are RootPath, App (or Apps) and Aspects." );
+                        Error( k.Path, $"Unknown key '{k.Name}' in the AppContext '{b.Name}': its keys are RootPath, App (or Apps) and RealObjects." );
                     }
                 }
             }
@@ -300,22 +298,6 @@ public static class ConfigurationChecker
                     new SchemaChecker( Children, p => _byPath.GetValueOrDefault( p ), Error )
                         .Check( r, t.ConfigurationSchema, r.Name, new HashSet<string>( StringComparer.OrdinalIgnoreCase ), checkRequired: true, isDefaults: false );
                 }
-            }
-        }
-
-        void CheckAspects( EditorNodeData aspects, string kind, string role, string description )
-        {
-            foreach( var a in Children( aspects.Path ) )
-            {
-                if( a.Name.StartsWith( '$' ) ) continue;
-                var t = FindConfigurable( a.Name, kind );
-                if( t == null )
-                {
-                    Warn( a.Path, $"'{a.Name}' is not {description} of the catalog." );
-                    continue;
-                }
-                Typed( a, role, t, partyKind: null );
-                if( a.Kind == "Object" ) CheckOptions( a, t, kind + "Option", role + "Option", partyKind: null );
             }
         }
 
@@ -467,21 +449,15 @@ public static class ConfigurationChecker
         // level, the first one wins).
         sealed record Scope( IReadOnlyList<string> Levels );
 
-        // The scopes of the owners of options in an AppContext: its AppContext aspects; for its App: the local party and each
-        // of its clients.
-        sealed record BuilderScopes( Scope BuilderAspects, Scope? Party, IReadOnlyList<(string Client, Scope Scope)> Clients );
+        // The scopes of the owners of options in the App of an AppContext: the local party and each of its clients.
+        sealed record AppScopes( Scope Party, IReadOnlyList<(string Client, Scope Scope)> Clients );
 
-        IEnumerable<BuilderScopes> GetScopes()
+        IEnumerable<AppScopes> GetScopes()
         {
             foreach( var b in Roles.Where( r => r.Value.Role == "AppContext" ).Select( r => r.Key ) )
             {
-                var builderAspects = new Scope( [$"{b}:Aspects"] );
                 var app = $"{b}:App";
-                if( !_byPath.TryGetValue( app, out var appNode ) || appNode.Kind != "Object" )
-                {
-                    yield return new BuilderScopes( builderAspects, null, [] );
-                    continue;
-                }
+                if( !_byPath.TryGetValue( app, out var appNode ) || appNode.Kind != "Object" ) continue;
                 var party = new Scope( [$"{app}:Local", "Defaults:App:Local", $"{app}:Defaults", "Defaults:App:Defaults"] );
                 var clients = party.Levels.SelectMany( l => Children( $"{l}:PartyClient" ) )
                                    .Where( c => Roles.TryGetValue( c.Path, out var r ) && r.Role == "Client" )
@@ -489,7 +465,7 @@ public static class ConfigurationChecker
                                    .Distinct( StringComparer.OrdinalIgnoreCase )
                                    .Select( c => (c, new Scope( party.Levels.Select( l => $"{l}:PartyClient:{c}" ).ToList() )) )
                                    .ToList();
-                yield return new BuilderScopes( builderAspects, party, clients );
+                yield return new AppScopes( party, clients );
             }
         }
 
@@ -515,14 +491,13 @@ public static class ConfigurationChecker
         {
             foreach( var s in GetScopes() )
             {
-                CheckOwners( s, s.BuilderAspects, "AppContextAspect" );
-                if( s.Party != null ) CheckOwners( s, s.Party, "PartyFeature" );
+                CheckOwners( s, s.Party, "PartyFeature" );
                 foreach( var (_, client) in s.Clients ) CheckOwners( s, client, "PartyClientFeature", client );
             }
         }
 
         // The owners of a kind declared in a scope (and not disabled) and their options.
-        void CheckOwners( BuilderScopes scopes, Scope scope, string ownerKind, Scope? client = null )
+        void CheckOwners( AppScopes scopes, Scope scope, string ownerKind, Scope? client = null )
         {
             var names = scope.Levels.SelectMany( Children ).Select( n => n.Name ).Distinct( StringComparer.OrdinalIgnoreCase );
             foreach( var name in names )
@@ -537,7 +512,7 @@ public static class ConfigurationChecker
             }
         }
 
-        void CheckOptionRequirements( BuilderScopes scopes, Scope scope, Scope? client, EditorNodeData owner, string ownerName, List<TypeAnalysis> options )
+        void CheckOptionRequirements( AppScopes scopes, Scope scope, Scope? client, EditorNodeData owner, string ownerName, List<TypeAnalysis> options )
         {
             var declarations = options.ToDictionary( o => o, o => Lookup( scope, $"{ownerName}:{o.Configurable!.Name}" ) );
             var enabled = options.Where( o => IsActive( o, declarations[o] ) ).ToHashSet();
@@ -569,7 +544,7 @@ public static class ConfigurationChecker
 
         // Names the first non optional requirement of an option that is not met, null when they are all met. A requirement
         // that the catalog doesn't know (or that is not a configurable type) is ignored.
-        string? FindMissingRequirement( BuilderScopes scopes, Scope? client, TypeAnalysis option, List<TypeAnalysis> options, HashSet<TypeAnalysis> enabled )
+        string? FindMissingRequirement( AppScopes scopes, Scope? client, TypeAnalysis option, List<TypeAnalysis> options, HashSet<TypeAnalysis> enabled )
         {
             foreach( var r in option.Relations )
             {
@@ -586,7 +561,6 @@ public static class ConfigurationChecker
                 {
                     "PartyFeature" => (scopes.Party, "the party feature"),
                     "PartyClientFeature" => (client, "the client feature"),
-                    "AppContextAspect" => (scopes.BuilderAspects, "the AppContext aspect"),
                     _ => (null, "")
                 };
                 if( scope == null ) continue;
@@ -606,7 +580,7 @@ public static class ConfigurationChecker
                     {
                         if( !IsLockable( ParentPath( n.Path ) ) )
                         {
-                            Error( n.Path, "A \"$LOCK\" restricts the values of an App or of an AppContext aspect: it is outside them." );
+                            Error( n.Path, "A \"$LOCK\" restricts the values of an App or of the configurable real objects: it is outside them." );
                         }
                         else if( n.Kind != "Object" || Children( n.Path ).Any( l => l.Kind != "String" || !_lockLevels.Contains( l.Value! ) ) )
                         {
@@ -632,20 +606,15 @@ public static class ConfigurationChecker
         }
 
         // The objects where a "$LOCK" can be (AppContextConfiguration): in an App ("AppContexts:{b}:App", "AppContexts:{b}:Apps",
-        // "Defaults:App"), in an AppContext aspect ("AppContexts:{b}:Aspects:{aspect}", not "Aspects" itself) or in the
-        // configurable real objects ("AppContexts:{b}:RealObjects").
+        // "Defaults:App") or in the configurable real objects ("AppContexts:{b}:RealObjects").
         static bool IsLockable( string objectPath )
         {
             var s = objectPath.Split( ':' );
             if( s.Length >= 2 && s[0].Equals( "Defaults", StringComparison.OrdinalIgnoreCase ) && s[1].Equals( "App", StringComparison.OrdinalIgnoreCase ) ) return true;
             if( s.Length < 3 || !s[0].Equals( "AppContexts", StringComparison.OrdinalIgnoreCase ) ) return false;
-            if( s[2].Equals( "App", StringComparison.OrdinalIgnoreCase )
-                || s[2].Equals( "Apps", StringComparison.OrdinalIgnoreCase )
-                || s[2].Equals( "RealObjects", StringComparison.OrdinalIgnoreCase ) )
-            {
-                return true;
-            }
-            return s.Length >= 4 && s[2].Equals( "Aspects", StringComparison.OrdinalIgnoreCase );
+            return s[2].Equals( "App", StringComparison.OrdinalIgnoreCase )
+                   || s[2].Equals( "Apps", StringComparison.OrdinalIgnoreCase )
+                   || s[2].Equals( "RealObjects", StringComparison.OrdinalIgnoreCase );
         }
 
         static bool IsStringArray( string json )

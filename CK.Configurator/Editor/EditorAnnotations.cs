@@ -61,16 +61,6 @@ static class EditorAnnotations
     }
 
     /// <summary>
-    /// Whether a path is the one of an AppContext aspect: "AppContexts:{name}:Aspects:{aspect}".
-    /// </summary>
-    public static bool IsBuilderAspectPath( string path )
-    {
-        var s = path.Split( ':' );
-        return s.Length == 4 && s[0].Equals( "AppContexts", StringComparison.OrdinalIgnoreCase ) && s[2].Equals( "Aspects", StringComparison.OrdinalIgnoreCase )
-               && !s[3].StartsWith( '$' );
-    }
-
-    /// <summary>
     /// Whether a path is the one of a configurable real object: "AppContexts:{name}:RealObjects:{realObject}".
     /// </summary>
     public static bool IsRealObjectPath( string path )
@@ -304,8 +294,6 @@ static class EditorAnnotations
 
     static string? KindOf( string? role ) => role switch
     {
-        "AppContextAspect" => "AppContextAspect",
-        "AppContextAspectOption" => "AppContextAspectOption",
         "PartyFeature" => "PartyFeature",
         "PartyFeatureOption" => "PartyFeatureOption",
         "ClientFeature" => "PartyClientFeature",

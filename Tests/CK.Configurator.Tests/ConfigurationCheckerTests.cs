@@ -38,7 +38,6 @@ public class ConfigurationCheckerTests
                                     new HostSection( "CK-Monitoring", null, null, null )],
                     Types =
                     [
-                        Configurable( "Sample.SqlServerAspect", "AppContextAspect", "SqlServer" ),
                         // A configurable real object (its own model) and a specialization (the keys of its base and its own).
                         new TypeAnalysis
                         {
@@ -99,7 +98,6 @@ public class ConfigurationCheckerTests
               "AppContexts": {
                 "App": {
                   "$PER_DEPLOYMENT": [ "App:Local:PublicUrl" ],
-                  "Aspects": { "SqlServer": { "Db": "x", "$LOCK": { "Db": "Compile" }, "$PER_DEPLOYMENT": [ "Db" ] } },
                   "RealObjects": { "SqlServer": { "Db": "x", "Pool": 3, "$LOCK": { "Db": "Compile" }, "$PER_DEPLOYMENT": [ "Db" ] } },
                   "App": {
                     "Singletons": { "Globalization": { "ActiveCultures": "fr, en" } },
@@ -119,7 +117,6 @@ public class ConfigurationCheckerTests
         problems.ShouldBeEmpty();
         string? Role( string path ) => nodes.Single( n => n.Path == path ).Role;
         Role( "AppContexts:App" ).ShouldBe( "AppContext" );
-        Role( "AppContexts:App:Aspects:SqlServer" ).ShouldBe( "AppContextAspect" );
         Role( "AppContexts:App:RealObjects" ).ShouldBeNull();
         Role( "AppContexts:App:RealObjects:SqlServer" ).ShouldBe( "RealObject" );
         nodes.Single( n => n.Path == "AppContexts:App:RealObjects:SqlServer" ).TypeName.ShouldBe( "SqlServer" );
@@ -141,7 +138,7 @@ public class ConfigurationCheckerTests
     [TestCase( """{ "Unknown": 1 }""", "Unknown", "Warning", "Unknown root key 'Unknown'" )]
     [TestCase( """{ "$configurator": { "World": "w" } }""", "$configurator", "Error", "\"$configurator\" must be" )]
     [TestCase( """{ "AppContexts": { "B": { "Apps2": [] } } }""", "AppContexts:B:Apps2", "Error", "Unknown key 'Apps2' in the AppContext 'B'" )]
-    [TestCase( """{ "AppContexts": { "B": { "Aspects": { "Oracle": {} } } } }""", "AppContexts:B:Aspects:Oracle", "Warning", "'Oracle' is not an AppContext aspect of the catalog." )]
+    [TestCase( """{ "AppContexts": { "B": { "Aspects": {} } } }""", "AppContexts:B:Aspects", "Error", "Unknown key 'Aspects' in the AppContext 'B': its keys are RootPath, App (or Apps) and RealObjects." )]
     [TestCase( """{ "AppContexts": { "B": { "RealObjects": { "Oracle": {} } } } }""", "AppContexts:B:RealObjects:Oracle", "Warning", "'Oracle' is not a configurable real object of the catalog." )]
     [TestCase( """{ "AppContexts": { "B": { "RealObjects": { "SqlServer": false } } } }""", "AppContexts:B:RealObjects:SqlServer", "Error", "The real object 'SqlServer' must be true or a section" )]
     [TestCase( """{ "AppContexts": { "B": { "RealObjects": { "SqlServer": { "Nope": 1 } } } } }""", "AppContexts:B:RealObjects:SqlServer:Nope", "Error", "Unknown key 'Nope'" )]
@@ -160,14 +157,12 @@ public class ConfigurationCheckerTests
     [TestCase( """{ "AppContexts": { "B": { "App": { "Local": { "HttpEndpoint": { "Oidc": true } } } } } }""", "AppContexts:B:App:Local:HttpEndpoint:Oidc", "Warning", "'Oidc' is an option of 'AuthCenter', not of 'HttpEndpoint'." )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "Local": { "AuthCenter": { "Oidc": { "G": { "ClientSecret": "s3cr3t" } } } } } } } }""", "AppContexts:B:App:Local:AuthCenter:Oidc:G:ClientSecret", "Warning", "'ClientSecret' is a secret" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "Local": { "PartyClient": { "App": { "Unknown": true } } } } } } }""", "AppContexts:B:App:Local:PartyClient:App:Unknown", "Warning", "'Unknown' is not a client feature of the catalog." )]
-    [TestCase( """{ "AppContexts": { "B": { "Aspects": { "SqlServer": { "$LOCK": { "Db": "Later" } } } } } }""", "AppContexts:B:Aspects:SqlServer:$LOCK", "Error", "\"$LOCK\" must be an object" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "$LOCK": { "Local:HttpEndpoint:Urls": "Later" } } } } }""", "AppContexts:B:App:$LOCK", "Error", "\"$LOCK\" must be an object" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "$PER_DEPLOYMENT": [ 1 ] } } } }""", "AppContexts:B:App:$PER_DEPLOYMENT", "Error", "\"$PER_DEPLOYMENT\" must be an array of paths" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "Logging": { "$SECRET": "k", "Other": 1 } } } } }""", "AppContexts:B:App:Logging:$SECRET", "Error", "must be the only key of its object" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "Nope": {} } } } }""", "AppContexts:B:App:Nope", "Warning", "Unknown key 'Nope' of the App" )]
     [TestCase( """{ "Defaults": { "Party": {} } }""", "Defaults:Party", "Warning", "Unknown key 'Party' in \"Defaults\"" )]
     [TestCase( """{ "$LOCK": { "Domain": "Compile" } }""", "$LOCK", "Error", "it is outside them" )]
-    [TestCase( """{ "AppContexts": { "B": { "Aspects": { "$LOCK": { "X": "Compile" } } } } }""", "AppContexts:B:Aspects:$LOCK", "Error", "it is outside them" )]
     public void problems( string text, string path, string severity, string message )
     {
         var (_, problems) = Check( text );
@@ -198,11 +193,7 @@ public class ConfigurationCheckerTests
                         Requiring( Configurable( "Sample.AutoLost", "PartyFeatureOption", "AutoLost", activation: "ByDefault", owners: ["Sample.AuthCenter"] ),
                                    "Sample.PasswordLost" ),
                         Requiring( Configurable( "Sample.Audit", "PartyFeatureOption", "Audit", activation: "ByDefault", owners: ["Sample.AuthCenter"] ),
-                                   "Sample.AutoLost" ),
-                        Configurable( "Sample.SqlServer", "AppContextAspect", "SqlServer" ),
-                        Requiring( Configurable( "Sample.Pool", "AppContextAspectOption", "Pool", owners: ["Sample.SqlServer"] ),
-                                   "Sample.Replication" ),
-                        Configurable( "Sample.Replication", "AppContextAspect", "Replication", activation: "ByDefault" )
+                                   "Sample.AutoLost" )
                     ]
                 }
             ]
@@ -219,12 +210,12 @@ public class ConfigurationCheckerTests
             Relations = targets.Select( r => new TypeRelation( "Requires", r, IsOptional: false ) ).ToList()
         };
 
-    static EditorProblemData[] CheckRequirements( string local, string defaults = "{}", string aspects = "{}" )
+    static EditorProblemData[] CheckRequirements( string local, string defaults = "{}" )
     {
         var text = $$"""
             {
               "Defaults": { "App": { "Defaults": {{defaults}} } },
-              "AppContexts": { "B": { "Aspects": {{aspects}}, "App": { "Local": {{local}} } } }
+              "AppContexts": { "B": { "App": { "Local": {{local}} } } }
             }
             """;
         return ConfigurationChecker.Check( ConfiguratorEditorService.ReadNodes( text ), _requirements ).Problems.ToArray();
@@ -261,17 +252,6 @@ public class ConfigurationCheckerTests
         ], ignoreOrder: true );
         // The options declared in the "Defaults" of the party count.
         CheckRequirements( """{ "AuthCenter": true }""", defaults: """{ "MailSender": true, "AuthCenter": { "Password": true, "PasswordLost": true } }""" ).ShouldBeEmpty();
-    }
-
-    [Test]
-    public void the_options_of_the_aspects_are_typed_and_checked()
-    {
-        var text = """{ "AppContexts": { "B": { "Aspects": { "SqlServer": { "Pool": true }, "Replication": false }, "App": {} } } }""";
-        var (nodes, problems) = ConfigurationChecker.Check( ConfiguratorEditorService.ReadNodes( text ), _requirements );
-        nodes.Single( n => n.Path == "AppContexts:B:Aspects:SqlServer:Pool" ).Role.ShouldBe( "AppContextAspectOption" );
-        problems.ShouldHaveSingleItem().Message.ShouldBe( "The option 'Pool' requires the AppContext aspect 'Replication' that is disabled." );
-        // Replication is ByDefault: not declared, it is active.
-        CheckRequirements( "{}", aspects: """{ "SqlServer": { "Pool": true } }""" ).ShouldBeEmpty();
     }
 
     [Test]

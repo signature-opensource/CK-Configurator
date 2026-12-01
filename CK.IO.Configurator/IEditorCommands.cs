@@ -118,8 +118,8 @@ public interface IRevertPropertyCommand : ICommand<IEditorState>, ICommandEditor
 }
 
 /// <summary>
-/// Locks a property in the central configuration: an entry of the <c>"$LOCK"</c> of the App or of the AppContext aspect that
-/// contains it (its path relative to it as the pattern). The level can't be above the capability of the code
+/// Locks a property in the central configuration: an entry of the <c>"$LOCK"</c> of the App or of the configurable real
+/// object that contains it (its path relative to it as the pattern). The level can't be above the capability of the code
 /// (<see cref="IEditorNode.MaxLevel"/>).
 /// </summary>
 public interface ILockPropertyCommand : ICommand<IEditorState>, ICommandEditorView
@@ -154,7 +154,7 @@ public interface IUnlockPropertyCommand : ICommand<IEditorState>, ICommandEditor
 public interface IRemoveLockEntryCommand : ICommand<IEditorState>, ICommandEditorView
 {
     /// <summary>
-    /// Gets or sets the path of the object that holds the <c>"$LOCK"</c> (an App, an AppContext aspect...).
+    /// Gets or sets the path of the object that holds the <c>"$LOCK"</c> (an App, a configurable real object...).
     /// </summary>
     string ObjectPath { get; set; }
 
@@ -440,9 +440,9 @@ public interface IEditorNode : IPoco
     string? Comment { get; set; }
 
     /// <summary>
-    /// Gets or sets what the property is in the configuration, given by the catalog: "AppContext", "AppContextAspect",
-    /// "AppContextAspectOption", "RealObject", "App", "Singleton", "HostSection", "Party", "PartyDefaults", "PartyFeature",
-    /// "PartyFeatureOption", "Client", "ClientFeature", "ClientFeatureOption", or null (a key of a section, or no catalog).
+    /// Gets or sets what the property is in the configuration, given by the catalog: "AppContext", "RealObject", "App",
+    /// "Singleton", "HostSection", "Party", "PartyDefaults", "PartyFeature", "PartyFeatureOption", "Client", "ClientFeature",
+    /// "ClientFeatureOption", or null (a key of a section, or no catalog).
     /// </summary>
     string? Role { get; set; }
 

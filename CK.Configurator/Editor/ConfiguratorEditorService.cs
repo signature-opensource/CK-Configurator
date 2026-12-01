@@ -553,7 +553,7 @@ public sealed class ConfiguratorEditorService : ISingletonAutoService
     }
 
     /// <summary>
-    /// Locks a property (central view): an entry of the <c>"$LOCK"</c> of the App or of the AppContext aspect that contains
+    /// Locks a property (central view): an entry of the <c>"$LOCK"</c> of the App or of the configurable real object that contains
     /// it, its path relative to it as the pattern. The level can't be above the capability of the code (when the catalog
     /// gives it).
     /// </summary>
@@ -574,7 +574,7 @@ public sealed class ConfiguratorEditorService : ISingletonAutoService
             {
                 Throw.CKException( $"'{path}' can't be locked at the level '{level}': the code supports '{n.MaxLevel}' at most." );
             }
-            var container = FindLockContainer( nodes, path ) ?? Throw.CKException<string>( $"'{path}' is not in an App or an AppContext aspect: it can't be locked." );
+            var container = FindLockContainer( nodes, path ) ?? Throw.CKException<string>( $"'{path}' is not in an App or a configurable real object: it can't be locked." );
             var pattern = path.Substring( container.Length + 1 );
             var lockPath = container.Split( ':' ).Append( "$LOCK" ).ToList();
             var levelJson = System.Text.Json.JsonSerializer.Serialize( level );
@@ -618,7 +618,7 @@ public sealed class ConfiguratorEditorService : ISingletonAutoService
     /// </summary>
     /// <param name="monitor">The monitor.</param>
     /// <param name="view">The view (only the central one).</param>
-    /// <param name="objectPath">The path of the object that holds the "$LOCK" (an App, an AppContext aspect...).</param>
+    /// <param name="objectPath">The path of the object that holds the "$LOCK" (an App, a configurable real object...).</param>
     /// <param name="pattern">The pattern: the key of the entry.</param>
     /// <returns>The state.</returns>
     public Task<EditorSnapshot> RemoveLockEntryAsync( IActivityMonitor monitor, string? view, string objectPath, string pattern )
@@ -650,8 +650,8 @@ public sealed class ConfiguratorEditorService : ISingletonAutoService
         return true;
     }
 
-    // The App ("AppContexts:{b}:App", "Defaults:App"), the AppContext aspect or the configurable real object that contains a
-    // property (structural).
+    // The App ("AppContexts:{b}:App", "Defaults:App") or the configurable real object that contains a property
+    // (structural).
     static string? FindLockContainer( IReadOnlyList<EditorNodeData> nodes, string path )
     {
         var p = path;
@@ -660,7 +660,7 @@ public sealed class ConfiguratorEditorService : ISingletonAutoService
             int i = p.LastIndexOf( ':' );
             if( i < 0 ) return null;
             p = p.Substring( 0, i );
-            if( EditorAnnotations.IsAppPath( p, withDefaults: true ) || EditorAnnotations.IsBuilderAspectPath( p ) || EditorAnnotations.IsRealObjectPath( p ) ) return p;
+            if( EditorAnnotations.IsAppPath( p, withDefaults: true ) || EditorAnnotations.IsRealObjectPath( p ) ) return p;
         }
     }
 
@@ -1160,8 +1160,7 @@ public sealed record EditorDocumentData( string? Name, string? Base, string File
 /// <param name="Value">The JSON text of the value (null for an object).</param>
 /// <param name="Comment">The comments above the property, or null.</param>
 /// <param name="Role">
-/// What the property is in the configuration, given by the catalog: "AppContext", "AppContextAspect", "AppContextAspectOption",
-/// "RealObject", "App", "Singleton", "HostSection", "Party", "PartyDefaults", "PartyFeature", "PartyFeatureOption", "Client",
+/// What the property is in the configuration, given by the catalog: "AppContext", "RealObject", "App", "Singleton", "HostSection", "Party", "PartyDefaults", "PartyFeature", "PartyFeatureOption", "Client",
 /// "ClientFeature", "ClientFeatureOption", or null (a key).
 /// </param>
 /// <param name="TypeName">The configuration name of the configurable type of the property (the section name of a singleton, the name of a real object), or null.</param>

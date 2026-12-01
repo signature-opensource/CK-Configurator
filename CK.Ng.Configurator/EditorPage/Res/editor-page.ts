@@ -155,7 +155,7 @@ export class EditorPage {
         return path ? this.state()?.nodes.find( n => n.path === path ) : undefined;
     } );
 
-    /** The entries of the "$LOCK" by the path of the object that holds it (an App, an AppContext aspect...): not rows of the tree. */
+    /** The entries of the "$LOCK" by the path of the object that holds it (an App, a configurable real object...): not rows of the tree. */
     readonly lockEntries = computed<ReadonlyMap<string, ReadonlyArray<LockEntry>>>( () => {
         const nodes = this.state()?.nodes ?? [];
         const result = new Map<string, LockEntry[]>();
@@ -217,8 +217,8 @@ export class EditorPage {
 
     /**
      * The palette: what the catalog offers at the selected property. A party: the party features; a client: the client
-     * features; a feature or a client feature: its options; the "Aspects" of an AppContext: its aspects; the
-     * "RealObjects" of an AppContext: its configurable real objects.
+     * features; a feature or a client feature: its options; the "RealObjects" of an AppContext: its configurable real
+     * objects.
      */
     readonly palette = computed<ReadonlyArray<PaletteItem>>( () => {
         const n = this.selected();
@@ -242,11 +242,7 @@ export class EditorPage {
                 break;
             }
             default:
-                if( n.name.toLowerCase() === 'aspects' ) {
-                    const parent = this.state()?.nodes.find( p => p.path === n.path.substring( 0, n.path.lastIndexOf( ':' ) ) );
-                    if( parent?.role === 'AppContext' ) offered = types.filter( t => t.kind === 'AppContextAspect' );
-                }
-                else if( n.name.toLowerCase() === 'realobjects' ) {
+                if( n.name.toLowerCase() === 'realobjects' ) {
                     const parent = this.state()?.nodes.find( p => p.path === n.path.substring( 0, n.path.lastIndexOf( ':' ) ) );
                     if( parent?.role === 'AppContext' ) offered = types.filter( t => t.kind === 'ConfigurableRealObject' );
                 }
@@ -299,9 +295,7 @@ export class EditorPage {
 
     typeOf( n: EditorNode | undefined ): ConfigurableTypeInfo | undefined {
         if( !n?.typeName ) return undefined;
-        const kind = n.role === 'AppContextAspect' ? 'AppContextAspect'
-                   : n.role === 'AppContextAspectOption' ? 'AppContextAspectOption'
-                   : n.role === 'RealObject' ? 'ConfigurableRealObject'
+        const kind = n.role === 'RealObject' ? 'ConfigurableRealObject'
                    : n.role === 'PartyFeature' ? 'PartyFeature'
                    : n.role === 'PartyFeatureOption' ? 'PartyFeatureOption'
                    : n.role === 'ClientFeature' ? 'PartyClientFeature'
@@ -429,7 +423,7 @@ export class EditorPage {
 
     closeMenu(): void { this.#contextMenu.close(); }
 
-    /** Whether a property is in an App ("AppContexts:{b}:App", "Defaults:App") or an AppContext aspect: it can be locked. */
+    /** Whether a property is in an App ("AppContexts:{b}:App", "Defaults:App") or a configurable real object: it can be locked. */
     canLock( n: EditorNode ): boolean {
         if( this.isDeploymentView() ) return false;
         const s = n.path.split( ':' );
@@ -437,8 +431,8 @@ export class EditorPage {
             const p = s.slice( 0, i );
             const isApp = (p.length === 3 && p[0] === 'AppContexts' && p[2].toLowerCase() === 'app')
                           || (p.length === 2 && p[0].toLowerCase() === 'defaults' && p[1].toLowerCase() === 'app');
-            const isAspect = p.length === 4 && p[0] === 'AppContexts' && p[2].toLowerCase() === 'aspects' && !p[3].startsWith( '$' );
-            if( isApp || isAspect ) return true;
+            const isRealObject = p.length === 4 && p[0] === 'AppContexts' && p[2].toLowerCase() === 'realobjects' && !p[3].startsWith( '$' );
+            if( isApp || isRealObject ) return true;
         }
         return false;
     }
