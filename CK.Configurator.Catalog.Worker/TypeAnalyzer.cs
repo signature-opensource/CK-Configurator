@@ -161,7 +161,7 @@ sealed class TypeAnalyzer
         }
         else if( c != null )
         {
-            configurable = new ConfigurableType( WithoutAttributeSuffix( c.GetType().Name ), c.Name, c.Activation.ToString() );
+            configurable = new ConfigurableType( WithoutAttributeSuffix( c.GetType().Name ), c.Name, c.OptOut );
         }
 
         // A configurable real object: its name is read on the base that declares it (the attribute is inherited); the
@@ -169,7 +169,7 @@ sealed class TypeAnalyzer
         string? realObject = type.GetCustomAttribute<ConfigurableRealObjectAttribute>( inherit: true )?.Name;
         if( realObject != null && configurable == null && type.IsDefined( typeof( ConfigurableRealObjectAttribute ), inherit: false ) )
         {
-            configurable = new ConfigurableType( "ConfigurableRealObject", realObject, "Required" );
+            configurable = new ConfigurableType( "ConfigurableRealObject", realObject, false );
         }
         string? section = null;
         List<ConfigurationLock>? locks = null;

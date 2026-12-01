@@ -99,6 +99,12 @@ export class CatalogPage {
     readonly selection = signal<ReadonlySet<string>>( new Set() );
     /** The closure of the selection (undefined before it is computed). */
     readonly closure = signal<ReadonlyArray<string> | undefined>( undefined );
+    /** The translation key of the activation of a type: opt-in, opt-out, or none (a configurable real object). */
+    activationKey( t: ConfigurableTypeInfo ): string {
+        return t.kind === 'ConfigurableRealObject' ? 'CK.Configurator.Catalog.NoActivation'
+             : t.optOut ? 'CK.Configurator.Catalog.OptOut' : 'CK.Configurator.Catalog.OptIn';
+    }
+
     /** The keys of the configuration model of the current type (empty without a model). */
     readonly currentKeys = computed( () => {
         const schema = this.current()?.configurationSchema;

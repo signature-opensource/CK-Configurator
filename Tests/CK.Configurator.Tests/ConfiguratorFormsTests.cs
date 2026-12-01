@@ -61,7 +61,7 @@ public class ConfiguratorFormsTests
                         {
                             FullName = "Sample.Endpoint",
                             CSharpName = "Endpoint",
-                            Configurable = new ConfigurableType( "PartyFeature", "Endpoint", "Optional" ),
+                            Configurable = new ConfigurableType( "PartyFeature", "Endpoint", false ),
                             ConfigurationSchema = (JsonObject)JsonNode.Parse( _schema )!
                         },
                         // A feature whose model has a Compile key, one without any model, and one with a key read on the
@@ -70,27 +70,27 @@ public class ConfiguratorFormsTests
                         {
                             FullName = "Sample.Build",
                             CSharpName = "Build",
-                            Configurable = new ConfigurableType( "PartyFeature", "Build", "Optional" ),
+                            Configurable = new ConfigurableType( "PartyFeature", "Build", false ),
                             ConfigurationSchema = (JsonObject)JsonNode.Parse( """{ "type": "object", "properties": { "Port": { "type": "integer", "x-ck-level": "Compile" } }, "additionalProperties": false }""" )!
                         },
                         new TypeAnalysis
                         {
                             FullName = "Sample.Bare",
                             CSharpName = "Bare",
-                            Configurable = new ConfigurableType( "PartyFeature", "Bare", "Optional" )
+                            Configurable = new ConfigurableType( "PartyFeature", "Bare", false )
                         },
                         new TypeAnalysis
                         {
                             FullName = "Sample.Keys",
                             CSharpName = "Keys",
-                            Configurable = new ConfigurableType( "PartyFeature", "Keys", "Optional" ),
+                            Configurable = new ConfigurableType( "PartyFeature", "Keys", false ),
                             ConfigurationSchema = (JsonObject)JsonNode.Parse( """{ "type": "object", "properties": { "Anchors": { "type": "string", "x-ck-noDefaults": true }, "Days": { "type": "integer" } }, "additionalProperties": false }""" )!
                         },
                         new TypeAnalysis
                         {
                             FullName = "Sample.Opt",
                             CSharpName = "Opt",
-                            Configurable = new ConfigurableType( "PartyFeatureOption", "Opt", "Optional" ),
+                            Configurable = new ConfigurableType( "PartyFeatureOption", "Opt", false ),
                             OptionOwners = ["Sample.Endpoint"]
                         },
                         // A singleton that declares its section.

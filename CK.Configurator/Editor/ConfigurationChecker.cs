@@ -28,18 +28,22 @@ namespace CK.Configurator;
 ///   <item>
 ///   The configurable real objects of an AppContext (<c>[ConfigurableRealObject]</c>, in its <c>"RealObjects"</c>) must
 ///   be known by the catalog (a warning); a real object is <c>true</c> or a section (it has no activation: <c>false</c> is
-///   an error), checked against the schema of its most specialized type in the catalog. <c>"RealObjects"</c> in an App is
-///   an error: the AppContext configures them for all its Apps.
+///   an error). The configurator never guesses the most specialized type (the catalog holds every package, not the type
+///   set of the AppContext): the keys of the type that declares it are checked strictly against its schema, a key that
+///   exists only in a specialization is a warning that names the specialization and its package ("valid only if the
+///   AppContext holds it", its value checked against the schema of the specialization), a key in none is an error.
+///   <c>"RealObjects"</c> in an App is an error: the AppContext configures them for all its Apps.
 ///   </item>
 ///   <item>
 ///   The configurable types: a party feature, a client feature and their options must be
 ///   known by the catalog (a key of a party that is no feature is left to the run time by the build: a warning); an
-///   option under another owner is a warning; a required type can't be <c>false</c>; a configurable type is
-///   <c>true</c>, <c>false</c> or a section.
+///   option under another owner is a warning; a configurable type is <c>true</c>, <c>false</c> or a section, <c>false</c>
+///   turns an opt-out type off (on an opt-in type of a local party or a client, it is redundant: a warning, unless it
+///   turns off a declaration of a "Defaults" above).
 ///   </item>
 ///   <item>
 ///   The required types of the options ("only with it", as the build selects the options): an option enabled explicitly
-///   that requires a disabled type (another option of its owner, a party feature or a client feature) is an error; an option enabled by default is disabled with it (an information on its owner), and so are
+///   that requires a disabled type (another option of its owner, a party feature or a client feature) is an error; an opt-out option that is not declared is disabled with it (an information on its owner), and so are
 ///   the options that require it in turn. A declaration is looked up as the run time does: in the party (or the client),
 ///   then in the "Defaults" above it, the central "Defaults:App" merged under each App.
 ///   </item>
@@ -95,9 +99,6 @@ public static class ConfigurationChecker
         // The host sections ([assembly: ConfigurationAnchor]) and the singletons by their section ([ConfigurationSection]).
         readonly HashSet<string> _hostSections;
         readonly Dictionary<string, TypeAnalysis> _singletons;
-        // The configurable real objects by their name: the type whose schema has the most keys (a specialization has the
-        // keys of its base).
-        readonly Dictionary<string, TypeAnalysis> _realObjects;
         readonly bool _isDeployment;
         public readonly Dictionary<string, (string Role, string? TypeName)> Roles = new( StringComparer.OrdinalIgnoreCase );
         public readonly List<EditorProblemData> Problems = new();
@@ -127,14 +128,6 @@ public static class ConfigurationChecker
             {
                 if( t.Section != null ) _singletons.TryAdd( t.Section, t );
             }
-            _realObjects = new Dictionary<string, TypeAnalysis>( StringComparer.OrdinalIgnoreCase );
-            foreach( var t in catalog.Packages.SelectMany( p => p.Assemblies ).SelectMany( a => a.Types ) )
-            {
-                if( t.RealObject == null ) continue;
-                if( !_realObjects.TryGetValue( t.RealObject, out var known ) || KeyCount( t ) > KeyCount( known ) ) _realObjects[t.RealObject] = t;
-            }
-
-            static int KeyCount( TypeAnalysis t ) => (t.ConfigurationSchema?["properties"] as System.Text.Json.Nodes.JsonObject)?.Count ?? 0;
         }
 
         static string ParentPath( string path )
@@ -281,7 +274,7 @@ public static class ConfigurationChecker
             foreach( var r in Children( realObjects.Path ) )
             {
                 if( r.Name.StartsWith( '$' ) ) continue;
-                if( !_realObjects.TryGetValue( r.Name, out var t ) )
+                if( _catalog.FindRealObject( r.Name )?.Type is not { } t )
                 {
                     Warn( r.Path, $"'{r.Name}' is not a configurable real object of the catalog." );
                     continue;
@@ -293,11 +286,42 @@ public static class ConfigurationChecker
                     Error( r.Path, $"The real object '{r.Name}' must be true or a section: it has no activation (it applies when an App contains it)." );
                     continue;
                 }
-                if( t.ConfigurationSchema != null )
+                if( t.ConfigurationSchema != null ) CheckRealObjectKeys( r, t );
+            }
+        }
+
+        // The keys of a real object: the keys of the type that declares it are checked strictly; a key that only
+        // specializations have is a warning that names them (valid only if the AppContext holds one of them), its value
+        // checked against the schema of the first one; a key in none is an error (an unknown key of the declaring type).
+        void CheckRealObjectKeys( EditorNodeData r, TypeAnalysis declaring )
+        {
+            var name = declaring.RealObject!;
+            var declared = SchemaChecker.PropertyNames( declaring.ConfigurationSchema );
+            var byKey = new Dictionary<string, List<(PackageAnalysis Package, TypeAnalysis Type)>>( StringComparer.OrdinalIgnoreCase );
+            foreach( var s in _catalog.FindRealObjectSpecializations( name ) )
+            {
+                foreach( var k in SchemaChecker.PropertyNames( s.Type.ConfigurationSchema ) )
                 {
-                    new SchemaChecker( Children, p => _byPath.GetValueOrDefault( p ), Error )
-                        .Check( r, t.ConfigurationSchema, r.Name, new HashSet<string>( StringComparer.OrdinalIgnoreCase ), checkRequired: true, isDefaults: false );
+                    if( declared.Contains( k ) ) continue;
+                    if( !byKey.TryGetValue( k, out var list ) ) byKey.Add( k, list = new List<(PackageAnalysis, TypeAnalysis)>() );
+                    list.Add( s );
                 }
+            }
+            var keys = Children( r.Path ).Where( c => !c.Name.StartsWith( '$' ) ).Select( c => c.Name ).ToHashSet( StringComparer.OrdinalIgnoreCase );
+            var ofSpecializations = keys.Where( byKey.ContainsKey ).ToHashSet( StringComparer.OrdinalIgnoreCase );
+            new SchemaChecker( Children, p => _byPath.GetValueOrDefault( p ), Error )
+                .Check( r, declaring.ConfigurationSchema!, name, ofSpecializations, checkRequired: true, isDefaults: false );
+            foreach( var c in Children( r.Path ).Where( c => ofSpecializations.Contains( c.Name ) ) )
+            {
+                var owners = byKey[c.Name];
+                var holders = string.Join( ", ", owners.Select( o => $"'{o.Type.CSharpName}' (package '{o.Package.PackageId}')" ) );
+                Warn( c.Path, owners.Count == 1
+                                ? $"'{c.Name}' is a key of {holders}, a specialization of the real object '{name}': valid only if the AppContext holds '{owners[0].Type.CSharpName}'."
+                                : $"'{c.Name}' is a key of {holders}, specializations of the real object '{name}': valid only if the AppContext holds one of them." );
+                // Its value, with the schema of a specialization that has it (the other keys are left to the first check).
+                var others = keys.Where( k => !k.Equals( c.Name, StringComparison.OrdinalIgnoreCase ) ).ToHashSet( StringComparer.OrdinalIgnoreCase );
+                new SchemaChecker( Children, p => _byPath.GetValueOrDefault( p ), Error )
+                    .Check( r, owners[0].Type.ConfigurationSchema!, name, others, checkRequired: false, isDefaults: false );
             }
         }
 
@@ -373,7 +397,7 @@ public static class ConfigurationChecker
             return _catalog.FindConfigurable( name ).Where( c => c.Type.Configurable!.Kind == kind ).Select( c => c.Type ).FirstOrDefault();
         }
 
-        // A configurable type: true, false or a section; a required one can't be false; its secrets are handles.
+        // A configurable type: true, false or a section; its secrets are handles.
         void Typed( EditorNodeData n, string role, TypeAnalysis t, string? partyKind )
         {
             Roles[n.Path] = (role, t.Configurable!.Name);
@@ -381,10 +405,6 @@ public static class ConfigurationChecker
             {
                 Error( n.Path, $"'{n.Name}' must be true, false or a section." );
                 return;
-            }
-            if( n.Kind == "Boolean" && n.Value == "false" && t.Configurable.Activation == "Required" )
-            {
-                Error( n.Path, $"'{n.Name}' is required: it can't be disabled." );
             }
             if( n.Kind == "Object" && partyKind != null ) CheckSecrets( n, t, partyKind );
             if( n.Kind != "Object" && n.Value != "true" ) return;
@@ -480,10 +500,30 @@ public static class ConfigurationChecker
 
         static bool IsOff( EditorNodeData n ) => n.Kind == "Null" || (n.Kind == "Boolean" && n.Value == "false");
 
-        // Active: a Required type always; otherwise its declaration (true or a section, not false) or, without
-        // declaration, its activation (ByDefault).
+        // Active: its declaration (true or a section, not false) or, without declaration, whether it is opt-out.
         static bool IsActive( TypeAnalysis t, EditorNodeData? declaration )
-            => t.Configurable!.Activation == "Required" || (declaration != null ? !IsOff( declaration ) : t.Configurable.Activation == "ByDefault");
+            => declaration != null ? !IsOff( declaration ) : t.Configurable!.OptOut;
+
+        // Whether the declaration that follows a declaration in the levels of a scope (the one that it overrides) enables
+        // the type: a false that turns it off is not redundant.
+        bool OverridesAnEnabling( Scope scope, string relative, EditorNodeData declaration )
+        {
+            bool after = false;
+            foreach( var level in scope.Levels )
+            {
+                if( !_byPath.TryGetValue( $"{level}:{relative}", out var n ) ) continue;
+                if( after ) return !IsOff( n );
+                after = n == declaration;
+            }
+            return false;
+        }
+
+        // A false on an opt-in type is redundant (it is off unless declared), unless it turns off a declaration above.
+        void WarnRedundantFalse( Scope scope, string relative, EditorNodeData declaration, TypeAnalysis t )
+        {
+            if( t.Configurable!.OptOut || declaration.Kind != "Boolean" || OverridesAnEnabling( scope, relative, declaration ) ) return;
+            Warn( declaration.Path, $"'{declaration.Name}' is opt-in: false is redundant (it is off unless declared)." );
+        }
 
         IEnumerable<TypeAnalysis> AllTypes => _catalog.Packages.SelectMany( p => p.Assemblies ).SelectMany( a => a.Types );
 
@@ -503,9 +543,13 @@ public static class ConfigurationChecker
             foreach( var name in names )
             {
                 var declaration = Lookup( scope, name )!;
-                if( IsOff( declaration ) ) continue;
                 var ownerType = FindConfigurable( name, ownerKind );
                 if( ownerType == null ) continue;
+                if( IsOff( declaration ) )
+                {
+                    WarnRedundantFalse( scope, name, declaration, ownerType );
+                    continue;
+                }
                 var options = AllTypes.Where( t => t.Configurable?.Kind == ownerKind + "Option" && t.OptionOwners.Contains( ownerType.FullName ) ).ToList();
                 if( options.Count == 0 ) continue;
                 CheckOptionRequirements( scopes, scope, client, declaration, name, options );
@@ -515,6 +559,10 @@ public static class ConfigurationChecker
         void CheckOptionRequirements( AppScopes scopes, Scope scope, Scope? client, EditorNodeData owner, string ownerName, List<TypeAnalysis> options )
         {
             var declarations = options.ToDictionary( o => o, o => Lookup( scope, $"{ownerName}:{o.Configurable!.Name}" ) );
+            foreach( var (o, d) in declarations )
+            {
+                if( d != null && IsOff( d ) ) WarnRedundantFalse( scope, $"{ownerName}:{o.Configurable!.Name}", d, o );
+            }
             var enabled = options.Where( o => IsActive( o, declarations[o] ) ).ToHashSet();
             var reported = new HashSet<TypeAnalysis>();
             bool changed = true;
@@ -527,7 +575,7 @@ public static class ConfigurationChecker
                     if( missing == null ) continue;
                     var declaration = declarations[o];
                     var name = o.Configurable!.Name;
-                    if( o.Configurable.Activation == "Required" || (declaration != null && !IsOff( declaration )) )
+                    if( declaration != null && !IsOff( declaration ) )
                     {
                         // The build fails: the option stays enabled for the others.
                         if( reported.Add( o ) ) Error( declaration?.Path ?? owner.Path, $"The option '{name}' requires {missing} that is disabled." );

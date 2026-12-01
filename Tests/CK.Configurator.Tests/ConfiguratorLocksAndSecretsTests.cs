@@ -249,7 +249,7 @@ public class ConfiguratorLocksAndSecretsTests
                             {
                                 FullName = "Sample.HttpEndpoint",
                                 CSharpName = "HttpEndpoint",
-                                Configurable = new ConfigurableType( "PartyFeature", "HttpEndpoint", "Optional" ),
+                                Configurable = new ConfigurableType( "PartyFeature", "HttpEndpoint", false ),
                                 Locks = [new ConfigurationLock( "Party:Kestrel", "Compile", null )],
                                 PropertyLevels = [new PropertyLevel( "Urls", "Init" )]
                             }

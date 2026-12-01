@@ -96,8 +96,10 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   removes it ("Revert to inherited" in a deployment); a secret property offers "Make it a secret". The form is driven by
   `ModelSchema` (`config-schema.ts`, shared with the catalog page's table of the keys, `schemaKeys`).
 - **The palette** (right): what the catalog offers at the selected property, added as `true`: the party features of a
-  party, the client features of a client, the options of a feature or of a client feature, the
-  configurable real objects of the `"RealObjects"` of an AppContext. Then **the problems** of the document: a click selects the property.
+  party, the client features of a client, the options of a feature or of a client feature (each one opt-in or
+  opt-out), the configurable real objects of the `"RealObjects"` of an AppContext. The form of a real object has the keys
+  of the type that declares it; its documentation lists the keys of its specializations in the catalog, each with its
+  package (a key of a specialization is valid only if the AppContext holds it: a warning). Then **the problems** of the document: a click selects the property.
 - **Undo, Redo, Save, Close**, the "Not saved" tag; a file that changed on disk offers "Reload" or "Overwrite".
 - **The check by the builders:** its status after a save (running, checked, problems found, "changed since") and
   "Check"; the state is polled while it runs, and its problems are tagged "build".

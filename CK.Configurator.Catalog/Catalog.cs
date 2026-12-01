@@ -13,6 +13,7 @@ public sealed class Catalog
     readonly IReadOnlyList<PackageAnalysis> _packages;
     readonly Dictionary<string, (PackageAnalysis Package, AssemblyAnalysis Assembly, TypeAnalysis Type)> _types;
     readonly Dictionary<string, List<(PackageAnalysis Package, TypeAnalysis Type)>> _configurables;
+    readonly Dictionary<string, List<(PackageAnalysis Package, TypeAnalysis Type)>> _realObjects;
     readonly Dictionary<string, CommandFamily> _commandsByInterface;
     readonly Dictionary<string, CommandFamily> _commandsByName;
 
@@ -22,6 +23,7 @@ public sealed class Catalog
         _packages = packages;
         _types = new Dictionary<string, (PackageAnalysis, AssemblyAnalysis, TypeAnalysis)>( StringComparer.Ordinal );
         _configurables = new Dictionary<string, List<(PackageAnalysis, TypeAnalysis)>>( StringComparer.OrdinalIgnoreCase );
+        _realObjects = new Dictionary<string, List<(PackageAnalysis, TypeAnalysis)>>( StringComparer.OrdinalIgnoreCase );
         foreach( var p in packages )
         {
             foreach( var a in p.Assemblies )
@@ -34,6 +36,14 @@ public sealed class Catalog
                         if( !_configurables.TryGetValue( t.Configurable.Name, out var list ) )
                         {
                             _configurables.Add( t.Configurable.Name, list = new List<(PackageAnalysis, TypeAnalysis)>() );
+                        }
+                        list.Add( (p, t) );
+                    }
+                    if( t.RealObject != null )
+                    {
+                        if( !_realObjects.TryGetValue( t.RealObject, out var list ) )
+                        {
+                            _realObjects.Add( t.RealObject, list = new List<(PackageAnalysis, TypeAnalysis)>() );
                         }
                         list.Add( (p, t) );
                     }
@@ -130,5 +140,35 @@ public sealed class Catalog
     public IReadOnlyList<(PackageAnalysis Package, TypeAnalysis Type)> FindConfigurable( string name )
     {
         return _configurables.TryGetValue( name, out var list ) ? list : [];
+    }
+
+    /// <summary>
+    /// Finds the type that declares a configurable real object (<c>[ConfigurableRealObject]</c>, its configurable type of
+    /// kind "ConfigurableRealObject"): its keys are the ones that a configuration can always write.
+    /// </summary>
+    /// <param name="name">The name of the real object (case insensitive).</param>
+    /// <returns>The declaring type and its package, or null.</returns>
+    public (PackageAnalysis Package, TypeAnalysis Type)? FindRealObject( string name )
+    {
+        if( !_realObjects.TryGetValue( name, out var list ) ) return null;
+        foreach( var t in list )
+        {
+            if( t.Type.Configurable?.Kind == "ConfigurableRealObject" ) return t;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Finds the specializations of a configurable real object in the catalog: the types that inherit its name and don't
+    /// declare it. The catalog holds every package, not the type set of an AppContext: it never knows which one is the
+    /// most specialized type of an AppContext (a key of a specialization is valid only if the AppContext holds it).
+    /// </summary>
+    /// <param name="name">The name of the real object (case insensitive).</param>
+    /// <returns>The specializations and their packages (empty when none).</returns>
+    public IReadOnlyList<(PackageAnalysis Package, TypeAnalysis Type)> FindRealObjectSpecializations( string name )
+    {
+        return _realObjects.TryGetValue( name, out var list )
+                ? list.Where( t => t.Type.Configurable?.Kind != "ConfigurableRealObject" ).ToList()
+                : [];
     }
 }

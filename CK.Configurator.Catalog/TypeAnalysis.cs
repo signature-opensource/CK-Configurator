@@ -39,7 +39,7 @@ public sealed class TypeAnalysis
     /// Gets the name of a configurable real object (<c>[ConfigurableRealObject]</c>, read on the base that declares it):
     /// its key in the <c>"RealObjects"</c> of the AppContext. A specialization has the name of its base: its schema has
     /// the keys of the specialization. The type that declares it is also a configurable type
-    /// (<see cref="Configurable"/>, of kind "ConfigurableRealObject", "Required": it has no activation).
+    /// (<see cref="Configurable"/>, of kind "ConfigurableRealObject": it has no activation).
     /// </summary>
     public string? RealObject { get; init; }
 
@@ -158,8 +158,12 @@ public enum ResourceGroupKind
 /// </summary>
 /// <param name="Kind">The attribute without its "Attribute" suffix: "PartyFeature", "PartyClientFeatureOption", "ConfigurableRealObject"...</param>
 /// <param name="Name">The configuration name.</param>
-/// <param name="Activation">The activation: "Optional", "ByDefault" or "Required".</param>
-public sealed record ConfigurableType( string Kind, string Name, string Activation );
+/// <param name="OptOut">
+/// Whether the type is opt-out (<c>IConfigurableTypeAttribute.OptOut</c>): there unless the configuration turns it off.
+/// False for an opt-in type (there only when the configuration declares it) and for a configurable real object (it has no
+/// activation: there when an App holds it, never <c>false</c>).
+/// </param>
+public sealed record ConfigurableType( string Kind, string Name, bool OptOut );
 
 /// <summary>
 /// A restriction declared by a type.

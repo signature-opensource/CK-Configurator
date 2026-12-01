@@ -245,6 +245,16 @@
                             @if ( t.remarks ) {
                                 <ck-markdown class="ck-editor-remarks" [text]="t.remarks" />
                             }
+                            @if ( t.specializations.length > 0 ) {
+                                <span class="header">{{ 'CK.Configurator.Editor.Specializations' | translate }}</span>
+                                <span class="sub">{{ 'CK.Configurator.Editor.SpecializationsNote' | translate }}</span>
+                                @for ( s of t.specializations; track s.typeName ) {
+                                    <div class="ck-editor-specialization">
+                                        {{ s.typeName }} <nz-tag>{{ s.packageId }}</nz-tag>
+                                        @for ( k of s.keys; track k ) { <code>{{ k }}</code> }
+                                    </div>
+                                }
+                            }
                         }
                     } @else {
                         <span class="sub">{{ 'CK.Configurator.Editor.SelectProperty' | translate }}</span>
@@ -258,7 +268,7 @@
                         @for ( item of palette(); track item.type.typeName ) {
                             <div class="ck-editor-palette-item" nz-tooltip [nzTooltipTitle]="item.type.summary">
                                 <span [class.ck-editor-present]="item.present">{{ item.type.name }}</span>
-                                <span class="sub">{{ item.type.activation }}</span>
+                                <span class="sub">{{ activationKey( item.type ) | translate }}</span>
                                 @if ( !item.present ) {
                                     <a (click)="addFromPaletteAsync( item )">{{ 'CK.Configurator.Editor.Add' | translate }}</a>
                                 }

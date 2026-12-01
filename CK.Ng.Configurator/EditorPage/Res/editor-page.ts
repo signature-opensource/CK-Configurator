@@ -293,6 +293,12 @@ export class EditorPage {
         }
     }
 
+    /** The translation key of the activation of a type: opt-in, opt-out, or none (a configurable real object). */
+    activationKey( t: ConfigurableTypeInfo ): string {
+        return t.kind === 'ConfigurableRealObject' ? 'CK.Configurator.Editor.NoActivation'
+             : t.optOut ? 'CK.Configurator.Editor.OptOut' : 'CK.Configurator.Editor.OptIn';
+    }
+
     typeOf( n: EditorNode | undefined ): ConfigurableTypeInfo | undefined {
         if( !n?.typeName ) return undefined;
         const kind = n.role === 'RealObject' ? 'ConfigurableRealObject'

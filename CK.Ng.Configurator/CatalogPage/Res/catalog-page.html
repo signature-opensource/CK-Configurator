@@ -36,7 +36,7 @@
                                     <td [nzChecked]="selection().has( r.type.typeName )" (nzCheckedChange)="toggle( r.type, $event )" (click)="$event.stopPropagation()"></td>
                                     <td [style.padding-left.px]="8 + r.depth * 24">{{ r.type.name }}</td>
                                     <td>{{ r.type.kind }}</td>
-                                    <td>{{ r.type.activation }}</td>
+                                    <td>{{ activationKey( r.type ) | translate }}</td>
                                     <td><a class="ck-catalog-package" (click)="openPackageAsync( r.type.packageId ); $event.stopPropagation()">{{ r.type.packageId }}</a></td>
                                 </tr>
                             }

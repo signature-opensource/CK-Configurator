@@ -169,14 +169,22 @@ public interface IConfigurableTypeInfo : IPoco
 
     /// <summary>
     /// Gets or sets the kind: "PartyFeature", "PartyFeatureOption", "PartyClientFeature", "PartyClientFeatureOption",
-    /// "ConfigurableRealObject" (its activation is "Required": it has none).
+    /// "ConfigurableRealObject" (it has no activation: there when an App holds it, never <c>false</c>).
     /// </summary>
     string Kind { get; set; }
 
     /// <summary>
-    /// Gets or sets the activation: "Optional", "ByDefault" or "Required".
+    /// Gets or sets whether the type is opt-out: there unless the configuration turns it off (<c>"Name": false</c>).
+    /// False for an opt-in type (there only when the configuration declares it: <c>true</c> or its section; a client
+    /// feature always is) and for a "ConfigurableRealObject" (it has no activation).
     /// </summary>
-    string Activation { get; set; }
+    bool OptOut { get; set; }
+
+    /// <summary>
+    /// Gets the specializations of a "ConfigurableRealObject" in the catalog (empty for the other kinds): their keys are
+    /// valid only if the AppContext holds them (the catalog doesn't know the type set of an AppContext).
+    /// </summary>
+    IList<IRealObjectSpecializationInfo> Specializations { get; }
 
     /// <summary>
     /// Gets or sets the full name of the type (the name of its package in the ResourceSpace, see <see cref="IGetClosureQCommand"/>).
@@ -250,6 +258,27 @@ public interface IConfigurableTypeInfo : IPoco
     /// Gets or sets the JSON Schema of the configuration model (indented JSON text). Null when the type has no model.
     /// </summary>
     string? ConfigurationSchema { get; set; }
+}
+
+/// <summary>
+/// A specialization of a configurable real object: a type of the catalog that inherits its name.
+/// </summary>
+public interface IRealObjectSpecializationInfo : IPoco
+{
+    /// <summary>
+    /// Gets or sets the full name of the specialization.
+    /// </summary>
+    string TypeName { get; set; }
+
+    /// <summary>
+    /// Gets or sets the NuGet package that offers it.
+    /// </summary>
+    string PackageId { get; set; }
+
+    /// <summary>
+    /// Gets the keys that it adds to the keys of the type that declares the real object.
+    /// </summary>
+    IList<string> Keys { get; }
 }
 
 /// <summary>

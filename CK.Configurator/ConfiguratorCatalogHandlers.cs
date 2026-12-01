@@ -127,20 +127,30 @@ public sealed class ConfiguratorCatalogHandlers : ISingletonAutoService
         var c = (await OpenAsync( monitor, command, service ).ConfigureAwait( false )).Catalog;
         return c.ConfigurableNames.Order( System.StringComparer.OrdinalIgnoreCase )
                                   .SelectMany( c.FindConfigurable )
-                                  .Select( t => ToInfo( pocos, t.Package, t.Type ) )
+                                  .Select( t => ToInfo( pocos, c, t.Package, t.Type ) )
                                   .ToList();
     }
 
     static readonly System.Text.Json.JsonSerializerOptions _indented = new() { WriteIndented = true };
 
-    static IConfigurableTypeInfo ToInfo( PocoDirectory pocos, PackageAnalysis package, TypeAnalysis type )
+    static IConfigurableTypeInfo ToInfo( PocoDirectory pocos, Catalog.Catalog catalog, PackageAnalysis package, TypeAnalysis type )
     {
         var configurable = type.Configurable!;
+        var declared = SchemaChecker.PropertyNames( type.ConfigurationSchema );
         return pocos.Create<IConfigurableTypeInfo>( i =>
         {
             i.Name = configurable.Name;
             i.Kind = configurable.Kind;
-            i.Activation = configurable.Activation;
+            i.OptOut = configurable.OptOut;
+            if( configurable.Kind == "ConfigurableRealObject" )
+            {
+                i.Specializations.AddRange( catalog.FindRealObjectSpecializations( configurable.Name ).Select( s => pocos.Create<IRealObjectSpecializationInfo>( x =>
+                {
+                    x.TypeName = s.Type.FullName;
+                    x.PackageId = s.Package.PackageId;
+                    x.Keys.AddRange( SchemaChecker.PropertyNames( s.Type.ConfigurationSchema ).Where( k => !declared.Contains( k ) ).Order( System.StringComparer.Ordinal ) );
+                } ) ) );
+            }
             i.TypeName = type.FullName;
             i.PackageId = package.PackageId;
             i.Section = type.Section;

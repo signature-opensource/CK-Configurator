@@ -81,7 +81,7 @@ public class CatalogTests
                             FullName = "CK.Sample.SampleFeature",
                             CSharpName = "CK.Sample.SampleFeature",
                             ResourceGroup = ResourceGroupKind.Package,
-                            Configurable = new ConfigurableType( "PartyFeature", "Sample", "ByDefault" ),
+                            Configurable = new ConfigurableType( "PartyFeature", "Sample", true ),
                             PerDeployment = ["Party:Address"],
                             Relations = [new TypeRelation( "Requires", "CK.Other.OtherFeature", true )]
                         }
@@ -93,7 +93,7 @@ public class CatalogTests
         json.ShouldNotContain( "\"Locks\"" );
         json.ShouldNotContain( "\"Section\"" );
         json.ShouldContain( "\"Role\": \"Model\"" );
-        json.ShouldContain( "\"Activation\": \"ByDefault\"" );
+        json.ShouldContain( "\"OptOut\": true" );
 
         var back = CatalogJson.Read( Encoding.UTF8.GetBytes( json ) );
         Encoding.UTF8.GetString( CatalogJson.Write( back ) ).ShouldBe( json );

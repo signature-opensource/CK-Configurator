@@ -11,12 +11,12 @@ namespace CK.Configurator.Tests;
 [TestFixture]
 public class ConfigurationCheckerTests
 {
-    static TypeAnalysis Configurable( string fullName, string kind, string name, string activation = "Optional", string[]? owners = null, string[]? secrets = null )
+    static TypeAnalysis Configurable( string fullName, string kind, string name, bool optOut = false, string[]? owners = null, string[]? secrets = null )
         => new()
         {
             FullName = fullName,
             CSharpName = fullName,
-            Configurable = new ConfigurableType( kind, name, activation ),
+            Configurable = new ConfigurableType( kind, name, optOut ),
             OptionOwners = owners ?? [],
             Secrets = secrets ?? []
         };
@@ -38,23 +38,15 @@ public class ConfigurationCheckerTests
                                     new HostSection( "CK-Monitoring", null, null, null )],
                     Types =
                     [
-                        // A configurable real object (its own model) and a specialization (the keys of its base and its own).
+                        // A configurable real object (its own model). Its specializations are in other packages.
                         new TypeAnalysis
                         {
                             FullName = "Sample.SqlServerConfiguration",
                             CSharpName = "SqlServerConfiguration",
                             RealObject = "SqlServer",
-                            Configurable = new ConfigurableType( "ConfigurableRealObject", "SqlServer", "Required" ),
+                            Configurable = new ConfigurableType( "ConfigurableRealObject", "SqlServer", false ),
                             ConfigurationModel = "Sample.SqlServerConfiguration",
                             ConfigurationSchema = (JsonObject)JsonNode.Parse( """{ "type": "object", "properties": { "Db": { "type": "string" } }, "additionalProperties": false }""" )!
-                        },
-                        new TypeAnalysis
-                        {
-                            FullName = "Sample.PooledSqlServerConfiguration",
-                            CSharpName = "PooledSqlServerConfiguration",
-                            RealObject = "SqlServer",
-                            ConfigurationModel = "Sample.PooledSqlServerConfiguration",
-                            ConfigurationSchema = (JsonObject)JsonNode.Parse( """{ "type": "object", "properties": { "Db": { "type": "string" }, "Pool": { "type": "integer" } }, "additionalProperties": false }""" )!
                         },
                         // A singleton that is its own model.
                         new TypeAnalysis
@@ -69,14 +61,44 @@ public class ConfigurationCheckerTests
                         Configurable( "Sample.InProcess", "PartyFeatureOption", "InProcess", owners: ["Sample.HttpEndpoint"] ),
                         Configurable( "Sample.AuthCenter", "PartyFeature", "AuthCenter" ),
                         Configurable( "Sample.Oidc", "PartyFeatureOption", "Oidc", owners: ["Sample.AuthCenter"], secrets: ["Party:*:ClientSecret"] ),
-                        Configurable( "Sample.Core", "PartyFeature", "Core", activation: "Required" ),
+                        Configurable( "Sample.Core", "PartyFeature", "Core", optOut: true ),
                         Configurable( "Sample.PartyClient", "PartyFeature", "PartyClient" ),
                         Configurable( "Sample.NgApp", "PartyClientFeature", "NgApp" )
                     ]
                 }
             ]
-        }
+        },
+        // Two independent specializations of the real object "SqlServer" (the keys of their base and their own).
+        RealObjectSpecialization( "Sample.Pooled", "Sample.PooledSqlServerConfiguration", "PooledSqlServerConfiguration",
+                                  """{ "Db": { "type": "string" }, "Pool": { "type": "integer" } }""" ),
+        RealObjectSpecialization( "Sample.Replicated", "Sample.ReplicatedSqlServerConfiguration", "ReplicatedSqlServerConfiguration",
+                                  """{ "Db": { "type": "string" }, "Replicas": { "type": "integer" } }""" )
     ] );
+
+    static PackageAnalysis RealObjectSpecialization( string packageId, string fullName, string csharpName, string properties )
+        => new()
+        {
+            PackageId = packageId,
+            Version = "1.0.0",
+            Assemblies =
+            [
+                new AssemblyAnalysis
+                {
+                    Name = packageId,
+                    Types =
+                    [
+                        new TypeAnalysis
+                        {
+                            FullName = fullName,
+                            CSharpName = csharpName,
+                            RealObject = "SqlServer",
+                            ConfigurationModel = fullName,
+                            ConfigurationSchema = (JsonObject)JsonNode.Parse( $$"""{ "type": "object", "properties": {{properties}}, "additionalProperties": false }""" )!
+                        }
+                    ]
+                }
+            ]
+        };
 
     static (EditorNodeData[] Nodes, EditorProblemData[] Problems) Check( string text )
     {
@@ -98,7 +120,7 @@ public class ConfigurationCheckerTests
               "AppContexts": {
                 "App": {
                   "$PER_DEPLOYMENT": [ "App:Local:PublicUrl" ],
-                  "RealObjects": { "SqlServer": { "Db": "x", "Pool": 3, "$LOCK": { "Db": "Compile" }, "$PER_DEPLOYMENT": [ "Db" ] } },
+                  "RealObjects": { "SqlServer": { "Db": "x", "$LOCK": { "Db": "Compile" }, "$PER_DEPLOYMENT": [ "Db" ] } },
                   "App": {
                     "Singletons": { "Globalization": { "ActiveCultures": "fr, en" } },
                     "Local": {
@@ -152,7 +174,8 @@ public class ConfigurationCheckerTests
     [TestCase( """{ "AppContexts": { "B": { "App": { "Singletons": true } } } }""", "AppContexts:B:App:Singletons", "Error", "\"Singletons\" must be an object" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "Aspects": {} } } } }""", "AppContexts:B:App:Aspects", "Warning", "Unknown key 'Aspects' of the App" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "Local": { "Nope": true } } } } }""", "AppContexts:B:App:Local:Nope", "Warning", "'Nope' is not a party feature of the catalog" )]
-    [TestCase( """{ "AppContexts": { "B": { "App": { "Local": { "Core": false } } } } }""", "AppContexts:B:App:Local:Core", "Error", "'Core' is required: it can't be disabled." )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "Local": { "HttpEndpoint": false } } } } }""", "AppContexts:B:App:Local:HttpEndpoint", "Warning", "'HttpEndpoint' is opt-in: false is redundant (it is off unless declared)." )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "Local": { "HttpEndpoint": { "InProcess": false } } } } } }""", "AppContexts:B:App:Local:HttpEndpoint:InProcess", "Warning", "'InProcess' is opt-in: false is redundant (it is off unless declared)." )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "Local": { "HttpEndpoint": "yes" } } } } }""", "AppContexts:B:App:Local:HttpEndpoint", "Error", "'HttpEndpoint' must be true, false or a section." )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "Local": { "HttpEndpoint": { "Oidc": true } } } } } }""", "AppContexts:B:App:Local:HttpEndpoint:Oidc", "Warning", "'Oidc' is an option of 'AuthCenter', not of 'HttpEndpoint'." )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "Local": { "AuthCenter": { "Oidc": { "G": { "ClientSecret": "s3cr3t" } } } } } } } }""", "AppContexts:B:App:Local:AuthCenter:Oidc:G:ClientSecret", "Warning", "'ClientSecret' is a secret" )]
@@ -190,9 +213,9 @@ public class ConfigurationCheckerTests
                         Configurable( "Sample.Password", "PartyFeatureOption", "Password", owners: ["Sample.AuthCenter"] ),
                         Requiring( Configurable( "Sample.PasswordLost", "PartyFeatureOption", "PasswordLost", owners: ["Sample.AuthCenter"] ),
                                    "Sample.Password", "Sample.MailSender" ),
-                        Requiring( Configurable( "Sample.AutoLost", "PartyFeatureOption", "AutoLost", activation: "ByDefault", owners: ["Sample.AuthCenter"] ),
+                        Requiring( Configurable( "Sample.AutoLost", "PartyFeatureOption", "AutoLost", optOut: true, owners: ["Sample.AuthCenter"] ),
                                    "Sample.PasswordLost" ),
-                        Requiring( Configurable( "Sample.Audit", "PartyFeatureOption", "Audit", activation: "ByDefault", owners: ["Sample.AuthCenter"] ),
+                        Requiring( Configurable( "Sample.Audit", "PartyFeatureOption", "Audit", optOut: true, owners: ["Sample.AuthCenter"] ),
                                    "Sample.AutoLost" )
                     ]
                 }
@@ -237,8 +260,9 @@ public class ConfigurationCheckerTests
         // ...unless the party disables it.
         CheckRequirements( """{ "MailSender": false, "AuthCenter": { "Password": true, "PasswordLost": true } }""", defaults: """{ "MailSender": {} }""" )
             .ShouldHaveSingleItem().Severity.ShouldBe( "Error" );
-        // A disabled owner: nothing is checked.
-        CheckRequirements( """{ "AuthCenter": false }""" ).ShouldBeEmpty();
+        // A disabled owner: its options are not checked (false on an opt-in feature is redundant: a warning).
+        CheckRequirements( """{ "AuthCenter": false }""" ).ShouldHaveSingleItem()
+            .Message.ShouldBe( "'AuthCenter' is opt-in: false is redundant (it is off unless declared)." );
     }
 
     [Test]
@@ -252,6 +276,57 @@ public class ConfigurationCheckerTests
         ], ignoreOrder: true );
         // The options declared in the "Defaults" of the party count.
         CheckRequirements( """{ "AuthCenter": true }""", defaults: """{ "MailSender": true, "AuthCenter": { "Password": true, "PasswordLost": true } }""" ).ShouldBeEmpty();
+    }
+
+    [Test]
+    public void false_turns_an_opt_out_type_off_and_is_redundant_on_an_opt_in_one()
+    {
+        // An opt-out option turned off: nothing to say (AutoLost and Audit are opt-out).
+        CheckRequirements( """{ "AuthCenter": { "AutoLost": false, "Audit": false } }""" ).ShouldBeEmpty();
+        // An opt-in option: redundant.
+        CheckRequirements( """{ "AuthCenter": { "Password": false } }""" ).Select( p => (p.Path, p.Severity, p.Message) ).ShouldContain(
+            ("AppContexts:B:App:Local:AuthCenter:Password", "Warning", "'Password' is opt-in: false is redundant (it is off unless declared).") );
+        // ...unless it turns off a declaration of the "Defaults" above.
+        CheckRequirements( """{ "MailSender": false }""", defaults: """{ "MailSender": true }""" ).ShouldBeEmpty();
+        CheckRequirements( """{ "AuthCenter": { "Password": false } }""", defaults: """{ "AuthCenter": { "Password": true } }""" )
+            .ShouldNotContain( p => p.Message.Contains( "redundant" ) );
+    }
+
+    static EditorProblemData[] CheckSqlServer( string section )
+        => Check( $$"""{ "AppContexts": { "B": { "RealObjects": { "SqlServer": {{section}} } } } }""" ).Problems;
+
+    const string _sqlServer = "AppContexts:B:RealObjects:SqlServer";
+
+    [Test]
+    public void the_keys_of_the_type_that_declares_a_real_object_are_checked_strictly()
+    {
+        CheckSqlServer( """{ "Db": "x" }""" ).ShouldBeEmpty();
+        CheckSqlServer( """{ "Db": 3 }""" ).ShouldHaveSingleItem().Severity.ShouldBe( "Error" );
+        var unknown = CheckSqlServer( """{ "Db": "x", "Nope": 1 }""" ).ShouldHaveSingleItem();
+        unknown.Path.ShouldBe( _sqlServer + ":Nope" );
+        unknown.Severity.ShouldBe( "Error" );
+        unknown.Message.ShouldBe( "Unknown key 'Nope' in 'SqlServer': its keys are 'Db'." );
+    }
+
+    [Test]
+    public void a_key_of_a_specialization_of_a_real_object_is_a_warning_that_names_it_and_its_package()
+    {
+        var pool = CheckSqlServer( """{ "Db": "x", "Pool": 3 }""" ).ShouldHaveSingleItem();
+        pool.Path.ShouldBe( _sqlServer + ":Pool" );
+        pool.Severity.ShouldBe( "Warning" );
+        pool.Message.ShouldBe( "'Pool' is a key of 'PooledSqlServerConfiguration' (package 'Sample.Pooled'), a specialization of the real object 'SqlServer': valid only if the AppContext holds 'PooledSqlServerConfiguration'." );
+        // Two independent specializations: each key with its own warning (only the type set of the AppContext can say).
+        CheckSqlServer( """{ "Pool": 3, "Replicas": 2 }""" ).Select( p => (p.Path, p.Severity, p.Message) ).ShouldBe(
+        [
+            (_sqlServer + ":Pool", "Warning", "'Pool' is a key of 'PooledSqlServerConfiguration' (package 'Sample.Pooled'), a specialization of the real object 'SqlServer': valid only if the AppContext holds 'PooledSqlServerConfiguration'."),
+            (_sqlServer + ":Replicas", "Warning", "'Replicas' is a key of 'ReplicatedSqlServerConfiguration' (package 'Sample.Replicated'), a specialization of the real object 'SqlServer': valid only if the AppContext holds 'ReplicatedSqlServerConfiguration'.")
+        ], ignoreOrder: true );
+        // The value of a key of a specialization is checked against the schema of the specialization.
+        CheckSqlServer( """{ "Pool": "many" }""" ).Select( p => (p.Path, p.Severity) ).ShouldBe(
+        [
+            (_sqlServer + ":Pool", "Warning"),
+            (_sqlServer + ":Pool", "Error")
+        ], ignoreOrder: true );
     }
 
     [Test]
