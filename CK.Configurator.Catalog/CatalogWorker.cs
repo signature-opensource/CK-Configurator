@@ -269,6 +269,9 @@ public static class CatalogWorker
             info.Environment.Remove( "MSBuildSDKsPath" );
             info.Environment.Remove( "MSBuildExtensionsPath" );
             info.Environment.Remove( "MSBUILD_EXE_PATH" );
+            // A build node kept alive for reuse inherits the redirected output: waiting for its end would wait for the
+            // node to exit (about 15 minutes).
+            info.Environment["MSBUILDDISABLENODEREUSE"] = "1";
             using var process = new Process { StartInfo = info };
             var output = new StringBuilder();
             var gate = new Lock();

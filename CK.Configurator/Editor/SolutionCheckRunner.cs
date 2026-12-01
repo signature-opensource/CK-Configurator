@@ -257,6 +257,9 @@ sealed class SolutionCheckRunner
         foreach( var a in arguments ) info.ArgumentList.Add( a );
         // The builder's own console: no color codes in the captured output.
         info.Environment["DOTNET_CLI_UI_LANGUAGE"] = "en";
+        // A build node kept alive for reuse inherits the redirected output: waiting for its end would wait for the node
+        // to exit (about 15 minutes).
+        info.Environment["MSBUILDDISABLENODEREUSE"] = "1";
         using var p = new Process { StartInfo = info };
         void OnLine( object sender, DataReceivedEventArgs e )
         {
