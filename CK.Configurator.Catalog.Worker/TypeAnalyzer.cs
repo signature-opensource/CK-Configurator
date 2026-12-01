@@ -312,11 +312,16 @@ sealed class TypeAnalyzer
             }
         }
         if( !type.IsClass || type.IsAbstract ) return null;
-        // A singleton that is its own model ([ConfigurationSection] and [ConfigurationModel]: GlobalizationConfiguration).
-        if( ConfigurationOwner.IsModel( type ) && type.IsDefined( typeof( ConfigurationSectionAttribute ), inherit: false ) ) return type;
         try
         {
-            if( ConfigurationOwner.TryGet( type, out var modelType, out _, out var error ) ) return modelType;
+            if( ConfigurationOwner.TryGet( type, out var modelType, out _, out var error ) )
+            {
+                // A model is its own model: it is configured as such when it is a singleton ([ConfigurationSection]:
+                // GlobalizationConfiguration). A plain model is the configuration of other types, not a configurable type.
+                return modelType == type && !type.IsDefined( typeof( ConfigurationSectionAttribute ), inherit: false )
+                        ? null
+                        : modelType;
+            }
             _monitor.Warn( $"Invalid configuration of '{type:N}'. {error}" );
         }
         catch( Exception ex )
