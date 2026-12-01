@@ -26,6 +26,12 @@ namespace CK.Configurator;
 ///   against the schema of its model.
 ///   </item>
 ///   <item>
+///   The configurable real objects of an AppContext (<c>[ConfigurableRealObject]</c>, in its <c>"RealObjects"</c>) must
+///   be known by the catalog (a warning); a real object is <c>true</c> or a section (it has no activation: <c>false</c> is
+///   an error), checked against the schema of its most specialized type in the catalog. <c>"RealObjects"</c> in an App is
+///   an error: the AppContext configures them for all its Apps.
+///   </item>
+///   <item>
 ///   The configurable types: an AppContext aspect, a party feature, a client feature and their options must be
 ///   known by the catalog (a key of a party that is no feature is left to the run time by the build: a warning); an
 ///   option under another owner is a warning; a required type can't be <c>false</c>; a configurable type is
@@ -49,7 +55,7 @@ public static class ConfigurationChecker
 {
     // "$PER_DEPLOYMENT" markers are accepted on any object (CentralDeployment.PerDeploymentKey).
     static readonly HashSet<string> _rootKeys = new( StringComparer.OrdinalIgnoreCase ) { "$schema", "$configurator", "$PER_DEPLOYMENT", "Deployment", "AppContexts", "Defaults" };
-    static readonly HashSet<string> _appContextKeys = new( StringComparer.OrdinalIgnoreCase ) { "RootPath", "App", "Apps", "Aspects", "$schema", "$PER_DEPLOYMENT" };
+    static readonly HashSet<string> _appContextKeys = new( StringComparer.OrdinalIgnoreCase ) { "RootPath", "App", "Apps", "Aspects", "RealObjects", "$schema", "$PER_DEPLOYMENT" };
     static readonly HashSet<string> _partyKeys = new( StringComparer.OrdinalIgnoreCase ) { "PublicUrl", "Assemblies", "DefaultAssembly" };
     // The structural keys of an App: the App builder's (its compile time keys, the fleet), the root keys of its party
     // (CK.AppIdentity's StructuralKeys) and its "Singletons" (the sections of its singletons, [ConfigurationSection]). The
@@ -90,6 +96,9 @@ public static class ConfigurationChecker
         // The host sections ([assembly: ConfigurationAnchor]) and the singletons by their section ([ConfigurationSection]).
         readonly HashSet<string> _hostSections;
         readonly Dictionary<string, TypeAnalysis> _singletons;
+        // The configurable real objects by their name: the type whose schema has the most keys (a specialization has the
+        // keys of its base).
+        readonly Dictionary<string, TypeAnalysis> _realObjects;
         readonly bool _isDeployment;
         public readonly Dictionary<string, (string Role, string? TypeName)> Roles = new( StringComparer.OrdinalIgnoreCase );
         public readonly List<EditorProblemData> Problems = new();
@@ -119,6 +128,14 @@ public static class ConfigurationChecker
             {
                 if( t.Section != null ) _singletons.TryAdd( t.Section, t );
             }
+            _realObjects = new Dictionary<string, TypeAnalysis>( StringComparer.OrdinalIgnoreCase );
+            foreach( var t in catalog.Packages.SelectMany( p => p.Assemblies ).SelectMany( a => a.Types ) )
+            {
+                if( t.RealObject == null ) continue;
+                if( !_realObjects.TryGetValue( t.RealObject, out var known ) || KeyCount( t ) > KeyCount( known ) ) _realObjects[t.RealObject] = t;
+            }
+
+            static int KeyCount( TypeAnalysis t ) => (t.ConfigurationSchema?["properties"] as System.Text.Json.Nodes.JsonObject)?.Count ?? 0;
         }
 
         static string ParentPath( string path )
@@ -186,6 +203,7 @@ public static class ConfigurationChecker
                 foreach( var k in Children( b.Path ) )
                 {
                     if( k.Name.Equals( "Aspects", StringComparison.OrdinalIgnoreCase ) ) CheckAspects( k, "AppContextAspect", "AppContextAspect", "an AppContext aspect" );
+                    else if( k.Name.Equals( "RealObjects", StringComparison.OrdinalIgnoreCase ) ) CheckRealObjects( k );
                     else if( k.Name.Equals( "App", StringComparison.OrdinalIgnoreCase ) ) CheckApp( k );
                     else if( !_appContextKeys.Contains( k.Name ) )
                     {
@@ -201,6 +219,10 @@ public static class ConfigurationChecker
             foreach( var k in Children( app.Path ) )
             {
                 if( k.Name.Equals( "Singletons", StringComparison.OrdinalIgnoreCase ) ) CheckSingletons( k );
+                else if( k.Name.Equals( "RealObjects", StringComparison.OrdinalIgnoreCase ) )
+                {
+                    Error( k.Path, "The configurable real objects are configured by the AppContext (its \"RealObjects\"), for all its Apps: not by an App." );
+                }
                 else if( k.Name.Equals( "Local", StringComparison.OrdinalIgnoreCase ) ) CheckParty( k, "Party", isLocal: true );
                 else if( k.Name.Equals( "Defaults", StringComparison.OrdinalIgnoreCase ) ) CheckParty( k, "PartyDefaults", isLocal: false );
                 else if( _hostSections.Contains( k.Name ) ) Roles[k.Path] = ("HostSection", null);
@@ -245,6 +267,38 @@ public static class ConfigurationChecker
                     bool isDefaults = s.Path.StartsWith( "Defaults:", StringComparison.OrdinalIgnoreCase );
                     new SchemaChecker( Children, p => _byPath.GetValueOrDefault( p ), Error )
                         .Check( s, t.ConfigurationSchema, s.Name, new HashSet<string>( StringComparer.OrdinalIgnoreCase ), checkRequired: !isDefaults, isDefaults );
+                }
+            }
+        }
+
+        // The configurable real objects of an AppContext, keyed by their name ([ConfigurableRealObject]). A real object has
+        // no activation (it applies when an App contains it): true or a section, never false.
+        void CheckRealObjects( EditorNodeData realObjects )
+        {
+            if( realObjects.Kind != "Object" )
+            {
+                Error( realObjects.Path, "\"RealObjects\" must be an object: the configurable real objects are keyed by their name." );
+                return;
+            }
+            foreach( var r in Children( realObjects.Path ) )
+            {
+                if( r.Name.StartsWith( '$' ) ) continue;
+                if( !_realObjects.TryGetValue( r.Name, out var t ) )
+                {
+                    Warn( r.Path, $"'{r.Name}' is not a configurable real object of the catalog." );
+                    continue;
+                }
+                Roles[r.Path] = ("RealObject", t.RealObject);
+                if( r.Kind == "Boolean" && r.Value == "true" ) continue;
+                if( r.Kind != "Object" )
+                {
+                    Error( r.Path, $"The real object '{r.Name}' must be true or a section: it has no activation (it applies when an App contains it)." );
+                    continue;
+                }
+                if( t.ConfigurationSchema != null )
+                {
+                    new SchemaChecker( Children, p => _byPath.GetValueOrDefault( p ), Error )
+                        .Check( r, t.ConfigurationSchema, r.Name, new HashSet<string>( StringComparer.OrdinalIgnoreCase ), checkRequired: true, isDefaults: false );
                 }
             }
         }
@@ -578,13 +632,19 @@ public static class ConfigurationChecker
         }
 
         // The objects where a "$LOCK" can be (AppContextConfiguration): in an App ("AppContexts:{b}:App", "AppContexts:{b}:Apps",
-        // "Defaults:App") or in an AppContext aspect ("AppContexts:{b}:Aspects:{aspect}", not "Aspects" itself).
+        // "Defaults:App"), in an AppContext aspect ("AppContexts:{b}:Aspects:{aspect}", not "Aspects" itself) or in the
+        // configurable real objects ("AppContexts:{b}:RealObjects").
         static bool IsLockable( string objectPath )
         {
             var s = objectPath.Split( ':' );
             if( s.Length >= 2 && s[0].Equals( "Defaults", StringComparison.OrdinalIgnoreCase ) && s[1].Equals( "App", StringComparison.OrdinalIgnoreCase ) ) return true;
             if( s.Length < 3 || !s[0].Equals( "AppContexts", StringComparison.OrdinalIgnoreCase ) ) return false;
-            if( s[2].Equals( "App", StringComparison.OrdinalIgnoreCase ) || s[2].Equals( "Apps", StringComparison.OrdinalIgnoreCase ) ) return true;
+            if( s[2].Equals( "App", StringComparison.OrdinalIgnoreCase )
+                || s[2].Equals( "Apps", StringComparison.OrdinalIgnoreCase )
+                || s[2].Equals( "RealObjects", StringComparison.OrdinalIgnoreCase ) )
+            {
+                return true;
+            }
             return s.Length >= 4 && s[2].Equals( "Aspects", StringComparison.OrdinalIgnoreCase );
         }
 

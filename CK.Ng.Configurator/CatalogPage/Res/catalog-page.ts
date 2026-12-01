@@ -19,8 +19,9 @@ export interface CatalogRow {
 }
 
 /**
- * A level of the configuration: the AppContext aspects, the party features or the client features (an option is in
- * the level of its kind, under its owner), and "Other" for an unknown kind.
+ * A level of the configuration: the configurable real objects or the AppContext aspects (of the AppContext), the party
+ * features or the client features (an option is in the level of its kind, under its owner), and "Other" for an unknown
+ * kind.
  */
 export interface CatalogLevel {
     readonly kind: string;
@@ -28,7 +29,7 @@ export interface CatalogLevel {
 }
 
 /** The levels, in the order of the configuration: the AppContext, a party, a client application. */
-const levelKinds = ['AppContextAspect', 'PartyFeature', 'PartyClientFeature'];
+const levelKinds = ['ConfigurableRealObject', 'AppContextAspect', 'PartyFeature', 'PartyClientFeature'];
 
 /** The level of a kind: an option ("PartyFeatureOption") is in the level of its owners ("PartyFeature"). */
 function levelOf( kind: string ): string {

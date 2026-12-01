@@ -71,6 +71,16 @@ static class EditorAnnotations
     }
 
     /// <summary>
+    /// Whether a path is the one of a configurable real object: "AppContexts:{name}:RealObjects:{realObject}".
+    /// </summary>
+    public static bool IsRealObjectPath( string path )
+    {
+        var s = path.Split( ':' );
+        return s.Length == 4 && s[0].Equals( "AppContexts", StringComparison.OrdinalIgnoreCase ) && s[2].Equals( "RealObjects", StringComparison.OrdinalIgnoreCase )
+               && !s[3].StartsWith( '$' );
+    }
+
+    /// <summary>
     /// The rank of a level ("Compile" is the lowest), -1 if it is not a level.
     /// </summary>
     public static int Rank( string? level ) => level == null ? -1 : Array.IndexOf( _levels, level );
@@ -277,14 +287,20 @@ static class EditorAnnotations
     }
 
     /// <summary>
-    /// Finds the configurable type of a typed property (its configuration name and its role), or the singleton of a
-    /// "Singleton" property (its section name).
+    /// Finds the configurable type of a typed property (its configuration name and its role), the singleton of a
+    /// "Singleton" property (its section name) or the configurable real object of a "RealObject" property (its name: the
+    /// type whose schema has the most keys, a specialization has the keys of its base).
     /// </summary>
     public static TypeAnalysis? FindType( CatalogModel catalog, string typeName, string? role )
-        => role == "Singleton"
-            ? catalog.Packages.SelectMany( p => p.Assemblies ).SelectMany( a => a.Types )
-                              .FirstOrDefault( t => typeName.Equals( t.Section, StringComparison.OrdinalIgnoreCase ) )
-            : catalog.FindConfigurable( typeName ).Select( c => c.Type ).FirstOrDefault( t => KindOf( role ) == t.Configurable!.Kind );
+        => role switch
+        {
+            "Singleton" => catalog.Packages.SelectMany( p => p.Assemblies ).SelectMany( a => a.Types )
+                                  .FirstOrDefault( t => typeName.Equals( t.Section, StringComparison.OrdinalIgnoreCase ) ),
+            "RealObject" => catalog.Packages.SelectMany( p => p.Assemblies ).SelectMany( a => a.Types )
+                                   .Where( t => typeName.Equals( t.RealObject, StringComparison.OrdinalIgnoreCase ) )
+                                   .MaxBy( t => (t.ConfigurationSchema?["properties"] as System.Text.Json.Nodes.JsonObject)?.Count ?? 0 ),
+            _ => catalog.FindConfigurable( typeName ).Select( c => c.Type ).FirstOrDefault( t => KindOf( role ) == t.Configurable!.Kind )
+        };
 
     static string? KindOf( string? role ) => role switch
     {

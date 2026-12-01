@@ -28,6 +28,7 @@
     "CK.Configurator.Editor.Problems": "Problèmes ({{count}})",
     "CK.Configurator.Editor.Role.AppContext": "AppContext",
     "CK.Configurator.Editor.Role.AppContextAspect": "aspect de l'AppContext",
+    "CK.Configurator.Editor.Role.RealObject": "objet réel",
     "CK.Configurator.Editor.Role.App": "App",
     "CK.Configurator.Editor.Role.Singleton": "singleton",
     "CK.Configurator.Editor.Role.Party": "partie",

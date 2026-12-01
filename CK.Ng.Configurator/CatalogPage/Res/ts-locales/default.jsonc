@@ -5,6 +5,7 @@
     "CK.Configurator.Catalog.Info": "Profile {{version}}: {{packages}} packages, {{types}} configurable types, {{commands}} commands.",
     "CK.Configurator.Catalog.Types": "Configurable types",
     "CK.Configurator.Catalog.Commands": "Commands",
+    "CK.Configurator.Catalog.Level.ConfigurableRealObject": "Configurable real objects",
     "CK.Configurator.Catalog.Level.AppContextAspect": "AppContext aspects",
     "CK.Configurator.Catalog.Level.PartyFeature": "Party features",
     "CK.Configurator.Catalog.Level.PartyClientFeature": "Client features",

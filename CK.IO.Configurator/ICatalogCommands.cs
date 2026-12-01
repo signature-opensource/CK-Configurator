@@ -169,7 +169,7 @@ public interface IConfigurableTypeInfo : IPoco
 
     /// <summary>
     /// Gets or sets the kind: "PartyFeature", "PartyFeatureOption", "PartyClientFeature", "PartyClientFeatureOption",
-    /// "AppContextAspect", "AppContextAspectOption".
+    /// "AppContextAspect", "AppContextAspectOption", "ConfigurableRealObject" (its activation is "Required": it has none).
     /// </summary>
     string Kind { get; set; }
 

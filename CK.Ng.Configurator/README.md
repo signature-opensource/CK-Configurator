@@ -33,7 +33,8 @@ otherwise the pages show the picker.
 `CatalogPageComponent` is routed at `ckomposable/catalog` (the `ckomposable/` prefix leaves the other routes to the
 application: a web application can host the page as it is). It shows the opened catalog:
 
-- **the configurable types**, by level (the AppContext aspects, the party features, the client features),
+- **the configurable types**, by level (the configurable real objects, the AppContext aspects, the party features, the
+  client features),
   each option under its owner (`IConfigurableTypeInfo.OptionOwners`) in the level of its owner, with a detail panel
   (section, values per deployment, secrets, restrictions, levels of the properties);
 - **what a selection brings in:** the checked types are the roots of `IGetClosureQCommand` (the candidates are the
@@ -75,9 +76,9 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   secret..." proposes the last two names of the path as the name of the secret, "Optional", and asks before replacing
   a development secret of the same name.
 - **The tree** (left): the properties in document order, the objects collapsible, the typed ones (an AppContext, an aspect,
-  a party, a feature, a client, an option) with their role, the counts of their errors and warnings, a lock mark (its
+  a real object, a party, a feature, a client, an option) with their role, the counts of their errors and warnings, a lock mark (its
   level and what locks it in a tooltip) and a key mark on a secret. The `"$LOCK"` are not rows: the object that holds
-  one (an App, an AppContext aspect) has a lock counter (its patterns and levels in a tooltip) and lists its entries
+  one (an App, an AppContext aspect, a real object) has a lock counter (its patterns and levels in a tooltip) and lists its entries
   (pattern, level, "Remove") in the detail pane. An absent value that a literal pattern locks is an "(absent)" row in
   italic at its place (its detail says what its lock means), with Unlock. The paths are shown
   without their "AppContexts:" prefix; the keys of the document don't change. The three panes take the
@@ -97,7 +98,7 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   `ModelSchema` (`config-schema.ts`, shared with the catalog page's table of the keys, `schemaKeys`).
 - **The palette** (right): what the catalog offers at the selected property, added as `true`: the party features of a
   party, the client features of a client, the options of a feature or of a client feature, the aspects of the
-  `"Aspects"` of an AppContext. Then **the problems** of the document: a click selects the property.
+  `"Aspects"` of an AppContext, the configurable real objects of the `"RealObjects"` of an AppContext. Then **the problems** of the document: a click selects the property.
 - **Undo, Redo, Save, Close**, the "Not saved" tag; a file that changed on disk offers "Reload" or "Overwrite".
 - **The check by the builders:** its status after a save (running, checked, problems found, "changed since") and
   "Check"; the state is polled while it runs, and its problems are tagged "build".

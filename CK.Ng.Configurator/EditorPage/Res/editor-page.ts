@@ -217,7 +217,8 @@ export class EditorPage {
 
     /**
      * The palette: what the catalog offers at the selected property. A party: the party features; a client: the client
-     * features; a feature or a client feature: its options; the "Aspects" of an AppContext: its aspects.
+     * features; a feature or a client feature: its options; the "Aspects" of an AppContext: its aspects; the
+     * "RealObjects" of an AppContext: its configurable real objects.
      */
     readonly palette = computed<ReadonlyArray<PaletteItem>>( () => {
         const n = this.selected();
@@ -244,6 +245,10 @@ export class EditorPage {
                 if( n.name.toLowerCase() === 'aspects' ) {
                     const parent = this.state()?.nodes.find( p => p.path === n.path.substring( 0, n.path.lastIndexOf( ':' ) ) );
                     if( parent?.role === 'AppContext' ) offered = types.filter( t => t.kind === 'AppContextAspect' );
+                }
+                else if( n.name.toLowerCase() === 'realobjects' ) {
+                    const parent = this.state()?.nodes.find( p => p.path === n.path.substring( 0, n.path.lastIndexOf( ':' ) ) );
+                    if( parent?.role === 'AppContext' ) offered = types.filter( t => t.kind === 'ConfigurableRealObject' );
                 }
         }
         return offered.map( type => ( { type, present: present.has( type.name.toLowerCase() ) } ) )
@@ -296,6 +301,7 @@ export class EditorPage {
         if( !n?.typeName ) return undefined;
         const kind = n.role === 'AppContextAspect' ? 'AppContextAspect'
                    : n.role === 'AppContextAspectOption' ? 'AppContextAspectOption'
+                   : n.role === 'RealObject' ? 'ConfigurableRealObject'
                    : n.role === 'PartyFeature' ? 'PartyFeature'
                    : n.role === 'PartyFeatureOption' ? 'PartyFeatureOption'
                    : n.role === 'ClientFeature' ? 'PartyClientFeature'

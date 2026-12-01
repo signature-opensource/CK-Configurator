@@ -650,7 +650,8 @@ public sealed class ConfiguratorEditorService : ISingletonAutoService
         return true;
     }
 
-    // The App ("AppContexts:{b}:App", "Defaults:App") or the AppContext aspect that contains a property (structural).
+    // The App ("AppContexts:{b}:App", "Defaults:App"), the AppContext aspect or the configurable real object that contains a
+    // property (structural).
     static string? FindLockContainer( IReadOnlyList<EditorNodeData> nodes, string path )
     {
         var p = path;
@@ -659,7 +660,7 @@ public sealed class ConfiguratorEditorService : ISingletonAutoService
             int i = p.LastIndexOf( ':' );
             if( i < 0 ) return null;
             p = p.Substring( 0, i );
-            if( EditorAnnotations.IsAppPath( p, withDefaults: true ) || EditorAnnotations.IsBuilderAspectPath( p ) ) return p;
+            if( EditorAnnotations.IsAppPath( p, withDefaults: true ) || EditorAnnotations.IsBuilderAspectPath( p ) || EditorAnnotations.IsRealObjectPath( p ) ) return p;
         }
     }
 
@@ -1160,10 +1161,10 @@ public sealed record EditorDocumentData( string? Name, string? Base, string File
 /// <param name="Comment">The comments above the property, or null.</param>
 /// <param name="Role">
 /// What the property is in the configuration, given by the catalog: "AppContext", "AppContextAspect", "AppContextAspectOption",
-/// "App", "Singleton", "HostSection", "Party", "PartyDefaults", "PartyFeature", "PartyFeatureOption", "Client",
+/// "RealObject", "App", "Singleton", "HostSection", "Party", "PartyDefaults", "PartyFeature", "PartyFeatureOption", "Client",
 /// "ClientFeature", "ClientFeatureOption", or null (a key).
 /// </param>
-/// <param name="TypeName">The configuration name of the configurable type of the property (the section name of a singleton), or null.</param>
+/// <param name="TypeName">The configuration name of the configurable type of the property (the section name of a singleton, the name of a real object), or null.</param>
 /// <param name="Origin">
 /// Where the property comes from in the view of a deployment (null in the central view): "Central", the name of a base
 /// deployment, "Deployment" (written by its overlay) or "Removed" (a <c>null</c> of its overlay removes it).

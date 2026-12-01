@@ -36,6 +36,14 @@ public sealed class TypeAnalysis
     public string? Section { get; init; }
 
     /// <summary>
+    /// Gets the name of a configurable real object (<c>[ConfigurableRealObject]</c>, read on the base that declares it):
+    /// its key in the <c>"RealObjects"</c> of the AppContext. A specialization has the name of its base: its schema has
+    /// the keys of the specialization. The type that declares it is also a configurable type
+    /// (<see cref="Configurable"/>, of kind "ConfigurableRealObject", "Required": it has no activation).
+    /// </summary>
+    public string? RealObject { get; init; }
+
+    /// <summary>
     /// Gets the restrictions that the type declares (<c>[ConfigurationLock]</c>).
     /// </summary>
     public IReadOnlyList<ConfigurationLock> Locks { get => field ?? []; init; }
@@ -57,7 +65,8 @@ public sealed class TypeAnalysis
 
     /// <summary>
     /// Gets the full name of the configuration model of the type (designated by its constructor; by its base type for a
-    /// feature driver; the type itself for a singleton that is its own model): the type receives its configuration as this
+    /// feature driver; the type itself for a singleton or a configurable real object that is its own model): the type
+    /// receives its configuration as this
     /// model. Null when the type has none.
     /// </summary>
     public string? ConfigurationModel { get; init; }
@@ -147,7 +156,7 @@ public enum ResourceGroupKind
 /// <summary>
 /// A configurable type: the configuration names it, configures it and switches it.
 /// </summary>
-/// <param name="Kind">The attribute without its "Attribute" suffix: "PartyFeature", "PartyClientFeatureOption", "AppContextAspect"...</param>
+/// <param name="Kind">The attribute without its "Attribute" suffix: "PartyFeature", "PartyClientFeatureOption", "ConfigurableRealObject"...</param>
 /// <param name="Name">The configuration name.</param>
 /// <param name="Activation">The activation: "Optional", "ByDefault" or "Required".</param>
 public sealed record ConfigurableType( string Kind, string Name, string Activation );

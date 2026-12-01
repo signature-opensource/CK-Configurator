@@ -164,6 +164,13 @@ sealed class TypeAnalyzer
             configurable = new ConfigurableType( WithoutAttributeSuffix( c.GetType().Name ), c.Name, c.Activation.ToString() );
         }
 
+        // A configurable real object: its name is read on the base that declares it (the attribute is inherited); the
+        // type that declares it is the configurable type, it has no activation.
+        string? realObject = type.GetCustomAttribute<ConfigurableRealObjectAttribute>( inherit: true )?.Name;
+        if( realObject != null && configurable == null && type.IsDefined( typeof( ConfigurableRealObjectAttribute ), inherit: false ) )
+        {
+            configurable = new ConfigurableType( "ConfigurableRealObject", realObject, "Required" );
+        }
         string? section = null;
         List<ConfigurationLock>? locks = null;
         List<string>? secrets = null;
@@ -266,7 +273,7 @@ sealed class TypeAnalyzer
                                 ? ResourceGroupKind.Group
                                 : ResourceGroupKind.None;
 
-        if( configurable == null && section == null && locks == null && secrets == null && perDeployment == null
+        if( configurable == null && section == null && realObject == null && locks == null && secrets == null && perDeployment == null
             && relations == null && facts == null && typeScriptPackage == null && levels == null && command == null
             && optionOwners == null && modelType == null
             && groupKind == ResourceGroupKind.None )
@@ -282,6 +289,7 @@ sealed class TypeAnalyzer
             ResourceGroup = groupKind,
             Configurable = configurable,
             Section = section,
+            RealObject = realObject,
             Locks = (IReadOnlyList<ConfigurationLock>?)locks ?? [],
             Secrets = (IReadOnlyList<string>?)secrets ?? [],
             PerDeployment = (IReadOnlyList<string>?)perDeployment ?? [],
@@ -317,8 +325,11 @@ sealed class TypeAnalyzer
             if( ConfigurationOwner.TryGet( type, out var modelType, out _, out var error ) )
             {
                 // A model is its own model: it is configured as such when it is a singleton ([ConfigurationSection]:
-                // GlobalizationConfiguration). A plain model is the configuration of other types, not a configurable type.
-                return modelType == type && !type.IsDefined( typeof( ConfigurationSectionAttribute ), inherit: false )
+                // GlobalizationConfiguration) or a configurable real object ([ConfigurableRealObject], inherited:
+                // SqlServerConfiguration). A plain model is the configuration of other types, not a configurable type.
+                return modelType == type
+                       && !type.IsDefined( typeof( ConfigurationSectionAttribute ), inherit: false )
+                       && !type.IsDefined( typeof( ConfigurableRealObjectAttribute ), inherit: true )
                         ? null
                         : modelType;
             }
