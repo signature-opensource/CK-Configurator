@@ -36,7 +36,7 @@
         },
         // The development build has no worker package of its version: the workers reference the analyzer project of
         // this solution.
-        "Configurator": { "AnalyzerProject": "CK.Configurator.Catalog.Worker/CK.Configurator.Catalog.Worker.csproj" }
+        "Singletons": { "Configurator": { "AnalyzerProject": "CK.Configurator.Catalog.Worker/CK.Configurator.Catalog.Worker.csproj" } }
       }
     }
   }

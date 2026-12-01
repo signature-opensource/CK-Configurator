@@ -66,6 +66,22 @@ public class ConfiguratorCommandsTests
     }
 
     [Test]
+    public async Task the_catalog_service_reads_its_section_in_the_Singletons_Async()
+    {
+        // The section of the singleton "Configurator" has the same path in the host's configuration as in the App of the
+        // ckonf.json: a root key "Configurator" is another section.
+        var cache = Path.Combine( TestHelper.TestProjectFolder, "bin", "Cache" );
+        var config = new ConfigurationBuilder().AddInMemoryCollection( new Dictionary<string, string?>
+        {
+            ["Singletons:Configurator:CacheRoot"] = cache,
+            ["Configurator:AnalyzerProject"] = "Not/Read.csproj"
+        } ).Build();
+        await using var service = new ConfiguratorCatalogService( config );
+        service.CacheRoot.ShouldBe( cache );
+        service.AnalyzerProject.ShouldBeNull();
+    }
+
+    [Test]
     public async Task the_catalog_commands_Async()
     {
         var stack = CreateStack();
@@ -95,8 +111,8 @@ public class ConfiguratorCommandsTests
         // A development build: the workers reference the analyzer project (relative to the solution).
         var config = new ConfigurationBuilder().AddInMemoryCollection( new Dictionary<string, string?>
         {
-            ["Configurator:CacheRoot"] = Path.Combine( TestHelper.TestProjectFolder, "bin", "Cache" ),
-            ["Configurator:AnalyzerProject"] = "CK.Configurator.Catalog.Worker/CK.Configurator.Catalog.Worker.csproj"
+            ["Singletons:Configurator:CacheRoot"] = Path.Combine( TestHelper.TestProjectFolder, "bin", "Cache" ),
+            ["Singletons:Configurator:AnalyzerProject"] = "CK.Configurator.Catalog.Worker/CK.Configurator.Catalog.Worker.csproj"
         } ).Build();
         await using var auto = (await configuration.RunSuccessfullyAsync()).CreateAutomaticServices( configureServices: services =>
         {

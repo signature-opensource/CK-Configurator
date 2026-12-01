@@ -8,9 +8,9 @@ the catalogs of [CK.Configurator.Catalog](../CK.Configurator.Catalog/README.md).
   `OpenedCatalog.GetServerAsync` starts its worker server on the first request that needs it (a closure). The workers
   stop when the service is disposed. `ConfiguratorCatalogService.GetWorldsAsync`, `ConfiguratorCatalogService.GetBranchesAsync` and
   `ConfiguratorCatalogService.GetProfilesAsync` list what a World published (the profiles read are kept in the
-  `profiles` folder of the cache). Its
-  "Configurator" section is read at start:
-  `"Configurator": { "CacheRoot": "...", "AnalyzerProject": "CK.Configurator.Catalog.Worker/CK.Configurator.Catalog.Worker.csproj" }`.
+  `profiles` folder of the cache). It is the singleton "Configurator" of the App: its section, `"Singletons:Configurator"`
+  (the same path in the App's `ckonf.json` and in the host's configuration), is read at start:
+  `"Singletons": { "Configurator": { "CacheRoot": "...", "AnalyzerProject": "CK.Configurator.Catalog.Worker/CK.Configurator.Catalog.Worker.csproj" } }`.
   The cache defaults to `CatalogCache.DefaultRoot`; the analyzer (`ConfiguratorCatalogService.Analyzer`) defaults to
   the CK.Configurator.Catalog.Worker package of the version of CK.Configurator.Catalog: a development build (the zero
   version) configures the worker project (absolute or relative to the folder of the development solution).

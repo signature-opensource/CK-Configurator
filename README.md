@@ -21,7 +21,7 @@ live reload of the client's dev server in Development:
 dotnet run --project Configurator/Configurator.Host
 ```
 
-A development build references the analyzer project of this solution ("Configurator:AnalyzerProject").
+A development build references the analyzer project of this solution ("Singletons:Configurator:AnalyzerProject").
 
 Its deployment, [Deployment/#Production](Deployment/%23Production/ckonf.json), packages it as a desktop application: it
 adds [CK.Ng.AppHost.DesktopNgApp](https://github.com/signature-opensource/CK-AppHost-Desktop/blob/stable/CK.Ng.AppHost.DesktopNgApp/README.md)

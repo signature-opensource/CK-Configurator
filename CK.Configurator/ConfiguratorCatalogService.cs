@@ -21,8 +21,9 @@ namespace CK.Configurator;
 /// listed by <see cref="GetBranchesAsync"/> and <see cref="GetProfilesAsync"/> (the profiles read are kept in the
 /// "profiles" folder of the <see cref="Cache"/>).
 /// <para>
-/// Its "Configurator" section is read at start: <c>"Configurator": { "CacheRoot": "...", "AnalyzerProject": "..." }</c>
-/// (see <see cref="CacheRoot"/> and <see cref="AnalyzerProject"/>).
+/// It is the singleton "Configurator" of the App: its section <c>"Singletons:Configurator"</c> is read at start,
+/// <c>"Singletons": { "Configurator": { "CacheRoot": "...", "AnalyzerProject": "..." } }</c> (see <see cref="CacheRoot"/>
+/// and <see cref="AnalyzerProject"/>).
 /// </para>
 /// </summary>
 [ConfigurationSection( "Configurator" )]
@@ -36,14 +37,14 @@ public sealed class ConfiguratorCatalogService : ISingletonAutoService, IAsyncDi
     AnalyzerReference? _analyzer;
 
     /// <summary>
-    /// Initializes the service from its "Configurator" section.
+    /// Initializes the service from its "Singletons:Configurator" section.
     /// </summary>
     /// <param name="configuration">The configuration of the application.</param>
     public ConfiguratorCatalogService( IConfiguration configuration )
     {
         _gate = new SemaphoreSlim( 1, 1 );
         _catalogs = new System.Collections.Concurrent.ConcurrentDictionary<string, OpenedCatalog>( StringComparer.OrdinalIgnoreCase );
-        var section = configuration.GetSection( "Configurator" );
+        var section = configuration.GetSection( "Singletons:Configurator" );
         CacheRoot = section["CacheRoot"];
         AnalyzerProject = section["AnalyzerProject"];
         _cache = new CatalogCache( CacheRoot ?? CatalogCache.DefaultRoot );
@@ -59,13 +60,13 @@ public sealed class ConfiguratorCatalogService : ISingletonAutoService, IAsyncDi
     }
 
     /// <summary>
-    /// Gets the configured root of the cache of the analyses ("Configurator:CacheRoot"). When null,
+    /// Gets the configured root of the cache of the analyses ("Singletons:Configurator:CacheRoot"). When null,
     /// <see cref="CatalogCache.DefaultRoot"/> is used.
     /// </summary>
     public string? CacheRoot { get; }
 
     /// <summary>
-    /// Gets the configured analyzer project ("Configurator:AnalyzerProject": the path of the CK.Configurator.Catalog.Worker
+    /// Gets the configured analyzer project ("Singletons:Configurator:AnalyzerProject": the path of the CK.Configurator.Catalog.Worker
     /// project, absolute or relative to the folder of the development solution). A development build of the configurator
     /// (the zero version: there is no worker package of its version) sets it.
     /// </summary>
