@@ -21,7 +21,7 @@ namespace CK.Configurator;
 ///   configurable real objects, by their name), the levels of an App (<c>Local</c>, <c>Defaults</c>), the root keys of an
 ///   App (its structural keys: <see cref="AppContextConfiguration.AppStructuralKeys"/> and the ones of its party; its
 ///   configurable singletons, by their name; the sections of the host that the packages declare,
-///   <c>[assembly: ConfigurationAnchor]</c>). Another root key of an App is a warning: the build doesn't judge it, the
+///   <c>[assembly: ConfigurationHostSection]</c>). Another root key of an App is a warning: the build doesn't judge it, the
 ///   host reads it.
 ///   </item>
 ///   <item>
@@ -66,7 +66,7 @@ public static class ConfigurationChecker
     // The root keys of the party of an App (CK.AppIdentity's StructuralKeys). The structural keys of an AppContext and
     // of an App are the App builder's (AppContextConfiguration.StructuralKeys and AppStructuralKeys: published once).
     // The other root keys of an App are its configurable singletons, by their name, and the host sections that the
-    // packages declare ([assembly: ConfigurationAnchor]).
+    // packages declare ([assembly: ConfigurationHostSection]).
     static readonly HashSet<string> _appPartyKeys = new( StringComparer.OrdinalIgnoreCase )
     {
         "FullName", "DomainName", "PartyName", "EnvironmentName", "Parties", "Local", "Defaults",
@@ -98,7 +98,7 @@ public static class ConfigurationChecker
         readonly Dictionary<string, List<EditorNodeData>> _children = new( StringComparer.OrdinalIgnoreCase );
         readonly Dictionary<string, EditorNodeData> _byPath = new( StringComparer.OrdinalIgnoreCase );
         readonly HashSet<string> _centralKeys;
-        // The host sections ([assembly: ConfigurationAnchor]).
+        // The host sections ([assembly: ConfigurationHostSection]).
         readonly HashSet<string> _hostSections;
         readonly bool _isDeployment;
         public readonly Dictionary<string, (string Role, string? TypeName)> Roles = new( StringComparer.OrdinalIgnoreCase );
@@ -229,7 +229,7 @@ public static class ConfigurationChecker
                 else if( _hostSections.Contains( k.Name ) ) Roles[k.Path] = ("HostSection", null);
                 else
                 {
-                    Warn( k.Path, $"Unknown key '{k.Name}' of the App: no package of the catalog declares it (a configurable singleton, or a section of the host declared by [assembly: ConfigurationAnchor]). The build doesn't judge it: the host reads it." );
+                    Warn( k.Path, $"Unknown key '{k.Name}' of the App: no package of the catalog declares it (a configurable singleton, or a section of the host declared by [assembly: ConfigurationHostSection]). The build doesn't judge it: the host reads it." );
                 }
             }
         }

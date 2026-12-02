@@ -100,12 +100,12 @@ sealed class TypeAnalyzer
             {
                 perDeployment.Add( (string)a.ConstructorArguments[0].Value! );
             }
-            else if( typeof( ConfigurationAnchorAttribute ).IsAssignableFrom( a.AttributeType ) )
+            else if( typeof( ConfigurationHostSectionAttribute ).IsAssignableFrom( a.AttributeType ) )
             {
-                // A host section: free JSON, an external JSON Schema, or a model (ConfigurationAnchor<TModel>).
+                // A host section: free JSON, an external JSON Schema, or a model (ConfigurationHostSection<TModel>).
                 var model = a.AttributeType.IsGenericType ? a.AttributeType.GetGenericArguments()[0] : null;
                 anchors.Add( new HostSection( (string)a.ConstructorArguments[0].Value!,
-                                              (string?)GetNamed( a, nameof( ConfigurationAnchorAttribute.SchemaUri ) ),
+                                              (string?)GetNamed( a, nameof( ConfigurationHostSectionAttribute.SchemaUri ) ),
                                               model?.FullName,
                                               model != null ? GetSchema( model, model ) : null ) );
             }
@@ -190,12 +190,9 @@ sealed class TypeAnalyzer
                                                            ((ConfigurationLevel)(int)a.ConstructorArguments[1].Value!).ToString(),
                                                            (string?)GetNamed( a, "Value" ) ) );
             }
-            else if( aType == typeof( ConfigurationSecretAttribute ) )
-            {
-                (secrets ??= []).Add( (string)a.ConstructorArguments[0].Value! );
-            }
             else if( aType == typeof( ConfigurationPerDeploymentAttribute ) )
             {
+                // The kind-and-path form: a restriction of the section of the type by where it is.
                 (perDeployment ??= []).Add( (string)a.ConstructorArguments[0].Value! );
             }
             else if( aType.FullName == _partyClientFact )
@@ -275,7 +272,16 @@ sealed class TypeAnalyzer
             return null;
         }
         var documentation = XmlDocumentationReader.GetDocumentationFor( _monitor, type, _documentationCache );
-        var schema = modelType != null ? GetSchema( type, modelType ) : null;
+        var description = modelType != null ? GetDescription( type, modelType ) : null;
+        var schema = description != null ? ConfigurationModelSchema.ToJsonSchema( description ) : null;
+        // The secrets and the values per deployment of its model (properties of the model: a ConfigurationSecretValue,
+        // a [ConfigurationPerDeployment]) are where the section of the type is: the kind of its anchors, then the path in
+        // the section ("Party:Urls"), as the kind-and-path form.
+        if( description != null && configurable != null && GetAnchorKind( configurable.Kind ) is { } anchorKind )
+        {
+            foreach( var p in description.GetSecretPaths() ) (secrets ??= []).Add( $"{anchorKind}:{p}" );
+            foreach( var p in description.GetPerDeploymentPaths() ) (perDeployment ??= []).Add( $"{anchorKind}:{p}" );
+        }
         return new TypeAnalysis
         {
             FullName = type.FullName,
@@ -337,14 +343,15 @@ sealed class TypeAnalyzer
         return null;
     }
 
-    // The generated description of a model (its static ModelDescription) gives its JSON Schema.
-    JsonObject? GetSchema( Type type, Type modelType )
+    // The generated description of a model (its static ModelDescription): its JSON Schema, its secrets and its values
+    // per deployment.
+    ConfigurationModelDescription? GetDescription( Type type, Type modelType )
     {
         try
         {
             if( ConfigurationModelDescription.TryGet( modelType, out var d, out var error ) )
             {
-                return ConfigurationModelSchema.ToJsonSchema( d );
+                return d;
             }
             _monitor.Warn( $"The schema of the configuration of '{type:N}' is unknown. {error}" );
         }
@@ -354,6 +361,22 @@ sealed class TypeAnalyzer
         }
         return null;
     }
+
+    // The schema of the model of a host section.
+    JsonObject? GetSchema( Type type, Type modelType )
+    {
+        var d = GetDescription( type, modelType );
+        return d != null ? ConfigurationModelSchema.ToJsonSchema( d ) : null;
+    }
+
+    // The kind of the anchors where the section of a configurable type is: the parties for a party feature and its
+    // options, the clients for a client feature and its options. A configurable singleton or real object is in no anchor.
+    static string? GetAnchorKind( string configurableKind ) => configurableKind switch
+    {
+        "PartyFeature" or "PartyFeatureOption" => "Party",
+        "PartyClientFeature" or "PartyClientFeatureOption" => "Client",
+        _ => null
+    };
 
     static string? ToMarkdown( XElement? e )
     {

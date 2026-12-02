@@ -105,18 +105,18 @@ public sealed class AssemblyAnalysis
     public IReadOnlyList<CentralKey> CentralKeys { get => field ?? []; init; }
 
     /// <summary>
-    /// Gets the sections of the host's configuration that the code of the assembly reads (<c>[assembly: ConfigurationAnchor]</c>):
+    /// Gets the sections of the host's configuration that the code of the assembly reads (<c>[assembly: ConfigurationHostSection]</c>):
     /// root keys of an App, outside its parties and its singletons.
     /// </summary>
     public IReadOnlyList<HostSection> HostSections { get => field ?? []; init; }
 }
 
 /// <summary>
-/// A section of the host's configuration declared by an assembly (<c>[assembly: ConfigurationAnchor]</c>).
+/// A section of the host's configuration declared by an assembly (<c>[assembly: ConfigurationHostSection]</c>).
 /// </summary>
 /// <param name="Name">The name of the section (a root key of an App).</param>
 /// <param name="SchemaUri">The URI of the external JSON Schema that describes it, if any.</param>
-/// <param name="Model">The full name of its configuration model (<c>ConfigurationAnchor&lt;TModel&gt;</c>), if any.</param>
+/// <param name="Model">The full name of its configuration model (<c>ConfigurationHostSection&lt;TModel&gt;</c>), if any.</param>
 /// <param name="Schema">The JSON Schema of its <paramref name="Model"/>, if any.</param>
 public sealed record HostSection( string Name, string? SchemaUri, string? Model, System.Text.Json.Nodes.JsonObject? Schema );
 

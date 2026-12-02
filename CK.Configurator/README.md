@@ -57,7 +57,7 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
   configurable real objects, by their name, a role "RealObject"; one that the catalog doesn't know is a warning) and
   the root keys of an App (its structural keys, `AppContextConfiguration.AppStructuralKeys` and the ones of its party;
   its configurable singletons, by their name, a role "Singleton"; the sections of the host that the packages declare
-  with `[assembly: ConfigurationAnchor]`, a role "HostSection"; another key is a warning: the build doesn't judge it,
+  with `[assembly: ConfigurationHostSection]`, a role "HostSection"; another key is a warning: the build doesn't judge it,
   the host reads it). A configurable real object and a configurable singleton have no activation (`true` or a section
   checked against the schema of their model, never `false`); a real object in an App and a singleton in an AppContext
   are errors. The configurator never guesses the most specialized type (the catalog holds every package and not the

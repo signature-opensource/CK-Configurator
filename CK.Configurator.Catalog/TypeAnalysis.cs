@@ -51,12 +51,15 @@ public sealed class TypeAnalysis
     public IReadOnlyList<ConfigurationLock> Locks { get => field ?? []; init; }
 
     /// <summary>
-    /// Gets the paths of the secrets (<c>[ConfigurationSecret]</c>).
+    /// Gets the paths of the secrets: the <c>ConfigurationSecretValue</c> properties of the model of a party or client
+    /// component, as "{kind of the anchors}:{path in the section}" ("Party:Senders:*:Password").
     /// </summary>
     public IReadOnlyList<string> Secrets { get => field ?? []; init; }
 
     /// <summary>
-    /// Gets the paths of the values that each deployment must write (<c>[ConfigurationPerDeployment]</c>).
+    /// Gets the paths of the values that each deployment must write, as "{kind of the anchors}:{path in the section}"
+    /// ("Party:Urls"): the <c>[ConfigurationPerDeployment]</c> properties of the model of a party or client component, and
+    /// the kind-and-path form of the attribute on the type.
     /// </summary>
     public IReadOnlyList<string> PerDeployment { get => field ?? []; init; }
 
