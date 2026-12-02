@@ -1,7 +1,6 @@
 // Generated from ../../ckonf.json: do not edit.
 {
   "App": {
-    "FullName": "CK/$Configurator/#Dev",
     "Local": {
       "HttpEndpoint": {
         "Urls": "http://localhost:5400"
@@ -22,6 +21,9 @@
     },
     "AppProject": "../Configurator.App",
     "HostProject": "../Configurator.Host",
+    "AppIdentity": {
+      "FullName": "CK/$Configurator/#Dev"
+    },
     "Logging": {
       "LogLevel": {
         "Default": "Warning"

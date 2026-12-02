@@ -17,6 +17,7 @@ The types of the packages of the App project (discovered from its folder).
 | Package | Configurable types |
 |---|---|
 | CK.AppIdentity | DevRunningStatus |
+| CK.AppIdentity.Configuration | AppIdentity |
 | CK.AppIdentity.HttpEndpoint | ForwardedHeaders, HttpEndpoint |
 | CK.AppIdentity.PartyClient | PartyClient |
 | CK.Configurator | Configurator |
@@ -26,6 +27,23 @@ The types of the packages of the App project (discovered from its folder).
 | CK.TypeScript | TypeScript |
 
 ## The singletons
+
+### Singleton `AppIdentity`
+
+Package: `CK.AppIdentity.Configuration`, type: `CK.AppIdentity.AppIdentityConfiguration`
+
+| Key | Value |
+|---|---|
+| FullName | `CK/$Configurator/#Dev` |
+| DomainName | *(none)* *(default)* |
+| PartyName | *(none)* *(default)* |
+| EnvironmentName | *(none)* *(default)* |
+| Local | `{"PublicUrl":null,"DefaultAssembly":null,"Assemblies":null,"Features":{}}` *(default)* |
+| Remotes | `{}` *(default)* |
+| Tenants | `{}` *(default)* |
+| StoreRootPath | *(none)* *(default)* |
+| TrashBinRetention | `7.00:00:00` *(default)* |
+| StrictConfigurationMode | *(none)* *(default)* |
 
 ### Singleton `Configurator`
 
@@ -48,56 +66,8 @@ Package: `CK.Cris.Executor`, type: `CK.Cris.CrisExecutionHostConfiguration`
 
 - Full name: `CK/$Configurator/#Dev`
 
-### Feature `HttpEndpoint`
-
-Package: `CK.AppIdentity.HttpEndpoint`
-
-### Feature `PartyClient`
-
-Package: `CK.AppIdentity.PartyClient`
-
-## The client 'App' of '$Configurator'
-
-### Client feature `TypeScript`
-
-Package: `CK.TypeScript`
-
-Build time:
-
-| Key | Value |
-|---|---|
-| TargetProjectPath | *(none)* *(default)* |
-| DefaultTypeScriptVersion | *(none)* *(default)* |
-| IntegrationMode | *(none)* *(default)* |
-| InstallYarn | *(none)* *(default)* |
-| GitIgnoreCKGenFolder | *(none)* *(default)* |
-| AutoInstallJest | *(none)* *(default)* |
-| EnableTSProjectReferences | *(none)* *(default)* |
-| DefaultCulture | *(none)* *(default)* |
-| ActiveCultures | *(none)* *(default)* |
-| TypeFilterName | *(none)* *(default)* |
-| Barrels | *(none)* *(default)* |
-| Types | *(none)* *(default)* |
-| ProjectPath | *(none)* *(default)* |
-| Facts | `{}` *(default)* |
-
-### Client feature `NgApp`
-
-Package: `CK.TS.Angular`
-
-Build time:
-
-| Key | Value |
-|---|---|
-| RequestPath | `/` |
-| DevServerPort | `4500` |
-
-### Client feature `Hosting`
-
-Package: `CK.TS.AspNet.Clients`
-
 ## The other root keys
 
 The App owns none of them (no configurable type, no structural key): they are the sections that its host reads.
 
-`Logging`, `CK-Monitoring`
+`Local`, `Logging`, `CK-Monitoring`
