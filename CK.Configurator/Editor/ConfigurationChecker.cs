@@ -18,9 +18,9 @@ namespace CK.Configurator;
 ///   <c>GlobalDomainPrefix</c>, <c>AppContexts</c>, <c>Defaults</c> and the keys that the packages declare:
 ///   <c>[assembly: CentralConfigurationKey]</c>), the keys of an AppContext (its structural keys, <c>RootPath</c>,
 ///   <c>App</c> and <c>Apps</c>: <see cref="AppContextConfiguration.StructuralKeys"/>; its other keys are its
-///   configurable real objects, by their name), the levels of an App (<c>Local</c>, <c>Defaults</c>), the root keys of an
-///   App (its structural keys: <see cref="AppContextConfiguration.AppStructuralKeys"/> and the ones of its party; its
-///   configurable singletons, by their name; the sections of the host that the packages declare,
+///   configurable real objects, by their name), the root keys of an App (its structural keys:
+///   <see cref="AppContextConfiguration.AppStructuralKeys"/>; its configurable singletons, by their name, "AppIdentity"
+///   included; the sections of the host that the packages declare,
 ///   <c>[assembly: ConfigurationHostSection]</c>). Another root key of an App is a warning: the build doesn't judge it, the
 ///   host reads it.
 ///   </item>
@@ -39,6 +39,14 @@ namespace CK.Configurator;
 ///   it); a key in none is an error.
 ///   </item>
 ///   <item>
+///   The descriptions drive: a section is checked against the JSON Schema of its model (<see cref="SchemaChecker"/>), the
+///   "AppIdentity" singleton included. A key that a model with slots (<c>x-ck-slots</c>: a party, a client) doesn't
+///   describe is a slot: the configurable type whose slot kind and key it is (<see cref="ConfigurableType.SlotKind"/>,
+///   <see cref="ConfigurableType.SlotKey"/>), a party feature or a client feature; a key of a model with entries
+///   (<c>x-ck-entries</c>: the clients of "PartyClient") is an entry; the top-level keys of a "Defaults" are the keys that
+///   the sections below read (the properties of their models and their slots).
+///   </item>
+///   <item>
 ///   The configurable types: a party feature, a client feature and their options must be
 ///   known by the catalog (a key of a party that is no feature is left to the run time by the build: a warning); an
 ///   option under another owner is a warning; a configurable type is <c>true</c>, <c>false</c> or a section, <c>false</c>
@@ -49,7 +57,7 @@ namespace CK.Configurator;
 ///   The required types of the options ("only with it", as the build selects the options): an option enabled explicitly
 ///   that requires a disabled type (another option of its owner, a party feature or a client feature) is an error; an opt-out option that is not declared is disabled with it (an information on its owner), and so are
 ///   the options that require it in turn. A declaration is looked up as the run time does: in the party (or the client),
-///   then in the "Defaults" above it, the central "Defaults:App" merged under each App.
+///   then in the "Defaults" above it (<see cref="EditorLevels"/>), the central "Defaults:App" merged under each App.
 ///   </item>
 ///   <item>
 ///   The syntax of <c>"$LOCK"</c> (levels "Compile", "Init" or "Run"), <c>"$PER_DEPLOYMENT"</c> (an array of paths) and
@@ -62,17 +70,10 @@ public static class ConfigurationChecker
 {
     // "$PER_DEPLOYMENT" markers are accepted on any object (CentralDeployment.PerDeploymentKey).
     static readonly HashSet<string> _rootKeys = new( StringComparer.OrdinalIgnoreCase ) { "$schema", "$configurator", "$PER_DEPLOYMENT", "Deployment", "AppContexts", "Defaults" };
-    static readonly HashSet<string> _partyKeys = new( StringComparer.OrdinalIgnoreCase ) { "PublicUrl", "Assemblies", "DefaultAssembly" };
-    // The root keys of the party of an App (CK.AppIdentity's StructuralKeys). The structural keys of an AppContext and
-    // of an App are the App builder's (AppContextConfiguration.StructuralKeys and AppStructuralKeys: published once).
-    // The other root keys of an App are its configurable singletons, by their name, and the host sections that the
-    // packages declare ([assembly: ConfigurationHostSection]).
-    static readonly HashSet<string> _appPartyKeys = new( StringComparer.OrdinalIgnoreCase )
-    {
-        "FullName", "DomainName", "PartyName", "EnvironmentName", "Parties", "Local", "Defaults",
-        "StoreRootPath", "TrashBinRetention", "StrictConfigurationMode"
-    };
-    static readonly HashSet<string> _clientKeys = new( StringComparer.OrdinalIgnoreCase ) { "Types", "ExcludedTypes" };
+    // The structural keys of an AppContext and of an App are the App builder's (AppContextConfiguration.StructuralKeys and
+    // AppStructuralKeys: published once). The other root keys of an App are its configurable singletons, by their name
+    // ("AppIdentity" included: its parties, their features and their clients are the slots and the entries of its
+    // model), and the host sections that the packages declare ([assembly: ConfigurationHostSection]).
     static readonly HashSet<string> _lockLevels = new( StringComparer.Ordinal ) { "\"Compile\"", "\"Init\"", "\"Run\"" };
 
     /// <summary>
@@ -92,7 +93,7 @@ public static class ConfigurationChecker
                 c.Problems.Distinct().ToList());
     }
 
-    sealed class Checker
+    sealed class Checker : SchemaChecker.IWalker
     {
         readonly CatalogModel _catalog;
         readonly Dictionary<string, List<EditorNodeData>> _children = new( StringComparer.OrdinalIgnoreCase );
@@ -214,9 +215,7 @@ public static class ConfigurationChecker
             Roles[app.Path] = ("App", null);
             foreach( var k in Children( app.Path ) )
             {
-                if( k.Name.Equals( "Local", StringComparison.OrdinalIgnoreCase ) ) CheckParty( k, "Party", isLocal: true );
-                else if( k.Name.Equals( "Defaults", StringComparison.OrdinalIgnoreCase ) ) CheckParty( k, "PartyDefaults", isLocal: false );
-                else if( k.Name.StartsWith( '$' ) || AppContextConfiguration.AppStructuralKeys.Contains( k.Name ) || _appPartyKeys.Contains( k.Name ) ) continue;
+                if( k.Name.StartsWith( '$' ) || AppContextConfiguration.AppStructuralKeys.Contains( k.Name ) ) continue;
                 // A configurable singleton, by its name.
                 else if( _catalog.FindSingleton( k.Name )?.Type is { } singleton )
                 {
@@ -281,7 +280,7 @@ public static class ConfigurationChecker
             }
             var keys = Children( r.Path ).Where( c => !c.Name.StartsWith( '$' ) ).Select( c => c.Name ).ToHashSet( StringComparer.OrdinalIgnoreCase );
             var ofSpecializations = keys.Where( byKey.ContainsKey ).ToHashSet( StringComparer.OrdinalIgnoreCase );
-            new SchemaChecker( Children, p => _byPath.GetValueOrDefault( p ), Error )
+            new SchemaChecker( Children, p => _byPath.GetValueOrDefault( p ), Error, this )
                 .Check( r, declaring.ConfigurationSchema!, name, ofSpecializations, checkRequired: !isDefaults, isDefaults );
             foreach( var c in Children( r.Path ).Where( c => ofSpecializations.Contains( c.Name ) ) )
             {
@@ -318,56 +317,65 @@ public static class ConfigurationChecker
             }
         }
 
-        void CheckParty( EditorNodeData party, string role, bool isLocal )
+        // A section read as a model with slots: its role by the kinds of its slots.
+        public void OnSlotsOwner( EditorNodeData section, IReadOnlyList<string> kinds )
         {
-            Roles[party.Path] = (role, null);
-            foreach( var k in Children( party.Path ) )
+            Roles[section.Path] = (kinds.Contains( "Client" ) ? "Client" : kinds.Contains( "Remote" ) ? "Remote" : "Party", null);
+        }
+
+        // A slot: the configurable type of one of the kinds whose key it is (a party feature, a client feature).
+        public void OnSlot( EditorNodeData slot, IReadOnlyList<string> kinds )
+        {
+            var t = FindSlot( slot.Name, kinds );
+            if( t == null )
             {
-                if( k.Name.StartsWith( '$' ) || _partyKeys.Contains( k.Name ) ) continue;
-                var t = FindConfigurable( k.Name, "PartyFeature" );
-                if( t == null )
+                Warn( slot.Path, kinds.Contains( "Client" )
+                                    ? $"'{slot.Name}' is not a client feature of the catalog."
+                                    : $"'{slot.Name}' is not a party feature of the catalog: the build leaves it to the run time." );
+                return;
+            }
+            var role = RoleOf( t );
+            Typed( slot, role, t );
+            if( slot.Kind == "Object" ) CheckOptions( slot, t, t.Configurable!.Kind + "Option", role + "Option" );
+        }
+
+        // A "Defaults": its top-level keys are the keys that the sections below read. A slot is checked as in a section
+        // (its model, without the required keys, and a key read on its owner's own section only is an error).
+        public void OnDefaults( EditorNodeData defaults, IReadOnlySet<string> names, IReadOnlySet<string> kinds )
+        {
+            if( kinds.Count > 0 ) Roles[defaults.Path] = ("PartyDefaults", null);
+            foreach( var k in Children( defaults.Path ) )
+            {
+                if( k.Name.StartsWith( '$' ) || names.Contains( k.Name ) ) continue;
+                if( FindSlot( k.Name, kinds ) is { } t )
                 {
-                    Warn( k.Path, $"'{k.Name}' is not a party feature of the catalog: the build leaves it to the run time." );
+                    var role = RoleOf( t );
+                    Typed( k, role, t );
+                    if( k.Kind == "Object" ) CheckOptions( k, t, t.Configurable!.Kind + "Option", role + "Option" );
                     continue;
                 }
-                Typed( k, "PartyFeature", t, isLocal ? "Local" : "Party" );
-                if( k.Kind != "Object" ) continue;
-                if( k.Name.Equals( "PartyClient", StringComparison.OrdinalIgnoreCase ) )
-                {
-                    foreach( var client in Children( k.Path ) ) CheckClient( client );
-                }
-                else
-                {
-                    CheckOptions( k, t, "PartyFeatureOption", "PartyFeatureOption", isLocal ? "Local" : "Party" );
-                }
+                Warn( k.Path, kinds.Count > 0
+                                ? $"Unknown key '{k.Name}' in \"Defaults\": no section below reads it (their keys are the keys of their models and the {DescribeSlot( kinds )}s of the catalog)."
+                                : $"Unknown key '{k.Name}' in \"Defaults\": no section below reads it (their keys are the keys of their models)." );
             }
         }
 
-        void CheckClient( EditorNodeData client )
+        static string RoleOf( TypeAnalysis t ) => t.Configurable!.Kind == "PartyClientFeature" ? "ClientFeature" : "PartyFeature";
+
+        static string DescribeSlot( IEnumerable<string> kinds ) => kinds.Contains( "Client" ) ? "client feature" : "party feature";
+
+        // The types that fill slots, by their slot key (the options are in the sections of their owners: no slot).
+        ILookup<string, TypeAnalysis> SlotTypes => _slotTypes ??= AllTypes.Where( t => t.Configurable is { SlotKind: not null } c && !c.Kind.EndsWith( "Option", StringComparison.Ordinal ) )
+                                                                        .ToLookup( t => t.Configurable!.SlotKey ?? t.Configurable.Name, StringComparer.OrdinalIgnoreCase );
+        ILookup<string, TypeAnalysis>? _slotTypes;
+
+        TypeAnalysis? FindSlot( string key, IEnumerable<string> kinds )
         {
-            Roles[client.Path] = ("Client", null);
-            if( client.Kind is "Boolean" or "Null" ) return;
-            if( client.Kind != "Object" )
-            {
-                Error( client.Path, $"The client '{client.Name}' must be an object." );
-                return;
-            }
-            foreach( var k in Children( client.Path ) )
-            {
-                if( k.Name.StartsWith( '$' ) || _clientKeys.Contains( k.Name ) ) continue;
-                var t = FindConfigurable( k.Name, "PartyClientFeature" );
-                if( t == null )
-                {
-                    Warn( k.Path, $"'{k.Name}' is not a client feature of the catalog." );
-                    continue;
-                }
-                Typed( k, "ClientFeature", t, "Local" );
-                if( k.Kind == "Object" ) CheckOptions( k, t, "PartyClientFeatureOption", "ClientFeatureOption", "Local" );
-            }
+            return SlotTypes[key].FirstOrDefault( t => kinds.Contains( t.Configurable!.SlotKind!, StringComparer.Ordinal ) );
         }
 
         // The options of an owner: a key that names an option of another owner is a warning; the other keys are free.
-        void CheckOptions( EditorNodeData owner, TypeAnalysis ownerType, string optionKind, string role, string? partyKind )
+        void CheckOptions( EditorNodeData owner, TypeAnalysis ownerType, string optionKind, string role )
         {
             foreach( var k in Children( owner.Path ) )
             {
@@ -381,7 +389,7 @@ public static class ConfigurationChecker
                     Warn( k.Path, $"'{k.Name}' is an option of '{string.Join( "', '", owners )}', not of '{owner.Name}'." );
                     continue;
                 }
-                Typed( k, role, mine, partyKind );
+                Typed( k, role, mine );
             }
         }
 
@@ -391,7 +399,7 @@ public static class ConfigurationChecker
         }
 
         // A configurable type: true, false or a section; its secrets are handles.
-        void Typed( EditorNodeData n, string role, TypeAnalysis t, string? partyKind )
+        void Typed( EditorNodeData n, string role, TypeAnalysis t )
         {
             Roles[n.Path] = (role, t.Configurable!.Name);
             if( n.Kind is not ("Object" or "Boolean" or "Null") )
@@ -399,7 +407,7 @@ public static class ConfigurationChecker
                 Error( n.Path, $"'{n.Name}' must be true, false or a section." );
                 return;
             }
-            if( n.Kind == "Object" && partyKind != null ) CheckSecrets( n, t, partyKind );
+            if( n.Kind == "Object" ) CheckSecrets( n, t );
             if( n.Kind != "Object" && n.Value != "true" ) return;
             // The keys of a section: its options and the keys of its model. The model is checked against its schema (true
             // is its defaults), the options reserved.
@@ -407,16 +415,13 @@ public static class ConfigurationChecker
                                   .Select( o => o.Configurable!.Name )
                                   .ToHashSet( StringComparer.OrdinalIgnoreCase );
             bool isDefaults = n.Path.StartsWith( "Defaults:", StringComparison.OrdinalIgnoreCase ) || n.Path.Contains( ":Defaults:", StringComparison.OrdinalIgnoreCase );
-            var checker = new SchemaChecker( Children, p => _byPath.GetValueOrDefault( p ), Error );
+            var checker = new SchemaChecker( Children, p => _byPath.GetValueOrDefault( p ), Error, this );
             if( t.ConfigurationSchema != null )
             {
                 checker.Check( n, t.ConfigurationSchema, t.Configurable.Name, options, checkRequired: !isDefaults, isDefaults );
             }
             // No model, no configuration: a party component without model has only its options.
-            // "PartyClient" is the set of the clients of the party: its keys are the clients.
-            if( t.ConfigurationSchema == null
-                && t.Configurable.Kind is "PartyFeature" or "PartyClientFeature"
-                && !t.Configurable.Name.Equals( "PartyClient", StringComparison.OrdinalIgnoreCase ) )
+            if( t.ConfigurationSchema == null && t.Configurable.Kind is "PartyFeature" or "PartyClientFeature" )
             {
                 foreach( var k in Children( n.Path ) )
                 {
@@ -428,16 +433,14 @@ public static class ConfigurationChecker
             }
         }
 
-        // A secret path is "{kind of the parties}:{path in the section}" ('*' matches any name): "Party" applies to every
-        // party, "Local" to the local one.
-        void CheckSecrets( EditorNodeData section, TypeAnalysis t, string partyKind )
+        // A secret path is "{kind of the slots of the type}:{path in the section}" ('*' matches any name): the section is
+        // the type's, where its kind placed it.
+        void CheckSecrets( EditorNodeData section, TypeAnalysis t )
         {
             foreach( var secret in t.Secrets )
             {
                 int i = secret.IndexOf( ':' );
                 if( i < 0 ) continue;
-                var kind = secret.Substring( 0, i );
-                if( kind != "Party" && kind != partyKind ) continue;
                 foreach( var n in Match( section.Path, secret.Substring( i + 1 ).Split( ':' ), 0 ) )
                 {
                     if( n.Kind is "String" or "Number" )
@@ -471,13 +474,16 @@ public static class ConfigurationChecker
             {
                 var app = $"{b}:App";
                 if( !_byPath.TryGetValue( app, out var appNode ) || appNode.Kind != "Object" ) continue;
-                var party = new Scope( [$"{app}:Local", "Defaults:App:Local", $"{app}:Defaults", "Defaults:App:Defaults"] );
-                var clients = party.Levels.SelectMany( l => Children( $"{l}:PartyClient" ) )
-                                   .Where( c => Roles.TryGetValue( c.Path, out var r ) && r.Role == "Client" )
-                                   .Select( c => c.Name )
-                                   .Distinct( StringComparer.OrdinalIgnoreCase )
-                                   .Select( c => (c, new Scope( party.Levels.Select( l => $"{l}:PartyClient:{c}" ).ToList() )) )
-                                   .ToList();
+                // The local party: "AppIdentity:Local" and the "Defaults" above it (EditorLevels).
+                var party = new Scope( EditorLevels.Of( $"{app}:AppIdentity:Local" ) );
+                // A party declares its own clients (no "Defaults"): the App's "Local" and its twin in "Defaults:App".
+                string[] own = [$"{app}:AppIdentity:Local", "Defaults:App:AppIdentity:Local"];
+                var clients = own.SelectMany( l => Children( $"{l}:PartyClient" ) )
+                                 .Where( c => Roles.TryGetValue( c.Path, out var r ) && r.Role == "Client" )
+                                 .Select( c => c.Name )
+                                 .Distinct( StringComparer.OrdinalIgnoreCase )
+                                 .Select( c => (c, new Scope( own.Select( l => $"{l}:PartyClient:{c}" ).ToList() )) )
+                                 .ToList();
                 yield return new AppScopes( party, clients );
             }
         }

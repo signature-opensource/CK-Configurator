@@ -161,7 +161,7 @@ public class ConfiguratorCommandsTests
         var http = types.Single( t => t.Name == "HttpEndpoint" );
         http.Kind.ShouldBe( "PartyFeature" );
         http.PackageId.ShouldBe( "CK.AppIdentity.HttpEndpoint" );
-        http.PerDeployment.ShouldBe( ["Party:Urls"] );
+        http.PerDeployment.ShouldBe( ["Local:Urls"] );
         http.Summary.ShouldNotBeNullOrWhiteSpace();
 
         var package = (IPackageInfo)(await ExecuteAsync<IGetPackageQCommand>( services, c => { Source( c ); c.PackageId = "CK.AppIdentity.HttpEndpoint"; } ))!;

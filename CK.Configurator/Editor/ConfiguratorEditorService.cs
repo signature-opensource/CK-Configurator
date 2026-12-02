@@ -1058,9 +1058,9 @@ public sealed class ConfiguratorEditorService : ISingletonAutoService
         return end < 0 ? null : text.Substring( i + prefix.Length, end - i - prefix.Length );
     }
 
-    // The first quoted configuration path of a message ("\"CK-AppIdentity:Local:X\": ..." or "inherits \"AppContexts:...\""),
-    // mapped to the deepest property of the view: as is, in the AppContext, or in its App for a path of the projection
-    // of the parties ("CK-AppIdentity:...").
+    // The first quoted configuration path of a message ("\"AppIdentity:Local:X\": ..." or "inherits \"AppContexts:...\""),
+    // mapped to the deepest property of the view: as is, in the AppContext, or in its App (the paths of the App's
+    // sections, "AppIdentity:..." included).
     static string? FindPath( HashSet<string> paths, string text, string appContext )
     {
         int start = text.IndexOf( '"' );
@@ -1069,9 +1069,7 @@ public sealed class ConfiguratorEditorService : ISingletonAutoService
         if( end < 0 ) return null;
         var quoted = text.Substring( start + 1, end - start - 1 );
         if( !quoted.Contains( ':' ) || quoted.Contains( ' ' ) ) return null;
-        string[] candidates = quoted.StartsWith( "CK-AppIdentity:", StringComparison.OrdinalIgnoreCase )
-                                ? [$"AppContexts:{appContext}:App:{quoted.Substring( 15 )}"]
-                                : [quoted, $"AppContexts:{appContext}:{quoted}", $"AppContexts:{appContext}:App:{quoted}"];
+        string[] candidates = [quoted, $"AppContexts:{appContext}:{quoted}", $"AppContexts:{appContext}:App:{quoted}"];
         string? best = null;
         foreach( var c in candidates )
         {
@@ -1160,7 +1158,7 @@ public sealed record EditorDocumentData( string? Name, string? Base, string File
 /// <param name="Value">The JSON text of the value (null for an object).</param>
 /// <param name="Comment">The comments above the property, or null.</param>
 /// <param name="Role">
-/// What the property is in the configuration, given by the catalog: "AppContext", "RealObject", "App", "Singleton", "HostSection", "Party", "PartyDefaults", "PartyFeature", "PartyFeatureOption", "Client",
+/// What the property is in the configuration, given by the catalog: "AppContext", "RealObject", "App", "Singleton", "HostSection", "Party", "Remote", "PartyDefaults", "PartyFeature", "PartyFeatureOption", "Client",
 /// "ClientFeature", "ClientFeatureOption", or null (a key).
 /// </param>
 /// <param name="TypeName">The configuration name of the configurable type of the property (the section name of a singleton, the name of a real object), or null.</param>

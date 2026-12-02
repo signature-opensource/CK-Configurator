@@ -167,7 +167,7 @@ public class CatalogTests
         transport.Type.PerDeployment.ShouldContain( "Party:ListeningAddress" );
 
         var http = catalog.FindConfigurable( "HttpEndpoint" ).ShouldHaveSingleItem();
-        http.Type.PerDeployment.ShouldContain( "Party:Urls" );
+        http.Type.PerDeployment.ShouldContain( "Local:Urls" );
         // The documentation of the types (Markdown) and the readme of the packages.
         http.Type.Summary.ShouldNotBeNullOrWhiteSpace();
         http.Package.Readme.ShouldNotBeNullOrWhiteSpace();

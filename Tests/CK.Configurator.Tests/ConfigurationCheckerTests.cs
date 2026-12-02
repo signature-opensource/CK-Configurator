@@ -11,14 +11,16 @@ namespace CK.Configurator.Tests;
 [TestFixture]
 public class ConfigurationCheckerTests
 {
-    static TypeAnalysis Configurable( string fullName, string kind, string name, bool optOut = false, string[]? owners = null, string[]? secrets = null )
+    static TypeAnalysis Configurable( string fullName, string kind, string name, bool optOut = false, string[]? owners = null, string[]? secrets = null, string? schema = null )
         => new()
         {
             FullName = fullName,
             CSharpName = fullName,
-            Configurable = new ConfigurableType( kind, name, optOut ),
+            // The kind of the slots: a client feature (and its options) is in the clients, a party feature in every party.
+            Configurable = new ConfigurableType( kind, name, optOut, kind.Contains( "Client" ) ? "Client" : "Party" ),
             OptionOwners = owners ?? [],
-            Secrets = secrets ?? []
+            Secrets = secrets ?? [],
+            ConfigurationSchema = schema != null ? (JsonObject)JsonNode.Parse( schema )! : null
         };
 
     static readonly CatalogModel _catalog = CatalogModel.Create( TestHelper.Monitor, null!,
@@ -63,7 +65,8 @@ public class ConfigurationCheckerTests
                         Configurable( "Sample.AuthCenter", "PartyFeature", "AuthCenter" ),
                         Configurable( "Sample.Oidc", "PartyFeatureOption", "Oidc", owners: ["Sample.AuthCenter"], secrets: ["Party:*:ClientSecret"] ),
                         Configurable( "Sample.Core", "PartyFeature", "Core", optOut: true ),
-                        Configurable( "Sample.PartyClient", "PartyFeature", "PartyClient" ),
+                        Configurable( "Sample.PartyClient", "PartyFeature", "PartyClient", schema: TestAppIdentity.PartyClientSchema ),
+                        TestAppIdentity.Type,
                         Configurable( "Sample.NgApp", "PartyClientFeature", "NgApp" )
                     ]
                 }
@@ -130,12 +133,16 @@ public class ConfigurationCheckerTests
                   "$LOCK": { "SqlServer:Db": "Compile" },
                   "App": {
                     "Globalization": { "ActiveCultures": "fr, en" },
-                    "Local": {
-                      "PublicUrl": "https://example.com",
-                      "HttpEndpoint": { "InProcess": true },
-                      "AuthCenter": { "Oidc": { "Google": { "ClientSecret": { "$SECRET": "Google:ClientSecret" } } } },
-                      "Core": true,
-                      "PartyClient": { "App": { "NgApp": true, "Types": [] } }
+                    "AppIdentity": {
+                      "Local": {
+                        "PublicUrl": "https://example.com",
+                        "HttpEndpoint": { "InProcess": true },
+                        "AuthCenter": { "Oidc": { "Google": { "ClientSecret": { "$SECRET": "Google:ClientSecret" } } } },
+                        "Core": true,
+                        "PartyClient": { "App": { "NgApp": true, "Types": [] } }
+                      },
+                      "Remotes": { "Center": { "Address": "tcp:x", "AuthCenter": true }, "Defaults": { "Address": "tcp:y", "Core": true } },
+                      "Defaults": { "HttpEndpoint": {}, "Address": "tcp:z" }
                     },
                     "CK-Monitoring": {}
                   }
@@ -153,15 +160,22 @@ public class ConfigurationCheckerTests
         Role( _app + ":Globalization" ).ShouldBe( "Singleton" );
         nodes.Single( n => n.Path == _app + ":Globalization" ).TypeName.ShouldBe( "Globalization" );
         Role( "Defaults:App:Globalization" ).ShouldBe( "Singleton" );
-        Role( _app + ":Local" ).ShouldBe( "Party" );
-        Role( _app + ":Local:HttpEndpoint" ).ShouldBe( "PartyFeature" );
-        Role( _app + ":Local:HttpEndpoint:InProcess" ).ShouldBe( "PartyFeatureOption" );
-        Role( _app + ":Local:PartyClient:App" ).ShouldBe( "Client" );
-        Role( _app + ":Local:PartyClient:App:NgApp" ).ShouldBe( "ClientFeature" );
-        Role( _app + ":Local:PublicUrl" ).ShouldBeNull();
+        Role( _app + ":AppIdentity" ).ShouldBe( "Singleton" );
+        Role( _app + ":AppIdentity:Local" ).ShouldBe( "Party" );
+        Role( _app + ":AppIdentity:Local:HttpEndpoint" ).ShouldBe( "PartyFeature" );
+        Role( _app + ":AppIdentity:Local:HttpEndpoint:InProcess" ).ShouldBe( "PartyFeatureOption" );
+        Role( _app + ":AppIdentity:Local:PartyClient" ).ShouldBe( "PartyFeature" );
+        Role( _app + ":AppIdentity:Local:PartyClient:App" ).ShouldBe( "Client" );
+        Role( _app + ":AppIdentity:Local:PartyClient:App:NgApp" ).ShouldBe( "ClientFeature" );
+        Role( _app + ":AppIdentity:Local:PublicUrl" ).ShouldBeNull();
+        Role( _app + ":AppIdentity:Remotes:Center" ).ShouldBe( "Remote" );
+        Role( _app + ":AppIdentity:Remotes:Center:AuthCenter" ).ShouldBe( "PartyFeature" );
+        Role( _app + ":AppIdentity:Defaults" ).ShouldBe( "PartyDefaults" );
+        Role( _app + ":AppIdentity:Defaults:HttpEndpoint" ).ShouldBe( "PartyFeature" );
+        Role( _app + ":AppIdentity:Remotes:Defaults" ).ShouldBe( "PartyDefaults" );
         Role( _app + ":CK-Monitoring" ).ShouldBe( "HostSection" );
         Role( "Defaults:App:Logging" ).ShouldBe( "HostSection" );
-        nodes.Single( n => n.Path == _app + ":Local:AuthCenter:Oidc" ).TypeName.ShouldBe( "Oidc" );
+        nodes.Single( n => n.Path == _app + ":AppIdentity:Local:AuthCenter:Oidc" ).TypeName.ShouldBe( "Oidc" );
     }
 
     [TestCase( """{ "Unknown": 1 }""", "Unknown", "Warning", "Unknown root key 'Unknown'" )]
@@ -180,17 +194,22 @@ public class ConfigurationCheckerTests
     [TestCase( """{ "AppContexts": { "B": { "App": { "Globalization": { "Cultures": "fr" } } } } }""", "AppContexts:B:App:Globalization:Cultures", "Error", "Unknown key 'Cultures'" )]
     [TestCase( """{ "Defaults": { "App": { "Globalization": { "ActiveCultures": 3 } } } }""", "Defaults:App:Globalization:ActiveCultures", "Error", "ActiveCultures" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "Aspects": {} } } } }""", "AppContexts:B:App:Aspects", "Warning", "Unknown key 'Aspects' of the App" )]
-    [TestCase( """{ "AppContexts": { "B": { "App": { "Local": { "Nope": true } } } } }""", "AppContexts:B:App:Local:Nope", "Warning", "'Nope' is not a party feature of the catalog" )]
-    [TestCase( """{ "AppContexts": { "B": { "App": { "Local": { "HttpEndpoint": false } } } } }""", "AppContexts:B:App:Local:HttpEndpoint", "Warning", "'HttpEndpoint' is opt-in: false is redundant (it is off unless declared)." )]
-    [TestCase( """{ "AppContexts": { "B": { "App": { "Local": { "HttpEndpoint": { "InProcess": false } } } } } }""", "AppContexts:B:App:Local:HttpEndpoint:InProcess", "Warning", "'InProcess' is opt-in: false is redundant (it is off unless declared)." )]
-    [TestCase( """{ "AppContexts": { "B": { "App": { "Local": { "HttpEndpoint": "yes" } } } } }""", "AppContexts:B:App:Local:HttpEndpoint", "Error", "'HttpEndpoint' must be true, false or a section." )]
-    [TestCase( """{ "AppContexts": { "B": { "App": { "Local": { "HttpEndpoint": { "Oidc": true } } } } } }""", "AppContexts:B:App:Local:HttpEndpoint:Oidc", "Warning", "'Oidc' is an option of 'AuthCenter', not of 'HttpEndpoint'." )]
-    [TestCase( """{ "AppContexts": { "B": { "App": { "Local": { "AuthCenter": { "Oidc": { "G": { "ClientSecret": "s3cr3t" } } } } } } } }""", "AppContexts:B:App:Local:AuthCenter:Oidc:G:ClientSecret", "Warning", "'ClientSecret' is a secret" )]
-    [TestCase( """{ "AppContexts": { "B": { "App": { "Local": { "PartyClient": { "App": { "Unknown": true } } } } } } }""", "AppContexts:B:App:Local:PartyClient:App:Unknown", "Warning", "'Unknown' is not a client feature of the catalog." )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "Nope": true } } } } } }""", "AppContexts:B:App:AppIdentity:Local:Nope", "Warning", "'Nope' is not a party feature of the catalog" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "HttpEndpoint": false } } } } } }""", "AppContexts:B:App:AppIdentity:Local:HttpEndpoint", "Warning", "'HttpEndpoint' is opt-in: false is redundant (it is off unless declared)." )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "HttpEndpoint": { "InProcess": false } } } } } } }""", "AppContexts:B:App:AppIdentity:Local:HttpEndpoint:InProcess", "Warning", "'InProcess' is opt-in: false is redundant (it is off unless declared)." )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "HttpEndpoint": "yes" } } } } } }""", "AppContexts:B:App:AppIdentity:Local:HttpEndpoint", "Error", "'HttpEndpoint' must be true, false or a section." )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "HttpEndpoint": { "Oidc": true } } } } } } }""", "AppContexts:B:App:AppIdentity:Local:HttpEndpoint:Oidc", "Warning", "'Oidc' is an option of 'AuthCenter', not of 'HttpEndpoint'." )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "AuthCenter": { "Oidc": { "G": { "ClientSecret": "s3cr3t" } } } } } } } } }""", "AppContexts:B:App:AppIdentity:Local:AuthCenter:Oidc:G:ClientSecret", "Warning", "'ClientSecret' is a secret" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "PartyClient": { "App": { "Unknown": true } } } } } } } }""", "AppContexts:B:App:AppIdentity:Local:PartyClient:App:Unknown", "Warning", "'Unknown' is not a client feature of the catalog." )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "$LOCK": { "Local:HttpEndpoint:Urls": "Later" } } } } }""", "AppContexts:B:App:$LOCK", "Error", "\"$LOCK\" must be an object" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "$PER_DEPLOYMENT": [ 1 ] } } } }""", "AppContexts:B:App:$PER_DEPLOYMENT", "Error", "\"$PER_DEPLOYMENT\" must be an array of paths" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "Logging": { "$SECRET": "k", "Other": 1 } } } } }""", "AppContexts:B:App:Logging:$SECRET", "Error", "must be the only key of its object" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "Nope": {} } } } }""", "AppContexts:B:App:Nope", "Warning", "Unknown key 'Nope' of the App" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Defaults": { "Nope": 1 } } } } } }""", "AppContexts:B:App:AppIdentity:Defaults:Nope", "Warning", "Unknown key 'Nope' in \"Defaults\": no section below reads it" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Defaults": { "PublicUrl": "x" } } } } } }""", "AppContexts:B:App:AppIdentity:Defaults:PublicUrl", "Warning", "Unknown key 'PublicUrl' in \"Defaults\"" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Remotes": { "X": { "Nope": true } } } } } } }""", "AppContexts:B:App:AppIdentity:Remotes:X:Nope", "Warning", "'Nope' is not a party feature of the catalog" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Remotes": { "X": { "Address": 3 } } } } } } }""", "AppContexts:B:App:AppIdentity:Remotes:X:Address", "Error", "'Address' is a string" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "PartyClient": { "App": 3 } } } } } } }""", "AppContexts:B:App:AppIdentity:Local:PartyClient:App", "Error", "'App' is a section." )]
     [TestCase( """{ "Defaults": { "Party": {} } }""", "Defaults:Party", "Warning", "Unknown key 'Party' in \"Defaults\"" )]
     [TestCase( """{ "$LOCK": { "Domain": "Compile" } }""", "$LOCK", "Error", "it is outside them" )]
     public void problems( string text, string path, string severity, string message )
@@ -217,6 +236,7 @@ public class ConfigurationCheckerTests
                     [
                         Configurable( "Sample.AuthCenter", "PartyFeature", "AuthCenter" ),
                         Configurable( "Sample.MailSender", "PartyFeature", "MailSender" ),
+                        TestAppIdentity.Type,
                         Configurable( "Sample.Password", "PartyFeatureOption", "Password", owners: ["Sample.AuthCenter"] ),
                         Requiring( Configurable( "Sample.PasswordLost", "PartyFeatureOption", "PasswordLost", owners: ["Sample.AuthCenter"] ),
                                    "Sample.Password", "Sample.MailSender" ),
@@ -244,8 +264,8 @@ public class ConfigurationCheckerTests
     {
         var text = $$"""
             {
-              "Defaults": { "App": { "Defaults": {{defaults}} } },
-              "AppContexts": { "B": { "App": { "Local": {{local}} } } }
+              "Defaults": { "App": { "AppIdentity": { "Defaults": {{defaults}} } } },
+              "AppContexts": { "B": { "App": { "AppIdentity": { "Local": {{local}} } } } }
             }
             """;
         return ConfigurationChecker.Check( ConfiguratorEditorService.ReadNodes( text ), _requirements ).Problems.ToArray();
@@ -257,12 +277,12 @@ public class ConfigurationCheckerTests
         var problems = CheckRequirements( """{ "AuthCenter": { "PasswordLost": true } }""" );
         problems.Select( p => (p.Path, p.Severity, p.Message) ).ShouldBe(
         [
-            ("AppContexts:B:App:Local:AuthCenter:PasswordLost", "Error", "The option 'PasswordLost' requires the option 'Password' that is disabled.")
+            ("AppContexts:B:App:AppIdentity:Local:AuthCenter:PasswordLost", "Error", "The option 'PasswordLost' requires the option 'Password' that is disabled.")
         ] );
         // Password is there: MailSender is missing.
         CheckRequirements( """{ "AuthCenter": { "Password": true, "PasswordLost": {} } }""" ).ShouldHaveSingleItem()
             .Message.ShouldBe( "The option 'PasswordLost' requires the party feature 'MailSender' that is disabled." );
-        // MailSender declared in the central "Defaults:App:Defaults": met.
+        // MailSender declared in the central "Defaults:App:AppIdentity:Defaults": met.
         CheckRequirements( """{ "AuthCenter": { "Password": true, "PasswordLost": true } }""", defaults: """{ "MailSender": {} }""" ).ShouldBeEmpty();
         // ...unless the party disables it.
         CheckRequirements( """{ "MailSender": false, "AuthCenter": { "Password": true, "PasswordLost": true } }""", defaults: """{ "MailSender": {} }""" )
@@ -278,8 +298,8 @@ public class ConfigurationCheckerTests
         var problems = CheckRequirements( """{ "AuthCenter": true }""" );
         problems.Select( p => (p.Path, p.Severity, p.Message) ).ShouldBe(
         [
-            ("AppContexts:B:App:Local:AuthCenter", "Info", "The option 'AutoLost' (enabled by default) is disabled: it requires the option 'PasswordLost' that is disabled."),
-            ("AppContexts:B:App:Local:AuthCenter", "Info", "The option 'Audit' (enabled by default) is disabled: it requires the option 'AutoLost' that is disabled.")
+            ("AppContexts:B:App:AppIdentity:Local:AuthCenter", "Info", "The option 'AutoLost' (enabled by default) is disabled: it requires the option 'PasswordLost' that is disabled."),
+            ("AppContexts:B:App:AppIdentity:Local:AuthCenter", "Info", "The option 'Audit' (enabled by default) is disabled: it requires the option 'AutoLost' that is disabled.")
         ], ignoreOrder: true );
         // The options declared in the "Defaults" of the party count.
         CheckRequirements( """{ "AuthCenter": true }""", defaults: """{ "MailSender": true, "AuthCenter": { "Password": true, "PasswordLost": true } }""" ).ShouldBeEmpty();
@@ -292,7 +312,7 @@ public class ConfigurationCheckerTests
         CheckRequirements( """{ "AuthCenter": { "AutoLost": false, "Audit": false } }""" ).ShouldBeEmpty();
         // An opt-in option: redundant.
         CheckRequirements( """{ "AuthCenter": { "Password": false } }""" ).Select( p => (p.Path, p.Severity, p.Message) ).ShouldContain(
-            ("AppContexts:B:App:Local:AuthCenter:Password", "Warning", "'Password' is opt-in: false is redundant (it is off unless declared).") );
+            ("AppContexts:B:App:AppIdentity:Local:AuthCenter:Password", "Warning", "'Password' is opt-in: false is redundant (it is off unless declared).") );
         // ...unless it turns off a declaration of the "Defaults" above.
         CheckRequirements( """{ "MailSender": false }""", defaults: """{ "MailSender": true }""" ).ShouldBeEmpty();
         CheckRequirements( """{ "AuthCenter": { "Password": false } }""", defaults: """{ "AuthCenter": { "Password": true } }""" )

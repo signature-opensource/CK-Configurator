@@ -234,6 +234,7 @@ export class EditorPage {
                 offered = types.filter( t => t.kind === 'ConfigurableSingleton' );
                 break;
             case 'Party':
+            case 'Remote':
             case 'PartyDefaults':
                 offered = types.filter( t => t.kind === 'PartyFeature' );
                 break;

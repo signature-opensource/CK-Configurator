@@ -249,24 +249,25 @@ public class ConfiguratorLocksAndSecretsTests
                             {
                                 FullName = "Sample.HttpEndpoint",
                                 CSharpName = "HttpEndpoint",
-                                Configurable = new ConfigurableType( "PartyFeature", "HttpEndpoint", false ),
+                                Configurable = new ConfigurableType( "PartyFeature", "HttpEndpoint", false, "Local" ),
                                 Locks = [new ConfigurationLock( "Party:Kestrel", "Compile", null )],
                                 PropertyLevels = [new PropertyLevel( "Urls", "Init" )]
-                            }
+                            },
+                            TestAppIdentity.Type
                         ]
                     }
                 ]
             }
         ] );
-        var text = """{ "AppContexts": { "B": { "App": { "Local": { "HttpEndpoint": { "Urls": "x", "Kestrel": { "A": 1 } } } } } } }""";
+        var text = """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "HttpEndpoint": { "Urls": "x", "Kestrel": { "A": 1 } } } } } } } }""";
         var (typed, _) = ConfigurationChecker.Check( ConfiguratorEditorService.ReadNodes( text ), catalog );
         var nodes = EditorAnnotations.Annotate( typed, catalog, null, out _ );
-        var kestrel = nodes.Single( n => n.Path == "AppContexts:B:App:Local:HttpEndpoint:Kestrel:A" );
+        var kestrel = nodes.Single( n => n.Path == "AppContexts:B:App:AppIdentity:Local:HttpEndpoint:Kestrel:A" );
         kestrel.LockLevel.ShouldBe( "Compile" );
         kestrel.LockSource.ShouldBe( "[ConfigurationLock( \"Party:Kestrel\" )] of 'HttpEndpoint'" );
         kestrel.CanUnlock.ShouldBeFalse();
-        nodes.Single( n => n.Path == "AppContexts:B:App:Local:HttpEndpoint:Urls" ).ShouldSatisfyAllConditions( n => n.MaxLevel.ShouldBe( "Init" ),
+        nodes.Single( n => n.Path == "AppContexts:B:App:AppIdentity:Local:HttpEndpoint:Urls" ).ShouldSatisfyAllConditions( n => n.MaxLevel.ShouldBe( "Init" ),
                                                                                                           n => n.LockLevel.ShouldBeNull() );
-        nodes.Single( n => n.Path == "AppContexts:B:App:Local:HttpEndpoint:Kestrel" ).MaxLevel.ShouldBeNull();
+        nodes.Single( n => n.Path == "AppContexts:B:App:AppIdentity:Local:HttpEndpoint:Kestrel" ).MaxLevel.ShouldBeNull();
     }
 }

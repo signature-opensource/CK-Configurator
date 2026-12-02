@@ -61,7 +61,7 @@ public class ConfiguratorFormsTests
                         {
                             FullName = "Sample.Endpoint",
                             CSharpName = "Endpoint",
-                            Configurable = new ConfigurableType( "PartyFeature", "Endpoint", false ),
+                            Configurable = new ConfigurableType( "PartyFeature", "Endpoint", false, "Party" ),
                             ConfigurationSchema = (JsonObject)JsonNode.Parse( _schema )!
                         },
                         // A feature whose model has a Compile key, one without any model, and one with a key read on the
@@ -70,27 +70,27 @@ public class ConfiguratorFormsTests
                         {
                             FullName = "Sample.Build",
                             CSharpName = "Build",
-                            Configurable = new ConfigurableType( "PartyFeature", "Build", false ),
+                            Configurable = new ConfigurableType( "PartyFeature", "Build", false, "Party" ),
                             ConfigurationSchema = (JsonObject)JsonNode.Parse( """{ "type": "object", "properties": { "Port": { "type": "integer", "x-ck-level": "Compile" } }, "additionalProperties": false }""" )!
                         },
                         new TypeAnalysis
                         {
                             FullName = "Sample.Bare",
                             CSharpName = "Bare",
-                            Configurable = new ConfigurableType( "PartyFeature", "Bare", false )
+                            Configurable = new ConfigurableType( "PartyFeature", "Bare", false, "Party" )
                         },
                         new TypeAnalysis
                         {
                             FullName = "Sample.Keys",
                             CSharpName = "Keys",
-                            Configurable = new ConfigurableType( "PartyFeature", "Keys", false ),
+                            Configurable = new ConfigurableType( "PartyFeature", "Keys", false, "Party" ),
                             ConfigurationSchema = (JsonObject)JsonNode.Parse( """{ "type": "object", "properties": { "Anchors": { "type": "string", "x-ck-noDefaults": true }, "Days": { "type": "integer" } }, "additionalProperties": false }""" )!
                         },
                         new TypeAnalysis
                         {
                             FullName = "Sample.Opt",
                             CSharpName = "Opt",
-                            Configurable = new ConfigurableType( "PartyFeatureOption", "Opt", false ),
+                            Configurable = new ConfigurableType( "PartyFeatureOption", "Opt", false, "Party" ),
                             OptionOwners = ["Sample.Endpoint"]
                         },
                         // A configurable singleton.
@@ -100,7 +100,8 @@ public class ConfiguratorFormsTests
                             CSharpName = "Runner",
                             Singleton = "Runner",
                             Configurable = new ConfigurableType( "ConfigurableSingleton", "Runner", false )
-                        }
+                        },
+                        TestAppIdentity.Type
                     ],
                     // A section of the host.
                     HostSections = [new HostSection( "Logging", null, null, null )]
@@ -109,14 +110,14 @@ public class ConfiguratorFormsTests
         }
     ] );
 
-    const string _local = "AppContexts:B:App:Local";
+    const string _local = "AppContexts:B:App:AppIdentity:Local";
 
     static EditorProblemData[] Check( string local, string defaults = "{}" )
     {
         var text = $$"""
             {
-              "Defaults": { "App": { "Defaults": {{defaults}} } },
-              "AppContexts": { "B": { "App": { "Local": {{local}} } } }
+              "Defaults": { "App": { "AppIdentity": { "Defaults": {{defaults}} } } },
+              "AppContexts": { "B": { "App": { "AppIdentity": { "Local": {{local}} } } } }
             }
             """;
         return ConfigurationChecker.Check( ConfiguratorEditorService.ReadNodes( text ), _catalog ).Problems.ToArray();
@@ -163,16 +164,16 @@ public class ConfiguratorFormsTests
     {
         var text = """
             {
-              "Defaults": { "App": { "Defaults": { "Endpoint": { "Mode": "Strict", "Limits": { "Max": 5 } } } } },
-              "AppContexts": { "B": { "App": { "Local": { "Endpoint": { "Url": "x" } }, "Defaults": { "Endpoint": { "Retries": 2 } } } } }
+              "Defaults": { "App": { "AppIdentity": { "Defaults": { "Endpoint": { "Mode": "Strict", "Limits": { "Max": 5 } } } } } },
+              "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "Endpoint": { "Url": "x" } }, "Defaults": { "Endpoint": { "Retries": 2 } } } } } }
             }
             """;
         var (typed, _) = ConfigurationChecker.Check( ConfiguratorEditorService.ReadNodes( text ), _catalog );
         var values = EditorDefaults.Compute( typed, _catalog ).Where( v => v.Path.StartsWith( _local ) ).ToList();
-        values.ShouldContain( new EditorDefaultedValueData( _local + ":Endpoint:Retries", "2", "AppContexts:B:App:Defaults:Endpoint:Retries" ) );
-        values.ShouldContain( new EditorDefaultedValueData( _local + ":Endpoint:Mode", "\"Strict\"", "Defaults:App:Defaults:Endpoint:Mode" ) );
+        values.ShouldContain( new EditorDefaultedValueData( _local + ":Endpoint:Retries", "2", "AppContexts:B:App:AppIdentity:Defaults:Endpoint:Retries" ) );
+        values.ShouldContain( new EditorDefaultedValueData( _local + ":Endpoint:Mode", "\"Strict\"", "Defaults:App:AppIdentity:Defaults:Endpoint:Mode" ) );
         // The keys of a nested model are followed.
-        values.ShouldContain( new EditorDefaultedValueData( _local + ":Endpoint:Limits:Max", "5", "Defaults:App:Defaults:Endpoint:Limits:Max" ) );
+        values.ShouldContain( new EditorDefaultedValueData( _local + ":Endpoint:Limits:Max", "5", "Defaults:App:AppIdentity:Defaults:Endpoint:Limits:Max" ) );
         values.ShouldNotContain( v => v.Path == _local + ":Endpoint:Url" );
     }
 
@@ -184,7 +185,7 @@ public class ConfiguratorFormsTests
         Directory.CreateDirectory( folder );
         File.WriteAllText( Path.Combine( folder, "ckonf.json" ), """
             {
-              "AppContexts": { "B": { "App": { "Local": { "Endpoint": true } } } }
+              "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "Endpoint": true } } } } }
             }
             """ );
         var editor = new ConfiguratorEditorService( new ConfiguratorCatalogService( new ConfiguratorConfiguration() ) );
@@ -211,7 +212,7 @@ public class ConfiguratorFormsTests
         var text = """
             {
               "Defaults": { "App": { "Logging": { "LogLevel": { "Default": "Warning" } } } },
-              "AppContexts": { "B": { "App": { "Name": "$B", "InstanceCount": 2, "Logging": {}, "Runner": { "Count": 3 }, "Local": {}, "Nope": 1 } } }
+              "AppContexts": { "B": { "App": { "Name": "$B", "InstanceCount": 2, "Logging": {}, "Runner": { "Count": 3 }, "AppIdentity": {}, "Nope": 1 } } }
             }
             """;
         var (nodes, problems) = ConfigurationChecker.Check( ConfiguratorEditorService.ReadNodes( text ), _catalog );

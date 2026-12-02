@@ -22,15 +22,18 @@
     "Configurator": {
       "RootPath": "Configurator",
       "App": {
-        "Local": {
-          // A local port: the client application in a browser (the desktop application of "#Production" has its
-          // endpoint in process, no port).
-          "HttpEndpoint": { "Urls": "http://localhost:5400" },
-          // Its client application (Configurator.Host/Clients/App), served at "/" (by its dev server in Development).
-          "PartyClient": {
-            "App": {
-              "TypeScript": true, "NgApp": { "RequestPath": "/", "DevServerPort": 4500 },
-              "Hosting": true
+        // The party of the App (its name is the one of the App).
+        "AppIdentity": {
+          "Local": {
+            // A local port: the client application in a browser (the desktop application of "#Production" has its
+            // endpoint in process, no port).
+            "HttpEndpoint": { "Urls": "http://localhost:5400" },
+            // Its client application (Configurator.Host/Clients/App), served at "/" (by its dev server in Development).
+            "PartyClient": {
+              "App": {
+                "TypeScript": true, "NgApp": { "RequestPath": "/", "DevServerPort": 4500 },
+                "Hosting": true
+              }
             }
           }
         },

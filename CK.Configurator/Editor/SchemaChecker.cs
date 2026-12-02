@@ -16,12 +16,48 @@ namespace CK.Configurator;
 /// The keys that the model reserves (the names of the options of its owner) and the <c>$</c> keys are not checked here. A
 /// handle (<c>{ "$SECRET": "..." }</c>) is accepted for any value; an opaque property (an external <c>$ref</c>) is not
 /// checked. What only code checks (the model's <c>Validate</c>) is the builders' (the "Build" layer).
+/// <para>
+/// The open parts of a model are given to a <see cref="IWalker"/>: the slots (<c>x-ck-slots</c>: a key that the model
+/// doesn't describe is a slot, the configurable type of its kind checks it), the entries (<c>x-ck-entries</c>: such a key
+/// is an entry, checked by the entry model) and the top-level keys of a <c>"Defaults"</c> (<c>x-ck-defaults</c>: the
+/// keys that the sections below read).
+/// </para>
 /// </summary>
 sealed class SchemaChecker
 {
+    /// <summary>
+    /// Receives the open parts of a model.
+    /// </summary>
+    public interface IWalker
+    {
+        /// <summary>
+        /// A section read as a model with slots (a party, a client).
+        /// </summary>
+        /// <param name="section">The section.</param>
+        /// <param name="kinds">The kinds of its slots.</param>
+        void OnSlotsOwner( EditorNodeData section, IReadOnlyList<string> kinds );
+
+        /// <summary>
+        /// A key of a model with slots that the model doesn't describe: a slot of one of the kinds.
+        /// </summary>
+        /// <param name="slot">The slot.</param>
+        /// <param name="kinds">The kinds of the slots of its owner.</param>
+        void OnSlot( EditorNodeData slot, IReadOnlyList<string> kinds );
+
+        /// <summary>
+        /// A <c>"Defaults"</c>: the keys that the sections below read are the properties of their models and the keys
+        /// of their slots.
+        /// </summary>
+        /// <param name="defaults">The "Defaults" section.</param>
+        /// <param name="names">The properties of the models of the sections below (not <c>x-ck-noDefaults</c>).</param>
+        /// <param name="kinds">The kinds of the slots of the sections below.</param>
+        void OnDefaults( EditorNodeData defaults, IReadOnlySet<string> names, IReadOnlySet<string> kinds );
+    }
+
     readonly Func<string, IReadOnlyList<EditorNodeData>> _children;
     readonly Func<string, EditorNodeData?> _find;
     readonly Action<string, string> _error;
+    readonly IWalker? _walker;
 
     /// <summary>
     /// Initializes a new checker.
@@ -29,11 +65,16 @@ sealed class SchemaChecker
     /// <param name="children">The properties of an object, by its path.</param>
     /// <param name="find">A property by its path.</param>
     /// <param name="error">Reports an error on a path.</param>
-    public SchemaChecker( Func<string, IReadOnlyList<EditorNodeData>> children, Func<string, EditorNodeData?> find, Action<string, string> error )
+    /// <param name="walker">The optional receiver of the open parts of the models.</param>
+    public SchemaChecker( Func<string, IReadOnlyList<EditorNodeData>> children,
+                          Func<string, EditorNodeData?> find,
+                          Action<string, string> error,
+                          IWalker? walker = null )
     {
         _children = children;
         _find = find;
         _error = error;
+        _walker = walker;
     }
 
     /// <summary>
@@ -76,12 +117,25 @@ sealed class SchemaChecker
     void CheckModel( string path, bool isObject, JsonObject model, JsonObject? defs, string typeName, IReadOnlySet<string> reserved, bool isRoot )
     {
         var properties = model["properties"] as JsonObject ?? new JsonObject();
+        var slotKinds = model["x-ck-slots"] is JsonArray k ? k.Select( x => x!.GetValue<string>() ).ToList() : null;
+        var entryModel = model["x-ck-entries"]?.GetValue<bool>() == true && model["additionalProperties"] is JsonObject ap ? Resolve( ap, defs ) : null;
+        if( isObject && slotKinds != null && _walker != null && _find( path ) is { } owner ) _walker.OnSlotsOwner( owner, slotKinds );
         if( isObject )
         {
             foreach( var c in _children( path ) )
             {
                 if( c.Name.StartsWith( '$' ) || (isRoot && reserved.Contains( c.Name )) ) continue;
                 var p = properties.FirstOrDefault( kv => kv.Key.Equals( c.Name, StringComparison.OrdinalIgnoreCase ) );
+                if( p.Key == null && slotKinds != null )
+                {
+                    _walker?.OnSlot( c, slotKinds );
+                    continue;
+                }
+                if( p.Key == null && entryModel != null )
+                {
+                    CheckEntry( c, entryModel, defs, typeName );
+                    continue;
+                }
                 if( p.Key == null )
                 {
                     _error( c.Path, $"Unknown key '{c.Name}' in '{typeName}': its keys are {(properties.Count == 0 ? "none" : $"'{string.Join( "', '", properties.Select( kv => kv.Key ) )}'")}." );
@@ -92,7 +146,11 @@ sealed class SchemaChecker
                     _error( c.Path, $"'{c.Name}' can't be set in a \"Defaults\": '{typeName}' reads it on the party's own section only." );
                     continue;
                 }
-                if( p.Value is JsonObject ps ) CheckValue( c, ps, defs, typeName );
+                if( p.Value is JsonObject ps )
+                {
+                    if( ps["x-ck-defaults"]?.GetValue<bool>() == true ) CheckDefaults( c, model, defs );
+                    else CheckValue( c, ps, defs, typeName );
+                }
             }
         }
         if( _checkRequired && model["required"] is JsonArray required )
@@ -105,6 +163,60 @@ sealed class SchemaChecker
                 }
             }
         }
+    }
+
+    // An entry of a model with entries (or of a dictionary of models): a section of the entry model.
+    void CheckEntry( EditorNodeData e, JsonObject entryModel, JsonObject? defs, string typeName )
+    {
+        if( e.Kind == "Object" ) CheckModel( e.Path, true, entryModel, defs, typeName, new HashSet<string>(), isRoot: false );
+        else if( e.Kind != "Null" ) _error( e.Path, $"'{e.Name}' is a section." );
+    }
+
+    // A "Defaults" of a model: its top-level keys are the ones that the sections below read (their content is a bag).
+    void CheckDefaults( EditorNodeData n, JsonObject model, JsonObject? defs )
+    {
+        if( n.Kind == "Null" ) return;
+        if( n.Kind != "Object" )
+        {
+            _error( n.Path, $"'{n.Name}' is a section." );
+            return;
+        }
+        if( _walker == null ) return;
+        var names = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
+        var kinds = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
+        CollectBelow( model, defs, names, kinds, new HashSet<JsonObject>() );
+        _walker.OnDefaults( n, names, kinds );
+    }
+
+    // The keys of the models of the sections below a model (its nested models, its entries), recursively.
+    static void CollectBelow( JsonObject model, JsonObject? defs, HashSet<string> names, HashSet<string> kinds, HashSet<JsonObject> visited )
+    {
+        if( model["additionalProperties"] is JsonObject ap && Resolve( ap, defs ) is { } entry ) Collect( entry, defs, names, kinds, visited );
+        if( model["properties"] is not JsonObject properties ) return;
+        foreach( var (_, value) in properties )
+        {
+            if( value is not JsonObject p ) continue;
+            var nested = Resolve( p, defs )
+                         ?? (p["items"] is JsonObject items ? Resolve( items, defs ) : null)
+                         ?? (p["additionalProperties"] is JsonObject a ? Resolve( a, defs ) : null);
+            if( nested != null ) Collect( nested, defs, names, kinds, visited );
+        }
+    }
+
+    static void Collect( JsonObject model, JsonObject? defs, HashSet<string> names, HashSet<string> kinds, HashSet<JsonObject> visited )
+    {
+        if( !visited.Add( model ) ) return;
+        if( model["properties"] is JsonObject properties )
+        {
+            foreach( var (name, value) in properties )
+            {
+                if( name.Equals( "Defaults", StringComparison.OrdinalIgnoreCase ) ) continue;
+                if( value is JsonObject p && p["x-ck-noDefaults"]?.GetValue<bool>() == true ) continue;
+                names.Add( name );
+            }
+        }
+        if( model["x-ck-slots"] is JsonArray k ) kinds.UnionWith( k.Select( x => x!.GetValue<string>() ) );
+        CollectBelow( model, defs, names, kinds, visited );
     }
 
     static JsonObject? Resolve( JsonObject s, JsonObject? defs )
@@ -165,13 +277,15 @@ sealed class SchemaChecker
                 if( n.Kind != "Object" ) _error( n.Path, $"'{n.Name}' is a section." );
                 else if( p["additionalProperties"] is JsonObject entry )
                 {
-                    // A dictionary of models, or of values.
+                    // A dictionary of models, or of values. The "Defaults" of a dictionary of models holds the defaults of
+                    // its entries.
                     var entryModel = Resolve( entry, defs );
+                    bool hasDefaults = p["properties"] is JsonObject dp && dp.ContainsKey( "Defaults" );
                     foreach( var e in _children( n.Path ) )
                     {
                         if( entryModel == null ) CheckValue( e, entry, defs, typeName );
-                        else if( e.Kind == "Object" ) CheckModel( e.Path, true, entryModel, defs, typeName, new HashSet<string>(), isRoot: false );
-                        else if( e.Kind != "Null" ) _error( e.Path, $"'{e.Name}' is a section." );
+                        else if( hasDefaults && e.Name.Equals( "Defaults", StringComparison.OrdinalIgnoreCase ) ) CheckDefaults( e, p, defs );
+                        else CheckEntry( e, entryModel, defs, typeName );
                     }
                 }
                 break;

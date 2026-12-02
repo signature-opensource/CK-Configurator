@@ -73,7 +73,7 @@ from a `Defaults` level (`IEditorDefaultedValue`: path, value, the property that
 | `IReloadCommand` | Reads the documents again (the edits are lost). |
 | `ICloseSolutionCommand` | Closes the solution. |
 
-A path is the property names separated by `:`, case insensitive (`"AppContexts:Front:App:Local:HttpEndpoint"`); a
+A path is the property names separated by `:`, case insensitive (`"AppContexts:Front:App:AppIdentity:Local:HttpEndpoint"`); a
 value is JSON text. An edit that fails (a missing path, an existing property, an invalid value) is an error result.
 
 The commands have no authentication part: the configurator is a development tool that runs locally. A hosting that

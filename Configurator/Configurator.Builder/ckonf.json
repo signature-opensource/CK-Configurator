@@ -1,18 +1,21 @@
 // Generated from ../../ckonf.json: do not edit.
 {
   "App": {
-    "Local": {
-      "HttpEndpoint": {
-        "Urls": "http://localhost:5400"
-      },
-      "PartyClient": {
-        "App": {
-          "TypeScript": true,
-          "NgApp": {
-            "RequestPath": "/",
-            "DevServerPort": 4500
-          },
-          "Hosting": true
+    "AppIdentity": {
+      "FullName": "CK/$Configurator/#Dev",
+      "Local": {
+        "HttpEndpoint": {
+          "Urls": "http://localhost:5400"
+        },
+        "PartyClient": {
+          "App": {
+            "TypeScript": true,
+            "NgApp": {
+              "RequestPath": "/",
+              "DevServerPort": 4500
+            },
+            "Hosting": true
+          }
         }
       }
     },
@@ -21,9 +24,6 @@
     },
     "AppProject": "../Configurator.App",
     "HostProject": "../Configurator.Host",
-    "AppIdentity": {
-      "FullName": "CK/$Configurator/#Dev"
-    },
     "Logging": {
       "LogLevel": {
         "Default": "Warning"

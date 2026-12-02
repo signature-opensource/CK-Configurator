@@ -1,33 +1,28 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.RegularExpressions;
 
 namespace CK.Configurator;
 
 /// <summary>
 /// The levels of a section, the nearest first: where the run time looks for a key of it, key by key (CK.ConfigurationModel's
-/// reader, the options of a feature: the party, then the "Defaults" above it). The central "Defaults:App" is merged under
-/// every App (a JSON merge: key by key too).
-/// <list type="bullet">
-///   <item>"AppContexts:{b}:App:Local:..." (the local party, its features, their options, its clients): the App's "Local",
-///   the central "Defaults:App:Local", the App's "Defaults", the central "Defaults:App:Defaults".</item>
-///   <item>"AppContexts:{b}:App:Defaults:...": the App's "Defaults", the central "Defaults:App:Defaults".</item>
-///   <item>"AppContexts:{b}:App:{X}:..." (another root key of the App: a configurable singleton, a section of the host):
-///   the App's "X", the central "Defaults:App:X".</item>
-///   <item>"Defaults:App:Local:...": itself, then "Defaults:App:Defaults".</item>
-///   <item>Anything else: itself.</item>
-/// </list>
+/// reader, the options of a feature). The generic rule: a section below an anchor (a party: <c>"AppIdentity:Local"</c>,
+/// <c>"AppIdentity:Remotes:{Name}"</c>, the same in a tenant <c>"AppIdentity:Tenants:{Name}"</c>) is looked up in the
+/// anchor, then in the <c>"Defaults"</c> of each ancestor of the anchor (the nearest first), at the same path below the
+/// anchor. Without anchor (a configurable singleton, a section of the host), the anchor is the App: its own "Defaults"
+/// follows (the top-level "Defaults" is pulled by every configurable type). A section in a "Defaults" is looked up in the
+/// "Defaults" above its owner. The central "Defaults:App" is merged under every App (a JSON merge: key by key too): each
+/// level of an App is followed by its twin in "Defaults:App".
 /// </summary>
 static partial class EditorLevels
 {
-    [GeneratedRegex( @"^(AppContexts:[^:]+:App):(Local|Defaults)(:.*)?$", RegexOptions.IgnoreCase )]
-    private static partial Regex AppSection();
+    [GeneratedRegex( @"^(AppContexts:[^:]+:App|Defaults:App)(?::(.*))?$", RegexOptions.IgnoreCase )]
+    private static partial Regex InApp();
 
-    [GeneratedRegex( @"^AppContexts:[^:]+:App:(.+)$", RegexOptions.IgnoreCase )]
-    private static partial Regex AppKey();
-
-    [GeneratedRegex( @"^Defaults:App:Local(:.*)?$", RegexOptions.IgnoreCase )]
-    private static partial Regex DefaultsLocal();
+    // The parties: the local party and the remotes, of the App or of a tenant.
+    [GeneratedRegex( @"^AppIdentity(?::Tenants:[^:]+)?:(?:Local|Remotes:[^:]+)", RegexOptions.IgnoreCase )]
+    private static partial Regex Anchor();
 
     /// <summary>
     /// Gets the levels of a section (the section itself first).
@@ -36,22 +31,68 @@ static partial class EditorLevels
     /// <returns>The paths of the section in its levels, the nearest first.</returns>
     public static IReadOnlyList<string> Of( string path )
     {
-        var m = AppSection().Match( path );
-        if( m.Success )
+        var m = InApp().Match( path );
+        if( !m.Success ) return [path];
+        var app = m.Groups[1].Value;
+        var relative = m.Groups[2].Value;
+        if( relative.Length == 0 ) return [path];
+        var levels = new List<string>();
+        foreach( var level in RelativeLevels( relative ) )
         {
-            var app = m.Groups[1].Value;
-            var rest = m.Groups[3].Value;
-            return m.Groups[2].Value.ToLowerInvariant() switch
-            {
-                "local" => [path, $"Defaults:App:Local{rest}", $"{app}:Defaults{rest}", $"Defaults:App:Defaults{rest}"],
-                _ => [path, $"Defaults:App:Defaults{rest}"]
-            };
+            Add( levels, app, level );
+            // The central "Defaults:App" is the twin of an App.
+            if( !app.Equals( "Defaults:App", StringComparison.OrdinalIgnoreCase ) ) Add( levels, "Defaults:App", level );
         }
-        // Another root key of the App (a configurable singleton, a section of the host): the central defaults of the Apps.
-        m = AppKey().Match( path );
-        if( m.Success ) return [path, $"Defaults:App:{m.Groups[1].Value}"];
-        m = DefaultsLocal().Match( path );
-        if( m.Success ) return [path, $"Defaults:App:Defaults{m.Groups[1].Value}"];
-        return [path];
+        return levels;
+
+        static void Add( List<string> levels, string app, string level )
+        {
+            var p = level.Length == 0 ? app : $"{app}:{level}";
+            if( !levels.Contains( p, StringComparer.OrdinalIgnoreCase ) ) levels.Add( p );
+        }
+    }
+
+    // The levels of a path relative to its App, the nearest first.
+    static IEnumerable<string> RelativeLevels( string relative )
+    {
+        var segments = relative.Split( ':' );
+        // A section in a "Defaults": the "Defaults" above its owner.
+        int defaults = Array.FindIndex( segments, s => s.Equals( "Defaults", StringComparison.OrdinalIgnoreCase ) );
+        int owner;
+        if( defaults >= 0 )
+        {
+            yield return relative;
+            owner = defaults;
+            var below = string.Join( ':', segments, defaults + 1, segments.Length - defaults - 1 );
+            foreach( var l in Above( segments, owner, below ) ) yield return l;
+            yield break;
+        }
+        var a = Anchor().Match( relative );
+        if( a.Success && (a.Length == relative.Length || relative[a.Length] == ':') )
+        {
+            owner = a.Value.Split( ':' ).Length;
+        }
+        else
+        {
+            // No anchor: the App is the anchor, its own "Defaults" follows.
+            owner = 0;
+            yield return relative;
+            yield return $"Defaults:{relative}";
+            yield break;
+        }
+        var sub = string.Join( ':', segments, owner, segments.Length - owner );
+        yield return relative;
+        foreach( var l in Above( segments, owner, sub ) ) yield return l;
+    }
+
+    // The "Defaults" of the ancestors strictly above the first "count" segments, the nearest first, then the path below.
+    static IEnumerable<string> Above( string[] segments, int count, string below )
+    {
+        for( int n = count - 1; n >= 0; --n )
+        {
+            var ancestor = string.Join( ':', segments, 0, n );
+            var d = ancestor.Length == 0 ? "Defaults" : $"{ancestor}:Defaults";
+            yield return below.Length == 0 ? d : $"{d}:{below}";
+        }
     }
 }
