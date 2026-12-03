@@ -7,7 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <PackageReference Include="CK.AppIdentity.Hosting" Version="3.0.0-0.uc.4.ci.260" />
+    <PackageReference Include="CK.AppIdentity" Version="3.0.0-0.uc.4.ci.260" />
     <PackageReference Include="CK.AspNet" Version="25.0.0-0.uc.4.ci.134" />
     <!-- The "/.cris" endpoint: the client application sends the commands of the configurator. -->
     <PackageReference Include="CK.Cris.AspNet" Version="3.0.0-0.uc.4.ci.253" />
