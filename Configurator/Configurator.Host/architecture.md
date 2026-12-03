@@ -17,7 +17,7 @@ The types of the packages of the App project (discovered from its folder).
 | Package | Configurable types |
 |---|---|
 | CK.AppIdentity | DevRunningStatus |
-| CK.AppIdentity.Configuration | AppIdentity |
+| CK.AppIdentity.Abstractions | AppIdentity |
 | CK.AppIdentity.HttpEndpoint | ForwardedHeaders, HttpEndpoint |
 | CK.AppIdentity.PartyClient | PartyClient |
 | CK.Configurator | Configurator |
@@ -30,7 +30,7 @@ The types of the packages of the App project (discovered from its folder).
 
 ### Singleton `AppIdentity`
 
-Package: `CK.AppIdentity.Configuration`, type: `CK.AppIdentity.AppIdentityConfiguration`
+Package: `CK.AppIdentity.Abstractions`, type: `CK.AppIdentity.AppIdentityConfiguration`
 
 | Key | Value |
 |---|---|
