@@ -172,13 +172,14 @@ public enum ResourceGroupKind
 /// False for an opt-in type (there only when the configuration declares it) and for a configurable real object or
 /// singleton (they have no activation: there when their type is, never <c>false</c>).
 /// </param>
-/// <param name="SlotKind">
-/// The kind of the slots that the type fills (<c>IConfigurableTypeAttribute.SlotKind</c>): "Party" (every party),
-/// "Local" (the local parties), "Remote" (the remotes), "Client" (the clients of a local party). An option is in the slots
-/// of its owner: its owner's kind. Null for a type that fills no slot (a configurable real object or singleton).
+/// <param name="ParentSectionKind">
+/// The section kind of the parent of the type's section (<c>IConfigurableTypeAttribute.ParentSectionKind</c>): "Party"
+/// (every party), "Local" (the local parties), "Remote" (the remotes), "Client" (the clients of a local party). An option
+/// is in the section of its owner: its owner's kind. Null for a type that fills no slot (a configurable real object or
+/// singleton).
 /// </param>
-/// <param name="SlotKey">The key of its slot (<c>IConfigurableTypeAttribute.SlotKey</c>): its name by default.</param>
-public sealed record ConfigurableType( string Kind, string Name, bool OptOut, string? SlotKind = null, string? SlotKey = null );
+/// <param name="SectionKey">The key of its section in its parent section (<c>IConfigurableTypeAttribute.SectionKey</c>): its name by default.</param>
+public sealed record ConfigurableType( string Kind, string Name, bool OptOut, string? ParentSectionKind = null, string? SectionKey = null );
 
 /// <summary>
 /// A restriction declared by a type.

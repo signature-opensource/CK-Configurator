@@ -252,4 +252,20 @@ public class ConfiguratorFormsTests
         p.Path.ShouldEndWith( "Defaults:Keys:Anchors" );
         p.Message.ShouldContain( "can't be set in a \"Defaults\"" );
     }
+
+    [Test]
+    public void a_sealed_section_can_not_be_redefined_by_a_nearer_level()
+    {
+        // Not redefined: no problem ("SealedSection" is reserved in every object, a dictionary included).
+        Check( "{}", defaults: """{ "Keys": { "Days": 3, "SealedSection": true } }""" ).ShouldBeEmpty();
+        Check( """{ "Endpoint": { "Url": "https://example.com", "Lifetimes": { "A": "00:01:00", "SealedSection": true } } }""" ).ShouldBeEmpty();
+        // The party redefines it, a value included.
+        // The section is reported (as the reader does), not each of its keys.
+        var p = Check( """{ "Keys": { "Days": 4 } }""", defaults: """{ "Keys": { "Days": 3, "SealedSection": true } }""" ).ShouldHaveSingleItem();
+        p.Path.ShouldBe( _local + ":Keys" );
+        p.Message.ShouldBe( $"'{_local}:Keys' can't be set here: 'Defaults:App:AppIdentity:Defaults:Keys' is sealed (\"SealedSection\": true)." );
+        Check( """{ "Keys": false }""", defaults: """{ "Keys": { "Days": 3, "SealedSection": true } }""" ).ShouldHaveSingleItem().Path.ShouldBe( _local + ":Keys" );
+        // Not a boolean.
+        Check( "{}", defaults: """{ "Keys": { "SealedSection": "yes" } }""" ).ShouldHaveSingleItem().Message.ShouldBe( "\"SealedSection\" must be true or false." );
+    }
 }

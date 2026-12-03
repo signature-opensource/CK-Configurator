@@ -125,6 +125,8 @@ sealed class SchemaChecker
             foreach( var c in _children( path ) )
             {
                 if( c.Name.StartsWith( '$' ) || (isRoot && reserved.Contains( c.Name )) ) continue;
+                // "SealedSection" is reserved in every object (CK.ConfigurationModel): checked by the ConfigurationChecker.
+                if( c.Name.Equals( ConfigurationChecker.SealedSectionKey, StringComparison.OrdinalIgnoreCase ) ) continue;
                 var p = properties.FirstOrDefault( kv => kv.Key.Equals( c.Name, StringComparison.OrdinalIgnoreCase ) );
                 if( p.Key == null && slotKinds != null )
                 {
@@ -283,6 +285,8 @@ sealed class SchemaChecker
                     bool hasDefaults = p["properties"] is JsonObject dp && dp.ContainsKey( "Defaults" );
                     foreach( var e in _children( n.Path ) )
                     {
+                        // "SealedSection" seals the dictionary: it is no entry.
+                        if( e.Name.Equals( ConfigurationChecker.SealedSectionKey, StringComparison.OrdinalIgnoreCase ) ) continue;
                         if( entryModel == null ) CheckValue( e, entry, defs, typeName );
                         else if( hasDefaults && e.Name.Equals( "Defaults", StringComparison.OrdinalIgnoreCase ) ) CheckDefaults( e, p, defs );
                         else CheckEntry( e, entryModel, defs, typeName );

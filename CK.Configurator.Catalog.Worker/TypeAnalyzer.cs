@@ -163,7 +163,7 @@ sealed class TypeAnalyzer
         {
             // Only a configurable package (a feature, an option) has an activation: opt-in or opt-out.
             var configurableKind = WithoutAttributeSuffix( c.GetType().Name );
-            configurable = new ConfigurableType( configurableKind, c.Name, c is IConfigurablePackageAttribute { OptOut: true }, GetSlotKind( type, configurableKind, c ), c.SlotKey );
+            configurable = new ConfigurableType( configurableKind, c.Name, c is IConfigurablePackageAttribute { OptOut: true }, GetParentSectionKind( type, configurableKind, c ), c.SectionKey );
         }
 
         // A configurable real object or singleton: its name is read on the base that declares it (the attributes are
@@ -278,7 +278,7 @@ sealed class TypeAnalyzer
         // The secrets and the values per deployment of its model (properties of the model: a ConfigurationSecretValue,
         // a [ConfigurationPerDeployment]) are where the section of the type is: the kind of its anchors, then the path in
         // the section ("Party:Urls"), as the kind-and-path form.
-        if( description != null && configurable?.SlotKind is { } anchorKind )
+        if( description != null && configurable?.ParentSectionKind is { } anchorKind )
         {
             foreach( var p in description.GetSecretPaths() ) (secrets ??= []).Add( $"{anchorKind}:{p}" );
             foreach( var p in description.GetPerDeploymentPaths() ) (perDeployment ??= []).Add( $"{anchorKind}:{p}" );
@@ -371,18 +371,18 @@ sealed class TypeAnalyzer
     }
 
     // The kind of the slots that a configurable type fills (the kind of the anchors where its section is, as the App
-    // builder places its secrets and its values per deployment): its attribute's SlotKind; an option is in the slots of
+    // builder places its secrets and its values per deployment): its attribute's ParentSectionKind; an option is in the slots of
     // its owner (the kind of the owner's attribute). A configurable singleton or real object fills no slot.
-    static string? GetSlotKind( Type type, string kind, IConfigurableTypeAttribute c )
+    static string? GetParentSectionKind( Type type, string kind, IConfigurableTypeAttribute c )
     {
-        if( c.SlotKind != null ) return c.SlotKind;
+        if( c.ParentSectionKind != null ) return c.ParentSectionKind;
         var owner = type.GetInterfaces()
                         .Where( i => i.IsGenericType && i.GetGenericTypeDefinition().FullName == _configurableOption )
                         .Select( i => i.GetGenericArguments()[0] )
                         .FirstOrDefault();
         if( owner == null ) return null;
         var ownerAttribute = owner.GetCustomAttributes( inherit: false ).OfType<IConfigurableTypeAttribute>().FirstOrDefault();
-        return ownerAttribute?.SlotKind ?? (kind.Contains( "Client", StringComparison.Ordinal ) ? "Client" : "Party");
+        return ownerAttribute?.ParentSectionKind ?? (kind.Contains( "Client", StringComparison.Ordinal ) ? "Client" : "Party");
     }
 
     static string? ToMarkdown( XElement? e )

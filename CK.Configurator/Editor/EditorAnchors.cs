@@ -9,7 +9,7 @@ namespace CK.Configurator;
 /// <summary>
 /// The declarations of the configurable types on the anchors of the Apps, as the build places them
 /// (<c>AppContextConfiguration.CollectPerDeploymentKeys</c>, <c>ApplyLocks</c>): a declaration's path is the kind of the
-/// slots of the type (its <c>SlotKind</c>), then the path in the section of the type ("Party:Urls"). Its pattern is,
+/// slots of the type (its <c>ParentSectionKind</c>), then the path in the section of the type ("Party:Urls"). Its pattern is,
 /// relative to the App, the anchor of each party of the kind and its fallbacks (the "Defaults" above it), then the
 /// section of the type (an option: in the section of each of its owners), then the rest of the path:
 /// <list type="bullet">

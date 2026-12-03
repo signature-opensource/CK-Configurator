@@ -41,8 +41,8 @@ namespace CK.Configurator;
 ///   <item>
 ///   The descriptions drive: a section is checked against the JSON Schema of its model (<see cref="SchemaChecker"/>), the
 ///   "AppIdentity" singleton included. A key that a model with slots (<c>x-ck-slots</c>: a party, a client) doesn't
-///   describe is a slot: the configurable type whose slot kind and key it is (<see cref="ConfigurableType.SlotKind"/>,
-///   <see cref="ConfigurableType.SlotKey"/>), a party feature or a client feature; a key of a model with entries
+///   describe is a slot: the configurable type whose parent section kind and section key it is (<see cref="ConfigurableType.ParentSectionKind"/>,
+///   <see cref="ConfigurableType.SectionKey"/>), a party feature or a client feature; a key of a model with entries
 ///   (<c>x-ck-entries</c>: the clients of "PartyClient") is an entry; the top-level keys of a "Defaults" are the keys that
 ///   the sections below read (the properties of their models and their slots).
 ///   </item>
@@ -63,11 +63,21 @@ namespace CK.Configurator;
 ///   The syntax of <c>"$LOCK"</c> (levels "Compile", "Init" or "Run"), <c>"$PER_DEPLOYMENT"</c> (an array of paths) and
 ///   <c>{ "$SECRET": "..." }</c> (the only key of its object); a secret of a type written as a plain value.
 ///   </item>
+///   <item>
+///   The sealed sections (<c>"SealedSection": true</c>, the rule of CK.ConfigurationModel's reader): a section or a value
+///   whose levels (<see cref="EditorLevels"/>) have a sealed farther level is an error; a "SealedSection" that is not a
+///   boolean is an error.
+///   </item>
 /// </list>
 /// The keys of a section are free (a section is not declared yet, unless its type has a configuration model).
 /// </summary>
 public static class ConfigurationChecker
 {
+    /// <summary>
+    /// The reserved key that seals a section (the <c>ConfigurationModelReader.SealedSectionKey</c> of CK.ConfigurationModel).
+    /// </summary>
+    public const string SealedSectionKey = "SealedSection";
+
     // "$PER_DEPLOYMENT" markers are accepted on any object (CentralDeployment.PerDeploymentKey).
     static readonly HashSet<string> _rootKeys = new( StringComparer.OrdinalIgnoreCase ) { "$schema", "$configurator", "$PER_DEPLOYMENT", "Deployment", "AppContexts", "Defaults" };
     // The structural keys of an AppContext and of an App are the App builder's (AppContextConfiguration.StructuralKeys and
@@ -153,6 +163,7 @@ public static class ConfigurationChecker
                 }
             }
             CheckSyntax();
+            CheckSealedSections();
             CheckRequirements();
         }
 
@@ -365,13 +376,13 @@ public static class ConfigurationChecker
         static string DescribeSlot( IEnumerable<string> kinds ) => kinds.Contains( "Client" ) ? "client feature" : "party feature";
 
         // The types that fill slots, by their slot key (the options are in the sections of their owners: no slot).
-        ILookup<string, TypeAnalysis> SlotTypes => _slotTypes ??= AllTypes.Where( t => t.Configurable is { SlotKind: not null } c && !c.Kind.EndsWith( "Option", StringComparison.Ordinal ) )
-                                                                        .ToLookup( t => t.Configurable!.SlotKey ?? t.Configurable.Name, StringComparer.OrdinalIgnoreCase );
+        ILookup<string, TypeAnalysis> SlotTypes => _slotTypes ??= AllTypes.Where( t => t.Configurable is { ParentSectionKind: not null } c && !c.Kind.EndsWith( "Option", StringComparison.Ordinal ) )
+                                                                        .ToLookup( t => t.Configurable!.SectionKey ?? t.Configurable.Name, StringComparer.OrdinalIgnoreCase );
         ILookup<string, TypeAnalysis>? _slotTypes;
 
         TypeAnalysis? FindSlot( string key, IEnumerable<string> kinds )
         {
-            return SlotTypes[key].FirstOrDefault( t => kinds.Contains( t.Configurable!.SlotKind!, StringComparer.Ordinal ) );
+            return SlotTypes[key].FirstOrDefault( t => kinds.Contains( t.Configurable!.ParentSectionKind!, StringComparer.Ordinal ) );
         }
 
         // The options of an owner: a key that names an option of another owner is a warning; the other keys are free.
@@ -647,6 +658,33 @@ public static class ConfigurationChecker
                         {
                             Error( n.Path, $"\"{n.Name}\" must be the only key of its object and a string (the key of the secret)." );
                         }
+                    }
+                }
+            }
+        }
+
+        // "SealedSection": true seals a section: a nearer level (EditorLevels, the levels of the reader) can't redefine it,
+        // a value included. The farther levels still combine with it.
+        void CheckSealedSections()
+        {
+            var sealedPaths = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
+            foreach( var n in _byPath.Values )
+            {
+                if( !n.Name.Equals( SealedSectionKey, StringComparison.OrdinalIgnoreCase ) ) continue;
+                if( n.Kind != "Boolean" ) Error( n.Path, $"\"{SealedSectionKey}\" must be true or false." );
+                else if( n.Value == "true" ) sealedPaths.Add( ParentPath( n.Path ) );
+            }
+            if( sealedPaths.Count == 0 ) return;
+            foreach( var n in _byPath.Values )
+            {
+                if( n.Kind == "Null" || n.Name.Equals( SealedSectionKey, StringComparison.OrdinalIgnoreCase ) ) continue;
+                var levels = EditorLevels.Of( n.Path );
+                for( int i = 1; i < levels.Count; ++i )
+                {
+                    if( sealedPaths.Contains( levels[i] ) )
+                    {
+                        Error( n.Path, $"'{n.Path}' can't be set here: '{levels[i]}' is sealed (\"{SealedSectionKey}\": true)." );
+                        break;
                     }
                 }
             }
