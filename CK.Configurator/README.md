@@ -55,8 +55,9 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
   checks the document statically, with the rules of the build: the root keys, the keys of an AppContext (its
   structural keys, published by the App builder: `AppContextConfiguration.StructuralKeys`; its other keys are its
   configurable real objects, by their name, a role "RealObject"; one that the catalog doesn't know is a warning) and
-  the root keys of an App (its structural keys, `AppContextConfiguration.AppStructuralKeys` and the ones of its party;
-  its configurable singletons, by their name, a role "Singleton"; the sections of the host that the packages declare
+  the root keys of an App (its structural keys, `AppContextConfiguration.AppStructuralKeys`; its configurable
+  singletons, by their name, a role "Singleton", `"AppIdentity"` included: its parties are the slots and the entries of
+  its model; the sections of the host that the packages declare
   with `[assembly: ConfigurationHostSection]`, a role "HostSection"; another key is a warning: the build doesn't judge it,
   the host reads it). A configurable real object and a configurable singleton have no activation (`true` or a section
   checked against the schema of their model, never `false`); a real object in an App and a singleton in an AppContext

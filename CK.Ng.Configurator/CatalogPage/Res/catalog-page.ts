@@ -19,8 +19,8 @@ export interface CatalogRow {
 }
 
 /**
- * A level of the configuration: the configurable real objects (of the AppContext), the party features or the client
- * features (an option is in the level of its kind, under its owner), and "Other" for an unknown kind.
+ * A level of the configuration: the configurable real objects (of the AppContext), the configurable singletons (of an
+ * App), the party features or the client features (an option is in the level of its kind, under its owner), and "Other" for an unknown kind.
  */
 export interface CatalogLevel {
     readonly kind: string;

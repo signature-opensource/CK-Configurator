@@ -33,7 +33,8 @@ otherwise the pages show the picker.
 `CatalogPageComponent` is routed at `ckomposable/catalog` (the `ckomposable/` prefix leaves the other routes to the
 application: a web application can host the page as it is). It shows the opened catalog:
 
-- **the configurable types**, by level (the configurable real objects, the party features, the client features),
+- **the configurable types**, by level (the configurable real objects, the configurable singletons, the party features,
+  the client features),
   each option under its owner (`IConfigurableTypeInfo.OptionOwners`) in the level of its owner, with a detail panel
   (section, values per deployment, secrets, restrictions, levels of the properties);
 - **what a selection brings in:** the checked types are the roots of `IGetClosureQCommand` (the candidates are the
