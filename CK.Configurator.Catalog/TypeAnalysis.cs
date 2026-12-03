@@ -52,14 +52,16 @@ public sealed class TypeAnalysis
 
     /// <summary>
     /// Gets the paths of the secrets: the <c>ConfigurationSecretValue</c> properties of the model of a party or client
-    /// component, as "{kind of the anchors}:{path in the section}" ("Party:Senders:*:Password").
+    /// component, as "{kind of the anchors}:{path in the section}" ("Party:Senders:*:Password"), or of a configurable
+    /// singleton or real object, whose section is found by its name ("Singleton:Password", "RealObject:Databases:*").
     /// </summary>
     public IReadOnlyList<string> Secrets { get => field ?? []; init; }
 
     /// <summary>
     /// Gets the paths of the values that each deployment must write, as "{kind of the anchors}:{path in the section}"
-    /// ("Party:Urls"): the <c>[ConfigurationPerDeployment]</c> properties of the model of a party or client component, and
-    /// the kind-and-path form of the attribute on the type.
+    /// ("Party:Urls"): the <c>[ConfigurationPerDeployment]</c> properties of the model of a party or client component, or
+    /// of a configurable singleton or real object ("Singleton:Remotes:*:Address"), and the kind-and-path form of the
+    /// attribute on the type.
     /// </summary>
     public IReadOnlyList<string> PerDeployment { get => field ?? []; init; }
 

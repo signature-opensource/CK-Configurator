@@ -16,6 +16,8 @@ static class TestAppIdentity
         Singleton = "AppIdentity",
         Configurable = new ConfigurableType( "ConfigurableSingleton", "AppIdentity", false ),
         ConfigurationModel = "CK.AppIdentity.AppIdentityConfiguration",
+        // The Address of a remote is a value per deployment ([ConfigurationPerDeployment] of RemotePartyConfiguration).
+        PerDeployment = ["Singleton:Remotes:*:Address"],
         ConfigurationSchema = (JsonObject)JsonNode.Parse( """
             {
               "type": "object",

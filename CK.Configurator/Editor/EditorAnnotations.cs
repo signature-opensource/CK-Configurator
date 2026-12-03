@@ -255,7 +255,7 @@ static class EditorAnnotations
         {
             if( Rank( p.Item.Level ) < 0 || !ConfigurationPathPattern.TryParse( p.Pattern, out var pattern, out _ ) ) continue;
             var source = $"[ConfigurationLock( \"{p.Declaration}\" )] of '{p.Type.CSharpName}'{(p.Item.Value != null ? $" (its value: {p.Item.Value})" : "")}";
-            yield return new Rule( p.AppPath, pattern, p.Item.Level, source, null );
+            yield return new Rule( p.ObjectPath, pattern, p.Item.Level, source, null );
         }
     }
 

@@ -60,6 +60,30 @@ public class ConfigurationCheckerTests
                             ConfigurationModel = "Sample.GlobalizationConfiguration",
                             ConfigurationSchema = (JsonObject)JsonNode.Parse( """{ "type": "object", "properties": { "ActiveCultures": { "type": "string" } }, "additionalProperties": false }""" )!
                         },
+                        // A configurable singleton with a secret and a value per deployment (relative to its section).
+                        new TypeAnalysis
+                        {
+                            FullName = "Sample.DemoConfiguration",
+                            CSharpName = "DemoConfiguration",
+                            Singleton = "Demo",
+                            Configurable = new ConfigurableType( "ConfigurableSingleton", "Demo", false ),
+                            ConfigurationModel = "Sample.DemoConfiguration",
+                            Secrets = ["Singleton:AlbertPassword"],
+                            PerDeployment = ["Singleton:Address"],
+                            ConfigurationSchema = (JsonObject)JsonNode.Parse( """{ "type": "object", "properties": { "AlbertPassword": {}, "Address": { "type": "string" } }, "additionalProperties": false }""" )!
+                        },
+                        // A configurable real object with a secret and a value per deployment (relative to its section).
+                        new TypeAnalysis
+                        {
+                            FullName = "Sample.VaultConfiguration",
+                            CSharpName = "VaultConfiguration",
+                            RealObject = "Vault",
+                            Configurable = new ConfigurableType( "ConfigurableRealObject", "Vault", false ),
+                            ConfigurationModel = "Sample.VaultConfiguration",
+                            Secrets = ["RealObject:Password"],
+                            PerDeployment = ["RealObject:Url"],
+                            ConfigurationSchema = (JsonObject)JsonNode.Parse( """{ "type": "object", "properties": { "Password": {}, "Url": { "type": "string" } }, "additionalProperties": false }""" )!
+                        },
                         Configurable( "Sample.HttpEndpoint", "PartyFeature", "HttpEndpoint" ),
                         Configurable( "Sample.InProcess", "PartyFeatureOption", "InProcess", owners: ["Sample.HttpEndpoint"] ),
                         Configurable( "Sample.AuthCenter", "PartyFeature", "AuthCenter" ),
@@ -200,6 +224,9 @@ public class ConfigurationCheckerTests
     [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "HttpEndpoint": "yes" } } } } } }""", "AppContexts:B:App:AppIdentity:Local:HttpEndpoint", "Error", "'HttpEndpoint' must be true, false or a section." )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "HttpEndpoint": { "Oidc": true } } } } } } }""", "AppContexts:B:App:AppIdentity:Local:HttpEndpoint:Oidc", "Warning", "'Oidc' is an option of 'AuthCenter', not of 'HttpEndpoint'." )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "AuthCenter": { "Oidc": { "G": { "ClientSecret": "s3cr3t" } } } } } } } } }""", "AppContexts:B:App:AppIdentity:Local:AuthCenter:Oidc:G:ClientSecret", "Warning", "'ClientSecret' is a secret" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "Demo": { "AlbertPassword": "s3cr3t" } } } } }""", "AppContexts:B:App:Demo:AlbertPassword", "Warning", "'AlbertPassword' is a secret" )]
+    [TestCase( """{ "Defaults": { "App": { "Demo": { "AlbertPassword": "s3cr3t" } } } }""", "Defaults:App:Demo:AlbertPassword", "Warning", "'AlbertPassword' is a secret" )]
+    [TestCase( """{ "AppContexts": { "B": { "Vault": { "Password": "s3cr3t" } } } }""", "AppContexts:B:Vault:Password", "Warning", "'Password' is a secret" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "PartyClient": { "App": { "Unknown": true } } } } } } } }""", "AppContexts:B:App:AppIdentity:Local:PartyClient:App:Unknown", "Warning", "'Unknown' is not a client feature of the catalog." )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "$LOCK": { "Local:HttpEndpoint:Urls": "Later" } } } } }""", "AppContexts:B:App:$LOCK", "Error", "\"$LOCK\" must be an object" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "$PER_DEPLOYMENT": [ 1 ] } } } }""", "AppContexts:B:App:$PER_DEPLOYMENT", "Error", "\"$PER_DEPLOYMENT\" must be an array of paths" )]
@@ -388,6 +415,46 @@ public class ConfigurationCheckerTests
             (globalization + ":Region", "Warning"),
             (globalization + ":Region", "Error")
         ], ignoreOrder: true );
+    }
+
+    [Test]
+    public void a_deployment_that_inherits_a_value_per_deployment_of_a_singleton_or_a_real_object_is_reported()
+    {
+        // The central configuration and the overlay of the deployment: it writes the Address of the "Demo" singleton,
+        // not the Url of the "Vault" real object nor the Address of the remote "R" (the model of the "AppIdentity"
+        // singleton).
+        const string central = """
+            {
+              "AppContexts": {
+                "B": {
+                  "Vault": { "Url": "http://central" },
+                  "App": {
+                    "Demo": { "Address": "central" },
+                    "AppIdentity": { "Remotes": { "R": { "Address": "tcp:central" } } }
+                  }
+                }
+              }
+            }
+            """;
+        const string overlay = """{ "AppContexts": { "B": { "App": { "Demo": { "Address": "production" } } } } }""";
+        const string merged = """
+            {
+              "AppContexts": {
+                "B": {
+                  "Vault": { "Url": "http://central" },
+                  "App": {
+                    "Demo": { "Address": "production" },
+                    "AppIdentity": { "Remotes": { "R": { "Address": "tcp:central" } } }
+                  }
+                }
+              }
+            }
+            """;
+        var nodes = ConfigurationChecker.Check( ConfiguratorEditorService.ReadNodes( merged ), _catalog, isDeployment: true ).Nodes;
+        var problems = new System.Collections.Generic.List<EditorProblemData>();
+        DeploymentChecker.Check( central, [], new DeploymentChecker.Layer( "#Production", overlay ), EditorTree.Parse( overlay ), nodes, _catalog, problems );
+        var inherited = problems.Where( p => p.Message.Contains( "inherits" ) ).Select( p => p.Path ).ToList();
+        inherited.ShouldBe( ["AppContexts:B:Vault:Url", "AppContexts:B:App:AppIdentity:Remotes:R:Address"], ignoreOrder: true );
     }
 
     [Test]

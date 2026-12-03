@@ -16,7 +16,8 @@ namespace CK.Configurator;
 /// <c>"Deployment"</c> settings, and the values per deployment that it inherits instead of writing them (the rule of the
 /// build, <see cref="CentralDeployment.FindInheritedValues"/>). The values per deployment are the ones of the
 /// <c>"$PER_DEPLOYMENT"</c> markers and of the <c>[ConfigurationPerDeployment]</c> of the configurable types of the
-/// catalog on the local party, its defaults and its clients; the ones that only the code declares (the contributors, the
+/// catalog on the local party, its defaults and its clients, on the configurable singletons of the Apps and the
+/// configurable real objects of the AppContexts; the ones that only the code declares (the contributors, the
 /// remotes, the size of a fleet) are checked by the builders (the "Build" layer).
 /// </summary>
 static class DeploymentChecker
@@ -126,7 +127,7 @@ static class DeploymentChecker
         if( catalog != null )
         {
             patterns.AddRange( EditorAnchors.Place( nodes, catalog, t => t.PerDeployment.Select( p => (p, p) ) )
-                                            .Select( p => new PerDeploymentPattern( p.AppPath, p.Pattern, $"[ConfigurationPerDeployment( \"{p.Declaration}\" )] of '{p.Type.CSharpName}'", IsApp: true ) ) );
+                                            .Select( p => new PerDeploymentPattern( p.ObjectPath, p.Pattern, $"[ConfigurationPerDeployment( \"{p.Declaration}\" )] of '{p.Type.CSharpName}'", p.IsApp ) ) );
         }
         var inherited = CentralDeployment.FindInheritedValues( merged, overlay, patterns, out _ );
         if( inherited.Count == 0 ) return;

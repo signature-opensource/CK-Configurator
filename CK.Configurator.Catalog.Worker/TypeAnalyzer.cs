@@ -277,8 +277,12 @@ sealed class TypeAnalyzer
         var schema = description != null ? ConfigurationModelSchema.ToJsonSchema( description ) : null;
         // The secrets and the values per deployment of its model (properties of the model: a ConfigurationSecretValue,
         // a [ConfigurationPerDeployment]) are where the section of the type is: the kind of its anchors, then the path in
-        // the section ("Party:Urls"), as the kind-and-path form.
-        if( description != null && configurable?.ParentSectionKind is { } anchorKind )
+        // the section ("Party:Urls"), as the kind-and-path form. A configurable singleton's section is the root key of
+        // each App ("Singleton:Remotes:*:Address"), a configurable real object's the root key of each AppContext
+        // ("RealObject:DefaultDatabaseConnectionString"): both are found by their name.
+        var anchorKind = configurable?.ParentSectionKind
+                         ?? (singleton != null ? "Singleton" : realObject != null ? "RealObject" : null);
+        if( description != null && anchorKind != null )
         {
             foreach( var p in description.GetSecretPaths() ) (secrets ??= []).Add( $"{anchorKind}:{p}" );
             foreach( var p in description.GetPerDeploymentPaths() ) (perDeployment ??= []).Add( $"{anchorKind}:{p}" );

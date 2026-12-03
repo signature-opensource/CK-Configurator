@@ -261,6 +261,10 @@ public static class ConfigurationChecker
                 Error( n.Path, $"The {kind} '{n.Name}' must be true or a section: it has no activation (it applies when {(role == "RealObject" ? "an App" : "the App")} contains it)." );
                 return;
             }
+            // The secrets of the declaring type and of its specializations (the one that the AppContext, or the App,
+            // holds is not known here).
+            CheckSecrets( n, declaring );
+            foreach( var s in specializations ) CheckSecrets( n, s.Type );
             if( declaring.ConfigurationSchema != null ) CheckKeys( n, declaring, name, role, kind, specializations );
         }
 
@@ -445,7 +449,7 @@ public static class ConfigurationChecker
         }
 
         // A secret path is "{kind of the slots of the type}:{path in the section}" ('*' matches any name): the section is
-        // the type's, where its kind placed it.
+        // the type's, where its kind placed it (a singleton's or a real object's: its root key).
         void CheckSecrets( EditorNodeData section, TypeAnalysis t )
         {
             foreach( var secret in t.Secrets )
