@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 namespace CK.Configurator;
 
 /// <summary>
-/// The levels of a section, the nearest first: where the run time looks for a key of it, key by key (CK.ConfigurationModel's
+/// The levels of a section, the nearest first: where the run time looks for a key of it, key by key (CK.ConfigurationReader's
 /// reader, the options of a feature). The generic rule: a section below an anchor (a party: <c>"AppIdentity:Local"</c>,
 /// <c>"AppIdentity:Remotes:{Name}"</c>, the same in a tenant <c>"AppIdentity:Tenants:{Name}"</c>) is looked up in the
 /// anchor, then in the <c>"Defaults"</c> of each ancestor of the anchor (the nearest first), at the same path below the

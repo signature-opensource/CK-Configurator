@@ -1,5 +1,5 @@
 /**
- * The JSON Schemas of the configuration models (CK.ConfigurationModel's ConfigurationModelSchema: a subset of JSON Schema
+ * The JSON Schemas of the configuration models (CK.ConfigurationReader's ConfigurationModelSchema: a subset of JSON Schema
  * 2020-12 with the "x-ck-*" annotations): the keys of a model as a table (the catalog page) and its properties as a form
  * (the editor page).
  */

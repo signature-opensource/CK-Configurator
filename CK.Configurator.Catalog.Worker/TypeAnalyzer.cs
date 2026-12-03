@@ -314,7 +314,7 @@ sealed class TypeAnalyzer
     }
 
     // The configuration model of a type (its one configuration): a feature driver designates it by its base type, any
-    // other type by its construction (ConfigurationOwner: the rule of CK.ConfigurationModel, written once).
+    // other type by its construction (ConfigurationOwner: the rule of CK.ConfigurationReader, written once).
     Type? GetModelType( Type type )
     {
         for( var b = type.BaseType; b != null; b = b.BaseType )

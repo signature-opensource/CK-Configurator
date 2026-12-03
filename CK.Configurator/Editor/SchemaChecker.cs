@@ -9,7 +9,7 @@ using System.Text.Json.Nodes;
 namespace CK.Configurator;
 
 /// <summary>
-/// The checks of a modeled section against the JSON Schema of its model (CK.ConfigurationModel's
+/// The checks of a modeled section against the JSON Schema of its model (CK.ConfigurationReader's
 /// <c>ConfigurationModelSchema</c>, the subset that it writes): an unknown key is an error (the model is closed: the
 /// reader refuses it), and so are a value where a model is expected (its section, <c>true</c> or <c>false</c>), a value of
 /// the wrong type, a value outside its <c>enum</c>, a time span, a uuid or an uri
@@ -126,7 +126,7 @@ sealed class SchemaChecker
             foreach( var c in _children( path ) )
             {
                 if( c.Name.StartsWith( '$' ) || (isRoot && reserved.Contains( c.Name )) ) continue;
-                // "SealedSection" is reserved in every object (CK.ConfigurationModel): checked by the ConfigurationChecker.
+                // "SealedSection" is reserved in every object (CK.ConfigurationReader): checked by the ConfigurationChecker.
                 if( c.Name.Equals( ConfigurationChecker.SealedSectionKey, StringComparison.OrdinalIgnoreCase ) ) continue;
                 var p = properties.FirstOrDefault( kv => kv.Key.Equals( c.Name, StringComparison.OrdinalIgnoreCase ) );
                 if( p.Key == null && slotKinds != null )

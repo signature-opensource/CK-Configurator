@@ -64,7 +64,7 @@ namespace CK.Configurator;
 ///   <c>{ "$SECRET": "..." }</c> (the only key of its object); a secret of a type written as a plain value.
 ///   </item>
 ///   <item>
-///   The sealed sections (<c>"SealedSection": true</c>, the rule of CK.ConfigurationModel's reader): a section or a value
+///   The sealed sections (<c>"SealedSection": true</c>, the rule of CK.ConfigurationReader's reader): a section or a value
 ///   whose levels (<see cref="EditorLevels"/>) have a sealed farther level is an error; a "SealedSection" that is not a
 ///   boolean is an error.
 ///   </item>
@@ -74,7 +74,7 @@ namespace CK.Configurator;
 public static class ConfigurationChecker
 {
     /// <summary>
-    /// The reserved key that seals a section (the <c>ConfigurationModelReader.SealedSectionKey</c> of CK.ConfigurationModel).
+    /// The reserved key that seals a section (the <c>ConfigurationModelReader.SealedSectionKey</c> of CK.ConfigurationReader).
     /// </summary>
     public const string SealedSectionKey = "SealedSection";
 

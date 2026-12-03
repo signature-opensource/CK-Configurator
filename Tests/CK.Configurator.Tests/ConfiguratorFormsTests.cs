@@ -16,7 +16,7 @@ namespace CK.Configurator.Tests;
 [TestFixture]
 public class ConfiguratorFormsTests
 {
-    // As CK.ConfigurationModel's ConfigurationModelSchema writes it.
+    // As CK.ConfigurationReader's ConfigurationModelSchema writes it.
     const string _schema = """
         {
           "$schema": "https://json-schema.org/draft/2020-12/schema",

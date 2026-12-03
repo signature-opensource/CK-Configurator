@@ -8,7 +8,7 @@ namespace CK.Configurator;
 
 /// <summary>
 /// The effective values of the absent keys of the modeled sections of a view: a key that a section doesn't write takes
-/// its value from the nearest level that has it (<see cref="EditorLevels"/>: key by key, as CK.ConfigurationModel's reader
+/// its value from the nearest level that has it (<see cref="EditorLevels"/>: key by key, as CK.ConfigurationReader's reader
 /// does), otherwise the default of its model. The keys of the nested models are followed; the entries of a dictionary are
 /// not (a named entry is a value of its level).
 /// </summary>
