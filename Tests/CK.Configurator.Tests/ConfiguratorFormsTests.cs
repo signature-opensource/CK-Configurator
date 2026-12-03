@@ -148,7 +148,8 @@ public class ConfiguratorFormsTests
     [TestCase( """{ "Endpoint": { "Url": "x", "Ports": [ "80" ] } }""", _local + ":Endpoint:Ports", "is a list of integer." )]
     [TestCase( """{ "Endpoint": { "Url": "x", "Cultures": 12 } }""", _local + ":Endpoint:Cultures", "is a list of strings" )]
     [TestCase( """{ "Endpoint": { "Url": "x", "Limits": { "Max": 1, "Min": 0 } } }""", _local + ":Endpoint:Limits:Min", "Unknown key 'Min'" )]
-    [TestCase( """{ "Endpoint": { "Url": "x", "Limits": 3 } }""", _local + ":Endpoint:Limits", "is a section." )]
+    [TestCase( """{ "Endpoint": { "Url": "x", "Limits": 3 } }""", _local + ":Endpoint:Limits", "is a section, true or false." )]
+    [TestCase( """{ "Endpoint": { "Url": "x", "Schemes": { "G": true, "H": false } } }""", _local + ":Endpoint:Schemes:G", "'ClientId' is required" )]
     [TestCase( """{ "Endpoint": { "Url": "x", "Schemes": { "G": {} } } }""", _local + ":Endpoint:Schemes:G", "'ClientId' is required" )]
     [TestCase( """{ "Endpoint": { "Url": "x", "Lifetimes": { "A": "00:10:00", "B": "soon" } } }""", _local + ":Endpoint:Lifetimes:B", "is a time span" )]
     public void the_schema_problems( string local, string path, string message )
@@ -157,6 +158,14 @@ public class ConfiguratorFormsTests
         p.Path.ShouldBe( path );
         p.Severity.ShouldBe( "Error" );
         p.Message.ShouldContain( message );
+    }
+
+    [Test]
+    public void a_model_section_may_be_true_or_false()
+    {
+        // A nested model and an entry: true is the model with its defaults, false the default or no entry.
+        Check( """{ "Endpoint": { "Url": "x", "Limits": true } }""" ).ShouldBeEmpty();
+        Check( """{ "Endpoint": { "Url": "x", "Limits": false, "Schemes": { "G": false } } }""" ).ShouldBeEmpty();
     }
 
     [Test]

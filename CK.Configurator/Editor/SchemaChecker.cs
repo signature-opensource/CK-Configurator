@@ -11,7 +11,8 @@ namespace CK.Configurator;
 /// <summary>
 /// The checks of a modeled section against the JSON Schema of its model (CK.ConfigurationModel's
 /// <c>ConfigurationModelSchema</c>, the subset that it writes): an unknown key is an error (the model is closed: the
-/// reader refuses it), and so are a value of the wrong type, a value outside its <c>enum</c>, a time span, a uuid or an uri
+/// reader refuses it), and so are a value where a model is expected (its section, <c>true</c> or <c>false</c>), a value of
+/// the wrong type, a value outside its <c>enum</c>, a time span, a uuid or an uri
 /// that doesn't parse, and a missing required key (looked up along the levels of the section: <see cref="EditorLevels"/>).
 /// The keys that the model reserves (the names of the options of its owner) and the <c>$</c> keys are not checked here. A
 /// handle (<c>{ "$SECRET": "..." }</c>) is accepted for any value; an opaque property (an external <c>$ref</c>) is not
@@ -167,11 +168,23 @@ sealed class SchemaChecker
         }
     }
 
-    // An entry of a model with entries (or of a dictionary of models): a section of the entry model.
+    // An entry of a model with entries (or of a dictionary of models): a section of the entry model, true (the entry with
+    // its defaults) or false (no entry).
     void CheckEntry( EditorNodeData e, JsonObject entryModel, JsonObject? defs, string typeName )
     {
-        if( e.Kind == "Object" ) CheckModel( e.Path, true, entryModel, defs, typeName, new HashSet<string>(), isRoot: false );
-        else if( e.Kind != "Null" ) _error( e.Path, $"'{e.Name}' is a section." );
+        CheckModelSection( e, entryModel, defs, typeName );
+    }
+
+    // The section of a model (an entry, a nested model): an object, true (the model with its defaults: its required keys
+    // come from the levels) or false (no entry, the default of a nested model). Another value is an error.
+    void CheckModelSection( EditorNodeData n, JsonObject model, JsonObject? defs, string typeName )
+    {
+        if( n.Kind == "Object" ) CheckModel( n.Path, true, model, defs, typeName, new HashSet<string>(), isRoot: false );
+        else if( n.Kind == "Boolean" )
+        {
+            if( n.Value == "true" ) CheckModel( n.Path, false, model, defs, typeName, new HashSet<string>(), isRoot: false );
+        }
+        else if( n.Kind != "Null" ) _error( n.Path, $"'{n.Name}' is a section, true or false." );
     }
 
     // A "Defaults" of a model: its top-level keys are the ones that the sections below read (their content is a bag).
@@ -242,8 +255,8 @@ sealed class SchemaChecker
         var nested = Resolve( p, defs );
         if( nested != null )
         {
-            if( n.Kind != "Object" ) _error( n.Path, $"'{n.Name}' is a section." );
-            else CheckModel( n.Path, true, nested, defs, typeName, new HashSet<string>(), isRoot: false );
+            // A nested model: its section, true (the model with its defaults) or false (its default).
+            CheckModelSection( n, nested, defs, typeName );
             return;
         }
         // An opaque property: its own (external) schema.

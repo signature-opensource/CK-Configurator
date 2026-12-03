@@ -94,7 +94,8 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
   property (the build burns its absence) is a property of kind "Absent" at its path, so that the lock is visible.
 - **A modeled section** (a configurable type that has a configuration model: its JSON Schema in the catalog) is checked
   against its schema by [`SchemaChecker`](Editor/SchemaChecker.cs): an unknown key is an error (the model is closed), and
-  so are a value of the wrong type, outside its `enum`, a time span, a uuid or an uri that doesn't parse, and a missing
+  so are a value where a model is expected (an entry, a nested model: its section, `true` or `false`), a value of the
+  wrong type, outside its `enum`, a time span, a uuid or an uri that doesn't parse, and a missing
   required key, looked up along the levels of the section ([`EditorLevels`](Editor/EditorLevels.cs): the party, the
   `Defaults` above it, the central `Defaults:App`; not in a `Defaults` section: the defaults are partial). The names of
   the options of its owner are reserved keys. What only code checks (the model's `Validate`) is the builders'.

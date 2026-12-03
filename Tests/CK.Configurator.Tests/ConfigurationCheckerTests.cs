@@ -209,7 +209,7 @@ public class ConfigurationCheckerTests
     [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Defaults": { "PublicUrl": "x" } } } } } }""", "AppContexts:B:App:AppIdentity:Defaults:PublicUrl", "Warning", "Unknown key 'PublicUrl' in \"Defaults\"" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Remotes": { "X": { "Nope": true } } } } } } }""", "AppContexts:B:App:AppIdentity:Remotes:X:Nope", "Warning", "'Nope' is not a party feature of the catalog" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Remotes": { "X": { "Address": 3 } } } } } } }""", "AppContexts:B:App:AppIdentity:Remotes:X:Address", "Error", "'Address' is a string" )]
-    [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "PartyClient": { "App": 3 } } } } } } }""", "AppContexts:B:App:AppIdentity:Local:PartyClient:App", "Error", "'App' is a section." )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "PartyClient": { "App": 3 } } } } } } }""", "AppContexts:B:App:AppIdentity:Local:PartyClient:App", "Error", "'App' is a section, true or false." )]
     [TestCase( """{ "Defaults": { "Party": {} } }""", "Defaults:Party", "Warning", "Unknown key 'Party' in \"Defaults\"" )]
     [TestCase( """{ "$LOCK": { "Domain": "Compile" } }""", "$LOCK", "Error", "it is outside them" )]
     public void problems( string text, string path, string severity, string message )
