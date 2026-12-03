@@ -4,14 +4,14 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="CK.Testing.Engine" Version="37.0.0-0.uc.4.ci.127" />
-    <PackageReference Include="CK.Cris.Executor.Engine" Version="3.0.0-0.uc.4.ci.254" />
+    <PackageReference Include="CK.Testing.Engine" Version="37.0.0-0.uc.4.ci.128" />
+    <PackageReference Include="CK.Cris.Executor.Engine" Version="3.0.0-0.uc.4.ci.255" />
     <!-- The packages of the test profiles (FixturePackages): their versions are the ones of the profiles. -->
-    <PackageReference Include="CK.AppIdentity.PartyClient" Version="3.0.0-0.uc.4.ci.259" />
-    <PackageReference Include="CK.AppIdentity.TransportLayer" Version="4.0.0-0.uc.4.ci.141" />
-    <PackageReference Include="CK.AppIdentity.HttpEndpoint" Version="25.0.0-0.uc.4.ci.133" />
-    <PackageReference Include="CK.IO.DynamicConfiguration" Version="3.0.0-0.uc.4.ci.160" />
-    <PackageReference Include="CK.Globalization.Abstractions" Version="4.0.0-0.uc.4.ci.19" />
+    <PackageReference Include="CK.AppIdentity.PartyClient" Version="3.0.0-0.uc.4.ci.260" />
+    <PackageReference Include="CK.AppIdentity.TransportLayer" Version="4.0.0-0.uc.4.ci.142" />
+    <PackageReference Include="CK.AppIdentity.HttpEndpoint" Version="25.0.0-0.uc.4.ci.134" />
+    <PackageReference Include="CK.IO.DynamicConfiguration" Version="3.0.0-0.uc.4.ci.161" />
+    <PackageReference Include="CK.Globalization.Abstractions" Version="4.0.0-0.uc.4.ci.20" />
     <Compile Include="..\CK.Configurator.Catalog.Tests\FixturePackages.cs" Link="FixturePackages.cs" />
     <PackageReference Include="CK.Testing.Nunit" Version="18.0.0-0.uc.1" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.11.0" PrivateAssets="all" />
