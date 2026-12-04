@@ -282,6 +282,18 @@ public class EditorAppSetsTests
         s = await editor.IncludeAgainAsync( TestHelper.Monitor, null, app, "*,CK.AspNet" );
         Value( s, "ExcludedTypes" ).ShouldBe( "[]" );
 
+        s.Apps.ShouldHaveSingleItem().Result.ShouldNotBeNull().Kept.ShouldContain( "CK.AppIdentity.HttpEndpoint" );
+
+        // The candidates: the packages out of the set; the impact of one before adding it.
+        var candidates = await editor.GetAppPackageCandidatesAsync( app );
+        candidates.ShouldNotContain( c => c.PackageId == "CK.AppIdentity.TransportLayer" || c.PackageId == "CK.AppIdentity.HttpEndpoint" );
+        candidates.Single( c => c.PackageId == "CK.AppIdentity.PartyClient" ).IsReferenced.ShouldBeFalse();
+        var impact = await editor.GetAppPackageImpactAsync( TestHelper.Monitor, app, "CK.AppIdentity.PartyClient" );
+        impact.AddsReference.ShouldBeTrue();
+        impact.NewEntries.ShouldBe( ["CK.AppIdentity.PartyClient"] );
+        impact.NewPackages.ShouldContain( "CK.AppIdentity.PartyClient" );
+        impact.Problems.ShouldBeEmpty();
+
         // A package that the App doesn't reference: "Types" and the App project, one edit.
         s = await editor.AddAppPackageAsync( TestHelper.Monitor, null, app, "CK.AppIdentity.PartyClient" );
         Value( s, "Types" ).ShouldNotBeNull().ShouldContain( "\"*, CK.AppIdentity.PartyClient\"" );

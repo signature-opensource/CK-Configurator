@@ -101,6 +101,16 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   opt-out), the configurable real objects of an AppContext, the configurable singletons of an App. The form of a real
   object or of a singleton has the keys of the type that declares it; its documentation lists the keys of its specializations in the catalog, each with its
   package (a key of a specialization is valid only if the AppContext holds it: a warning). Then **the problems** of the document: a click selects the property.
+- **The packages of an App** (central view: the App, its `"Types"` or its `"ExcludedTypes"` selected): its project file,
+  its written packages ("Remove", "not in the set" when the set doesn't keep one, "local" for a local project), "Add a
+  package...", its exclusions ("Include again"), "Exclude" (a package `"*, Assembly"` or a type name), its computed
+  set (the packages kept, "Exclude" on the ones it doesn't write; the cut ones; the referenced ones that no written
+  package brings, "Add") and its local code (`IEditorState.Apps`). "Add a package..." is a dialog: the ranked
+  candidates (`IGetAppPackageCandidatesQCommand`, filtered by a package or a configurable type name) and, for the
+  selected one, what it brings (`IGetAppPackageImpactQCommand`: its `PackageReference`, the `"Types"` entries, the
+  packages that enter the set, the opt-out party components that come on, the new problems). The fixes of the set of
+  an App ("Add the package", "Add the PackageReference", "Remove from the Types", "Remove the exclusion", "Exclude as
+  well") are buttons on the problems of the selected property and links in the problems pane.
 - **Undo, Redo, Save, Close**, the "Not saved" tag; a file that changed on disk offers "Reload" or "Overwrite".
 - **The check by the builders:** its status after a save (running, checked, problems found, "changed since") and
   "Check"; the state is polled while it runs, and its problems are tagged "build".

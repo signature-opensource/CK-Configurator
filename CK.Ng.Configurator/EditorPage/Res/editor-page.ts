@@ -14,9 +14,11 @@ import { NzSwitchModule } from 'ng-zorro-antd/switch';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
 import {
-    AddPropertyCommand, CatalogSource, CatalogSourcePicker, CheckSolutionCommand, CloseSolutionCommand, ConfigurableTypeInfo,
-    CreateDeploymentCommand, EditorDocument, EditorNode, EditorProblem, EditorState, GetEditorStateQCommand, HttpCrisEndpoint,
-    LockPropertyCommand, MakeSecretCommand, MarkdownComponent, ModelForm, OpenSolutionCommand, PickFolderCommand, RedoCommand, ReloadCommand,
+    AddAppPackageCommand, AddAppPackageReferenceCommand, AddPropertyCommand, AppPackageCandidate, AppPackageImpact, CatalogSource,
+    CatalogSourcePicker, CheckSolutionCommand, CloseSolutionCommand, ConfigurableTypeInfo, CreateDeploymentCommand, EditorApp,
+    EditorDocument, EditorNode, EditorProblem, EditorState, ExcludeAppPackageCommand, GetAppPackageCandidatesQCommand,
+    GetAppPackageImpactQCommand, GetEditorStateQCommand, HttpCrisEndpoint, IncludeAgainCommand, LockPropertyCommand, MakeSecretCommand,
+    MarkdownComponent, ModelForm, OpenSolutionCommand, PickFolderCommand, RedoCommand, ReloadCommand, RemoveAppPackageCommand,
     RemoveLockEntryCommand, RemovePropertyCommand, RevertPropertyCommand, SaveCommand, SetCatalogSourceCommand, SetValueCommand, UndoCommand,
     UnlockPropertyCommand
 } from '@local/ck-gen';
@@ -58,6 +60,15 @@ export interface SecretDialog {
     /** True once the backend said that a development secret of this name has another value. */
     readonly askOverwrite: boolean;
 }
+/** The "Add a package" dialog of an App. */
+export interface AddPackageDialog {
+    readonly appPath: string;
+    readonly appName: string;
+}
+
+/** The fixes of the problems of the set of an App: applied by the App package commands (the path of the problem designates the App). */
+const appFixes = ['AddPackage', 'AddPackageReference', 'RemoveTypesEntry', 'RemoveExclusion', 'Exclude'];
+
 /** The polling of the state while the builders check the configuration. */
 const checkPollingMs = 2000;
 
@@ -124,6 +135,16 @@ export class EditorPage {
     readonly menuNode = signal<EditorNode | undefined>( undefined );
     /** The "Make it a secret" dialog (shown when not null). */
     readonly secretDialog = signal<SecretDialog | null>( null );
+
+    /** The "Add a package" dialog (shown when not null), its ranked candidates, their filter, the selected one and its impact. */
+    readonly addDialog = signal<AddPackageDialog | null>( null );
+    readonly candidates = signal<ReadonlyArray<AppPackageCandidate>>( [] );
+    readonly candidateFilter = signal( '' );
+    readonly selectedCandidate = signal<AppPackageCandidate | null>( null );
+    readonly impact = signal<AppPackageImpact | null>( null );
+    readonly impactLoading = signal( false );
+    /** The entry of the "Exclude" input of the App panel. */
+    readonly excludeEntry = signal( '' );
 
     readonly isOpened = computed( () => !!this.state()?.folder );
     readonly documents = computed<ReadonlyArray<EditorDocument>>( () => this.state()?.documents ?? [] );
@@ -251,6 +272,27 @@ export class EditorPage {
         }
         return offered.map( type => ( { type, present: present.has( type.name.toLowerCase() ) } ) )
                       .sort( ( a, b ) => a.type.name.localeCompare( b.type.name ) );
+    } );
+
+    /**
+     * The set of the App of the selected property, in the central view: the App, its "Types" or its "ExcludedTypes" (the
+     * packages are edited there).
+     */
+    readonly selectedApp = computed<EditorApp | undefined>( () => {
+        const path = this.selectedPath();
+        if( !path || this.isDeploymentView() ) return undefined;
+        const p = path.toLowerCase();
+        return this.state()?.apps.find( a => {
+            const app = a.appPath.toLowerCase();
+            return p === app || p === app + ':types' || p === app + ':excludedtypes';
+        } );
+    } );
+
+    /** The candidates of the "Add a package" dialog that match its filter (a package or one of its configurable types). */
+    readonly filteredCandidates = computed( () => {
+        const f = this.candidateFilter().trim().toLowerCase();
+        const all = this.candidates();
+        return f ? all.filter( c => c.packageId.toLowerCase().includes( f ) || c.configurableTypes.some( t => t.toLowerCase().includes( f ) ) ) : all;
     } );
 
     constructor() {
@@ -616,6 +658,117 @@ export class EditorPage {
         const c = new RemovePropertyCommand();
         c.path = path;
         return this.runAsync( c );
+    }
+
+    /** Whether a Model assembly is in the set of an App. */
+    isKept( a: EditorApp, assembly: string ): boolean {
+        return a.kept.some( k => k.toLowerCase() === assembly.toLowerCase() );
+    }
+
+    /** The entries of the "ExcludedTypes" of an App: its packages ("*, Assembly") and its single types. */
+    excludedEntries( a: EditorApp ): string[] {
+        return [...a.excludedPackages.map( p => `*, ${p}` ), ...a.excludedTypes];
+    }
+
+    /** Opens the "Add a package" dialog of an App: its ranked candidates. */
+    async startAddPackageAsync( a: EditorApp ): Promise<void> {
+        const c = new GetAppPackageCandidatesQCommand();
+        c.appPath = a.appPath;
+        const candidates = await this.#sendAsync<AppPackageCandidate[]>( c );
+        if( !candidates ) return;
+        this.candidates.set( candidates );
+        this.candidateFilter.set( '' );
+        this.selectedCandidate.set( null );
+        this.impact.set( null );
+        this.addDialog.set( { appPath: a.appPath, appName: a.appName } );
+    }
+
+    /** Selects a candidate: its impact is computed (a set of the App with it). */
+    async selectCandidateAsync( candidate: AppPackageCandidate ): Promise<void> {
+        const d = this.addDialog();
+        if( !d ) return;
+        this.selectedCandidate.set( candidate );
+        this.impact.set( null );
+        this.impactLoading.set( true );
+        const c = new GetAppPackageImpactQCommand();
+        c.appPath = d.appPath;
+        c.packageId = candidate.packageId;
+        try {
+            const impact = await this.#cris.sendOrThrowAsync( c ) as AppPackageImpact;
+            // Another candidate may have been selected meanwhile.
+            if( this.selectedCandidate() === candidate ) this.impact.set( impact );
+        } catch( e ) {
+            this.error.set( String( e ) );
+        } finally {
+            if( this.selectedCandidate() === candidate ) this.impactLoading.set( false );
+        }
+    }
+
+    /** Adds the selected candidate of the dialog. */
+    async addSelectedPackageAsync(): Promise<void> {
+        const d = this.addDialog();
+        const candidate = this.selectedCandidate();
+        if( !d || !candidate ) return;
+        await this.addPackageAsync( d.appPath, candidate.packageId );
+        if( !this.error() ) this.addDialog.set( null );
+    }
+
+    /** Adds a package (or the package of a Model assembly) to an App: its "Types" and its PackageReference. */
+    addPackageAsync( appPath: string, packageId: string ): Promise<void> {
+        const c = new AddAppPackageCommand();
+        c.appPath = appPath;
+        c.packageId = packageId;
+        return this.runAsync( c );
+    }
+
+    addPackageReferenceAsync( appPath: string, packageId: string ): Promise<void> {
+        const c = new AddAppPackageReferenceCommand();
+        c.appPath = appPath;
+        c.packageId = packageId;
+        return this.runAsync( c );
+    }
+
+    /** Removes an entry of the "Types" of an App (and the PackageReference of a package, unless it is kept). */
+    removePackageAsync( appPath: string, entry: string, keepReference = false ): Promise<void> {
+        const c = new RemoveAppPackageCommand();
+        c.appPath = appPath;
+        c.entry = entry;
+        c.keepReference = keepReference;
+        return this.runAsync( c );
+    }
+
+    /** Excludes a package ("*, Assembly") or a single type from an App. */
+    async excludeAsync( appPath: string, entry: string ): Promise<void> {
+        const c = new ExcludeAppPackageCommand();
+        c.appPath = appPath;
+        c.entry = entry;
+        await this.runAsync( c );
+        if( !this.error() && entry === this.excludeEntry().trim() ) this.excludeEntry.set( '' );
+    }
+
+    includeAgainAsync( appPath: string, entry: string ): Promise<void> {
+        const c = new IncludeAgainCommand();
+        c.appPath = appPath;
+        c.entry = entry;
+        return this.runAsync( c );
+    }
+
+    /** Whether a problem has a fix of the set of an App. */
+    isAppFix( p: EditorProblem ): boolean {
+        return !!p.fix && !!p.fixArgument && appFixes.includes( p.fix );
+    }
+
+    /** Applies the fix of a problem of the set of an App: the path of the problem designates the App. */
+    applyFixAsync( p: EditorProblem ): Promise<void> {
+        const arg = p.fixArgument!;
+        switch( p.fix ) {
+            case 'AddPackage': return this.addPackageAsync( p.path, arg );
+            case 'AddPackageReference': return this.addPackageReferenceAsync( p.path, arg );
+            case 'RemoveTypesEntry': return this.removePackageAsync( p.path, arg, true );
+            case 'RemoveExclusion': return this.includeAgainAsync( p.path, arg );
+            case 'Exclude': return this.excludeAsync( p.path, arg );
+        }
+        return Promise.resolve();
     }
 
     /**

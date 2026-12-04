@@ -174,30 +174,38 @@ sealed class EditorAppSets
             }
             else
             {
-                var server = await opened.GetServerAsync( monitor ).ConfigureAwait( false );
-                if( server == null )
+                using( monitor.OpenInfo( $"Computing the set of the App '{set.AppName}'." ) )
                 {
-                    set.Error = "The worker of the catalog can't be started (see the logs).";
-                }
-                else
-                {
-                    using( monitor.OpenInfo( $"Computing the set of the App '{set.AppName}'." ) )
+                    (set.Result, set.Error) = await ComputeAsync( monitor, opened, new AppSetRequest
                     {
-                        set.Result = await server.GetAppSetAsync( monitor, new AppSetRequest
-                        {
-                            References = set.References,
-                            Packages = set.Packages,
-                            ExcludedPackages = set.ExcludedPackages,
-                            ExcludedTypes = set.ExcludedTypes
-                        } ).ConfigureAwait( false );
-                        if( set.Result == null ) set.Error = "The worker failed to compute it (see the logs).";
-                    }
+                        References = set.References,
+                        Packages = set.Packages,
+                        ExcludedPackages = set.ExcludedPackages,
+                        ExcludedTypes = set.ExcludedTypes
+                    } ).ConfigureAwait( false );
                 }
                 _cache[set.Key] = (set.Result, set.Error);
             }
             sets.Add( set );
         }
         _current = sets;
+    }
+
+    /// <summary>
+    /// Computes a set with the worker of the catalog.
+    /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
+    /// <param name="opened">The opened catalog.</param>
+    /// <param name="request">The request.</param>
+    /// <returns>The set, or why it is not computed.</returns>
+    public static async Task<(AppSetResult? Result, string? Error)> ComputeAsync( IActivityMonitor monitor,
+                                                                               ConfiguratorCatalogService.OpenedCatalog opened,
+                                                                               AppSetRequest request )
+    {
+        var server = await opened.GetServerAsync( monitor ).ConfigureAwait( false );
+        if( server == null ) return (null, "The worker of the catalog can't be started (see the logs).");
+        var result = await server.GetAppSetAsync( monitor, request ).ConfigureAwait( false );
+        return result == null ? (null, "The worker failed to compute it (see the logs).") : (result, null);
     }
 
     internal static EditorAppSet Read( CentralApp app, HashSet<string> catalogPackages, Func<string, string?> readText )

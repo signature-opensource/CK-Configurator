@@ -1,6 +1,8 @@
 using CK.Core;
 using CK.Cris;
 using CK.IO.Configurator;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace CK.Configurator;
@@ -34,6 +36,30 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
                     dv.Path = v.Path;
                     dv.Value = v.Value;
                     dv.From = v.From;
+                } ) );
+            }
+            foreach( var a in s.Apps )
+            {
+                state.Apps.Add( pocos.Create<IEditorApp>( app =>
+                {
+                    app.AppPath = a.AppPath;
+                    app.AppName = a.AppName;
+                    app.ProjectFile = a.ProjectFile;
+                    app.LocalProjects.AddRange( a.LocalProjects );
+                    app.References.AddRange( a.References );
+                    app.Packages.AddRange( a.Packages );
+                    app.LocalPackages.AddRange( a.LocalPackages );
+                    app.ExcludedPackages.AddRange( a.ExcludedPackages );
+                    app.ExcludedTypes.AddRange( a.ExcludedTypes );
+                    app.IsRestricted = a.IsRestricted;
+                    app.IsComputed = a.Result != null;
+                    if( a.Result != null )
+                    {
+                        app.Kept.AddRange( a.Result.Kept );
+                        app.Cut.AddRange( a.Result.Cut );
+                        app.Unreached.AddRange( a.Result.Unreached );
+                    }
+                    app.Error = a.Error;
                 } ) );
             }
             foreach( var d in s.Documents )
@@ -162,6 +188,43 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     [CommandHandler]
     public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IMakeSecretCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
         => ToState( pocos, await editor.MakeSecretAsync( monitor, command.Deployment, command.Path, command.Name, command.IsOptional, command.Overwrite ).ConfigureAwait( false ) );
+
+    /// <summary>
+    /// Gets the ranked candidates of an App.
+    /// </summary>
+    [CommandHandler]
+    public async Task<IList<IAppPackageCandidate>> HandleAsync( IGetAppPackageCandidatesQCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+    {
+        var candidates = await editor.GetAppPackageCandidatesAsync( command.AppPath ).ConfigureAwait( false );
+        return candidates.Select( c => pocos.Create<IAppPackageCandidate>( p =>
+        {
+            p.PackageId = c.PackageId;
+            p.Version = c.Version;
+            p.Description = c.Description;
+            p.Rank = c.Rank;
+            p.IsReferenced = c.IsReferenced;
+            p.ConfigurableTypes.AddRange( c.ConfigurableTypes );
+            p.MissingRequirements.AddRange( c.MissingRequirements );
+        } ) ).ToList();
+    }
+
+    /// <summary>
+    /// Computes the impact of adding a package to an App.
+    /// </summary>
+    [CommandHandler]
+    public async Task<IAppPackageImpact> HandleAsync( IActivityMonitor monitor, IGetAppPackageImpactQCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+    {
+        var i = await editor.GetAppPackageImpactAsync( monitor, command.AppPath, command.PackageId ).ConfigureAwait( false );
+        return pocos.Create<IAppPackageImpact>( p =>
+        {
+            p.PackageId = i.PackageId;
+            p.AddsReference = i.AddsReference;
+            p.NewEntries.AddRange( i.NewEntries );
+            p.NewPackages.AddRange( i.NewPackages );
+            p.OptOutComponents.AddRange( i.OptOutComponents );
+            p.Problems.AddRange( i.Problems );
+        } );
+    }
 
     /// <summary>
     /// Adds a package to an App.

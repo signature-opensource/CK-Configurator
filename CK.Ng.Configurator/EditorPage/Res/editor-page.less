@@ -101,6 +101,11 @@
         .ck-editor-doc-title { margin-top: 12px; }
         .ck-editor-remarks { opacity: 0.85; }
         .ck-editor-specialization code { margin-right: 6px; }
+        // The packages of an App.
+        .ck-editor-app { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+        .ck-editor-app-entry { display: flex; gap: 8px; align-items: baseline; padding-left: 16px; a { cursor: pointer; } }
+        .ck-editor-app-set { font-size: 12px; }
+        .ck-editor-app-cut { text-decoration: line-through; }
     }
 
     .ck-editor-side {
@@ -125,5 +130,36 @@
         .ck-editor-Error { border-left-color: #ff4d4f; }
         .ck-editor-Warning { border-left-color: #faad14; }
         .ck-editor-Info { border-left-color: #1890ff; }
+    }
+}
+
+// The "Add a package" dialog (a modal: outside the page).
+.ck-editor-add-package {
+    display: flex;
+    gap: 16px;
+    max-height: 60vh;
+    .ck-editor-candidates {
+        flex: 3;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+    .ck-editor-candidate {
+        display: flex;
+        gap: 6px;
+        align-items: baseline;
+        flex-wrap: wrap;
+        cursor: pointer;
+        padding: 2px 4px;
+    }
+    .ck-editor-selected { background: rgba(24, 144, 255, 0.15); }
+    .ck-editor-impact {
+        flex: 2;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        code { margin-right: 4px; }
     }
 }

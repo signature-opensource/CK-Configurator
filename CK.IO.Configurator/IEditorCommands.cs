@@ -240,7 +240,7 @@ public interface ICommandAppPath : ICommandPart
 public interface IAddAppPackageCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
 {
     /// <summary>
-    /// Gets or sets the package identifier.
+    /// Gets or sets the package identifier (or the name of one of its assemblies).
     /// </summary>
     string PackageId { get; set; }
 }
@@ -252,7 +252,7 @@ public interface IAddAppPackageCommand : ICommand<IEditorState>, ICommandEditorV
 public interface IAddAppPackageReferenceCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
 {
     /// <summary>
-    /// Gets or sets the package identifier.
+    /// Gets or sets the package identifier (or the name of one of its assemblies).
     /// </summary>
     string PackageId { get; set; }
 }
@@ -434,6 +434,192 @@ public interface IEditorState : IPoco
     /// Gets the problems of the view.
     /// </summary>
     IList<IEditorProblem> Problems { get; }
+
+    /// <summary>
+    /// Gets the sets of the Apps of the central configuration (empty while the catalog is not opened).
+    /// </summary>
+    IList<IEditorApp> Apps { get; }
+}
+
+/// <summary>
+/// The set of an App: what its central configuration and its App project say, and the set that the worker of the catalog
+/// computes from them. The assemblies are named as the packages of the <c>"Types"</c> (<c>"*, Assembly"</c>).
+/// </summary>
+public interface IEditorApp : IPoco
+{
+    /// <summary>
+    /// Gets or sets the path of the App ("AppContexts:Front:App").
+    /// </summary>
+    string AppPath { get; set; }
+
+    /// <summary>
+    /// Gets or sets the name of the App ("$Front").
+    /// </summary>
+    string AppName { get; set; }
+
+    /// <summary>
+    /// Gets or sets the project file of the App project, null when it is not found.
+    /// </summary>
+    string? ProjectFile { get; set; }
+
+    /// <summary>
+    /// Gets the assembly names of the local code: the App project and the local projects that it references.
+    /// </summary>
+    IList<string> LocalProjects { get; }
+
+    /// <summary>
+    /// Gets the catalog packages that the App references (its project and its local projects).
+    /// </summary>
+    IList<string> References { get; }
+
+    /// <summary>
+    /// Gets the written packages that are not local projects (the assemblies of the <c>"*, Assembly"</c> of the
+    /// <c>"Types"</c>).
+    /// </summary>
+    IList<string> Packages { get; }
+
+    /// <summary>
+    /// Gets the written packages that are local projects.
+    /// </summary>
+    IList<string> LocalPackages { get; }
+
+    /// <summary>
+    /// Gets the excluded packages.
+    /// </summary>
+    IList<string> ExcludedPackages { get; }
+
+    /// <summary>
+    /// Gets the excluded single types.
+    /// </summary>
+    IList<string> ExcludedTypes { get; }
+
+    /// <summary>
+    /// Gets or sets whether the App writes packages: its set is restricted to them (otherwise, every Model of its
+    /// references).
+    /// </summary>
+    bool IsRestricted { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the set is computed (see <see cref="Error"/>).
+    /// </summary>
+    bool IsComputed { get; set; }
+
+    /// <summary>
+    /// Gets the Model assemblies of the set.
+    /// </summary>
+    IList<string> Kept { get; }
+
+    /// <summary>
+    /// Gets the Model assemblies that an exclusion cuts.
+    /// </summary>
+    IList<string> Cut { get; }
+
+    /// <summary>
+    /// Gets the referenced Model assemblies that no written package brings.
+    /// </summary>
+    IList<string> Unreached { get; }
+
+    /// <summary>
+    /// Gets or sets why the set is not computed, null when it is.
+    /// </summary>
+    string? Error { get; set; }
+}
+
+/// <summary>
+/// Gets the packages of the catalog that can be added to an App, ranked (C5): the packages of a configurable singleton or
+/// real object, then the ones whose requirements (their dependencies that are Model packages of the catalog) are in the
+/// set, partly, the others. In a rank, the packages that the App references come first.
+/// </summary>
+public interface IGetAppPackageCandidatesQCommand : ICommand<IList<IAppPackageCandidate>>, ICommandAppPath
+{
+}
+
+/// <summary>
+/// A package that can be added to an App.
+/// </summary>
+public interface IAppPackageCandidate : IPoco
+{
+    /// <summary>
+    /// Gets or sets the package identifier.
+    /// </summary>
+    string PackageId { get; set; }
+
+    /// <summary>
+    /// Gets or sets the version of the catalog.
+    /// </summary>
+    string Version { get; set; }
+
+    /// <summary>
+    /// Gets or sets the description of the package.
+    /// </summary>
+    string? Description { get; set; }
+
+    /// <summary>
+    /// Gets or sets the rank: "Aspect", "Satisfied", "PartlySatisfied" or "Other".
+    /// </summary>
+    string Rank { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the App references it (no <c>PackageReference</c> to add).
+    /// </summary>
+    bool IsReferenced { get; set; }
+
+    /// <summary>
+    /// Gets the names of its configurable types.
+    /// </summary>
+    IList<string> ConfigurableTypes { get; }
+
+    /// <summary>
+    /// Gets its requirements that are not in the set of the App.
+    /// </summary>
+    IList<string> MissingRequirements { get; }
+}
+
+/// <summary>
+/// Computes what adding a package to an App brings (C6), before adding it.
+/// </summary>
+public interface IGetAppPackageImpactQCommand : ICommand<IAppPackageImpact>, ICommandAppPath
+{
+    /// <summary>
+    /// Gets or sets the package identifier (or the name of one of its assemblies).
+    /// </summary>
+    string PackageId { get; set; }
+}
+
+/// <summary>
+/// What adding a package to an App brings.
+/// </summary>
+public interface IAppPackageImpact : IPoco
+{
+    /// <summary>
+    /// Gets or sets the package identifier.
+    /// </summary>
+    string PackageId { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether its <c>PackageReference</c> is added to the App project.
+    /// </summary>
+    bool AddsReference { get; set; }
+
+    /// <summary>
+    /// Gets the entries written in the <c>"Types"</c> (none in an App that writes no package).
+    /// </summary>
+    IList<string> NewEntries { get; }
+
+    /// <summary>
+    /// Gets the Model assemblies that enter the set of the App.
+    /// </summary>
+    IList<string> NewPackages { get; }
+
+    /// <summary>
+    /// Gets the opt-out party components that come on with them (in every party of the App).
+    /// </summary>
+    IList<string> OptOutComponents { get; }
+
+    /// <summary>
+    /// Gets the new problems (a requirement that an exclusion breaks), or why the set is not computed.
+    /// </summary>
+    IList<string> Problems { get; }
 }
 
 /// <summary>

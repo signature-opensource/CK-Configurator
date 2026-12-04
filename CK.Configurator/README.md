@@ -104,7 +104,12 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
   `"ExcludedTypes"`; a written package is removed, not excluded) and `IncludeAgainAsync`. Their path is the App or a
   property in it (the path of a problem). The App project becomes a document of the solution (undo, save, change on
   disk); [`ProjectFileEditor`](Editor/ProjectFileEditor.cs) edits its `PackageReference`s as text (the whitespace and
-  the comments are kept, an `ItemGroup` left empty is removed). One command is one edit of the two documents.
+  the comments are kept, an `ItemGroup` left empty is removed). One command is one edit of the two documents. A package
+  is a package identifier or the name of one of its assemblies. `GetAppPackageCandidatesAsync` ranks the packages
+  that can be added (`EditorAppCandidate`: the ones of a configurable singleton or real object, then by their
+  requirements, the dependencies that are Model packages of the catalog, in the set, partly, not);
+  `GetAppPackageImpactAsync` computes the set with a candidate (`EditorAppPackageImpact`). The state of a view carries
+  the sets (`EditorSnapshot.Apps`).
 - **The development secrets** (`#Dev/Secrets.json`) are a document of the solution (not a view: their values are never
   shown): `MakeSecretAsync` moves a value of the central configuration there and writes its handle
   (`{ "$SECRET": "<name>" }`, or `"$SECRET?"`), one edit of the two documents; a secret of the same name with another

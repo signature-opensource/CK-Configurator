@@ -52,8 +52,10 @@ the `Fix` that the editor offers: "WriteHere" for an inherited value per deploym
 `ISetValueCommand`; the fixes of the set of an App, with their `FixArgument`: "AddPackage", "AddPackageReference",
 "RemoveTypesEntry", "RemoveExclusion", "Exclude", applied by the App package commands below with the `Path` of the
 problem as their `AppPath`) and
-the status of that check (`CheckStatus`, `CheckIsStale`), and the values that the absent keys of the modeled sections take
-from a `Defaults` level (`IEditorDefaultedValue`: path, value, the property that gives it).
+the status of that check (`CheckStatus`, `CheckIsStale`), the values that the absent keys of the modeled sections take
+from a `Defaults` level (`IEditorDefaultedValue`: path, value, the property that gives it), and the sets of the Apps of
+the central configuration once the catalog is opened (`IEditorApp`: its project file, local code, references, written
+packages and exclusions, and the kept, cut and unreached Model assemblies that the worker of the catalog computes).
 
 | Command | What it does |
 |---|---|
@@ -72,6 +74,8 @@ from a `Defaults` level (`IEditorDefaultedValue`: path, value, the property that
 | `IRemoveAppPackageCommand` (`AppPath`, `Entry`, `KeepReference`) | Removes an entry of the `"Types"` of an App, and the `PackageReference` of a package unless it is kept. Fix "RemoveTypesEntry" (the reference kept). |
 | `IExcludeAppPackageCommand` (`AppPath`, `Entry`) | Excludes a package (`"*, Assembly"`) or a single type: an entry of the `"ExcludedTypes"`. Fix "Exclude". |
 | `IIncludeAgainCommand` (`AppPath`, `Entry`) | Removes an entry of the `"ExcludedTypes"`. Fix "RemoveExclusion". |
+| `IGetAppPackageCandidatesQCommand` (`AppPath`) | The packages that can be added to an App, ranked (`IAppPackageCandidate`: the packages of a configurable singleton or real object, then the ones whose requirements are in the set, partly, the others). |
+| `IGetAppPackageImpactQCommand` (`AppPath`, `PackageId`) | What adding a package brings, before adding it (`IAppPackageImpact`: its `PackageReference`, the `"Types"` entries, the packages that enter the set, the opt-out party components that come on, the new problems). |
 | `ICreateDeploymentCommand` (`Name`, `Base`, `WriteValuesPerDeployment`) | Creates a deployment ("#Staging", "Paris/Shop/#Production"), written at the next save, optionally with the values per deployment that it would inherit. |
 | `ISetCatalogSourceCommand` (`World`, `Version`) | Writes the `"$configurator"` root key: the catalog that types and checks the documents once it is opened (`IOpenCatalogCommand`). |
 | `IUndoCommand`, `IRedoCommand` | Undo and redo the edits, in any document: the state is the view of the changed one. |
