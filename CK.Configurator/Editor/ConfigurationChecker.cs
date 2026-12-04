@@ -78,8 +78,13 @@ public static class ConfigurationChecker
     /// </summary>
     public const string SealedSectionKey = "SealedSection";
 
-    // "$PER_DEPLOYMENT" markers are accepted on any object (CentralDeployment.PerDeploymentKey).
-    static readonly HashSet<string> _rootKeys = new( StringComparer.OrdinalIgnoreCase ) { "$schema", "$configurator", "$PER_DEPLOYMENT", "Deployment", "AppContexts", "Defaults" };
+    // "$PER_DEPLOYMENT" markers are accepted on any object (CentralDeployment.PerDeploymentKey). "Domain" and
+    // "GlobalDomainPrefix" are the central configuration's own keys (the domain of the solution): no contributor claims them.
+    static readonly HashSet<string> _rootKeys = new( StringComparer.OrdinalIgnoreCase )
+    {
+        "$schema", "$configurator", "$PER_DEPLOYMENT", "Deployment", "AppContexts", "Defaults",
+        CentralConfiguration.DomainKey, CentralConfiguration.GlobalDomainPrefixKey
+    };
     // The structural keys of an AppContext and of an App are the App builder's (AppContextConfiguration.StructuralKeys and
     // AppStructuralKeys: published once). The other root keys of an App are its configurable singletons, by their name
     // ("AppIdentity" included: its parties, their features and their clients are the slots and the entries of its

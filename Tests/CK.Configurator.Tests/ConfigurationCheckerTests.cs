@@ -34,7 +34,9 @@ public class ConfigurationCheckerTests
                 new AssemblyAnalysis
                 {
                     Name = "Sample",
-                    CentralKeys = [new CentralKey( "Domain", [] )],
+                    // A key of the central configuration that a contributor reads ("Domain" and "GlobalDomainPrefix" are
+                    // the central configuration's own keys: no package declares them).
+                    CentralKeys = [new CentralKey( "Environment", [] )],
                     // The sections of the host (CK.AppHost declares them).
                     HostSections = [new HostSection( "Logging", "https://json.schemastore.org/appsettings.json#/definitions/logging", null, null ),
                                     new HostSection( "CK-Monitoring", null, null, null )],
@@ -147,7 +149,9 @@ public class ConfigurationCheckerTests
         var (nodes, problems) = Check( """
             {
               "$configurator": { "World": "w", "Version": "v" },
-              "Domain": "CK",
+              "Domain": "CK/Sample",
+              "GlobalDomainPrefix": "CK",
+              "Environment": "#Dev",
               "$PER_DEPLOYMENT": [ "Links:[*]:Link:KeyManagement:AutoTrustKey" ],
               "Defaults": { "App": { "Logging": {}, "Globalization": { "ActiveCultures": "en" }, "$LOCK": { "Logging": "Init" } } },
               "AppContexts": {
