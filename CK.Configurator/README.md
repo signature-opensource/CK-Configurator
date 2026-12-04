@@ -83,28 +83,28 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
   problem that says so. The keys of a section are free.
 - **The sets of the Apps** ([`EditorAppSets`](Editor/EditorAppSets.cs)): the set of each App of the central
   configuration is computed by the worker of the catalog (`CatalogWorkerServer.GetAppSetAsync`, started by the first
-  one), as the engine computes it, and kept until what it depends on changes (`EditorAppSet`). Its references are the
-  catalog packages of the `PackageReference`s of its App project (`CentralApp.AppProjectFolder`: `{Folder}.csproj` or
-  its single project) and of the local projects that it references (followed), with their dependencies in the catalog
-  (what NuGet restores in the bin, that the engine sees); its packages and exclusions are the
-  `"*, Assembly"` entries of its `"Types"` and `"ExcludedTypes"`, its excluded single types the others. The local code
-  (the App project, its local projects) is not in the catalog: a written local project is an opaque root. The central
-  view reports: a package both added and excluded (an error, fix `EditorProblemData.RemoveTypesEntryFix`), a written
-  package that the App project doesn't reference (an error, fix `EditorProblemData.AddPackageReferenceFix` when a
-  package of the catalog has its assembly), an exclusion that matches nothing (a warning, fix
-  `EditorProblemData.RemoveExclusionFix`), a referenced package that no written package brings (an Info: it is out
-  unless the code of the App uses it, the build tells; fix `EditorProblemData.AddPackageFix`), a type of the set that
-  requires an excluded type (an error, fix `EditorProblemData.ExcludeFix`). Every view reports the sections of the
-  configurable types (singletons, party and client features, their options) whose type is not in the set of their App:
-  cut by an exclusion (a warning), referenced but not brought (an Info), or not referenced (a warning), with the fix
-  `EditorProblemData.AddPackageFix` (the package is the `FixArgument`).
-- **The packages of an App** are edited in the central configuration and in the App project, with the catalog:
-  `AddAppPackageAsync` (`"*, Assembly"` in `"Types"` for each Model assembly of the package, its `PackageReference` at
-  the version of the catalog when the App doesn't reference it; an App that writes no package only gets the reference;
-  an exclusion of the package is removed), `AddAppPackageReferenceAsync`, `RemoveAppPackageAsync` (the entry and the
-  `PackageReference` of a package, unless it is kept), `ExcludeAppPackageAsync` (a package or a single type in
-  `"ExcludedTypes"`; a written package is removed, not excluded) and `IncludeAgainAsync`. Their path is the App or a
-  property in it (the path of a problem). The App project becomes a document of the solution (undo, save, change on
+  one), as the engine computes it, and kept until what it depends on changes (`EditorAppSet`). The packages of an App
+  are the references of its App project (`CentralApp.AppProjectFolder`: `{Folder}.csproj` or its single project): its
+  heads (`Heads`: its `PackageReference`s; `LocalHeads`: the local projects of its `ProjectReference`s) and what they
+  bring (`BroughtBy`: a catalog package with the heads that bring it). Its references are the catalog packages of the
+  `PackageReference`s of its App project and of its local projects (followed), with their dependencies in the catalog
+  (what NuGet restores in the bin, that the engine sees); its exclusions are the `"*, Assembly"` entries of its
+  `"ExcludedTypes"`, its excluded single types the others. The local code (the App project, its local projects) is
+  not in the catalog: it is opaque. The central view reports: a package in the `"Types"` (an error: they have single
+  types only; fix `EditorProblemData.MakeReferenceFix` when a package of the catalog has its assembly,
+  `EditorProblemData.RemoveTypesEntryFix` for a local project), a head that another head brings (an Info, never
+  silent: fix `EditorProblemData.OptimizeOutFix`, the set is the same and the package then comes at the version that
+  the others require), an exclusion that matches nothing (a warning, fix `EditorProblemData.RemoveExclusionFix`), a
+  type of the set that requires an excluded type (an error, fix `EditorProblemData.ExcludeFix`). Every view reports the
+  sections of the configurable types (singletons, party and client features, their options) whose type is not in the
+  set of their App: cut by an exclusion, or not referenced (warnings), with the fix `EditorProblemData.AddPackageFix`
+  (the package is the `FixArgument`) for the latter.
+- **The packages of an App** are edited in the App project and in the central configuration, with the catalog:
+  `AddAppPackageAsync` (nothing is written in the App project when the App references the package already; otherwise
+  its `PackageReference` at the version of the catalog, and the heads that it brings are optimized out; its exclusions
+  and its entries in the `"Types"` are removed), `RemoveAppPackageAsync` (a head: its `PackageReference`),
+  `RemoveAppTypeAsync` (an entry of the `"Types"`), `ExcludeAppPackageAsync` (a package or a single type in
+  `"ExcludedTypes"`) and `IncludeAgainAsync`. Their path is the App or a property in it (the path of a problem). The App project becomes a document of the solution (undo, save, change on
   disk); [`ProjectFileEditor`](Editor/ProjectFileEditor.cs) edits its `PackageReference`s as text (the whitespace and
   the comments are kept, an `ItemGroup` left empty is removed). One command is one edit of the two documents. A package
   is a package identifier or the name of one of its assemblies. `GetAppPackageCandidatesAsync` ranks the packages

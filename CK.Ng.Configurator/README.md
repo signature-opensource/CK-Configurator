@@ -104,15 +104,16 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   object or of a singleton has the keys of the type that declares it; its documentation lists the keys of its specializations in the catalog, each with its
   package (a key of a specialization is valid only if the AppContext holds it: a warning). Then **the problems** of the document: a click selects the property.
 - **The packages of an App** (central view: the App, its `"Types"` or its `"ExcludedTypes"` selected): its project file,
-  its written packages ("Remove", "not in the set" when the set doesn't keep one, "local" for a local project), "Add a
+  its heads (the references of its App project: "Remove", a dialog that shows what leaves the set; "brought by" when
+  another head brings it; "local" for a local project), then what they bring, grayed ("brought by", "Exclude"), "Add a
   package...", its exclusions ("Include again"), "Exclude" (a package `"*, Assembly"` or a type name), its computed
-  set (the packages kept, "Exclude" on the ones it doesn't write; the cut ones; the referenced ones that no written
-  package brings, "Add") and its local code (`IEditorState.Apps`). "Add a package..." is a dialog: the ranked
-  candidates (`IGetAppPackageCandidatesQCommand`, filtered by a package or a configurable type name) and, for the
-  selected one, what it brings (`IGetAppPackageImpactQCommand`: its `PackageReference`, the `"Types"` entries, the
-  packages that enter the set, the opt-out party components that come on, the new problems). The fixes of the set of
-  an App ("Add the package", "Add the PackageReference", "Remove from the Types", "Remove the exclusion", "Exclude as
-  well") are buttons on the problems of the selected property and links in the problems pane. The App panel lists
+  set (the packages kept, "Exclude" on the ones that are not heads; the cut ones) and its local code
+  (`IEditorState.Apps`). "Add a package..." is a dialog: the ranked candidates (`IGetAppPackageCandidatesQCommand`,
+  filtered by a package or a configurable type name) and, for the selected one, what it brings
+  (`IGetAppPackageImpactQCommand`: its `PackageReference` or nothing, the heads optimized out, the packages that enter
+  the set, the opt-out party components that come on, the new problems). The fixes of the set of an App ("Add the
+  package", "Make it a reference", "Optimize out", "Remove from the Types", "Remove the exclusion", "Exclude as well")
+  are buttons on the problems of the selected property and links in the problems pane. The App panel lists
   the configurable singletons of the set too: they come with their package (no checkbox), configured by their section
   ("its section" selects it) or their defaults.
 - **The modal of a level** ("Edit features..." on a party, a remote, a `"Defaults"` of parties or a client; "Edit

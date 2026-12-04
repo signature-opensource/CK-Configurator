@@ -14,12 +14,12 @@ import { NzSwitchModule } from 'ng-zorro-antd/switch';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
 import {
-    AddAppPackageCommand, AddAppPackageReferenceCommand, AddPropertyCommand, AppPackageCandidate, AppPackageImpact, CatalogSource,
+    AddAppPackageCommand, AddPropertyCommand, AppPackageCandidate, AppPackageImpact, CatalogSource,
     CatalogSourcePicker, CheckSolutionCommand, CloseSolutionCommand, ConfigurableTypeInfo, CreateDeploymentCommand, EditorApp,
-    EditorDocument, EditorNode, EditorProblem, EditorState, ExcludeAppPackageCommand, GetAppPackageCandidatesQCommand,
+    EditorBroughtPackage, EditorDocument, EditorNode, EditorProblem, EditorState, ExcludeAppPackageCommand, GetAppPackageCandidatesQCommand,
     GetAppPackageImpactQCommand, GetEditorStateQCommand, HttpCrisEndpoint, IncludeAgainCommand, LockPropertyCommand, MakeSecretCommand,
     MarkdownComponent, ModelForm, OpenSolutionCommand, PickFolderCommand, RedoCommand, ReloadCommand, RemoveAppPackageCommand,
-    RemoveLockEntryCommand, RemovePropertyCommand, RevertPropertyCommand, SaveCommand, SetCatalogSourceCommand, SetValueCommand, UndoCommand,
+    RemoveAppTypeCommand, RemoveLockEntryCommand, RemovePropertyCommand, RevertPropertyCommand, SaveCommand, SetCatalogSourceCommand, SetValueCommand, UndoCommand,
     UnlockPropertyCommand
 } from '@local/ck-gen';
 
@@ -71,6 +71,13 @@ export interface AddPackageDialog {
     readonly appName: string;
 }
 
+/** The "Remove a head" dialog of an App: what leaves its set. */
+export interface RemovePackageDialog {
+    readonly appPath: string;
+    readonly appName: string;
+    readonly packageId: string;
+}
+
 /** What the modal of a level edits: the party features of a party, the client features of a client, the options of a feature. */
 export type LevelKind = 'Features' | 'ClientFeatures' | 'Options' | 'ClientOptions';
 
@@ -107,7 +114,7 @@ function isOnValue( n: EditorNode ): boolean {
 }
 
 /** The fixes of the problems of the set of an App: applied by the App package commands (the path of the problem designates the App). */
-const appFixes = ['AddPackage', 'AddPackageReference', 'RemoveTypesEntry', 'RemoveExclusion', 'Exclude'];
+const appFixes = ['AddPackage', 'MakeReference', 'OptimizeOut', 'RemoveTypesEntry', 'RemoveExclusion', 'Exclude'];
 
 /** The polling of the state while the builders check the configuration. */
 const checkPollingMs = 2000;
@@ -183,6 +190,9 @@ export class EditorPage {
     readonly selectedCandidate = signal<AppPackageCandidate | null>( null );
     readonly impact = signal<AppPackageImpact | null>( null );
     readonly impactLoading = signal( false );
+    /** The "Remove a head" dialog (shown when not null) and its impact. */
+    readonly removeDialog = signal<RemovePackageDialog | null>( null );
+    readonly removeImpact = signal<AppPackageImpact | null>( null );
     /** The entry of the "Exclude" input of the App panel. */
     readonly excludeEntry = signal( '' );
     /** The modal of a level (shown when not null). */
@@ -835,9 +845,19 @@ export class EditorPage {
         return this.runAsync( c );
     }
 
-    /** Whether a Model assembly is in the set of an App. */
-    isKept( a: EditorApp, assembly: string ): boolean {
-        return a.kept.some( k => k.toLowerCase() === assembly.toLowerCase() );
+    /** Whether a package is a head of an App (a PackageReference of its App project). */
+    isHead( a: EditorApp, packageId: string ): boolean {
+        return a.heads.some( h => h.toLowerCase() === packageId.toLowerCase() );
+    }
+
+    /** What brings a package of an App (empty for a head that no other head brings). */
+    broughtBy( a: EditorApp, packageId: string ): string[] {
+        return a.brought.find( b => b.packageId.toLowerCase() === packageId.toLowerCase() )?.broughtBy ?? [];
+    }
+
+    /** The packages that the heads of an App bring, without the heads (grayed in the panel). */
+    broughtOnly( a: EditorApp ): EditorBroughtPackage[] {
+        return a.brought.filter( b => !this.isHead( a, b.packageId ) );
     }
 
     /** The entries of the "ExcludedTypes" of an App: its packages ("*, Assembly") and its single types. */
@@ -888,7 +908,10 @@ export class EditorPage {
         if( !this.error() ) this.addDialog.set( null );
     }
 
-    /** Adds a package (or the package of a Model assembly) to an App: its "Types" and its PackageReference. */
+    /**
+     * Adds a package (or the package of a Model assembly) to an App: its PackageReference, unless the App references it
+     * already; the heads that it brings are optimized out.
+     */
     addPackageAsync( appPath: string, packageId: string ): Promise<void> {
         const c = new AddAppPackageCommand();
         c.appPath = appPath;
@@ -896,19 +919,44 @@ export class EditorPage {
         return this.runAsync( c );
     }
 
-    addPackageReferenceAsync( appPath: string, packageId: string ): Promise<void> {
-        const c = new AddAppPackageReferenceCommand();
+    /** Opens the "Remove a head" dialog of an App: what leaves its set is computed. */
+    async startRemovePackageAsync( a: EditorApp, packageId: string ): Promise<void> {
+        const d = { appPath: a.appPath, appName: a.appName, packageId };
+        this.removeImpact.set( null );
+        this.removeDialog.set( d );
+        const c = new GetAppPackageImpactQCommand();
+        c.appPath = a.appPath;
+        c.packageId = packageId;
+        c.removal = true;
+        try {
+            const impact = await this.#cris.sendOrThrowAsync( c ) as AppPackageImpact;
+            if( this.removeDialog() === d ) this.removeImpact.set( impact );
+        } catch( e ) {
+            this.error.set( String( e ) );
+        }
+    }
+
+    /** Removes the head of the "Remove a head" dialog. */
+    async removeSelectedPackageAsync(): Promise<void> {
+        const d = this.removeDialog();
+        if( !d ) return;
+        await this.removePackageAsync( d.appPath, d.packageId );
+        if( !this.error() ) this.removeDialog.set( null );
+    }
+
+    /** Removes a head of an App: the PackageReference of its App project. */
+    removePackageAsync( appPath: string, packageId: string ): Promise<void> {
+        const c = new RemoveAppPackageCommand();
         c.appPath = appPath;
         c.packageId = packageId;
         return this.runAsync( c );
     }
 
-    /** Removes an entry of the "Types" of an App (and the PackageReference of a package, unless it is kept). */
-    removePackageAsync( appPath: string, entry: string, keepReference = false ): Promise<void> {
-        const c = new RemoveAppPackageCommand();
+    /** Removes an entry of the "Types" of an App. */
+    removeTypeAsync( appPath: string, entry: string ): Promise<void> {
+        const c = new RemoveAppTypeCommand();
         c.appPath = appPath;
         c.entry = entry;
-        c.keepReference = keepReference;
         return this.runAsync( c );
     }
 
@@ -938,8 +986,9 @@ export class EditorPage {
         const arg = p.fixArgument!;
         switch( p.fix ) {
             case 'AddPackage': return this.addPackageAsync( p.path, arg );
-            case 'AddPackageReference': return this.addPackageReferenceAsync( p.path, arg );
-            case 'RemoveTypesEntry': return this.removePackageAsync( p.path, arg, true );
+            case 'MakeReference': return this.addPackageAsync( p.path, arg );
+            case 'OptimizeOut': return this.removePackageAsync( p.path, arg );
+            case 'RemoveTypesEntry': return this.removeTypeAsync( p.path, arg );
             case 'RemoveExclusion': return this.includeAgainAsync( p.path, arg );
             case 'Exclude': return this.excludeAsync( p.path, arg );
         }

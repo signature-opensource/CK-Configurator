@@ -86,8 +86,8 @@ public sealed class ClosureResult
 
 /// <summary>
 /// Computes the set of an App, as the engine computes it (<c>PackageSelection</c> of CK.TypeCache, the Liskov exclusion
-/// of the single types): from the Model assemblies of the packages that the App references, its written packages
-/// (<c>"*, Assembly"</c> in its <c>"Types"</c>), its excluded packages and its excluded single types.
+/// of the single types): from the Model assemblies of the packages that the App references (the references of its App
+/// project and what they bring), its excluded packages and its excluded single types.
 /// </summary>
 public sealed class AppSetRequest
 {
@@ -95,11 +95,6 @@ public sealed class AppSetRequest
     /// Gets the identifiers of the packages that the App references: their Model assemblies are the heads.
     /// </summary>
     public IReadOnlyList<string> References { get => field ?? []; init; }
-
-    /// <summary>
-    /// Gets the written packages (the names of their assemblies): the roots. Empty for the playground.
-    /// </summary>
-    public IReadOnlyList<string> Packages { get => field ?? []; init; }
 
     /// <summary>
     /// Gets the excluded packages (the names of their assemblies).
@@ -134,17 +129,7 @@ public sealed class AppSetResult
     public IReadOnlyList<string> Cut { get => field ?? []; init; }
 
     /// <summary>
-    /// Gets the assemblies that no written package reaches (the "top" ones). Always empty without written packages.
-    /// </summary>
-    public IReadOnlyList<string> Unreached { get => field ?? []; init; }
-
-    /// <summary>
-    /// Gets the written packages that are not assemblies of the references.
-    /// </summary>
-    public IReadOnlyList<string> UnknownPackages { get => field ?? []; init; }
-
-    /// <summary>
-    /// Gets the excluded packages that no written package brings.
+    /// Gets the excluded packages that the references don't bring.
     /// </summary>
     public IReadOnlyList<string> UnmatchedExclusions { get => field ?? []; init; }
 

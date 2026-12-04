@@ -46,18 +46,24 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
                     app.AppName = a.AppName;
                     app.ProjectFile = a.ProjectFile;
                     app.LocalProjects.AddRange( a.LocalProjects );
+                    app.Heads.AddRange( a.Heads );
+                    app.LocalHeads.AddRange( a.LocalHeads );
                     app.References.AddRange( a.References );
-                    app.Packages.AddRange( a.Packages );
-                    app.LocalPackages.AddRange( a.LocalPackages );
+                    foreach( var (package, by) in a.BroughtBy.OrderBy( kv => kv.Key, System.StringComparer.OrdinalIgnoreCase ) )
+                    {
+                        app.Brought.Add( pocos.Create<IEditorBroughtPackage>( b =>
+                        {
+                            b.PackageId = package;
+                            b.BroughtBy.AddRange( by );
+                        } ) );
+                    }
                     app.ExcludedPackages.AddRange( a.ExcludedPackages );
                     app.ExcludedTypes.AddRange( a.ExcludedTypes );
-                    app.IsRestricted = a.IsRestricted;
                     app.IsComputed = a.Result != null;
                     if( a.Result != null )
                     {
                         app.Kept.AddRange( a.Result.Kept );
                         app.Cut.AddRange( a.Result.Cut );
-                        app.Unreached.AddRange( a.Result.Unreached );
                     }
                     app.Error = a.Error;
                     app.ConfigurableTypes.AddRange( a.ConfigurableTypes );
@@ -224,13 +230,14 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     [CommandHandler]
     public async Task<IAppPackageImpact> HandleAsync( IActivityMonitor monitor, IGetAppPackageImpactQCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
     {
-        var i = await editor.GetAppPackageImpactAsync( monitor, command.AppPath, command.PackageId ).ConfigureAwait( false );
+        var i = await editor.GetAppPackageImpactAsync( monitor, command.AppPath, command.PackageId, command.Removal ).ConfigureAwait( false );
         return pocos.Create<IAppPackageImpact>( p =>
         {
             p.PackageId = i.PackageId;
             p.AddsReference = i.AddsReference;
-            p.NewEntries.AddRange( i.NewEntries );
+            p.OptimizedOut.AddRange( i.OptimizedOut );
             p.NewPackages.AddRange( i.NewPackages );
+            p.LeavingPackages.AddRange( i.LeavingPackages );
             p.OptOutComponents.AddRange( i.OptOutComponents );
             p.Problems.AddRange( i.Problems );
         } );
@@ -244,18 +251,18 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
         => ToState( pocos, await editor.AddAppPackageAsync( monitor, command.Deployment, command.AppPath, command.PackageId ).ConfigureAwait( false ) );
 
     /// <summary>
-    /// Adds a PackageReference to the project of an App.
+    /// Removes a head of an App (a PackageReference of its App project).
     /// </summary>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IAddAppPackageReferenceCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.AddAppPackageReferenceAsync( monitor, command.Deployment, command.AppPath, command.PackageId ).ConfigureAwait( false ) );
+    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IRemoveAppPackageCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => ToState( pocos, await editor.RemoveAppPackageAsync( monitor, command.Deployment, command.AppPath, command.PackageId ).ConfigureAwait( false ) );
 
     /// <summary>
     /// Removes an entry of the "Types" of an App.
     /// </summary>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IRemoveAppPackageCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.RemoveAppPackageAsync( monitor, command.Deployment, command.AppPath, command.Entry, command.KeepReference ).ConfigureAwait( false ) );
+    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IRemoveAppTypeCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => ToState( pocos, await editor.RemoveAppTypeAsync( monitor, command.Deployment, command.AppPath, command.Entry ).ConfigureAwait( false ) );
 
     /// <summary>
     /// Excludes a package or a type from an App.

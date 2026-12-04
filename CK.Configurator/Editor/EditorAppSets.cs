@@ -14,10 +14,11 @@ namespace CK.Configurator;
 /// The set of an App in the editor: what its central configuration and its App project say, and the set that the worker
 /// of the catalog computes from them (<see cref="AppSetRequest"/>).
 /// <para>
-/// The references of an App are the catalog packages of the <c>PackageReference</c>s of its App project and of the local
-/// projects that it references (<c>ProjectReference</c>, followed), and their dependencies that are catalog packages:
-/// what NuGet restores in its bin, that the engine sees. Its local code (the App project and its local projects) is not
-/// in the catalog: it is opaque, what it brings is known by the build only.
+/// The packages of an App are the references of its App project: its heads (its <c>PackageReference</c>s and the local
+/// projects of its <c>ProjectReference</c>s) and what they bring. Its references are the catalog packages of the
+/// <c>PackageReference</c>s of its App project and of its local projects (followed), and their dependencies that are
+/// catalog packages: what NuGet restores in its bin, that the engine sees. Its local code (the App project and its local
+/// projects) is not in the catalog: it is opaque, what it brings is known by the build only.
 /// </para>
 /// </summary>
 public sealed class EditorAppSet
@@ -26,9 +27,11 @@ public sealed class EditorAppSet
                            string appName,
                            string? projectFile,
                            IReadOnlyList<string> localProjects,
+                           IReadOnlyList<string> heads,
+                           IReadOnlyList<string> localHeads,
                            IReadOnlyList<string> references,
-                           IReadOnlyList<string> packages,
-                           IReadOnlyList<string> localPackages,
+                           IReadOnlyDictionary<string, IReadOnlyList<string>> broughtBy,
+                           IReadOnlyList<string> writtenPackages,
                            IReadOnlyList<string> excludedPackages,
                            IReadOnlyList<string> excludedTypes )
     {
@@ -36,13 +39,15 @@ public sealed class EditorAppSet
         AppName = appName;
         ProjectFile = projectFile;
         LocalProjects = localProjects;
+        Heads = heads;
+        LocalHeads = localHeads;
         References = references;
-        Packages = packages;
-        LocalPackages = localPackages;
+        BroughtBy = broughtBy;
+        WrittenPackages = writtenPackages;
         ExcludedPackages = excludedPackages;
         ExcludedTypes = excludedTypes;
         Key = string.Join( '|', [appPath, projectFile,
-                                 string.Join( ',', references ), string.Join( ',', packages ),
+                                 string.Join( ',', references ),
                                  string.Join( ',', excludedPackages ), string.Join( ',', excludedTypes )] );
     }
 
@@ -67,21 +72,37 @@ public sealed class EditorAppSet
     public IReadOnlyList<string> LocalProjects { get; }
 
     /// <summary>
+    /// Gets the heads of the App: the <c>PackageReference</c>s of its App project (as written).
+    /// </summary>
+    public IReadOnlyList<string> Heads { get; }
+
+    /// <summary>
+    /// Gets the local heads of the App: the assembly names of the local projects that its App project references.
+    /// </summary>
+    public IReadOnlyList<string> LocalHeads { get; }
+
+    /// <summary>
     /// Gets the catalog packages that the App references (its project and its local projects) and their dependencies
     /// that are catalog packages.
     /// </summary>
     public IReadOnlyList<string> References { get; }
 
     /// <summary>
-    /// Gets the written packages that are not local projects (the assembly names of the <c>"*, Assembly"</c> of the
-    /// <c>"Types"</c>): the roots sent to the worker.
+    /// Gets the catalog packages that a head brings (a package of the closure of another head, or of the references of
+    /// a local head), with the heads that bring them. A head in it is redundant: it can be optimized out.
     /// </summary>
-    public IReadOnlyList<string> Packages { get; }
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> BroughtBy { get; }
 
     /// <summary>
-    /// Gets the written packages that are local projects: opaque roots.
+    /// Gets the heads that another head brings: their <c>PackageReference</c> can be optimized out (the set is the same).
     /// </summary>
-    public IReadOnlyList<string> LocalPackages { get; }
+    public IEnumerable<string> RedundantHeads => Heads.Where( BroughtBy.ContainsKey );
+
+    /// <summary>
+    /// Gets the packages written in the <c>"Types"</c> (the assembly names of the <c>"*, Assembly"</c>): an error, the
+    /// packages of an App are the references of its App project.
+    /// </summary>
+    public IReadOnlyList<string> WrittenPackages { get; }
 
     /// <summary>
     /// Gets the excluded packages.
@@ -92,11 +113,6 @@ public sealed class EditorAppSet
     /// Gets the excluded single types (their names as written).
     /// </summary>
     public IReadOnlyList<string> ExcludedTypes { get; }
-
-    /// <summary>
-    /// Gets whether the App writes packages: its set is restricted to them (otherwise, every Model of its references).
-    /// </summary>
-    public bool IsRestricted => Packages.Count > 0 || LocalPackages.Count > 0;
 
     /// <summary>
     /// Gets the set computed by the worker, null when it is not computed (no catalog, or the worker failed).
@@ -228,7 +244,6 @@ sealed class EditorAppSets
                     (set.Result, set.Error) = await ComputeAsync( monitor, opened, new AppSetRequest
                     {
                         References = set.References,
-                        Packages = set.Packages,
                         ExcludedPackages = set.ExcludedPackages,
                         ExcludedTypes = set.ExcludedTypes
                     } ).ConfigureAwait( false );
@@ -276,20 +291,50 @@ sealed class EditorAppSets
         return result;
     }
 
-    // The references of an App are what its bin holds: the catalog packages of its PackageReferences (and of its local
-    // projects) and their dependencies, as NuGet restores them (the engine sees the bin).
+    // The heads of an App are the references of its App project: its PackageReferences and its local projects
+    // (ProjectReference). Its references are what its bin holds: the catalog packages of its PackageReferences and of its
+    // local projects (followed) and their dependencies, as NuGet restores them (the engine sees the bin).
     internal static EditorAppSet Read( CentralApp app, IReadOnlyDictionary<string, IReadOnlyList<string>> catalogPackages, Func<string, string?> readText )
     {
         var projectFile = FindProjectFile( app.AppProjectFolder, readText );
         var localProjects = new List<string>();
+        var heads = new List<string>();
+        var localHeads = new List<string>();
         var references = new SortedSet<string>( StringComparer.OrdinalIgnoreCase );
-        if( projectFile != null ) ReadProject( projectFile, readText, new HashSet<string>( StringComparer.OrdinalIgnoreCase ), localProjects, references );
-        var packages = new List<string>();
-        var localPackages = new List<string>();
+        var broughtBy = new Dictionary<string, List<string>>( StringComparer.OrdinalIgnoreCase );
+        if( projectFile != null && ReadProjectFile( projectFile, readText ) is { } appProject )
+        {
+            localProjects.Add( appProject.AssemblyName );
+            heads.AddRange( appProject.PackageReferences );
+            references.UnionWith( appProject.PackageReferences );
+            foreach( var h in appProject.PackageReferences )
+            {
+                foreach( var p in CloseReferences( [h], catalogPackages ) )
+                {
+                    if( !p.Equals( h, StringComparison.OrdinalIgnoreCase ) ) AddBringer( p, h );
+                }
+            }
+            // Each local head is read with the local projects that it references (what it brings).
+            foreach( var local in appProject.ProjectReferences )
+            {
+                var visited = new HashSet<string>( StringComparer.OrdinalIgnoreCase ) { Path.GetFullPath( projectFile ) };
+                var names = new List<string>();
+                var localReferences = new SortedSet<string>( StringComparer.OrdinalIgnoreCase );
+                ReadLocalProject( local, readText, visited, names, localReferences );
+                var head = names.Count > 0 ? names[0] : Path.GetFileNameWithoutExtension( local );
+                localHeads.Add( head );
+                foreach( var n in names )
+                {
+                    if( !localProjects.Contains( n, StringComparer.OrdinalIgnoreCase ) ) localProjects.Add( n );
+                }
+                references.UnionWith( localReferences );
+                foreach( var p in CloseReferences( localReferences, catalogPackages ) ) AddBringer( p, head );
+            }
+        }
+        var writtenPackages = new List<string>();
         foreach( var p in ReadEntries( app.Configuration, "Types" ) )
         {
-            if( !TypeNamePattern.TryGetPackageName( p, out var name, out _ ) || name == null ) continue;
-            (localProjects.Contains( name, StringComparer.OrdinalIgnoreCase ) ? localPackages : packages).Add( name );
+            if( TypeNamePattern.TryGetPackageName( p, out var name, out _ ) && name != null ) writtenPackages.Add( name );
         }
         var excludedPackages = new List<string>();
         var excludedTypes = new List<string>();
@@ -309,16 +354,24 @@ sealed class EditorAppSets
                                  app.Name,
                                  projectFile,
                                  localProjects,
+                                 heads,
+                                 localHeads,
                                  CloseReferences( references, catalogPackages ),
-                                 packages,
-                                 localPackages,
+                                 broughtBy.ToDictionary( kv => kv.Key, kv => (IReadOnlyList<string>)kv.Value, StringComparer.OrdinalIgnoreCase ),
+                                 writtenPackages,
                                  excludedPackages,
                                  excludedTypes );
+
+        void AddBringer( string package, string head )
+        {
+            if( !broughtBy.TryGetValue( package, out var list ) ) broughtBy.Add( package, list = [] );
+            if( !list.Contains( head, StringComparer.OrdinalIgnoreCase ) ) list.Add( head );
+        }
     }
 
     // The catalog packages of the direct references and their dependencies that are catalog packages (a package outside
     // the catalog is not followed: its dependencies are unknown).
-    static List<string> CloseReferences( IEnumerable<string> direct, IReadOnlyDictionary<string, IReadOnlyList<string>> catalogPackages )
+    internal static List<string> CloseReferences( IEnumerable<string> direct, IReadOnlyDictionary<string, IReadOnlyList<string>> catalogPackages )
     {
         var closed = new SortedSet<string>( StringComparer.OrdinalIgnoreCase );
         var todo = new Stack<string>( direct.Where( catalogPackages.ContainsKey ) );
@@ -356,16 +409,13 @@ sealed class EditorAppSets
         return all.Length == 1 ? all[0] : null;
     }
 
-    // Reads the package references of a project and of the local projects that it references.
-    static void ReadProject( string projectFile,
-                             Func<string, string?> readText,
-                             HashSet<string> visited,
-                             List<string> localProjects,
-                             SortedSet<string> references )
+    // What a project file says: its assembly name, its PackageReferences and the full paths of its ProjectReferences.
+    sealed record ProjectRead( string AssemblyName, List<string> PackageReferences, List<string> ProjectReferences );
+
+    static ProjectRead? ReadProjectFile( string projectFile, Func<string, string?> readText )
     {
-        if( !visited.Add( Path.GetFullPath( projectFile ) ) ) return;
         var text = readText( projectFile );
-        if( text == null ) return;
+        if( text == null ) return null;
         XDocument doc;
         try
         {
@@ -373,23 +423,39 @@ sealed class EditorAppSets
         }
         catch( System.Xml.XmlException )
         {
-            return;
+            return null;
         }
         var assemblyName = doc.Descendants( "AssemblyName" ).Select( e => e.Value.Trim() ).FirstOrDefault( v => v.Length > 0 )
                            ?? Path.GetFileNameWithoutExtension( projectFile );
-        localProjects.Add( assemblyName );
+        var packages = new List<string>();
         foreach( var p in doc.Descendants( "PackageReference" ) )
         {
-            if( (string?)p.Attribute( "Include" ) is string id && id.Length > 0 ) references.Add( id );
+            if( (string?)p.Attribute( "Include" ) is string id && id.Length > 0 && !packages.Contains( id, StringComparer.OrdinalIgnoreCase ) ) packages.Add( id );
         }
         var dir = Path.GetDirectoryName( projectFile )!;
+        var projects = new List<string>();
         foreach( var p in doc.Descendants( "ProjectReference" ) )
         {
             if( (string?)p.Attribute( "Include" ) is string path && path.Length > 0 )
             {
-                ReadProject( Path.GetFullPath( Path.Combine( dir, path.Replace( '\\', Path.DirectorySeparatorChar ) ) ), readText, visited, localProjects, references );
+                projects.Add( Path.GetFullPath( Path.Combine( dir, path.Replace( '\\', Path.DirectorySeparatorChar ) ) ) );
             }
         }
+        return new ProjectRead( assemblyName, packages, projects );
+    }
+
+    // Reads the package references of a local project and of the local projects that it references.
+    static void ReadLocalProject( string projectFile,
+                                  Func<string, string?> readText,
+                                  HashSet<string> visited,
+                                  List<string> localProjects,
+                                  SortedSet<string> references )
+    {
+        if( !visited.Add( Path.GetFullPath( projectFile ) ) ) return;
+        if( ReadProjectFile( projectFile, readText ) is not { } project ) return;
+        localProjects.Add( project.AssemblyName );
+        references.UnionWith( project.PackageReferences );
+        foreach( var p in project.ProjectReferences ) ReadLocalProject( p, readText, visited, localProjects, references );
     }
 
     /// <summary>
@@ -442,13 +508,31 @@ sealed class EditorAppSets
             problems.Add( new EditorProblemData( appPath, "Info", $"The project of the App '{set.AppName}' is not found: its references are unknown, its set is not computed." ) );
             return;
         }
-        // A package both added and excluded (the engine refuses it).
-        foreach( var p in set.ExcludedPackages.Where( e => set.Packages.Contains( e, StringComparer.OrdinalIgnoreCase )
-                                                           || set.LocalPackages.Contains( e, StringComparer.OrdinalIgnoreCase ) ) )
+        // A package in the "Types" (the build refuses it): the packages of an App are the references of its App project.
+        foreach( var p in set.WrittenPackages )
         {
-            problems.Add( new EditorProblemData( excludedPath, "Error",
-                                                 $"The package '*, {p}' is both added and excluded: remove it from the \"Types\".",
-                                                 Fix: EditorProblemData.RemoveTypesEntryFix, FixArgument: $"*, {p}" ) );
+            var message = $"'*, {p}' is a package: the packages of an App are the references of its App project, its \"Types\" has single types only.";
+            if( set.LocalProjects.Contains( p, StringComparer.OrdinalIgnoreCase ) )
+            {
+                problems.Add( new EditorProblemData( typesPath, "Error", $"{message} '{p}' is its local code: remove the entry.",
+                                                     Fix: EditorProblemData.RemoveTypesEntryFix, FixArgument: $"*, {p}" ) );
+            }
+            else if( packageOfAssembly.TryGetValue( p, out var packageId ) )
+            {
+                problems.Add( new EditorProblemData( typesPath, "Error", $"{message} Make '{packageId}' a reference of the App project.",
+                                                     Fix: EditorProblemData.MakeReferenceFix, FixArgument: packageId ) );
+            }
+            else
+            {
+                problems.Add( new EditorProblemData( typesPath, "Error", $"{message} No package of the catalog has the assembly '{p}'." ) );
+            }
+        }
+        // A PackageReference that another head brings: optimized out, the set is the same (never silently).
+        foreach( var h in set.RedundantHeads )
+        {
+            problems.Add( new EditorProblemData( appPath, "Info",
+                                                 $"The PackageReference '{h}' of the App project is brought by {Names( set.BroughtBy[h] )}: it can be optimized out (the set is the same; the package then comes at the version that they require).",
+                                                 Fix: EditorProblemData.OptimizeOutFix, FixArgument: h ) );
         }
         if( set.Error != null )
         {
@@ -457,24 +541,10 @@ sealed class EditorAppSets
         }
         var r = set.Result;
         if( r == null ) return;
-        foreach( var p in r.UnknownPackages )
-        {
-            if( packageOfAssembly.TryGetValue( p, out var packageId ) )
-            {
-                problems.Add( new EditorProblemData( typesPath, "Error",
-                                                     $"The package '*, {p}' is not referenced by the App project: add its PackageReference ('{packageId}').",
-                                                     Fix: EditorProblemData.AddPackageReferenceFix, FixArgument: packageId ) );
-            }
-            else
-            {
-                problems.Add( new EditorProblemData( typesPath, "Error",
-                                                     $"The package '*, {p}' is not referenced by the App project, and no package of the catalog has the assembly '{p}'." ) );
-            }
-        }
         foreach( var p in r.UnmatchedExclusions )
         {
             problems.Add( new EditorProblemData( excludedPath, "Warning",
-                                                 $"The excluded package '*, {p}' is not brought by the packages of the App: the exclusion matches nothing, remove it.",
+                                                 $"The excluded package '*, {p}' is not a package of the App: the exclusion matches nothing, remove it.",
                                                  Fix: EditorProblemData.RemoveExclusionFix, FixArgument: $"*, {p}" ) );
         }
         foreach( var t in r.UnmatchedExcludedTypes )
@@ -482,13 +552,6 @@ sealed class EditorAppSets
             problems.Add( new EditorProblemData( excludedPath, "Warning",
                                                  $"The excluded type '{t}' excludes no type of the set of the App: remove it.",
                                                  Fix: EditorProblemData.RemoveExclusionFix, FixArgument: t ) );
-        }
-        foreach( var a in r.Unreached )
-        {
-            var packageId = packageOfAssembly.GetValueOrDefault( a, a );
-            problems.Add( new EditorProblemData( typesPath, "Info",
-                                                 $"The App references '{a}' but no package of its \"Types\" brings it: it is out of the set, unless the code of the App uses it (the build tells).",
-                                                 Fix: EditorProblemData.AddPackageFix, FixArgument: packageId ) );
         }
         foreach( var b in r.BrokenRequirements )
         {
@@ -508,7 +571,6 @@ sealed class EditorAppSets
     {
         var prefix = set.AppPath + ":";
         var kept = new HashSet<string>( r.Kept, StringComparer.OrdinalIgnoreCase );
-        var models = new HashSet<string>( r.Models, StringComparer.OrdinalIgnoreCase );
         var cut = new HashSet<string>( r.Cut, StringComparer.OrdinalIgnoreCase );
         foreach( var n in nodes )
         {
@@ -534,12 +596,6 @@ sealed class EditorAppSets
                 problems.Add( new EditorProblemData( n.Path, "Warning",
                                                      $"'{n.TypeName}' is not in the set of the App '{set.AppName}': its package '{a}' is cut by an exclusion." ) );
             }
-            else if( assemblies.Any( models.Contains ) )
-            {
-                problems.Add( new EditorProblemData( n.Path, "Info",
-                                                     $"'{n.TypeName}' is not in the set of the App '{set.AppName}' unless its code uses it: no package of its \"Types\" brings '{a}'.",
-                                                     Fix: EditorProblemData.AddPackageFix, FixArgument: packageId ) );
-            }
             else
             {
                 problems.Add( new EditorProblemData( n.Path, "Warning",
@@ -547,6 +603,13 @@ sealed class EditorAppSets
                                                      Fix: EditorProblemData.AddPackageFix, FixArgument: packageId ) );
             }
         }
+    }
+
+    // At most 3 quoted names, then how many more.
+    internal static string Names( IReadOnlyList<string> names )
+    {
+        var shown = string.Join( ", ", names.Take( 3 ).Select( n => $"'{n}'" ) );
+        return names.Count > 3 ? $"{shown} and {names.Count - 3} more" : shown;
     }
 
     // The path of a node as the document writes it (the configuration paths are case insensitive).

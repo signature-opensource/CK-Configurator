@@ -49,8 +49,8 @@ the `TypeName` that the catalog gives them, their `Origin` in the view of a depl
 central view), its problems
 (`IEditorProblem`: the "Static" checks once the catalog is opened, a modeled section checked against its schema included, the "Build" ones of the check by the builders, and
 the `Fix` that the editor offers: "WriteHere" for an inherited value per deployment, its value written by an
-`ISetValueCommand`; the fixes of the set of an App, with their `FixArgument`: "AddPackage", "AddPackageReference",
-"RemoveTypesEntry", "RemoveExclusion", "Exclude", applied by the App package commands below with the `Path` of the
+`ISetValueCommand`; the fixes of the set of an App, with their `FixArgument`: "AddPackage", "MakeReference",
+"OptimizeOut", "RemoveTypesEntry", "RemoveExclusion", "Exclude", applied by the App package commands below with the `Path` of the
 problem as their `AppPath`) and
 the status of that check (`CheckStatus`, `CheckIsStale`), the values that the absent keys of the modeled sections take
 from a `Defaults` level (`IEditorDefaultedValue`: path, value, the property that gives it), and the sets of the Apps of
@@ -70,13 +70,13 @@ configurable types of the set and the excluded ones with the entry that excludes
 | `IUnlockPropertyCommand` (`Path`) | Removes the literal pattern of a `"$LOCK"` that names the property. |
 | `IRemoveLockEntryCommand` (`ObjectPath`, `Pattern`) | Removes an entry of the `"$LOCK"` of an object, even one that names no property. |
 | `IMakeSecretCommand` (`Path`, `Name`, `IsOptional`, `Overwrite`, `KeepAsDevDefault`) | Makes a value a secret: its handle in the configuration; in the central one, the value moves to `#Dev/Secrets.json`, or stays as the development default of the handle (`"$DEV_DEFAULT"`). |
-| `IAddAppPackageCommand` (`AppPath`, `PackageId`) | Adds a package to an App: `"*, Assembly"` in its `"Types"` (an App that writes no package gets none), its `PackageReference` in the App project when the App doesn't reference it. Fix "AddPackage". |
-| `IAddAppPackageReferenceCommand` (`AppPath`, `PackageId`) | Adds the `PackageReference` of a package to the App project. Fix "AddPackageReference". |
-| `IRemoveAppPackageCommand` (`AppPath`, `Entry`, `KeepReference`) | Removes an entry of the `"Types"` of an App, and the `PackageReference` of a package unless it is kept. Fix "RemoveTypesEntry" (the reference kept). |
+| `IAddAppPackageCommand` (`AppPath`, `PackageId`) | Adds a package to an App: the packages of an App are the references of its App project. Nothing is written there when the App references it already; otherwise its `PackageReference`, and the heads that it brings are optimized out. Its exclusions and its entries in the `"Types"` are removed. Fixes "AddPackage" and "MakeReference". |
+| `IRemoveAppPackageCommand` (`AppPath`, `PackageId`) | Removes a head of an App: the `PackageReference` of its App project. Fix "OptimizeOut". |
+| `IRemoveAppTypeCommand` (`AppPath`, `Entry`) | Removes an entry of the `"Types"` of an App. Fix "RemoveTypesEntry". |
 | `IExcludeAppPackageCommand` (`AppPath`, `Entry`) | Excludes a package (`"*, Assembly"`) or a single type: an entry of the `"ExcludedTypes"`. Fix "Exclude". |
 | `IIncludeAgainCommand` (`AppPath`, `Entry`) | Removes an entry of the `"ExcludedTypes"`. Fix "RemoveExclusion". |
 | `IGetAppPackageCandidatesQCommand` (`AppPath`) | The packages that can be added to an App, ranked (`IAppPackageCandidate`: the packages of a configurable singleton or real object, then the ones whose requirements are in the set, partly, the others). |
-| `IGetAppPackageImpactQCommand` (`AppPath`, `PackageId`) | What adding a package brings, before adding it (`IAppPackageImpact`: its `PackageReference`, the `"Types"` entries, the packages that enter the set, the opt-out party components that come on, the new problems). |
+| `IGetAppPackageImpactQCommand` (`AppPath`, `PackageId`, `Removal`) | What adding a package brings, or what removing a head takes away, before doing it (`IAppPackageImpact`: its `PackageReference`, the heads optimized out, the packages that enter or leave the set, the opt-out party components that come on, the new problems). |
 | `ICreateDeploymentCommand` (`Name`, `Base`, `WriteValuesPerDeployment`) | Creates a deployment ("#Staging", "Paris/Shop/#Production"), written at the next save, optionally with the values per deployment that it would inherit. |
 | `ISetCatalogSourceCommand` (`World`, `Version`) | Writes the `"$configurator"` root key: the catalog that types and checks the documents once it is opened (`IOpenCatalogCommand`). |
 | `IUndoCommand`, `IRedoCommand` | Undo and redo the edits, in any document: the state is the view of the changed one. |

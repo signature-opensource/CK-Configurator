@@ -210,21 +210,13 @@ public class CatalogTests
         (await server.GetClosureAsync( TestHelper.Monitor, [], ["CK.AppIdentity.TransportLayer"] )).ShouldBeEmpty();
         server.IsRunning.ShouldBeTrue();
 
-        // The set of an App: without written package, every Model of the references is in (the playground).
+        // The set of an App: every Model of its references is in.
         string[] references = ["CK.AppIdentity.HttpEndpoint", "CK.AppIdentity.TransportLayer"];
         var all = (await server.GetAppSetAsync( TestHelper.Monitor, new AppSetRequest { References = references } )).ShouldNotBeNull();
         all.Kept.ShouldContain( "CK.AppIdentity.HttpEndpoint" );
+        all.Kept.ShouldContain( "CK.AppIdentity.TransportLayer" );
         all.Kept.ShouldContain( "CK.AspNet" );
-        all.Unreached.ShouldBeEmpty();
         all.Models.ShouldBe( all.Kept );
-        // A written package restricts the set: the referenced packages that it doesn't bring are out (the top ones listed).
-        var transportOnly = (await server.GetAppSetAsync( TestHelper.Monitor, new AppSetRequest { References = references, Packages = ["CK.AppIdentity.TransportLayer"] } ))
-                                .ShouldNotBeNull();
-        transportOnly.Kept.ShouldContain( "CK.AppIdentity.TransportLayer" );
-        transportOnly.Kept.ShouldContain( "CK.AppIdentity" );
-        transportOnly.Kept.ShouldNotContain( "CK.AppIdentity.HttpEndpoint" );
-        transportOnly.Kept.ShouldNotContain( "CK.AspNet" );
-        transportOnly.Unreached.ShouldBe( ["CK.AppIdentity.HttpEndpoint"] );
         // An excluded package is cut; the exclusions that match nothing are reported.
         var excluded = (await server.GetAppSetAsync( TestHelper.Monitor, new AppSetRequest
         {

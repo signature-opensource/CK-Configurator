@@ -46,29 +46,39 @@ public class EditorAppSetsTests
 
     static EditorNodeData Feature( string name, string? value = null ) => new( $"{_app}:AppIdentity:Local:{name}", name, 4, value == null ? "Object" : "Boolean", value, null, "PartyFeature", name );
 
+    static EditorAppSet Set( IReadOnlyList<string> localProjects,
+                             IReadOnlyList<string> heads,
+                             IReadOnlyList<string> references,
+                             IReadOnlyDictionary<string, IReadOnlyList<string>>? broughtBy = null,
+                             IReadOnlyList<string>? writtenPackages = null,
+                             IReadOnlyList<string>? excludedPackages = null,
+                             IReadOnlyList<string>? excludedTypes = null,
+                             IReadOnlyList<string>? localHeads = null )
+        => new( _app, "$A", "A.App.csproj", localProjects, heads, localHeads ?? [], references,
+                broughtBy ?? new Dictionary<string, IReadOnlyList<string>>(), writtenPackages ?? [], excludedPackages ?? [], excludedTypes ?? [] );
+
     [Test]
     public void the_packages_of_an_App_and_the_sections_of_its_types_are_checked()
     {
-        // The App writes CK.Mail; it references Audit and Zone too; it excludes Zone (that Mail requires); Far is not referenced.
-        var set = new EditorAppSet( _app, "$A", "A.App.csproj", ["A.App"],
-                                    references: ["CK.Audit", "CK.Mail", "CK.Twice", "CK.Zone"],
-                                    packages: ["CK.Mail", "CK.Ghost", "CK.Twice"],
-                                    localPackages: [],
-                                    excludedPackages: ["CK.Zone", "CK.Nope", "CK.Twice"],
-                                    excludedTypes: ["No.Such, Nowhere"] )
+        // The App project references Mail, Twice and Zone (that Mail brings: redundant); "Types" writes packages (an
+        // error); it excludes Zone (that Mail requires) and Twice; Audit and Far are not referenced.
+        var set = Set( ["A.App"],
+                       heads: ["CK.Mail", "CK.Twice", "CK.Zone"],
+                       references: ["CK.Mail", "CK.Twice", "CK.Zone"],
+                       broughtBy: new Dictionary<string, IReadOnlyList<string>> { ["CK.Zone"] = ["CK.Mail"] },
+                       writtenPackages: ["CK.Mail", "CK.Ghost", "A.App"],
+                       excludedPackages: ["CK.Zone", "CK.Nope", "CK.Twice"],
+                       excludedTypes: ["No.Such, Nowhere"] );
+        set.Result = new AppSetResult
         {
-            Result = new AppSetResult
-            {
-                Models = ["CK.Audit", "CK.Mail", "CK.Twice", "CK.Zone"],
-                Kept = ["CK.Mail"],
-                Cut = ["CK.Twice", "CK.Zone"],
-                Unreached = ["CK.Audit"],
-                UnknownPackages = ["CK.Ghost"],
-                UnmatchedExclusions = ["CK.Nope"],
-                UnmatchedExcludedTypes = ["No.Such, Nowhere"],
-                BrokenRequirements = [new BrokenRequirement { Type = "Sample.Mail", Relation = "Requires", Target = "Sample.Zone", ExcludedBy = "*, CK.Zone" }]
-            }
+            Models = ["CK.Mail", "CK.Twice", "CK.Zone"],
+            Kept = ["CK.Mail"],
+            Cut = ["CK.Twice", "CK.Zone"],
+            UnmatchedExclusions = ["CK.Nope"],
+            UnmatchedExcludedTypes = ["No.Such, Nowhere"],
+            BrokenRequirements = [new BrokenRequirement { Type = "Sample.Mail", Relation = "Requires", Target = "Sample.Zone", ExcludedBy = "*, CK.Zone" }]
         };
+        set.RedundantHeads.ShouldBe( ["CK.Zone"] );
         EditorNodeData[] nodes =
         [
             new( $"{_app}:Types", "Types", 3, "Array", "[]", null ),
@@ -86,23 +96,27 @@ public class EditorAppSetsTests
 
         var types = $"{_app}:Types";
         var excluded = $"{_app}:ExcludedTypes";
-        problems.ShouldContain( p => p.Path == excluded && p.Severity == "Error" && p.Message.Contains( "'*, CK.Twice' is both added and excluded" )
-                                     && p.Fix == EditorProblemData.RemoveTypesEntryFix && p.FixArgument == "*, CK.Twice" );
-        problems.ShouldContain( p => p.Path == types && p.Severity == "Error" && p.Message.Contains( "'*, CK.Ghost' is not referenced" ) && p.Fix == null );
+        // A package in the "Types": a reference of the App project, a local project, or unknown.
+        problems.ShouldContain( p => p.Path == types && p.Severity == "Error" && p.Message.Contains( "'*, CK.Mail' is a package" )
+                                     && p.Fix == EditorProblemData.MakeReferenceFix && p.FixArgument == "CK.Mail" );
+        problems.ShouldContain( p => p.Path == types && p.Severity == "Error" && p.Message.Contains( "'*, A.App' is a package" )
+                                     && p.Fix == EditorProblemData.RemoveTypesEntryFix && p.FixArgument == "*, A.App" );
+        problems.ShouldContain( p => p.Path == types && p.Severity == "Error" && p.Message.Contains( "'*, CK.Ghost' is a package" ) && p.Fix == null );
+        // A redundant reference: never silent.
+        problems.ShouldContain( p => p.Path == _app && p.Severity == "Info" && p.Message.Contains( "'CK.Zone' of the App project is brought by 'CK.Mail'" )
+                                     && p.Fix == EditorProblemData.OptimizeOutFix && p.FixArgument == "CK.Zone" );
         problems.ShouldContain( p => p.Path == excluded && p.Severity == "Warning" && p.Fix == EditorProblemData.RemoveExclusionFix && p.FixArgument == "*, CK.Nope" );
         problems.ShouldContain( p => p.Path == excluded && p.Severity == "Warning" && p.Fix == EditorProblemData.RemoveExclusionFix && p.FixArgument == "No.Such, Nowhere" );
-        problems.ShouldContain( p => p.Path == types && p.Severity == "Info" && p.Message.Contains( "references 'CK.Audit'" )
-                                     && p.Fix == EditorProblemData.AddPackageFix && p.FixArgument == "CK.Audit" );
         problems.ShouldContain( p => p.Path == excluded && p.Severity == "Error" && p.Message.Contains( "'Sample.Mail' of the set requires 'Sample.Zone'" )
                                      && p.Fix == EditorProblemData.ExcludeFix && p.FixArgument == "Sample.Mail, CK.Mail" );
-        // The sections: Mail is in the set; Audit is referenced but not written (Info); Zone is cut; Far is not referenced.
+        // The sections: Mail is in the set; Zone is cut; Audit and Far are not referenced.
         problems.ShouldNotContain( p => p.Path.EndsWith( ":Mail" ) );
-        problems.ShouldContain( p => p.Path.EndsWith( "Local:Audit" ) && p.Severity == "Info" && p.Fix == EditorProblemData.AddPackageFix && p.FixArgument == "CK.Audit" );
+        problems.ShouldContain( p => p.Path.EndsWith( "Local:Audit" ) && p.Severity == "Warning" && p.Fix == EditorProblemData.AddPackageFix && p.FixArgument == "CK.Audit" );
         problems.ShouldContain( p => p.Path.EndsWith( "Local:Zone" ) && p.Severity == "Warning" && p.Message.Contains( "cut by an exclusion" ) && p.Fix == null );
         problems.ShouldContain( p => p.Path.EndsWith( "Local:Far" ) && p.Severity == "Warning" && p.Message.Contains( "doesn't reference its package 'CK.Far'" )
                                      && p.Fix == EditorProblemData.AddPackageFix && p.FixArgument == "CK.Far" );
         problems.ShouldNotContain( p => p.Path.EndsWith( "R:Far" ) );
-        problems.Count.ShouldBe( 9 );
+        problems.Count.ShouldBe( 10 );
 
         // A deployment doesn't write "Types": only the sections are checked.
         problems.Clear();
@@ -113,15 +127,12 @@ public class EditorAppSetsTests
     [Test]
     public void the_configurable_types_of_a_set_and_the_excluded_ones()
     {
-        var set = new EditorAppSet( _app, "$A", "A.App.csproj", ["A.App"],
-                                    references: ["CK.Audit", "CK.Mail", "CK.Twice", "CK.Zone"],
-                                    packages: ["CK.Mail"],
-                                    localPackages: [],
-                                    excludedPackages: ["CK.Zone"],
-                                    excludedTypes: ["Sample.Audit, CK.Audit", "Sample.Audit, CK.Audit"] )
-        {
-            Result = new AppSetResult { Models = ["CK.Audit", "CK.Mail", "CK.Twice", "CK.Zone"], Kept = ["CK.Audit", "CK.Mail"], Cut = ["CK.Twice", "CK.Zone"] }
-        };
+        var set = Set( ["A.App"],
+                       heads: ["CK.Audit", "CK.Mail", "CK.Twice", "CK.Zone"],
+                       references: ["CK.Audit", "CK.Mail", "CK.Twice", "CK.Zone"],
+                       excludedPackages: ["CK.Zone"],
+                       excludedTypes: ["Sample.Audit, CK.Audit", "Sample.Audit, CK.Audit"] );
+        set.Result = new AppSetResult { Models = ["CK.Audit", "CK.Mail", "CK.Twice", "CK.Zone"], Kept = ["CK.Audit", "CK.Mail"], Cut = ["CK.Twice", "CK.Zone"] };
         set.ComputeTypes( _catalog );
         set.ConfigurableTypes.ShouldBe( ["Sample.Mail"] );
         // A single type, an excluded package, a package cut by another exclusion (no entry); Far is not referenced.
@@ -133,20 +144,16 @@ public class EditorAppSetsTests
     [Test]
     public void the_local_code_of_an_App_is_opaque()
     {
-        // The App writes only its local project and references Mail: Mail is out of nothing, the section of a type of the local code is fine.
-        var set = new EditorAppSet( _app, "$A", "A.App.csproj", ["A.App", "CK.Far"],
-                                    references: ["CK.Mail"], packages: [], localPackages: ["A.App"], excludedPackages: [], excludedTypes: [] )
-        {
-            Result = new AppSetResult { Models = ["CK.Mail"], Kept = ["CK.Mail"] }
-        };
-        set.IsRestricted.ShouldBeTrue();
+        // The section of a type of the local code is fine.
+        var set = Set( ["A.App", "CK.Far"], heads: ["CK.Mail"], references: ["CK.Mail"], localHeads: ["CK.Far"] );
+        set.Result = new AppSetResult { Models = ["CK.Mail"], Kept = ["CK.Mail"] };
         var problems = new List<EditorProblemData>();
         EditorAppSets.Check( [set], [Feature( "Mail" ), Feature( "Far" )], _catalog, isCentral: true, problems );
         problems.ShouldBeEmpty();
     }
 
     [Test]
-    public void an_App_reads_its_references_in_its_project_and_its_local_projects()
+    public void an_App_reads_its_heads_in_its_project_and_what_they_bring()
     {
         var root = Path.Combine( TestHelper.TestProjectFolder, "bin", "AppSets", "Read" );
         if( Directory.Exists( root ) ) Directory.Delete( root, recursive: true );
@@ -172,6 +179,7 @@ public class EditorAppSetsTests
               <ItemGroup>
                 <PackageReference Include="CK.Mail" Version="1.0.0" />
                 <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.0" />
+                <PackageReference Include="CK.Far" Version="1.0.0" />
               </ItemGroup>
               <ItemGroup>
                 <ProjectReference Include="..\Shared\Sample.Shared.csproj" />
@@ -186,22 +194,31 @@ public class EditorAppSetsTests
               </ItemGroup>
             </Project>
             """ );
-        // CK.Mail depends on CK.Far (a catalog package) and on a package outside the catalog.
+        // CK.Mail depends on CK.Far (a catalog package) and on a package outside the catalog; CK.Audit on CK.Mail.
         var catalog = CatalogModel.Create( TestHelper.Monitor, null!,
         [
             Package( "CK.Mail", "Sample.Mail", "Mail", new PackageDependency( "CK.Far", "1.0.0" ), new PackageDependency( "Not.In.Catalog", "1.0.0" ) ),
-            Package( "CK.Audit", "Sample.Audit", "Audit" ),
+            Package( "CK.Audit", "Sample.Audit", "Audit", new PackageDependency( "CK.Mail", "1.0.0" ) ),
             Package( "CK.Zone", "Sample.Zone", "Zone" ),
-            Package( "CK.Far", "Sample.Far", "Far", new PackageDependency( "CK.Mail", "1.0.0" ) )
+            Package( "CK.Far", "Sample.Far", "Far" )
         ] ).ShouldNotBeNull();
         var set = EditorAppSets.Read( app, EditorAppSets.CatalogDependencies( catalog ), p => File.Exists( p ) ? File.ReadAllText( p ) : null );
         set.AppPath.ShouldBe( "AppContexts:Front:App" );
         set.ProjectFile.ShouldNotBeNull().ShouldEndWith( ".csproj" );
         set.LocalProjects.ShouldBe( [Path.GetFileName( folder ), "Sample.Shared"] );
+        // The heads: the references of the App project, as written (a package outside the catalog included).
+        set.Heads.ShouldBe( ["CK.Mail", "Microsoft.Extensions.Hosting", "CK.Far"] );
+        set.LocalHeads.ShouldBe( ["Sample.Shared"] );
         // The catalog packages only, the ones of the local projects and the dependencies (as NuGet restores them) included.
         set.References.ShouldBe( ["CK.Audit", "CK.Far", "CK.Mail"] );
-        set.Packages.ShouldBe( ["CK.Mail"] );
-        set.LocalPackages.ShouldBe( ["Sample.Shared"] );
+        // What the heads bring: CK.Mail and CK.Far are redundant.
+        set.BroughtBy.Keys.ShouldBe( ["CK.Far", "CK.Audit", "CK.Mail"], ignoreOrder: true );
+        set.BroughtBy["CK.Far"].ShouldBe( ["CK.Mail", "Sample.Shared"] );
+        set.BroughtBy["CK.Mail"].ShouldBe( ["Sample.Shared"] );
+        set.BroughtBy["CK.Audit"].ShouldBe( ["Sample.Shared"] );
+        set.RedundantHeads.ShouldBe( ["CK.Mail", "CK.Far"] );
+        // The packages written in the "Types" are an error (the checker says so).
+        set.WrittenPackages.ShouldBe( ["CK.Mail", "Sample.Shared"] );
         set.ExcludedPackages.ShouldBe( ["CK.Zone"] );
         set.ExcludedTypes.ShouldBe( ["Some.Type, Some.Assembly"] );
     }
@@ -226,8 +243,7 @@ public class EditorAppSetsTests
               "AppContexts": {
                 "Front": {
                   "App": {
-                    "Types": [ "*, CK.AppIdentity.TransportLayer" ],
-                    "ExcludedTypes": [ "*, CK.AspNet" ]
+                    "ExcludedTypes": [ "*, CK.AspNet", "*, CK.Nope" ]
                   }
                 }
               }
@@ -246,10 +262,13 @@ public class EditorAppSetsTests
         var editor = new ConfiguratorEditorService( catalogs );
         var s = await editor.OpenAsync( TestHelper.Monitor, root );
         foreach( var p in s.Problems ) TestHelper.Monitor.Info( $"{p.Severity} {p.Path}: {p.Message} [{p.Fix} {p.FixArgument}]" );
-        // HttpEndpoint is referenced but TransportLayer doesn't bring it; CK.AspNet is only brought by HttpEndpoint: the
-        // exclusion matches nothing.
-        s.Problems.ShouldContain( p => p.Path == "AppContexts:Front:App:Types" && p.Severity == "Info" && p.Message.Contains( "references 'CK.AppIdentity.HttpEndpoint'" ) );
-        s.Problems.ShouldContain( p => p.Path == "AppContexts:Front:App:ExcludedTypes" && p.Severity == "Warning" && p.FixArgument == "*, CK.AspNet" );
+        // Every Model of the references is in the set; CK.AspNet (that HttpEndpoint brings) is cut.
+        var r = s.Apps.ShouldHaveSingleItem().Result.ShouldNotBeNull();
+        r.Kept.ShouldContain( "CK.AppIdentity.HttpEndpoint" );
+        r.Kept.ShouldContain( "CK.AppIdentity.TransportLayer" );
+        r.Cut.ShouldBe( ["CK.AspNet"] );
+        s.Problems.ShouldContain( p => p.Path == "AppContexts:Front:App:ExcludedTypes" && p.Severity == "Warning" && p.FixArgument == "*, CK.Nope" );
+        s.Problems.ShouldNotContain( p => p.FixArgument == "*, CK.AspNet" );
 
         // The set is cached by what it depends on: the same configuration doesn't ask the worker again.
         (await editor.GetStateAsync()).Problems.Count.ShouldBe( s.Problems.Count );
@@ -257,7 +276,7 @@ public class EditorAppSetsTests
     }
 
     [Test]
-    public async Task the_packages_of_an_App_are_edited_in_the_configuration_and_the_App_project_Async()
+    public async Task the_packages_of_an_App_are_the_references_of_its_App_project_Async()
     {
         var stack = ConfiguratorCommandsTests.CreateStack();
         await using var catalogs = new ConfiguratorCatalogService( new ConfiguratorConfiguration
@@ -288,6 +307,8 @@ public class EditorAppSetsTests
         var folder = Path.Combine( root, "Front.App" );
         Directory.CreateDirectory( folder );
         var projectFile = Path.Combine( folder, "Front.App.csproj" );
+        // No package of the catalog of the fixture brings another one: the heads are not redundant (the optimization is
+        // tested with a fake catalog).
         var projectText = """
             <Project Sdk="Microsoft.NET.Sdk">
               <ItemGroup>
@@ -298,19 +319,25 @@ public class EditorAppSetsTests
             """;
         File.WriteAllText( projectFile, projectText );
         var editor = new ConfiguratorEditorService( catalogs );
-        await editor.OpenAsync( TestHelper.Monitor, root );
+        var s = await editor.OpenAsync( TestHelper.Monitor, root );
         const string app = "AppContexts:Front:App";
         string? Value( EditorSnapshot s, string key ) => s.Nodes.FirstOrDefault( n => n.Path == $"{app}:{key}" )?.Value;
+        foreach( var p in s.Problems ) TestHelper.Monitor.Info( $"{p.Severity} {p.Path}: {p.Message} [{p.Fix} {p.FixArgument}]" );
+        s.Problems.ShouldContain( p => p.Path == $"{app}:Types" && p.Severity == "Error"
+                                       && p.Fix == EditorProblemData.MakeReferenceFix && p.FixArgument == "CK.AppIdentity.TransportLayer" );
+        s.Problems.ShouldNotContain( p => p.Fix == EditorProblemData.OptimizeOutFix );
 
-        // A referenced package: only "Types" changes (the path of a problem designates the App).
-        var s = await editor.AddAppPackageAsync( TestHelper.Monitor, null, $"{app}:Types", "CK.AppIdentity.HttpEndpoint" );
-        Value( s, "Types" ).ShouldBe( """[ "*, CK.AppIdentity.TransportLayer", "*, CK.AppIdentity.HttpEndpoint" ]""" );
-        // HttpEndpoint brings CK.AspNet: the exclusion matches now.
-        s.Problems.ShouldNotContain( p => p.FixArgument == "*, CK.AspNet" );
+        // The fix "MakeReference" of a package that the App project references: only "Types" changes (the path of a
+        // problem designates the App).
+        s = await editor.AddAppPackageAsync( TestHelper.Monitor, null, $"{app}:Types", "CK.AppIdentity.TransportLayer" );
+        Value( s, "Types" ).ShouldBe( "[]" );
+        s.Problems.ShouldNotContain( p => p.Fix == EditorProblemData.MakeReferenceFix );
+        // A brought package (not a package of the catalog of the fixture) that is excluded is included again.
         s = await editor.IncludeAgainAsync( TestHelper.Monitor, null, app, "*,CK.AspNet" );
         Value( s, "ExcludedTypes" ).ShouldBe( "[]" );
-
-        s.Apps.ShouldHaveSingleItem().Result.ShouldNotBeNull().Kept.ShouldContain( "CK.AppIdentity.HttpEndpoint" );
+        s.Apps.ShouldHaveSingleItem().Result.ShouldNotBeNull().Kept.ShouldContain( "CK.AspNet" );
+        s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
+        File.ReadAllText( projectFile ).ShouldBe( projectText );
 
         // The candidates: the packages out of the set; the impact of one before adding it.
         var candidates = await editor.GetAppPackageCandidatesAsync( app );
@@ -318,13 +345,13 @@ public class EditorAppSetsTests
         candidates.Single( c => c.PackageId == "CK.AppIdentity.PartyClient" ).IsReferenced.ShouldBeFalse();
         var impact = await editor.GetAppPackageImpactAsync( TestHelper.Monitor, app, "CK.AppIdentity.PartyClient" );
         impact.AddsReference.ShouldBeTrue();
-        impact.NewEntries.ShouldBe( ["CK.AppIdentity.PartyClient"] );
+        impact.OptimizedOut.ShouldBeEmpty();
         impact.NewPackages.ShouldContain( "CK.AppIdentity.PartyClient" );
+        impact.LeavingPackages.ShouldBeEmpty();
         impact.Problems.ShouldBeEmpty();
 
-        // A package that the App doesn't reference: "Types" and the App project, one edit.
+        // A package that the App doesn't reference: its PackageReference (the heads that it brings would be optimized out).
         s = await editor.AddAppPackageAsync( TestHelper.Monitor, null, app, "CK.AppIdentity.PartyClient" );
-        Value( s, "Types" ).ShouldNotBeNull().ShouldContain( "\"*, CK.AppIdentity.PartyClient\"" );
         s.IsDirty.ShouldBeTrue();
         var withClient = projectText.Replace( """<PackageReference Include="CK.AppIdentity.HttpEndpoint" Version="1.0.0" />""",
                                             $"""
@@ -333,27 +360,36 @@ public class EditorAppSetsTests
                                             """ );
         s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
         File.ReadAllText( projectFile ).ShouldBe( withClient );
-        s.Problems.ShouldNotContain( p => p.Message.Contains( "CK.AppIdentity.PartyClient" ) );
+        s.Apps.ShouldHaveSingleItem().Heads.ShouldBe( ["CK.AppIdentity.TransportLayer", "CK.AppIdentity.HttpEndpoint", "CK.AppIdentity.PartyClient"] );
 
-        // Undone together, redone together.
+        // Undone, redone.
         s = await editor.UndoAsync();
-        Value( s, "Types" ).ShouldNotBeNull().ShouldNotContain( "PartyClient" );
         s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
         File.ReadAllText( projectFile ).ShouldBe( projectText );
         s = await editor.RedoAsync();
-        Value( s, "Types" ).ShouldNotBeNull().ShouldContain( "PartyClient" );
-
-        // Removed: its PackageReference goes with it.
-        s = await editor.RemoveAppPackageAsync( TestHelper.Monitor, null, app, "*, CK.AppIdentity.PartyClient" );
-        Value( s, "Types" ).ShouldBe( """[ "*, CK.AppIdentity.TransportLayer", "*, CK.AppIdentity.HttpEndpoint" ]""" );
         s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
-        File.ReadAllText( projectFile ).ShouldBe( projectText );
+        File.ReadAllText( projectFile ).ShouldBe( withClient );
 
-        // A written package is removed, not excluded; a single type is excluded.
-        await Should.ThrowAsync<CKException>( () => editor.ExcludeAppPackageAsync( TestHelper.Monitor, null, app, "*, CK.AppIdentity.TransportLayer" ) );
+        // Removing a head: the impact tells what leaves; a brought package is not a head.
+        impact = await editor.GetAppPackageImpactAsync( TestHelper.Monitor, app, "CK.AppIdentity.HttpEndpoint", removal: true );
+        impact.LeavingPackages.ShouldContain( "CK.AppIdentity.HttpEndpoint" );
+        impact.LeavingPackages.ShouldContain( "CK.AspNet" );
+        // PartyClient brings it too.
+        impact.LeavingPackages.ShouldNotContain( "CK.AppIdentity" );
+        impact.NewPackages.ShouldBeEmpty();
+        await Should.ThrowAsync<CKException>( () => editor.RemoveAppPackageAsync( TestHelper.Monitor, null, app, "CK.AspNet" ) );
+        s = await editor.RemoveAppPackageAsync( TestHelper.Monitor, null, app, "CK.AppIdentity.HttpEndpoint" );
+        s.Apps.ShouldHaveSingleItem().Result.ShouldNotBeNull().Kept.ShouldNotContain( "CK.AspNet" );
+        s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
+        File.ReadAllText( projectFile ).ShouldNotContain( "HttpEndpoint" );
+
+        // A single type is excluded, and removed from the "Types".
         s = await editor.ExcludeAppPackageAsync( TestHelper.Monitor, null, app, "No.Such.Type, CK.AppIdentity.TransportLayer" );
         Value( s, "ExcludedTypes" ).ShouldBe( """[ "No.Such.Type, CK.AppIdentity.TransportLayer" ]""" );
         s.Problems.ShouldContain( p => p.Severity == "Warning" && p.FixArgument == "No.Such.Type, CK.AppIdentity.TransportLayer" );
+        s = await editor.SetValueAsync( TestHelper.Monitor, null, $"{app}:Types", """[ "Some.Type, Some.Assembly" ]""" );
+        s = await editor.RemoveAppTypeAsync( TestHelper.Monitor, null, app, "Some.Type, Some.Assembly" );
+        Value( s, "Types" ).ShouldBe( "[]" );
         await editor.CloseAsync();
     }
 

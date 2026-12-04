@@ -94,7 +94,8 @@ static class WorkerServer
                 if( result.AssemblyCache.Assemblies.TryGetValue( name, out var a ) ) heads.Add( a );
             }
         }
-        var selection = PackageSelection.Compute( heads, request.Packages, request.ExcludedPackages );
+        // The packages of an App are the references of its App project: no written package restricts the set.
+        var selection = PackageSelection.Compute( heads, [], request.ExcludedPackages );
 
         // The excluded single types (Liskov: an excluded type excludes everything that is it).
         var excludedTypes = new List<(string Name, Type Type)>();
@@ -136,8 +137,6 @@ static class WorkerServer
             Models = Names( selection.Models ),
             Kept = Names( selection.Kept ),
             Cut = Names( selection.Cut ),
-            Unreached = selection.Unreached.Select( a => a.Name ).ToList(),
-            UnknownPackages = selection.UnknownPackages,
             UnmatchedExclusions = selection.UnmatchedExclusions,
             UnmatchedExcludedTypes = unmatchedTypes.Order( StringComparer.Ordinal ).ToList(),
             BrokenRequirements = broken

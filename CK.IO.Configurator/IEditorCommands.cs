@@ -241,10 +241,11 @@ public interface ICommandAppPath : ICommandPart
 }
 
 /// <summary>
-/// Adds a package of the catalog to an App: <c>"*, Assembly"</c> in its <c>"Types"</c> for each Model assembly of the
-/// package, and its <c>PackageReference</c> (at the version of the catalog) in the App project when the App doesn't
-/// reference it. An App that writes no package (every Model of its references is in its set) only gets the
-/// <c>PackageReference</c>. An exclusion of the package is removed. One edit of the two documents (one undo).
+/// Adds a package of the catalog to an App: the packages of an App are the references of its App project. Nothing is
+/// written in the App project when the App references it already (a head brings it, or it is one); otherwise its
+/// <c>PackageReference</c> (at the version of the catalog) is added and the heads that it brings are optimized out. Its
+/// exclusions leave the <c>"ExcludedTypes"</c> and its entries the <c>"Types"</c>. One edit of the two documents (one
+/// undo).
 /// </summary>
 public interface IAddAppPackageCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
 {
@@ -255,39 +256,30 @@ public interface IAddAppPackageCommand : ICommand<IEditorState>, ICommandEditorV
 }
 
 /// <summary>
-/// Adds the <c>PackageReference</c> of a package of the catalog (at its version) to the project of an App, when the App
-/// doesn't reference it.
+/// Removes a head of an App: the <c>PackageReference</c> of its App project. What only it brings leaves the set
+/// (<see cref="IGetAppPackageImpactQCommand"/> with <see cref="IGetAppPackageImpactQCommand.Removal"/> tells it before).
 /// </summary>
-public interface IAddAppPackageReferenceCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
+public interface IRemoveAppPackageCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
 {
     /// <summary>
-    /// Gets or sets the package identifier (or the name of one of its assemblies).
+    /// Gets or sets the package identifier: a <c>PackageReference</c> of the App project.
     /// </summary>
     string PackageId { get; set; }
 }
 
 /// <summary>
-/// Removes an entry of the <c>"Types"</c> of an App: a package (<c>"*, Assembly"</c>) or a single type. The
-/// <c>PackageReference</c> of a package is removed from the App project too (when the project has it and no other
-/// written package is in the same package), unless <see cref="KeepReference"/> is true. The references of the packages
-/// that it brings are kept.
+/// Removes an entry of the <c>"Types"</c> of an App: a single type, or a package written there (an error).
 /// </summary>
-public interface IRemoveAppPackageCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
+public interface IRemoveAppTypeCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
 {
     /// <summary>
-    /// Gets or sets the entry: <c>"*, Assembly"</c> or a type name.
+    /// Gets or sets the entry: a type name or <c>"*, Assembly"</c>.
     /// </summary>
     string Entry { get; set; }
-
-    /// <summary>
-    /// Gets or sets whether the <c>PackageReference</c> is kept.
-    /// </summary>
-    bool KeepReference { get; set; }
 }
 
 /// <summary>
-/// Excludes a package (<c>"*, Assembly"</c>) or a single type from an App: an entry of its <c>"ExcludedTypes"</c>. A package
-/// of its <c>"Types"</c> can't be excluded (it is removed).
+/// Excludes a package (<c>"*, Assembly"</c>) or a single type from an App: an entry of its <c>"ExcludedTypes"</c>.
 /// </summary>
 public interface IExcludeAppPackageCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
 {
@@ -452,7 +444,8 @@ public interface IEditorState : IPoco
 
 /// <summary>
 /// The set of an App: what its central configuration and its App project say, and the set that the worker of the catalog
-/// computes from them. The assemblies are named as the packages of the <c>"Types"</c> (<c>"*, Assembly"</c>).
+/// computes from them. The packages of an App are the references of its App project: its heads and what they bring. The
+/// assemblies of the set are named as the packages of the <c>"ExcludedTypes"</c> (<c>"*, Assembly"</c>).
 /// </summary>
 public interface IEditorApp : IPoco
 {
@@ -477,20 +470,25 @@ public interface IEditorApp : IPoco
     IList<string> LocalProjects { get; }
 
     /// <summary>
-    /// Gets the catalog packages that the App references (its project and its local projects).
+    /// Gets the heads of the App: the <c>PackageReference</c>s of its App project.
+    /// </summary>
+    IList<string> Heads { get; }
+
+    /// <summary>
+    /// Gets the local heads of the App: the assembly names of the local projects that its App project references.
+    /// </summary>
+    IList<string> LocalHeads { get; }
+
+    /// <summary>
+    /// Gets the catalog packages that the App references (its project and its local projects) and what they bring.
     /// </summary>
     IList<string> References { get; }
 
     /// <summary>
-    /// Gets the written packages that are not local projects (the assemblies of the <c>"*, Assembly"</c> of the
-    /// <c>"Types"</c>).
+    /// Gets the catalog packages that a head brings, with the heads that bring them. A head in it is redundant: its
+    /// <c>PackageReference</c> can be optimized out.
     /// </summary>
-    IList<string> Packages { get; }
-
-    /// <summary>
-    /// Gets the written packages that are local projects.
-    /// </summary>
-    IList<string> LocalPackages { get; }
+    IList<IEditorBroughtPackage> Brought { get; }
 
     /// <summary>
     /// Gets the excluded packages.
@@ -501,12 +499,6 @@ public interface IEditorApp : IPoco
     /// Gets the excluded single types.
     /// </summary>
     IList<string> ExcludedTypes { get; }
-
-    /// <summary>
-    /// Gets or sets whether the App writes packages: its set is restricted to them (otherwise, every Model of its
-    /// references).
-    /// </summary>
-    bool IsRestricted { get; set; }
 
     /// <summary>
     /// Gets or sets whether the set is computed (see <see cref="Error"/>).
@@ -524,11 +516,6 @@ public interface IEditorApp : IPoco
     IList<string> Cut { get; }
 
     /// <summary>
-    /// Gets the referenced Model assemblies that no written package brings.
-    /// </summary>
-    IList<string> Unreached { get; }
-
-    /// <summary>
     /// Gets or sets why the set is not computed, null when it is.
     /// </summary>
     string? Error { get; set; }
@@ -542,6 +529,22 @@ public interface IEditorApp : IPoco
     /// Gets the configurable types that the exclusions take out of the set.
     /// </summary>
     IList<IEditorExcludedType> ExcludedConfigurableTypes { get; }
+}
+
+/// <summary>
+/// A catalog package that a head of an App brings.
+/// </summary>
+public interface IEditorBroughtPackage : IPoco
+{
+    /// <summary>
+    /// Gets or sets the package identifier.
+    /// </summary>
+    string PackageId { get; set; }
+
+    /// <summary>
+    /// Gets the heads that bring it (package identifiers, or the assembly names of local projects).
+    /// </summary>
+    IList<string> BroughtBy { get; }
 }
 
 /// <summary>
@@ -612,7 +615,7 @@ public interface IAppPackageCandidate : IPoco
 }
 
 /// <summary>
-/// Computes what adding a package to an App brings (C6), before adding it.
+/// Computes what adding a package to an App brings (C6), or what removing a head takes away, before doing it.
 /// </summary>
 public interface IGetAppPackageImpactQCommand : ICommand<IAppPackageImpact>, ICommandAppPath
 {
@@ -620,10 +623,15 @@ public interface IGetAppPackageImpactQCommand : ICommand<IAppPackageImpact>, ICo
     /// Gets or sets the package identifier (or the name of one of its assemblies).
     /// </summary>
     string PackageId { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether this is the removal of a head (<see cref="IRemoveAppPackageCommand"/>).
+    /// </summary>
+    bool Removal { get; set; }
 }
 
 /// <summary>
-/// What adding a package to an App brings.
+/// What adding a package to an App brings, or what removing a head takes away.
 /// </summary>
 public interface IAppPackageImpact : IPoco
 {
@@ -638,14 +646,19 @@ public interface IAppPackageImpact : IPoco
     bool AddsReference { get; set; }
 
     /// <summary>
-    /// Gets the entries written in the <c>"Types"</c> (none in an App that writes no package).
+    /// Gets the heads that it brings: their <c>PackageReference</c> is removed from the App project (optimized out).
     /// </summary>
-    IList<string> NewEntries { get; }
+    IList<string> OptimizedOut { get; }
 
     /// <summary>
     /// Gets the Model assemblies that enter the set of the App.
     /// </summary>
     IList<string> NewPackages { get; }
+
+    /// <summary>
+    /// Gets the Model assemblies that leave the set of the App (a removed head).
+    /// </summary>
+    IList<string> LeavingPackages { get; }
 
     /// <summary>
     /// Gets the opt-out party components that come on with them (in every party of the App).
@@ -857,10 +870,10 @@ public interface IEditorProblem : IPoco
     /// the deployment inherits; its inherited value (the <see cref="IEditorNode.Value"/> of the property in the view) is
     /// written in its overlay by an <see cref="ISetValueCommand"/>, then changed where it differs. The fixes of the set of
     /// an App take a <see cref="FixArgument"/> and the <see cref="Path"/> as the <see cref="ICommandAppPath.AppPath"/>:
-    /// "AddPackage" (<see cref="IAddAppPackageCommand"/>, the argument is the package identifier), "AddPackageReference"
-    /// (<see cref="IAddAppPackageReferenceCommand"/>, the package identifier), "RemoveTypesEntry"
-    /// (<see cref="IRemoveAppPackageCommand"/> that keeps the reference, the entry), "RemoveExclusion"
-    /// (<see cref="IIncludeAgainCommand"/>, the entry), "Exclude" (<see cref="IExcludeAppPackageCommand"/>, the type).
+    /// "AddPackage" and "MakeReference" (<see cref="IAddAppPackageCommand"/>, the argument is the package identifier),
+    /// "OptimizeOut" (<see cref="IRemoveAppPackageCommand"/>, the redundant head), "RemoveTypesEntry"
+    /// (<see cref="IRemoveAppTypeCommand"/>, the entry), "RemoveExclusion" (<see cref="IIncludeAgainCommand"/>, the
+    /// entry), "Exclude" (<see cref="IExcludeAppPackageCommand"/>, the type).
     /// "MakeSecret" (central view): a secret written as a plain value becomes a handle whose development default is the
     /// value (<see cref="IMakeSecretCommand"/> with <see cref="IMakeSecretCommand.KeepAsDevDefault"/>), the argument is the
     /// proposed name of the secret.
