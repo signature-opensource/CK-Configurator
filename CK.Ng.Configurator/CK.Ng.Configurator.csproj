@@ -3,13 +3,13 @@
     <TargetFramework>net10.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="CK.Ng.Cris.AspNet" Version="4.0.0-0.uc" />
-    <PackageReference Include="CK.Ng.Zorro" Version="4.0.0-0.uc" />
-    <PackageReference Include="CK.Ng.Markdown" Version="4.0.0-0.uc" />
+    <PackageReference Include="CK.Ng.Cris.AspNet" Version="4.0.0-0.ucc.0.ci.7" />
+    <PackageReference Include="CK.Ng.Zorro" Version="4.0.0-0.ucc.0.ci.7" />
+    <PackageReference Include="CK.Ng.Markdown" Version="4.0.0-0.ucc.0.ci.7" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\CK.IO.Configurator\CK.IO.Configurator.csproj" />
     <!-- The folder dialog of a desktop window (IPickFolderCommand): the editor page offers it when it is handled. -->
-    <PackageReference Include="CK.IO.AppHost.Desktop" Version="0.0.1-0.uc" />
+    <PackageReference Include="CK.IO.AppHost.Desktop" Version="0.0.1-0.ucc.0.ci.51" />
   </ItemGroup>
 </Project>
