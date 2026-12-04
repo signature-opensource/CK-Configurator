@@ -233,6 +233,10 @@ public static class ConfigurationChecker
             foreach( var k in Children( app.Path ) )
             {
                 if( k.Name.StartsWith( '$' ) || AppContextConfiguration.AppStructuralKeys.Contains( k.Name ) ) continue;
+                if( AppContextConfiguration.RetiredAppKeys.Contains( k.Name ) )
+                {
+                    Error( k.Path, $"An App has no \"{k.Name}\": its assemblies are the references of its App project and its \"Types\" decide its set (no package: the playground, with its single types; with a package: the closure of its packages)." );
+                }
                 // A configurable singleton, by its name.
                 else if( _catalog.FindSingleton( k.Name )?.Type is { } singleton )
                 {

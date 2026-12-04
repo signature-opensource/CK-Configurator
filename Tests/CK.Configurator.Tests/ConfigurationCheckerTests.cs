@@ -239,6 +239,8 @@ public class ConfigurationCheckerTests
     [TestCase( """{ "AppContexts": { "B": { "App": { "Logging": { "$DEV_DEFAULT": "d" } } } } }""", "AppContexts:B:App:Logging:$DEV_DEFAULT", "Error", "is the development default of a secret handle" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "Logging": { "$SECRET": "k", "$DEV_DEFAULT": 3 } } } } }""", "AppContexts:B:App:Logging:$DEV_DEFAULT", "Error", "is the development default of a secret handle" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "Nope": {} } } } }""", "AppContexts:B:App:Nope", "Warning", "Unknown key 'Nope' of the App" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "DiscoverAssembliesFromPath": true } } } }""", "AppContexts:B:App:DiscoverAssembliesFromPath", "Error", "An App has no \"DiscoverAssembliesFromPath\": its assemblies are the references of its App project" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "Assemblies": [] } } } }""", "AppContexts:B:App:Assemblies", "Error", "An App has no \"Assemblies\"" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Defaults": { "Nope": 1 } } } } } }""", "AppContexts:B:App:AppIdentity:Defaults:Nope", "Warning", "Unknown key 'Nope' in \"Defaults\": no section below reads it" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Defaults": { "PublicUrl": "x" } } } } } }""", "AppContexts:B:App:AppIdentity:Defaults:PublicUrl", "Warning", "Unknown key 'PublicUrl' in \"Defaults\"" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Remotes": { "X": { "Nope": true } } } } } } }""", "AppContexts:B:App:AppIdentity:Remotes:X:Nope", "Warning", "'Nope' is not a party feature of the catalog" )]
