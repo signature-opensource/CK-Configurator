@@ -436,12 +436,12 @@
                     @if ( secretDialog(); as d ) {
                         <div class="ck-editor-secret-dialog">
                             <span class="sub">{{ shortPath( d.path ) }}</span>
-                            <input nz-input [ngModel]="d.name" (ngModelChange)="secretDialog.set( { ...d, name: $event, askOverwrite: false } )" />
-                            <label nz-checkbox [ngModel]="d.optional" (ngModelChange)="secretDialog.set( { ...d, optional: $event } )">
+                            <input nz-input [ngModel]="d.name" (ngModelChange)="updateSecret( { name: $event, askOverwrite: false } )" />
+                            <label nz-checkbox [ngModel]="d.optional" (ngModelChange)="updateSecret( { optional: $event } )">
                                 {{ 'CK.Configurator.Editor.SecretOptional' | translate }}
                             </label>
                             @if ( !isDeploymentView() ) {
-                                <label nz-checkbox [ngModel]="d.devDefault" (ngModelChange)="secretDialog.set( { ...d, devDefault: $event, askOverwrite: false } )">
+                                <label nz-checkbox [ngModel]="d.devDefault" (ngModelChange)="updateSecret( { devDefault: $event, askOverwrite: false } )">
                                     {{ 'CK.Configurator.Editor.SecretDevDefault' | translate }}
                                 </label>
                             }

@@ -699,6 +699,12 @@ export class EditorPage {
         this.secretDialog.set( { path: n.path, name, optional: false, devDefault: false, askOverwrite: false } );
     }
 
+    /** Changes the "Make it a secret" dialog. */
+    updateSecret( change: Partial<SecretDialog> ): void {
+        const d = this.secretDialog();
+        if( d ) this.secretDialog.set( { ...d, ...change } );
+    }
+
     /** The "MakeSecret" fix: the dialog with the proposed name, the value kept as the development default. */
     startSecretFix( p: EditorProblem ): void {
         this.secretDialog.set( { path: p.path, name: p.fixArgument ?? '', optional: false, devDefault: true, askOverwrite: false } );
