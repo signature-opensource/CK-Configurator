@@ -106,7 +106,8 @@ public class ConfiguratorEditorServiceTests
         s.IsDirty.ShouldBeFalse();
         var bytes = File.ReadAllBytes( file );
         bytes.AsSpan().StartsWith( Encoding.UTF8.GetPreamble() ).ShouldBeTrue();
-        var saved = Encoding.UTF8.GetString( bytes.AsSpan( 3 ) );
+        // The saved text keeps the newline of the file (the one of the checkout, here).
+        var saved = Encoding.UTF8.GetString( bytes.AsSpan( 3 ) ).ReplaceLineEndings( "\n" );
         saved.ShouldContain( "// The domain of the parties.\n  \"Domain\": \"Other\"," );
         saved.ShouldContain( "/* The endpoint. */" );
         saved.ShouldNotContain( "Nothing" );
