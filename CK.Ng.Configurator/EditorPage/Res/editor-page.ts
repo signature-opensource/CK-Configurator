@@ -66,6 +66,41 @@ export interface AddPackageDialog {
     readonly appName: string;
 }
 
+/** What the modal of a level edits: the party features of a party, the client features of a client, the options of a feature. */
+export type LevelKind = 'Features' | 'ClientFeatures' | 'Options' | 'ClientOptions';
+
+/** The modal of a level (M1-M3): its path, what it edits, the type of the owner of the options. */
+export interface LevelDialog {
+    readonly path: string;
+    readonly kind: LevelKind;
+    readonly ownerTypeName?: string;
+}
+
+/** An item of the modal of a level: a configurable type and its state on the level. */
+export interface LevelItem {
+    readonly type: ConfigurableTypeInfo;
+    readonly state: 'On' | 'Off' | 'Excluded';
+    /** Where the state comes from: written on the level, a "Defaults" above it, or the type (opt-out: on, opt-in: off). */
+    readonly source: 'Here' | 'Defaults' | 'Type';
+    /** The state without what the level writes (a "Defaults" above, or the type). */
+    readonly inheritedOn: boolean;
+    /** The entry of the "ExcludedTypes" that excludes it (null when its package is cut by another exclusion). */
+    readonly excludedBy?: string | null;
+}
+
+/** The configurable kinds that a level edits. */
+const levelTypeKinds: Record<LevelKind, string> = {
+    Features: 'PartyFeature',
+    ClientFeatures: 'PartyClientFeature',
+    Options: 'PartyFeatureOption',
+    ClientOptions: 'PartyClientFeatureOption'
+};
+
+/** Whether a property turns its configurable type on: a section, or any value but false. */
+function isOnValue( n: EditorNode ): boolean {
+    return n.kind === 'Object' || n.value !== 'false';
+}
+
 /** The fixes of the problems of the set of an App: applied by the App package commands (the path of the problem designates the App). */
 const appFixes = ['AddPackage', 'AddPackageReference', 'RemoveTypesEntry', 'RemoveExclusion', 'Exclude'];
 
@@ -145,6 +180,8 @@ export class EditorPage {
     readonly impactLoading = signal( false );
     /** The entry of the "Exclude" input of the App panel. */
     readonly excludeEntry = signal( '' );
+    /** The modal of a level (shown when not null). */
+    readonly levelDialog = signal<LevelDialog | null>( null );
 
     readonly isOpened = computed( () => !!this.state()?.folder );
     readonly documents = computed<ReadonlyArray<EditorDocument>>( () => this.state()?.documents ?? [] );
@@ -287,6 +324,127 @@ export class EditorPage {
             return p === app || p === app + ':types' || p === app + ':excludedtypes';
         } );
     } );
+
+    /** The properties of the view by their path in lower case (the paths are case insensitive); a removed one is absent. */
+    readonly #nodesByPath = computed( () => {
+        const m = new Map<string, EditorNode>();
+        for( const n of this.state()?.nodes ?? [] ) {
+            if( n.origin !== 'Removed' && n.kind !== 'Absent' ) m.set( n.path.toLowerCase(), n );
+        }
+        return m;
+    } );
+
+    /** Whether the view has a property (case insensitive). */
+    hasProperty( path: string ): boolean {
+        return this.#nodesByPath().has( path.toLowerCase() );
+    }
+
+    /** The App of a path (the App or a property in it). */
+    appOf( path: string ): EditorApp | undefined {
+        const p = path.toLowerCase();
+        let found: EditorApp | undefined;
+        for( const a of this.state()?.apps ?? [] ) {
+            const app = a.appPath.toLowerCase();
+            if( (p === app || p.startsWith( app + ':' )) && (!found || app.length > found.appPath.length) ) found = a;
+        }
+        return found;
+    }
+
+    /** The configurable singletons of the set of the selected App (M4: they come with their package, no checkbox). */
+    readonly selectedAppSingletons = computed( () => {
+        const a = this.selectedApp();
+        if( !a?.isComputed ) return [];
+        const inSet = new Set( a.configurableTypes );
+        return this.source.types().filter( t => t.kind === 'ConfigurableSingleton' && inSet.has( t.typeName ) )
+                                  .sort( ( x, y ) => x.name.localeCompare( y.name ) );
+    } );
+
+    /** The App of the modal of a level. */
+    readonly levelApp = computed( () => {
+        const d = this.levelDialog();
+        return d ? this.appOf( d.path ) : undefined;
+    } );
+
+    /**
+     * The items of the modal of a level (M2): the configurable types of its kind that are in the set of the App (all of
+     * them when the set is not computed) or excluded from it, with their state.
+     */
+    readonly levelItems = computed<ReadonlyArray<LevelItem>>( () => {
+        const d = this.levelDialog();
+        if( !d ) return [];
+        const kind = levelTypeKinds[d.kind];
+        const app = this.levelApp();
+        const inSet = app?.isComputed ? new Set( app.configurableTypes ) : undefined;
+        const excluded = new Map( ( app?.excludedConfigurableTypes ?? [] ).map( e => [e.typeName, e] ) );
+        const nodes = this.#nodesByPath();
+        const items: LevelItem[] = [];
+        for( const t of this.source.types() ) {
+            if( t.kind !== kind || (d.ownerTypeName && !t.optionOwners.includes( d.ownerTypeName )) ) continue;
+            const x = excluded.get( t.typeName );
+            if( inSet && !inSet.has( t.typeName ) && !x ) continue;
+            const inherited = d.kind === 'Features' || d.kind === 'ClientFeatures' ? this.#fromDefaults( d.path, t.name ) : undefined;
+            const inheritedOn = inherited ? isOnValue( inherited ) : t.optOut;
+            if( x ) {
+                items.push( { type: t, state: 'Excluded', source: 'Type', inheritedOn, excludedBy: x.entry ?? null } );
+                continue;
+            }
+            const own = nodes.get( `${d.path}:${t.name}`.toLowerCase() );
+            const on = own ? isOnValue( own ) : inheritedOn;
+            items.push( { type: t, state: on ? 'On' : 'Off', source: own ? 'Here' : inherited ? 'Defaults' : 'Type', inheritedOn } );
+        }
+        return items.sort( ( a, b ) => (a.state === 'Excluded' ? 1 : 0) - (b.state === 'Excluded' ? 1 : 0) || a.type.name.localeCompare( b.type.name ) );
+    } );
+
+    /** The nearest "Defaults" above a level that writes a key (the "Defaults" of the App, of "Tenants", of a tenant...). */
+    #fromDefaults( levelPath: string, name: string ): EditorNode | undefined {
+        const nodes = this.#nodesByPath();
+        const segments = levelPath.split( ':' );
+        for( let i = segments.length - 1; i > 0; --i ) {
+            const defaults = `${segments.slice( 0, i ).join( ':' )}:Defaults`;
+            if( defaults.toLowerCase() === levelPath.toLowerCase() ) continue;
+            const n = nodes.get( `${defaults}:${name}`.toLowerCase() );
+            if( n ) return n;
+        }
+        return undefined;
+    }
+
+    /** What the modal of a level edits at a property, undefined when it is not a level. */
+    levelKind( n: EditorNode ): LevelKind | undefined {
+        switch( n.role ) {
+            case 'Party':
+            case 'Remote':
+            case 'PartyDefaults': return 'Features';
+            case 'Client': return 'ClientFeatures';
+            case 'PartyFeature': return n.kind === 'Absent' ? undefined : 'Options';
+            case 'ClientFeature': return n.kind === 'Absent' ? undefined : 'ClientOptions';
+        }
+        return undefined;
+    }
+
+    /** Opens the modal of a level. */
+    openLevel( n: EditorNode ): void {
+        const kind = this.levelKind( n );
+        if( !kind ) return;
+        const ownerTypeName = kind === 'Options' || kind === 'ClientOptions' ? this.typeOf( n )?.typeName : undefined;
+        this.levelDialog.set( { path: n.path, kind, ownerTypeName } );
+    }
+
+    /**
+     * Turns an item of the modal of a level on or off (M3): the level writes what differs from what it inherits (true or
+     * false), and loses what it would write otherwise (its declaration or its section).
+     */
+    toggleItemAsync( item: LevelItem, on: boolean ): Promise<void> {
+        const d = this.levelDialog();
+        if( !d || item.state === 'Excluded' ) return Promise.resolve();
+        const path = `${d.path}:${item.type.name}`;
+        const own = this.#nodesByPath().get( path.toLowerCase() );
+        if( on === item.inheritedOn ) return own ? this.removeAsync( own.path ) : Promise.resolve();
+        const c = new SetValueCommand();
+        c.path = own?.path ?? path;
+        c.json = on ? 'true' : 'false';
+        c.createPath = true;
+        return this.runAsync( c );
+    }
 
     /** The candidates of the "Add a package" dialog that match its filter (a package or one of its configurable types). */
     readonly filteredCandidates = computed( () => {

@@ -106,8 +106,55 @@ public sealed class EditorAppSet
     /// </summary>
     public string? Error { get; internal set; }
 
+    /// <summary>
+    /// Gets the full names of the configurable types of the set (empty when it is not computed).
+    /// </summary>
+    public IReadOnlyList<string> ConfigurableTypes { get; private set; } = [];
+
+    /// <summary>
+    /// Gets the configurable types that the exclusions take out of the set (empty when it is not computed).
+    /// </summary>
+    public IReadOnlyList<EditorExcludedType> ExcludedConfigurableTypes { get; private set; } = [];
+
     internal string Key { get; }
+
+    // The configurable types of the catalog in the set, and the excluded ones: by a single type entry (its full name), by
+    // an excluded package, or cut by an exclusion (no entry of their own).
+    internal void ComputeTypes( Catalog.Catalog catalog )
+    {
+        if( Result == null ) return;
+        var kept = new HashSet<string>( Result.Kept, StringComparer.OrdinalIgnoreCase );
+        var cut = new HashSet<string>( Result.Cut, StringComparer.OrdinalIgnoreCase );
+        var excludedPackages = new HashSet<string>( ExcludedPackages, StringComparer.OrdinalIgnoreCase );
+        var excludedTypes = new Dictionary<string, string>( StringComparer.Ordinal );
+        foreach( var e in ExcludedTypes ) excludedTypes.TryAdd( e.Split( ',' )[0].Trim(), e );
+        var inSet = new List<string>();
+        var excluded = new List<EditorExcludedType>();
+        foreach( var a in catalog.Packages.SelectMany( p => p.Assemblies ) )
+        {
+            foreach( var t in a.Types )
+            {
+                if( t.Configurable == null ) continue;
+                if( excludedTypes.TryGetValue( t.FullName, out var entry ) ) excluded.Add( new EditorExcludedType( t.FullName, entry ) );
+                else if( kept.Contains( a.Name ) ) inSet.Add( t.FullName );
+                else if( excludedPackages.Contains( a.Name ) ) excluded.Add( new EditorExcludedType( t.FullName, $"*, {a.Name}" ) );
+                else if( cut.Contains( a.Name ) ) excluded.Add( new EditorExcludedType( t.FullName, null ) );
+            }
+        }
+        ConfigurableTypes = inSet;
+        ExcludedConfigurableTypes = excluded;
+    }
 }
+
+/// <summary>
+/// A configurable type that the exclusions of an App take out of its set.
+/// </summary>
+/// <param name="TypeName">The full name of the type.</param>
+/// <param name="Entry">
+/// The entry of the <c>"ExcludedTypes"</c> that excludes it (the type or its package), null when its package is cut by the
+/// exclusion of another one.
+/// </param>
+public sealed record EditorExcludedType( string TypeName, string? Entry );
 
 /// <summary>
 /// The sets of the Apps of the opened solution: read from the central configuration and the App projects, computed by
@@ -186,6 +233,7 @@ sealed class EditorAppSets
                 }
                 _cache[set.Key] = (set.Result, set.Error);
             }
+            set.ComputeTypes( catalog );
             sets.Add( set );
         }
         _current = sets;

@@ -109,7 +109,8 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
   that can be added (`EditorAppCandidate`: the ones of a configurable singleton or real object, then by their
   requirements, the dependencies that are Model packages of the catalog, in the set, partly, not);
   `GetAppPackageImpactAsync` computes the set with a candidate (`EditorAppPackageImpact`). The state of a view carries
-  the sets (`EditorSnapshot.Apps`).
+  the sets (`EditorSnapshot.Apps`), with the configurable types of each one (`EditorAppSet.ConfigurableTypes`) and the
+  excluded ones (`EditorAppSet.ExcludedConfigurableTypes`: by a single type entry, an excluded package, or cut).
 - **The development secrets** (`#Dev/Secrets.json`) are a document of the solution (not a view: their values are never
   shown): `MakeSecretAsync` moves a value of the central configuration there and writes its handle
   (`{ "$SECRET": "<name>" }`, or `"$SECRET?"`), one edit of the two documents; a secret of the same name with another

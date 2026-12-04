@@ -110,6 +110,26 @@ public class EditorAppSetsTests
     }
 
     [Test]
+    public void the_configurable_types_of_a_set_and_the_excluded_ones()
+    {
+        var set = new EditorAppSet( _app, "$A", "A.App.csproj", ["A.App"],
+                                    references: ["CK.Audit", "CK.Mail", "CK.Twice", "CK.Zone"],
+                                    packages: ["CK.Mail"],
+                                    localPackages: [],
+                                    excludedPackages: ["CK.Zone"],
+                                    excludedTypes: ["Sample.Audit, CK.Audit", "Sample.Audit, CK.Audit"] )
+        {
+            Result = new AppSetResult { Models = ["CK.Audit", "CK.Mail", "CK.Twice", "CK.Zone"], Kept = ["CK.Audit", "CK.Mail"], Cut = ["CK.Twice", "CK.Zone"] }
+        };
+        set.ComputeTypes( _catalog );
+        set.ConfigurableTypes.ShouldBe( ["Sample.Mail"] );
+        // A single type, an excluded package, a package cut by another exclusion (no entry); Far is not referenced.
+        set.ExcludedConfigurableTypes.ShouldBe( [new EditorExcludedType( "Sample.Audit", "Sample.Audit, CK.Audit" ),
+                                                 new EditorExcludedType( "Sample.Zone", "*, CK.Zone" ),
+                                                 new EditorExcludedType( "Sample.Twice", null )], ignoreOrder: true );
+    }
+
+    [Test]
     public void the_local_code_of_an_App_is_opaque()
     {
         // The App writes only its local project and references Mail: Mail is out of nothing, the section of a type of the local code is fine.

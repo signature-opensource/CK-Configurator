@@ -122,5 +122,19 @@
     "CK.Configurator.Editor.App.NoEntry": "Writes nothing in the \"Types\" (the App writes no package).",
     "CK.Configurator.Editor.App.NewPackages": "{{count}} package(s) enter the set:",
     "CK.Configurator.Editor.App.OptOut": "On by default in every party: {{names}}",
-    "CK.Configurator.Editor.App.SelectCandidate": "Select a package to see what it brings."
+    "CK.Configurator.Editor.App.SelectCandidate": "Select a package to see what it brings.",
+    "CK.Configurator.Editor.Level.Edit.Features": "Edit features...",
+    "CK.Configurator.Editor.Level.Edit.ClientFeatures": "Edit features...",
+    "CK.Configurator.Editor.Level.Edit.Options": "Edit options...",
+    "CK.Configurator.Editor.Level.Edit.ClientOptions": "Edit options...",
+    "CK.Configurator.Editor.Level.NotComputed": "The set of the App is not computed: every type of the catalog is listed.",
+    "CK.Configurator.Editor.Level.Excluded": "excluded",
+    "CK.Configurator.Editor.Level.Cut": "its package is cut by an exclusion",
+    "CK.Configurator.Editor.Level.Source.Here": "written here",
+    "CK.Configurator.Editor.Level.Source.Defaults": "from a \"Defaults\" above",
+    "CK.Configurator.Editor.Level.Source.Type": "by default",
+    "CK.Configurator.Editor.Level.Empty": "Nothing to edit here.",
+    "CK.Configurator.Editor.App.Singletons": "Its configurable singletons (they come with their package)",
+    "CK.Configurator.Editor.App.ItsSection": "its section",
+    "CK.Configurator.Editor.App.ItsDefaults": "its defaults"
 }

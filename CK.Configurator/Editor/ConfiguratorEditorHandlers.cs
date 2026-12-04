@@ -60,6 +60,15 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
                         app.Unreached.AddRange( a.Result.Unreached );
                     }
                     app.Error = a.Error;
+                    app.ConfigurableTypes.AddRange( a.ConfigurableTypes );
+                    foreach( var x in a.ExcludedConfigurableTypes )
+                    {
+                        app.ExcludedConfigurableTypes.Add( pocos.Create<IEditorExcludedType>( e =>
+                        {
+                            e.TypeName = x.TypeName;
+                            e.Entry = x.Entry;
+                        } ) );
+                    }
                 } ) );
             }
             foreach( var d in s.Documents )

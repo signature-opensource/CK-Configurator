@@ -523,6 +523,33 @@ public interface IEditorApp : IPoco
     /// Gets or sets why the set is not computed, null when it is.
     /// </summary>
     string? Error { get; set; }
+
+    /// <summary>
+    /// Gets the full names of the configurable types of the set.
+    /// </summary>
+    IList<string> ConfigurableTypes { get; }
+
+    /// <summary>
+    /// Gets the configurable types that the exclusions take out of the set.
+    /// </summary>
+    IList<IEditorExcludedType> ExcludedConfigurableTypes { get; }
+}
+
+/// <summary>
+/// A configurable type that the exclusions of an App take out of its set.
+/// </summary>
+public interface IEditorExcludedType : IPoco
+{
+    /// <summary>
+    /// Gets or sets the full name of the type.
+    /// </summary>
+    string TypeName { get; set; }
+
+    /// <summary>
+    /// Gets or sets the entry of the <c>"ExcludedTypes"</c> that excludes it (the type or its package), null when its
+    /// package is cut by the exclusion of another one.
+    /// </summary>
+    string? Entry { get; set; }
 }
 
 /// <summary>

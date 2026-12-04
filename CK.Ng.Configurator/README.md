@@ -110,7 +110,17 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   selected one, what it brings (`IGetAppPackageImpactQCommand`: its `PackageReference`, the `"Types"` entries, the
   packages that enter the set, the opt-out party components that come on, the new problems). The fixes of the set of
   an App ("Add the package", "Add the PackageReference", "Remove from the Types", "Remove the exclusion", "Exclude as
-  well") are buttons on the problems of the selected property and links in the problems pane.
+  well") are buttons on the problems of the selected property and links in the problems pane. The App panel lists
+  the configurable singletons of the set too: they come with their package (no checkbox), configured by their section
+  ("its section" selects it) or their defaults.
+- **The modal of a level** ("Edit features..." on a party, a remote, a `"Defaults"` of parties or a client; "Edit
+  options..." on a feature or a client feature; also in the contextual menu): the configurable types of its kind in
+  the set of the App (every type of the catalog when the set is not computed) and the excluded ones. Each is on, off
+  or excluded, with where its state comes from: written here, a `"Defaults"` above, or the type (an opt-out one is on,
+  an opt-in one off). Checking or unchecking writes `true` or `false` where the level differs from what it inherits,
+  and removes what it writes otherwise (its declaration or its section). An excluded type is greyed, with the entry
+  of the `"ExcludedTypes"` that excludes it and "Include again" (an opt-out one is flagged in orange), or "cut" when
+  another exclusion cuts its package.
 - **Undo, Redo, Save, Close**, the "Not saved" tag; a file that changed on disk offers "Reload" or "Overwrite".
 - **The check by the builders:** its status after a save (running, checked, problems found, "changed since") and
   "Check"; the state is polled while it runs, and its problems are tagged "build".

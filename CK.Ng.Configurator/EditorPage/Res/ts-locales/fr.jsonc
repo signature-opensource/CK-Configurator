@@ -122,5 +122,19 @@
     "CK.Configurator.Editor.App.NoEntry": "N'écrit rien dans les \"Types\" (l'App n'écrit aucun package).",
     "CK.Configurator.Editor.App.NewPackages": "{{count}} package(s) entrent dans l'ensemble :",
     "CK.Configurator.Editor.App.OptOut": "Actifs par défaut dans chaque partie : {{names}}",
-    "CK.Configurator.Editor.App.SelectCandidate": "Sélectionnez un package pour voir ce qu’il apporte."
+    "CK.Configurator.Editor.App.SelectCandidate": "Sélectionnez un package pour voir ce qu’il apporte.",
+    "CK.Configurator.Editor.Level.Edit.Features": "Modifier les fonctionnalités...",
+    "CK.Configurator.Editor.Level.Edit.ClientFeatures": "Modifier les fonctionnalités...",
+    "CK.Configurator.Editor.Level.Edit.Options": "Modifier les options...",
+    "CK.Configurator.Editor.Level.Edit.ClientOptions": "Modifier les options...",
+    "CK.Configurator.Editor.Level.NotComputed": "L'ensemble de l'App n'est pas calculé : chaque type du catalogue est listé.",
+    "CK.Configurator.Editor.Level.Excluded": "exclu",
+    "CK.Configurator.Editor.Level.Cut": "son package est coupé par une exclusion",
+    "CK.Configurator.Editor.Level.Source.Here": "écrit ici",
+    "CK.Configurator.Editor.Level.Source.Defaults": "d'un \"Defaults\" au-dessus",
+    "CK.Configurator.Editor.Level.Source.Type": "par défaut",
+    "CK.Configurator.Editor.Level.Empty": "Rien à modifier ici.",
+    "CK.Configurator.Editor.App.Singletons": "Ses singletons configurables (ils viennent avec leur package)",
+    "CK.Configurator.Editor.App.ItsSection": "sa section",
+    "CK.Configurator.Editor.App.ItsDefaults": "ses valeurs par défaut"
 }

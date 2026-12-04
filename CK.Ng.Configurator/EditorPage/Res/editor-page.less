@@ -163,3 +163,19 @@
         code { margin-right: 4px; }
     }
 }
+
+// The modal of a level (a modal: outside the page).
+.ck-editor-level {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 60vh;
+    overflow-y: auto;
+    .ck-editor-level-item {
+        display: flex;
+        gap: 8px;
+        align-items: baseline;
+        a { cursor: pointer; }
+    }
+    .ck-editor-level-excluded label { opacity: 0.5; }
+}
