@@ -96,6 +96,15 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
   configurable types (singletons, party and client features, their options) whose type is not in the set of their App:
   cut by an exclusion (a warning), referenced but not brought (an Info), or not referenced (a warning), with the fix
   `EditorProblemData.AddPackageFix` (the package is the `FixArgument`).
+- **The packages of an App** are edited in the central configuration and in the App project, with the catalog:
+  `AddAppPackageAsync` (`"*, Assembly"` in `"Types"` for each Model assembly of the package, its `PackageReference` at
+  the version of the catalog when the App doesn't reference it; an App that writes no package only gets the reference;
+  an exclusion of the package is removed), `AddAppPackageReferenceAsync`, `RemoveAppPackageAsync` (the entry and the
+  `PackageReference` of a package, unless it is kept), `ExcludeAppPackageAsync` (a package or a single type in
+  `"ExcludedTypes"`; a written package is removed, not excluded) and `IncludeAgainAsync`. Their path is the App or a
+  property in it (the path of a problem). The App project becomes a document of the solution (undo, save, change on
+  disk); [`ProjectFileEditor`](Editor/ProjectFileEditor.cs) edits its `PackageReference`s as text (the whitespace and
+  the comments are kept, an `ItemGroup` left empty is removed). One command is one edit of the two documents.
 - **The development secrets** (`#Dev/Secrets.json`) are a document of the solution (not a view: their values are never
   shown): `MakeSecretAsync` moves a value of the central configuration there and writes its handle
   (`{ "$SECRET": "<name>" }`, or `"$SECRET?"`), one edit of the two documents; a secret of the same name with another

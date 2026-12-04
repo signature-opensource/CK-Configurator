@@ -47,6 +47,9 @@ public sealed class ConfiguratorEditorService : ISingletonAutoService
     readonly List<Document> _documents = new();
     // The development secrets ("#Dev/Secrets.json"): a document of the solution (undo, save), not a view.
     Document? _secrets;
+    // The App projects that the commands of the App packages read (PackageReference): documents of the solution (undo,
+    // save), not views. Loaded by the first command that edits one.
+    readonly List<Document> _projects = new();
     readonly List<UndoEntry> _undo = new();
     readonly List<UndoEntry> _redo = new();
     readonly List<EditorProblemData> _folderProblems = new();
@@ -130,6 +133,7 @@ public sealed class ConfiguratorEditorService : ISingletonAutoService
         {
             _folder = null;
             _secrets = null;
+            _projects.Clear();
             _documents.Clear();
             _folderProblems.Clear();
             _undo.Clear();
@@ -392,10 +396,14 @@ public sealed class ConfiguratorEditorService : ISingletonAutoService
 
     string SavedTexts() => string.Join( "\0", AllDocuments.Select( d => $"{d.Name}\0{d.SavedText}" ) );
 
-    // The documents of the solution: its views and its development secrets.
-    IEnumerable<Document> AllDocuments => _secrets != null ? _documents.Append( _secrets ) : _documents;
+    // The documents of the solution: its views, its development secrets and the App projects that the commands read.
+    IEnumerable<Document> AllDocuments => (_secrets != null ? _documents.Append( _secrets ) : _documents).Concat( _projects );
 
-    Document? FindAnyDocument( string? name ) => name == _secretsName ? _secrets : FindDocument( name );
+    Document? FindAnyDocument( string? name )
+    {
+        if( name == _secretsName ) return _secrets;
+        return _projects.FirstOrDefault( p => p.Name == name ) ?? FindDocument( name );
+    }
 
     /// <summary>
     /// Reads the documents again and finds the deployments again (the edits and their history are lost).
@@ -449,6 +457,7 @@ public sealed class ConfiguratorEditorService : ISingletonAutoService
         }
         _folder = folder;
         _secrets = secrets;
+        _projects.Clear();
         _documents.Clear();
         _documents.AddRange( documents );
         _folderProblems.Clear();
@@ -459,14 +468,15 @@ public sealed class ConfiguratorEditorService : ISingletonAutoService
         _checkedTexts = null;
     }
 
-    static void Read( Document d )
+    // Reads a document (a JSON one is checked).
+    static void Read( Document d, bool isJson = true )
     {
         var bytes = File.ReadAllBytes( d.FilePath );
         var preamble = Encoding.UTF8.GetPreamble();
         bool bom = bytes.AsSpan().StartsWith( preamble );
         var text = _utf8NoBom.GetString( bom ? bytes.AsSpan( preamble.Length ) : bytes );
-        var r = new JsonAnalyzer().Parse( text.AsMemory() );
-        if( !r.Success )
+        var r = isJson ? new JsonAnalyzer().Parse( text.AsMemory() ) : null;
+        if( r != null && !r.Success )
         {
             // The position of the error (a missing token at the end has no text: Token.GetSourcePosition can't be used).
             var p = r.FirstError.SourcePosition;
@@ -733,6 +743,312 @@ public sealed class ConfiguratorEditorService : ISingletonAutoService
         return editor.Code.ToString();
     }
 
+    /// <summary>
+    /// Adds a package of the catalog to an App: <c>"*, Assembly"</c> in its <c>"Types"</c> for each Model assembly of the
+    /// package, and its <c>PackageReference</c> (at the version of the catalog) in the App project when the App doesn't
+    /// reference it. An App that writes no package (every Model of its references is in its set) only gets the
+    /// <c>PackageReference</c>. An exclusion of the package is removed. One edit of the central configuration and of the
+    /// App project.
+    /// </summary>
+    /// <param name="monitor">The monitor.</param>
+    /// <param name="view">The view of the returned state.</param>
+    /// <param name="path">The path of the App or of a property in it ("AppContexts:Front:App:Types").</param>
+    /// <param name="packageId">The package identifier.</param>
+    /// <returns>The state.</returns>
+    public Task<EditorSnapshot> AddAppPackageAsync( IActivityMonitor monitor, string? view, string path, string packageId )
+    {
+        return RunAsync( view, () =>
+        {
+            var (set, package) = GetAppPackage( path, packageId );
+            var models = package.Assemblies.Where( a => a.Role == Catalog.AssemblyRole.Model ).Select( a => a.Name ).ToList();
+            if( models.Count == 0 ) Throw.CKException( $"The package '{package.PackageId}' has no Model assembly: it brings no type to an App." );
+            var excluded = set.ExcludedPackages.Where( e => models.Contains( e, StringComparer.OrdinalIgnoreCase ) ).ToList();
+            var added = set.IsRestricted ? models.Where( m => !set.Packages.Contains( m, StringComparer.OrdinalIgnoreCase ) ).ToList() : [];
+            var central = GetCentral();
+            var centralText = excluded.Count == 0 && added.Count == 0
+                                ? central.Text
+                                : Apply( monitor, central.Text, e =>
+                                {
+                                    foreach( var x in excluded ) RemoveAppEntries( e, set.AppPath, "ExcludedTypes", $"*, {x}" );
+                                    foreach( var a in added ) AddAppEntry( e, set.AppPath, "Types", $"*, {a}" );
+                                    return true;
+                                } );
+            var (project, projectText) = EnsurePackageReference( set, package );
+            if( !Commit( central, centralText, project, projectText ) )
+            {
+                monitor.Info( $"The App '{set.AppName}' already has the package '{package.PackageId}'." );
+            }
+            return view;
+        } );
+    }
+
+    /// <summary>
+    /// Adds the <c>PackageReference</c> of a package of the catalog (at its version) to the project of an App, when the App
+    /// doesn't reference it.
+    /// </summary>
+    /// <param name="monitor">The monitor.</param>
+    /// <param name="view">The view of the returned state.</param>
+    /// <param name="path">The path of the App or of a property in it.</param>
+    /// <param name="packageId">The package identifier.</param>
+    /// <returns>The state.</returns>
+    public Task<EditorSnapshot> AddAppPackageReferenceAsync( IActivityMonitor monitor, string? view, string path, string packageId )
+    {
+        return RunAsync( view, () =>
+        {
+            var (set, package) = GetAppPackage( path, packageId );
+            var (project, projectText) = EnsurePackageReference( set, package );
+            if( !Commit( GetCentral(), GetCentral().Text, project, projectText ) )
+            {
+                monitor.Info( $"The App '{set.AppName}' already references '{package.PackageId}'." );
+            }
+            return view;
+        } );
+    }
+
+    /// <summary>
+    /// Removes an entry of the <c>"Types"</c> of an App: a package (<c>"*, Assembly"</c>) or a single type. The
+    /// <c>PackageReference</c> of a package is removed from the App project too (when the project has it and no other
+    /// written package is in the same package), unless <paramref name="keepReference"/> is true; the references of the
+    /// packages that it brings are kept.
+    /// </summary>
+    /// <param name="monitor">The monitor.</param>
+    /// <param name="view">The view of the returned state.</param>
+    /// <param name="path">The path of the App or of a property in it.</param>
+    /// <param name="entry">The entry: <c>"*, Assembly"</c> or a type name.</param>
+    /// <param name="keepReference">Whether the <c>PackageReference</c> is kept.</param>
+    /// <returns>The state.</returns>
+    public Task<EditorSnapshot> RemoveAppPackageAsync( IActivityMonitor monitor, string? view, string path, string entry, bool keepReference = false )
+    {
+        return RunAsync( view, () =>
+        {
+            var (set, catalog) = GetAppSet( path );
+            var central = GetCentral();
+            var centralText = Apply( monitor, central.Text, e =>
+            {
+                if( RemoveAppEntries( e, set.AppPath, "Types", entry ) == 0 )
+                {
+                    Throw.CKException( $"'{entry}' is not in the \"Types\" of the App '{set.AppName}'." );
+                }
+                return true;
+            } );
+            Document? project = null;
+            string? projectText = null;
+            if( !keepReference
+                && TypeNamePattern.TryGetPackageName( entry, out var assembly, out _ ) && assembly != null
+                && FindPackageOfAssembly( catalog, assembly ) is { } package
+                && !set.Packages.Any( p => !p.Equals( assembly, StringComparison.OrdinalIgnoreCase )
+                                           && FindPackageOfAssembly( catalog, p ) == package )
+                && set.ProjectFile != null )
+            {
+                project = GetProjectDocument( set.ProjectFile );
+                projectText = ProjectFileEditor.RemovePackageReference( project.Text, package.PackageId );
+                if( projectText == null )
+                {
+                    monitor.Info( $"The project '{project.FilePath}' has no PackageReference '{package.PackageId}': a local project references it." );
+                }
+            }
+            Commit( central, centralText, project, projectText );
+            return view;
+        } );
+    }
+
+    /// <summary>
+    /// Excludes a package (<c>"*, Assembly"</c>) or a single type from an App: an entry of its <c>"ExcludedTypes"</c>. A
+    /// package of its <c>"Types"</c> can't be excluded (it is removed).
+    /// </summary>
+    /// <param name="monitor">The monitor.</param>
+    /// <param name="view">The view of the returned state.</param>
+    /// <param name="path">The path of the App or of a property in it.</param>
+    /// <param name="entry">The entry: <c>"*, Assembly"</c> or a type name.</param>
+    /// <returns>The state.</returns>
+    public Task<EditorSnapshot> ExcludeAppPackageAsync( IActivityMonitor monitor, string? view, string path, string entry )
+    {
+        return RunAsync( view, () =>
+        {
+            var (set, _) = GetAppSet( path );
+            if( !TypeNamePattern.TryGetPackageName( entry, out var assembly, out var error ) ) Throw.CKException( error );
+            if( assembly != null
+                && (set.Packages.Contains( assembly, StringComparer.OrdinalIgnoreCase ) || set.LocalPackages.Contains( assembly, StringComparer.OrdinalIgnoreCase )) )
+            {
+                Throw.CKException( $"'*, {assembly}' is in the \"Types\" of the App '{set.AppName}': remove it rather than excluding it." );
+            }
+            if( (assembly != null ? set.ExcludedPackages.Contains( assembly, StringComparer.OrdinalIgnoreCase ) : set.ExcludedTypes.Contains( entry.Trim(), StringComparer.Ordinal )) )
+            {
+                monitor.Info( $"'{entry}' is already excluded from the App '{set.AppName}'." );
+                return view;
+            }
+            var central = GetCentral();
+            Commit( central, Apply( monitor, central.Text, e => AddAppEntry( e, set.AppPath, "ExcludedTypes", assembly != null ? $"*, {assembly}" : entry.Trim() ) ), null, null );
+            return view;
+        } );
+    }
+
+    /// <summary>
+    /// Includes again an excluded package (<c>"*, Assembly"</c>) or single type: removes its entry from the
+    /// <c>"ExcludedTypes"</c> of the App.
+    /// </summary>
+    /// <param name="monitor">The monitor.</param>
+    /// <param name="view">The view of the returned state.</param>
+    /// <param name="path">The path of the App or of a property in it.</param>
+    /// <param name="entry">The entry: <c>"*, Assembly"</c> or a type name.</param>
+    /// <returns>The state.</returns>
+    public Task<EditorSnapshot> IncludeAgainAsync( IActivityMonitor monitor, string? view, string path, string entry )
+    {
+        return RunAsync( view, () =>
+        {
+            var (set, _) = GetAppSet( path );
+            var central = GetCentral();
+            var centralText = Apply( monitor, central.Text, e =>
+            {
+                if( RemoveAppEntries( e, set.AppPath, "ExcludedTypes", entry ) == 0 )
+                {
+                    Throw.CKException( $"'{entry}' is not in the \"ExcludedTypes\" of the App '{set.AppName}'." );
+                }
+                return true;
+            } );
+            Commit( central, centralText, null, null );
+            return view;
+        } );
+    }
+
+    // The set of the App of a path (the App or a property in it) and the catalog.
+    (EditorAppSet Set, Catalog.Catalog Catalog) GetAppSet( string path )
+    {
+        CheckOpened();
+        var catalog = GetCatalog( EditorTree.Parse( GetCentral().Text ) ).Catalog
+                      ?? Throw.CKException<Catalog.Catalog>( "The catalog of the solution is not opened: the packages of an App are edited with it." );
+        var set = _appSets.Current.Where( s => path.Equals( s.AppPath, _comparison ) || path.StartsWith( s.AppPath + ":", _comparison ) )
+                                  .MaxBy( s => s.AppPath.Length )
+                  ?? Throw.CKException<EditorAppSet>( $"'{path}' is not in an App." );
+        return (set, catalog);
+    }
+
+    (EditorAppSet Set, Catalog.PackageAnalysis Package) GetAppPackage( string path, string packageId )
+    {
+        var (set, catalog) = GetAppSet( path );
+        var package = catalog.Packages.FirstOrDefault( p => p.PackageId.Equals( packageId, StringComparison.OrdinalIgnoreCase ) )
+                      ?? Throw.CKException<Catalog.PackageAnalysis>( $"The package '{packageId}' is not in the catalog." );
+        return (set, package);
+    }
+
+    static Catalog.PackageAnalysis? FindPackageOfAssembly( Catalog.Catalog catalog, string assembly )
+    {
+        return catalog.Packages.FirstOrDefault( p => p.Assemblies.Any( a => a.Name.Equals( assembly, StringComparison.OrdinalIgnoreCase ) ) );
+    }
+
+    // The App project with the PackageReference of a package: (null, null) when the App references it.
+    (Document? Project, string? Text) EnsurePackageReference( EditorAppSet set, Catalog.PackageAnalysis package )
+    {
+        if( set.References.Contains( package.PackageId, StringComparer.OrdinalIgnoreCase ) ) return (null, null);
+        if( set.ProjectFile == null ) Throw.CKException( $"The project of the App '{set.AppName}' is not found: its PackageReference can't be added." );
+        var project = GetProjectDocument( set.ProjectFile );
+        return (project, ProjectFileEditor.AddPackageReference( project.Text, package.PackageId, package.Version ));
+    }
+
+    // The document of a project file (loaded once).
+    Document GetProjectDocument( string projectFile )
+    {
+        var full = Path.GetFullPath( projectFile );
+        var d = _projects.FirstOrDefault( p => p.FilePath.Equals( full, StringComparison.OrdinalIgnoreCase ) );
+        if( d == null )
+        {
+            d = new Document { Name = Path.GetRelativePath( _folder!, full ).Replace( '\\', '/' ), FilePath = full };
+            Read( d, isJson: false );
+            _projects.Add( d );
+        }
+        return d;
+    }
+
+    // Applies the new texts of the central configuration and of an App project: one entry of the undo history. False when
+    // nothing changes.
+    bool Commit( Document central, string centralText, Document? project, string? projectText )
+    {
+        var changes = new List<(string?, string?)>();
+        if( centralText != central.Text )
+        {
+            changes.Add( (central.Name, central.Text) );
+            central.Text = centralText;
+        }
+        if( project != null && projectText != null && projectText != project.Text )
+        {
+            changes.Add( (project.Name, project.Text) );
+            project.Text = projectText;
+        }
+        if( changes.Count == 0 ) return false;
+        _undo.Add( new UndoEntry( changes, null ) );
+        _redo.Clear();
+        return true;
+    }
+
+    // Adds an entry at the end of the "Types" or "ExcludedTypes" of an App (the array is created when needed).
+    static bool AddAppEntry( SourceCodeEditor e, string appPath, string key, string entry )
+    {
+        var json = System.Text.Json.JsonSerializer.Serialize( entry );
+        var p = e.Code.FindJsonProperty( $"{appPath}:{key}", _comparison );
+        if( p == null ) return e.AddJsonProperty( appPath, key, $"[ {json} ]", _comparison );
+        if( p.Value is not JsonArraySpan ) Throw.CKException( $"'{appPath}:{key}' is not an array." );
+        return e.AddJsonArrayItem( $"{appPath}:{key}", json, _comparison );
+    }
+
+    // Removes the entries of the "Types" or "ExcludedTypes" of an App that are an entry (the same package, or the same
+    // type name). Returns the number of removed entries.
+    static int RemoveAppEntries( SourceCodeEditor e, string appPath, string key, string entry )
+    {
+        if( !TypeNamePattern.TryGetPackageName( entry, out var assembly, out var error ) ) Throw.CKException( error );
+        int count = 0;
+        while( e.Code.FindJsonProperty( $"{appPath}:{key}", _comparison )?.Value is JsonArraySpan array )
+        {
+            var items = e.Code.GetJsonArrayItems( array );
+            int index = -1;
+            for( int i = items.Count - 1; i >= 0; --i )
+            {
+                var name = ReadEntryName( e.Code.GetJsonText( items[i] ) );
+                if( name == null ) continue;
+                bool match = assembly != null
+                                ? TypeNamePattern.TryGetPackageName( name, out var n, out _ ) && n != null && n.Equals( assembly, StringComparison.OrdinalIgnoreCase )
+                                : name == entry.Trim();
+                if( match )
+                {
+                    index = i;
+                    break;
+                }
+            }
+            if( index < 0 ) break;
+            if( !e.RemoveJsonArrayItem( $"{appPath}:{key}", index, _comparison ) ) Throw.CKException( "The edit failed (see the logs)." );
+            ++count;
+        }
+        return count;
+    }
+
+    // The name of an entry of "Types" or "ExcludedTypes": a string or an object with a "Name".
+    static string? ReadEntryName( string json )
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse( json, new System.Text.Json.JsonDocumentOptions
+            {
+                CommentHandling = System.Text.Json.JsonCommentHandling.Skip,
+                AllowTrailingCommas = true
+            } );
+            var root = doc.RootElement;
+            if( root.ValueKind == System.Text.Json.JsonValueKind.String ) return root.GetString()?.Trim();
+            if( root.ValueKind == System.Text.Json.JsonValueKind.Object )
+            {
+                foreach( var p in root.EnumerateObject() )
+                {
+                    if( p.Name.Equals( "Name", StringComparison.OrdinalIgnoreCase ) && p.Value.ValueKind == System.Text.Json.JsonValueKind.String )
+                    {
+                        return p.Value.GetString()?.Trim();
+                    }
+                }
+            }
+        }
+        catch( System.Text.Json.JsonException )
+        {
+        }
+        return null;
+    }
+
     // Writes in the overlay of a deployment the inherited values per deployment (the problems that "WriteHere" fixes),
     // with their current value in its view.
     void WriteValuesPerDeployment( IActivityMonitor monitor, Document d )
@@ -905,7 +1221,14 @@ public sealed class ConfiguratorEditorService : ISingletonAutoService
         return _appSets.UpdateAsync( _appSetsMonitor, central.FilePath, central.Text, opened, ReadProjectText );
     }
 
-    static string? ReadProjectText( string path ) => File.Exists( path ) ? File.ReadAllText( path ) : null;
+    // A project file: the text of its document when a command loaded it, otherwise the file.
+    string? ReadProjectText( string path )
+    {
+        var full = Path.GetFullPath( path );
+        var d = _projects.FirstOrDefault( p => p.FilePath.Equals( full, StringComparison.OrdinalIgnoreCase ) );
+        if( d != null ) return d.Text;
+        return File.Exists( full ) ? File.ReadAllText( full ) : null;
+    }
 
     void CheckOpened()
     {

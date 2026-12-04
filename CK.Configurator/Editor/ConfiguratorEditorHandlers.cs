@@ -164,6 +164,41 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
         => ToState( pocos, await editor.MakeSecretAsync( monitor, command.Deployment, command.Path, command.Name, command.IsOptional, command.Overwrite ).ConfigureAwait( false ) );
 
     /// <summary>
+    /// Adds a package to an App.
+    /// </summary>
+    [CommandHandler]
+    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IAddAppPackageCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => ToState( pocos, await editor.AddAppPackageAsync( monitor, command.Deployment, command.AppPath, command.PackageId ).ConfigureAwait( false ) );
+
+    /// <summary>
+    /// Adds a PackageReference to the project of an App.
+    /// </summary>
+    [CommandHandler]
+    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IAddAppPackageReferenceCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => ToState( pocos, await editor.AddAppPackageReferenceAsync( monitor, command.Deployment, command.AppPath, command.PackageId ).ConfigureAwait( false ) );
+
+    /// <summary>
+    /// Removes an entry of the "Types" of an App.
+    /// </summary>
+    [CommandHandler]
+    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IRemoveAppPackageCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => ToState( pocos, await editor.RemoveAppPackageAsync( monitor, command.Deployment, command.AppPath, command.Entry, command.KeepReference ).ConfigureAwait( false ) );
+
+    /// <summary>
+    /// Excludes a package or a type from an App.
+    /// </summary>
+    [CommandHandler]
+    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IExcludeAppPackageCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => ToState( pocos, await editor.ExcludeAppPackageAsync( monitor, command.Deployment, command.AppPath, command.Entry ).ConfigureAwait( false ) );
+
+    /// <summary>
+    /// Includes again an excluded package or type.
+    /// </summary>
+    [CommandHandler]
+    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IIncludeAgainCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => ToState( pocos, await editor.IncludeAgainAsync( monitor, command.Deployment, command.AppPath, command.Entry ).ConfigureAwait( false ) );
+
+    /// <summary>
     /// Creates a deployment.
     /// </summary>
     [CommandHandler]

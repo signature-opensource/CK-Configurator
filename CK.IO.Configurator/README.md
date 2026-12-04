@@ -50,7 +50,8 @@ central view), its problems
 (`IEditorProblem`: the "Static" checks once the catalog is opened, a modeled section checked against its schema included, the "Build" ones of the check by the builders, and
 the `Fix` that the editor offers: "WriteHere" for an inherited value per deployment, its value written by an
 `ISetValueCommand`; the fixes of the set of an App, with their `FixArgument`: "AddPackage", "AddPackageReference",
-"RemoveTypesEntry", "RemoveExclusion", "Exclude") and
+"RemoveTypesEntry", "RemoveExclusion", "Exclude", applied by the App package commands below with the `Path` of the
+problem as their `AppPath`) and
 the status of that check (`CheckStatus`, `CheckIsStale`), and the values that the absent keys of the modeled sections take
 from a `Defaults` level (`IEditorDefaultedValue`: path, value, the property that gives it).
 
@@ -66,6 +67,11 @@ from a `Defaults` level (`IEditorDefaultedValue`: path, value, the property that
 | `IUnlockPropertyCommand` (`Path`) | Removes the literal pattern of a `"$LOCK"` that names the property. |
 | `IRemoveLockEntryCommand` (`ObjectPath`, `Pattern`) | Removes an entry of the `"$LOCK"` of an object, even one that names no property. |
 | `IMakeSecretCommand` (`Path`, `Name`, `IsOptional`, `Overwrite`) | Makes a value a secret: its handle in the configuration; in the central one, the value moves to `#Dev/Secrets.json`. |
+| `IAddAppPackageCommand` (`AppPath`, `PackageId`) | Adds a package to an App: `"*, Assembly"` in its `"Types"` (an App that writes no package gets none), its `PackageReference` in the App project when the App doesn't reference it. Fix "AddPackage". |
+| `IAddAppPackageReferenceCommand` (`AppPath`, `PackageId`) | Adds the `PackageReference` of a package to the App project. Fix "AddPackageReference". |
+| `IRemoveAppPackageCommand` (`AppPath`, `Entry`, `KeepReference`) | Removes an entry of the `"Types"` of an App, and the `PackageReference` of a package unless it is kept. Fix "RemoveTypesEntry" (the reference kept). |
+| `IExcludeAppPackageCommand` (`AppPath`, `Entry`) | Excludes a package (`"*, Assembly"`) or a single type: an entry of the `"ExcludedTypes"`. Fix "Exclude". |
+| `IIncludeAgainCommand` (`AppPath`, `Entry`) | Removes an entry of the `"ExcludedTypes"`. Fix "RemoveExclusion". |
 | `ICreateDeploymentCommand` (`Name`, `Base`, `WriteValuesPerDeployment`) | Creates a deployment ("#Staging", "Paris/Shop/#Production"), written at the next save, optionally with the values per deployment that it would inherit. |
 | `ISetCatalogSourceCommand` (`World`, `Version`) | Writes the `"$configurator"` root key: the catalog that types and checks the documents once it is opened (`IOpenCatalogCommand`). |
 | `IUndoCommand`, `IRedoCommand` | Undo and redo the edits, in any document: the state is the view of the changed one. |

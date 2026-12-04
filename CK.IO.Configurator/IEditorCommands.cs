@@ -220,6 +220,87 @@ public interface ICreateDeploymentCommand : ICommand<IEditorState>
 }
 
 /// <summary>
+/// The App whose packages a command edits: the App, or a property in it (the path of a problem). The packages of an App are
+/// edited in the central configuration and in the App project, with the catalog of the solution.
+/// </summary>
+public interface ICommandAppPath : ICommandPart
+{
+    /// <summary>
+    /// Gets or sets the path of the App ("AppContexts:Front:App") or of a property in it ("AppContexts:Front:App:Types").
+    /// </summary>
+    string AppPath { get; set; }
+}
+
+/// <summary>
+/// Adds a package of the catalog to an App: <c>"*, Assembly"</c> in its <c>"Types"</c> for each Model assembly of the
+/// package, and its <c>PackageReference</c> (at the version of the catalog) in the App project when the App doesn't
+/// reference it. An App that writes no package (every Model of its references is in its set) only gets the
+/// <c>PackageReference</c>. An exclusion of the package is removed. One edit of the two documents (one undo).
+/// </summary>
+public interface IAddAppPackageCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
+{
+    /// <summary>
+    /// Gets or sets the package identifier.
+    /// </summary>
+    string PackageId { get; set; }
+}
+
+/// <summary>
+/// Adds the <c>PackageReference</c> of a package of the catalog (at its version) to the project of an App, when the App
+/// doesn't reference it.
+/// </summary>
+public interface IAddAppPackageReferenceCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
+{
+    /// <summary>
+    /// Gets or sets the package identifier.
+    /// </summary>
+    string PackageId { get; set; }
+}
+
+/// <summary>
+/// Removes an entry of the <c>"Types"</c> of an App: a package (<c>"*, Assembly"</c>) or a single type. The
+/// <c>PackageReference</c> of a package is removed from the App project too (when the project has it and no other
+/// written package is in the same package), unless <see cref="KeepReference"/> is true. The references of the packages
+/// that it brings are kept.
+/// </summary>
+public interface IRemoveAppPackageCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
+{
+    /// <summary>
+    /// Gets or sets the entry: <c>"*, Assembly"</c> or a type name.
+    /// </summary>
+    string Entry { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the <c>PackageReference</c> is kept.
+    /// </summary>
+    bool KeepReference { get; set; }
+}
+
+/// <summary>
+/// Excludes a package (<c>"*, Assembly"</c>) or a single type from an App: an entry of its <c>"ExcludedTypes"</c>. A package
+/// of its <c>"Types"</c> can't be excluded (it is removed).
+/// </summary>
+public interface IExcludeAppPackageCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
+{
+    /// <summary>
+    /// Gets or sets the entry: <c>"*, Assembly"</c> or a type name.
+    /// </summary>
+    string Entry { get; set; }
+}
+
+/// <summary>
+/// Includes again an excluded package (<c>"*, Assembly"</c>) or single type: removes its entry from the
+/// <c>"ExcludedTypes"</c> of the App.
+/// </summary>
+public interface IIncludeAgainCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
+{
+    /// <summary>
+    /// Gets or sets the entry: <c>"*, Assembly"</c> or a type name.
+    /// </summary>
+    string Entry { get; set; }
+}
+
+/// <summary>
 /// Sets the source of the catalog of the solution: the <c>"$configurator"</c> root key of its central configuration (an
 /// edit). The catalog types and checks the documents once it is opened (<see cref="IOpenCatalogCommand"/>).
 /// </summary>
@@ -546,9 +627,11 @@ public interface IEditorProblem : IPoco
     /// Gets or sets the fix that the editor offers, or null. "WriteHere": the property is a value per deployment that
     /// the deployment inherits; its inherited value (the <see cref="IEditorNode.Value"/> of the property in the view) is
     /// written in its overlay by an <see cref="ISetValueCommand"/>, then changed where it differs. The fixes of the set of
-    /// an App take a <see cref="FixArgument"/>: "AddPackage" (the package is added to the App), "AddPackageReference" (the
-    /// <c>PackageReference</c> of a written package is added to the App project), "RemoveTypesEntry" and "RemoveExclusion"
-    /// (the entry is removed from the <c>"Types"</c> or the <c>"ExcludedTypes"</c>), "Exclude" (the type is excluded).
+    /// an App take a <see cref="FixArgument"/> and the <see cref="Path"/> as the <see cref="ICommandAppPath.AppPath"/>:
+    /// "AddPackage" (<see cref="IAddAppPackageCommand"/>, the argument is the package identifier), "AddPackageReference"
+    /// (<see cref="IAddAppPackageReferenceCommand"/>, the package identifier), "RemoveTypesEntry"
+    /// (<see cref="IRemoveAppPackageCommand"/> that keeps the reference, the entry), "RemoveExclusion"
+    /// (<see cref="IIncludeAgainCommand"/>, the entry), "Exclude" (<see cref="IExcludeAppPackageCommand"/>, the type).
     /// </summary>
     string? Fix { get; set; }
 

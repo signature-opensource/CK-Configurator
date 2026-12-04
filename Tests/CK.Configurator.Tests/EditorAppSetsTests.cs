@@ -227,4 +227,139 @@ public class EditorAppSetsTests
         (await editor.GetStateAsync()).Problems.Count.ShouldBe( s.Problems.Count );
         await editor.CloseAsync();
     }
+
+    [Test]
+    public async Task the_packages_of_an_App_are_edited_in_the_configuration_and_the_App_project_Async()
+    {
+        var stack = ConfiguratorCommandsTests.CreateStack();
+        await using var catalogs = new ConfiguratorCatalogService( new ConfiguratorConfiguration
+        {
+            CacheRoot = Path.Combine( TestHelper.TestProjectFolder, "bin", "Cache" ),
+            AnalyzerProject = "CK.Configurator.Catalog.Worker/CK.Configurator.Catalog.Worker.csproj"
+        } );
+        var opened = (await catalogs.OpenAsync( TestHelper.Monitor, stack, "2026.11.22-0.uc.0.ci.0" )).ShouldNotBeNull();
+        var clientVersion = opened.Catalog.Packages.Single( p => p.PackageId == "CK.AppIdentity.PartyClient" ).Version;
+
+        var root = Path.Combine( TestHelper.TestProjectFolder, "bin", "AppSets", "Commands" );
+        if( Directory.Exists( root ) ) Directory.Delete( root, recursive: true );
+        Directory.CreateDirectory( root );
+        var centralFile = Path.Combine( root, "ckonf.json" );
+        File.WriteAllText( centralFile, $$"""
+            {
+              "$configurator": { "World": {{System.Text.Json.JsonSerializer.Serialize( stack )}}, "Version": "2026.11.22-0.uc.0.ci.0" },
+              "AppContexts": {
+                "Front": {
+                  "App": {
+                    "Types": [ "*, CK.AppIdentity.TransportLayer" ],
+                    "ExcludedTypes": [ "*, CK.AspNet" ]
+                  }
+                }
+              }
+            }
+            """ );
+        var folder = Path.Combine( root, "Front.App" );
+        Directory.CreateDirectory( folder );
+        var projectFile = Path.Combine( folder, "Front.App.csproj" );
+        var projectText = """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <ItemGroup>
+                <PackageReference Include="CK.AppIdentity.TransportLayer" Version="1.0.0" />
+                <PackageReference Include="CK.AppIdentity.HttpEndpoint" Version="1.0.0" />
+              </ItemGroup>
+            </Project>
+            """;
+        File.WriteAllText( projectFile, projectText );
+        var editor = new ConfiguratorEditorService( catalogs );
+        await editor.OpenAsync( TestHelper.Monitor, root );
+        const string app = "AppContexts:Front:App";
+        string? Value( EditorSnapshot s, string key ) => s.Nodes.FirstOrDefault( n => n.Path == $"{app}:{key}" )?.Value;
+
+        // A referenced package: only "Types" changes (the path of a problem designates the App).
+        var s = await editor.AddAppPackageAsync( TestHelper.Monitor, null, $"{app}:Types", "CK.AppIdentity.HttpEndpoint" );
+        Value( s, "Types" ).ShouldBe( """[ "*, CK.AppIdentity.TransportLayer", "*, CK.AppIdentity.HttpEndpoint" ]""" );
+        // HttpEndpoint brings CK.AspNet: the exclusion matches now.
+        s.Problems.ShouldNotContain( p => p.FixArgument == "*, CK.AspNet" );
+        s = await editor.IncludeAgainAsync( TestHelper.Monitor, null, app, "*,CK.AspNet" );
+        Value( s, "ExcludedTypes" ).ShouldBe( "[]" );
+
+        // A package that the App doesn't reference: "Types" and the App project, one edit.
+        s = await editor.AddAppPackageAsync( TestHelper.Monitor, null, app, "CK.AppIdentity.PartyClient" );
+        Value( s, "Types" ).ShouldNotBeNull().ShouldContain( "\"*, CK.AppIdentity.PartyClient\"" );
+        s.IsDirty.ShouldBeTrue();
+        var withClient = projectText.Replace( """<PackageReference Include="CK.AppIdentity.HttpEndpoint" Version="1.0.0" />""",
+                                            $"""
+                                            <PackageReference Include="CK.AppIdentity.HttpEndpoint" Version="1.0.0" />
+                                                <PackageReference Include="CK.AppIdentity.PartyClient" Version="{clientVersion}" />
+                                            """ );
+        s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
+        File.ReadAllText( projectFile ).ShouldBe( withClient );
+        s.Problems.ShouldNotContain( p => p.Message.Contains( "CK.AppIdentity.PartyClient" ) );
+
+        // Undone together, redone together.
+        s = await editor.UndoAsync();
+        Value( s, "Types" ).ShouldNotBeNull().ShouldNotContain( "PartyClient" );
+        s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
+        File.ReadAllText( projectFile ).ShouldBe( projectText );
+        s = await editor.RedoAsync();
+        Value( s, "Types" ).ShouldNotBeNull().ShouldContain( "PartyClient" );
+
+        // Removed: its PackageReference goes with it.
+        s = await editor.RemoveAppPackageAsync( TestHelper.Monitor, null, app, "*, CK.AppIdentity.PartyClient" );
+        Value( s, "Types" ).ShouldBe( """[ "*, CK.AppIdentity.TransportLayer", "*, CK.AppIdentity.HttpEndpoint" ]""" );
+        s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
+        File.ReadAllText( projectFile ).ShouldBe( projectText );
+
+        // A written package is removed, not excluded; a single type is excluded.
+        await Should.ThrowAsync<CKException>( () => editor.ExcludeAppPackageAsync( TestHelper.Monitor, null, app, "*, CK.AppIdentity.TransportLayer" ) );
+        s = await editor.ExcludeAppPackageAsync( TestHelper.Monitor, null, app, "No.Such.Type, CK.AppIdentity.TransportLayer" );
+        Value( s, "ExcludedTypes" ).ShouldBe( """[ "No.Such.Type, CK.AppIdentity.TransportLayer" ]""" );
+        s.Problems.ShouldContain( p => p.Severity == "Warning" && p.FixArgument == "No.Such.Type, CK.AppIdentity.TransportLayer" );
+        await editor.CloseAsync();
+    }
+
+    [TestCase( "  " )]
+    [TestCase( "\t" )]
+    public void a_PackageReference_is_added_and_removed_with_the_layout_of_the_project( string unit )
+    {
+        var nl = "\r\n";
+        var text = $"<Project Sdk=\"Microsoft.NET.Sdk\">{nl}{nl}{unit}<PropertyGroup>{nl}{unit}{unit}<TargetFramework>net10.0</TargetFramework>{nl}{unit}</PropertyGroup>{nl}{nl}</Project>{nl}";
+        // No PackageReference: a new ItemGroup before </Project>.
+        var added = ProjectFileEditor.AddPackageReference( text, "CK.Mail", "1.0.0" );
+        added.ShouldBe( $"<Project Sdk=\"Microsoft.NET.Sdk\">{nl}{nl}{unit}<PropertyGroup>{nl}{unit}{unit}<TargetFramework>net10.0</TargetFramework>{nl}{unit}</PropertyGroup>{nl}{nl}"
+                        + $"{unit}<ItemGroup>{nl}{unit}{unit}<PackageReference Include=\"CK.Mail\" Version=\"1.0.0\" />{nl}{unit}</ItemGroup>{nl}</Project>{nl}" );
+        ProjectFileEditor.HasPackageReference( added, "ck.mail" ).ShouldBeTrue();
+        // After the last one, with its indentation.
+        var twice = ProjectFileEditor.AddPackageReference( added, "CK.Audit", "2.0.0" );
+        twice.ShouldContain( $"<PackageReference Include=\"CK.Mail\" Version=\"1.0.0\" />{nl}{unit}{unit}<PackageReference Include=\"CK.Audit\" Version=\"2.0.0\" />{nl}" );
+        // Removed: its line, then the ItemGroup that becomes empty (and its blank line).
+        ProjectFileEditor.RemovePackageReference( twice, "CK.Audit" ).ShouldBe( added );
+        ProjectFileEditor.RemovePackageReference( added, "CK.Mail" ).ShouldBe( text.Replace( $"{nl}{nl}</Project>", $"{nl}</Project>" ) );
+        ProjectFileEditor.RemovePackageReference( text, "CK.Mail" ).ShouldBeNull();
+    }
+
+    [Test]
+    public void a_PackageReference_in_a_comment_or_with_a_body_is_handled()
+    {
+        var text = """
+            <Project>
+              <ItemGroup>
+                <!-- <PackageReference Include="CK.Mail" Version="0.1.0" /> -->
+                <PackageReference Include="CK.Audit">
+                  <Version>1.0.0</Version>
+                </PackageReference>
+              </ItemGroup>
+            </Project>
+            """.ReplaceLineEndings( "\n" );
+        ProjectFileEditor.HasPackageReference( text, "CK.Mail" ).ShouldBeFalse();
+        ProjectFileEditor.RemovePackageReference( text, "CK.Mail" ).ShouldBeNull();
+        // The comment keeps the ItemGroup.
+        ProjectFileEditor.RemovePackageReference( text, "CK.Audit" ).ShouldBe( """
+            <Project>
+              <ItemGroup>
+                <!-- <PackageReference Include="CK.Mail" Version="0.1.0" /> -->
+              </ItemGroup>
+            </Project>
+            """.ReplaceLineEndings( "\n" ) );
+        ProjectFileEditor.AddPackageReference( text, "CK.Zone", "3.0.0" ).ShouldContain( "</PackageReference>\n    <PackageReference Include=\"CK.Zone\" Version=\"3.0.0\" />\n  </ItemGroup>" );
+    }
 }
