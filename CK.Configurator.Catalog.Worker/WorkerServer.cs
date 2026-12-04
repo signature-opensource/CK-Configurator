@@ -44,7 +44,15 @@ static class WorkerServer
                     }
                     else if( request.AppSet != null )
                     {
-                        appSet = ComputeAppSet( monitor, result, byPackage, request.AppSet );
+                        try
+                        {
+                            appSet = ComputeAppSet( monitor, result, byPackage, request.AppSet );
+                        }
+                        catch( Exception ex ) when( ex is TypeLoadException or MissingMethodException or MissingFieldException )
+                        {
+                            // The worker runs the packages of the profile: CK.TypeCache.PackageSelection appeared on 2026-12-04.
+                            monitor.Error( $"The packages of this profile predate the sets of the Apps (CK.TypeCache.PackageSelection): {ex.Message}" );
+                        }
                     }
                     else
                     {

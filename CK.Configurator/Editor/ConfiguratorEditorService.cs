@@ -926,10 +926,13 @@ public sealed class ConfiguratorEditorService : ISingletonAutoService
         try
         {
             var (set, catalog) = GetAppSet( path );
-            var kept = new HashSet<string>( set.Result?.Kept ?? set.Packages, StringComparer.OrdinalIgnoreCase );
             var models = catalog.Packages.ToDictionary( p => p.PackageId,
                                                         p => p.Assemblies.Where( a => a.Role == Catalog.AssemblyRole.Model ).Select( a => a.Name ).ToList(),
                                                         StringComparer.OrdinalIgnoreCase );
+            // Without the computed set: the written packages, or the Models of the references of an App that writes none.
+            var kept = new HashSet<string>( set.Result?.Kept
+                                            ?? (set.IsRestricted ? set.Packages : set.References.SelectMany( r => models.GetValueOrDefault( r ) ?? [] )),
+                                            StringComparer.OrdinalIgnoreCase );
             var result = new List<EditorAppCandidate>();
             foreach( var p in catalog.Packages )
             {

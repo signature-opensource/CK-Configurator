@@ -204,7 +204,13 @@ sealed class EditorAppSets
     {
         var server = await opened.GetServerAsync( monitor ).ConfigureAwait( false );
         if( server == null ) return (null, "The worker of the catalog can't be started (see the logs).");
-        var result = await server.GetAppSetAsync( monitor, request ).ConfigureAwait( false );
+        AppSetResult? result;
+        // The first error of the worker says why (a profile that predates the sets of the Apps...).
+        using( monitor.CollectEntries( out var errors, LogLevelFilter.Error ) )
+        {
+            result = await server.GetAppSetAsync( monitor, request ).ConfigureAwait( false );
+            if( result == null && errors.Count > 0 ) return (null, $"The worker failed to compute it: {errors[0].Text}");
+        }
         return result == null ? (null, "The worker failed to compute it (see the logs).") : (result, null);
     }
 
@@ -261,6 +267,7 @@ sealed class EditorAppSets
     // The project of a folder: "{Folder}.csproj" or its single project file (as the App builder finds it).
     static string? FindProjectFile( string folder, Func<string, string?> readText )
     {
+        folder = Path.GetFullPath( folder );
         var named = Path.Combine( folder, Path.GetFileName( folder ) + ".csproj" );
         if( readText( named ) != null ) return named;
         if( !Directory.Exists( folder ) ) return null;
