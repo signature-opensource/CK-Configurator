@@ -119,6 +119,11 @@ public sealed class AppSetRequest
 public sealed class AppSetResult
 {
     /// <summary>
+    /// Gets all the Model assemblies of the references (the heads and their closures).
+    /// </summary>
+    public IReadOnlyList<string> Models { get => field ?? []; init; }
+
+    /// <summary>
     /// Gets the assemblies whose types are in the set.
     /// </summary>
     public IReadOnlyList<string> Kept { get => field ?? []; init; }

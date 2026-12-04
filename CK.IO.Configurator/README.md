@@ -49,7 +49,8 @@ the `TypeName` that the catalog gives them, their `Origin` in the view of a depl
 central view), its problems
 (`IEditorProblem`: the "Static" checks once the catalog is opened, a modeled section checked against its schema included, the "Build" ones of the check by the builders, and
 the `Fix` that the editor offers: "WriteHere" for an inherited value per deployment, its value written by an
-`ISetValueCommand`) and
+`ISetValueCommand`; the fixes of the set of an App, with their `FixArgument`: "AddPackage", "AddPackageReference",
+"RemoveTypesEntry", "RemoveExclusion", "Exclude") and
 the status of that check (`CheckStatus`, `CheckIsStale`), and the values that the absent keys of the modeled sections take
 from a `Defaults` level (`IEditorDefaultedValue`: path, value, the property that gives it).
 

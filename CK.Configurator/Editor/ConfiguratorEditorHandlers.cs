@@ -80,6 +80,7 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
                     problem.Message = p.Message;
                     problem.Layer = p.Layer;
                     problem.Fix = p.Fix;
+                    problem.FixArgument = p.FixArgument;
                 } ) );
             }
         } );

@@ -545,7 +545,15 @@ public interface IEditorProblem : IPoco
     /// <summary>
     /// Gets or sets the fix that the editor offers, or null. "WriteHere": the property is a value per deployment that
     /// the deployment inherits; its inherited value (the <see cref="IEditorNode.Value"/> of the property in the view) is
-    /// written in its overlay by an <see cref="ISetValueCommand"/>, then changed where it differs.
+    /// written in its overlay by an <see cref="ISetValueCommand"/>, then changed where it differs. The fixes of the set of
+    /// an App take a <see cref="FixArgument"/>: "AddPackage" (the package is added to the App), "AddPackageReference" (the
+    /// <c>PackageReference</c> of a written package is added to the App project), "RemoveTypesEntry" and "RemoveExclusion"
+    /// (the entry is removed from the <c>"Types"</c> or the <c>"ExcludedTypes"</c>), "Exclude" (the type is excluded).
     /// </summary>
     string? Fix { get; set; }
+
+    /// <summary>
+    /// Gets or sets the argument of the <see cref="Fix"/>, when it needs one (the package to add, the entry to remove...).
+    /// </summary>
+    string? FixArgument { get; set; }
 }

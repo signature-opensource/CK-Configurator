@@ -80,6 +80,22 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
   written in the overlay). A deployment can be created with them written (`CreateDeploymentAsync`'s
   `writeValuesPerDeployment`). Without its catalog, a document has an Info
   problem that says so. The keys of a section are free.
+- **The sets of the Apps** ([`EditorAppSets`](Editor/EditorAppSets.cs)): the set of each App of the central
+  configuration is computed by the worker of the catalog (`CatalogWorkerServer.GetAppSetAsync`, started by the first
+  one), as the engine computes it, and kept until what it depends on changes (`EditorAppSet`). Its references are the
+  catalog packages of the `PackageReference`s of its App project (`CentralApp.AppProjectFolder`: `{Folder}.csproj` or
+  its single project) and of the local projects that it references (followed); its packages and exclusions are the
+  `"*, Assembly"` entries of its `"Types"` and `"ExcludedTypes"`, its excluded single types the others. The local code
+  (the App project, its local projects) is not in the catalog: a written local project is an opaque root. The central
+  view reports: a package both added and excluded (an error, fix `EditorProblemData.RemoveTypesEntryFix`), a written
+  package that the App project doesn't reference (an error, fix `EditorProblemData.AddPackageReferenceFix` when a
+  package of the catalog has its assembly), an exclusion that matches nothing (a warning, fix
+  `EditorProblemData.RemoveExclusionFix`), a referenced package that no written package brings (an Info: it is out
+  unless the code of the App uses it, the build tells; fix `EditorProblemData.AddPackageFix`), a type of the set that
+  requires an excluded type (an error, fix `EditorProblemData.ExcludeFix`). Every view reports the sections of the
+  configurable types (singletons, party and client features, their options) whose type is not in the set of their App:
+  cut by an exclusion (a warning), referenced but not brought (an Info), or not referenced (a warning), with the fix
+  `EditorProblemData.AddPackageFix` (the package is the `FixArgument`).
 - **The development secrets** (`#Dev/Secrets.json`) are a document of the solution (not a view: their values are never
   shown): `MakeSecretAsync` moves a value of the central configuration there and writes its handle
   (`{ "$SECRET": "<name>" }`, or `"$SECRET?"`), one edit of the two documents; a secret of the same name with another

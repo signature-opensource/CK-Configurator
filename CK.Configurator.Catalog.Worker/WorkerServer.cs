@@ -125,6 +125,7 @@ static class WorkerServer
         }
         return new AppSetResult
         {
+            Models = Names( selection.Models ),
             Kept = Names( selection.Kept ),
             Cut = Names( selection.Cut ),
             Unreached = selection.Unreached.Select( a => a.Name ).ToList(),

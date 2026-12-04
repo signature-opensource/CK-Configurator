@@ -50,6 +50,9 @@ public sealed class ConfiguratorEditorService : ISingletonAutoService
     readonly List<UndoEntry> _undo = new();
     readonly List<UndoEntry> _redo = new();
     readonly List<EditorProblemData> _folderProblems = new();
+    // The sets of the Apps, computed by the worker of the catalog (with their monitor: the commands are serialized).
+    readonly EditorAppSets _appSets = new();
+    readonly IActivityMonitor _appSetsMonitor = new ActivityMonitor();
     string? _folder;
     // The texts that the running (or last) check of the builders checked.
     string? _checkedTexts;
@@ -133,6 +136,7 @@ public sealed class ConfiguratorEditorService : ISingletonAutoService
             _redo.Clear();
             _check.Reset();
             _checkedTexts = null;
+            _appSets.Clear();
             return null;
         } );
     }
@@ -882,6 +886,7 @@ public sealed class ConfiguratorEditorService : ISingletonAutoService
         try
         {
             view = action();
+            await UpdateAppSetsAsync().ConfigureAwait( false );
             return CreateSnapshot( view );
         }
         finally
@@ -889,6 +894,18 @@ public sealed class ConfiguratorEditorService : ISingletonAutoService
             _lock.Release();
         }
     }
+
+    // The sets of the Apps: the worker of the catalog computes the ones that changed (the first one starts it).
+    Task UpdateAppSetsAsync()
+    {
+        if( _folder == null ) return Task.CompletedTask;
+        var central = GetCentral();
+        var (_, world, version) = GetCatalog( EditorTree.Parse( central.Text ) );
+        var opened = world != null && version != null ? _catalogs.TryGetOpened( world, version ) : null;
+        return _appSets.UpdateAsync( _appSetsMonitor, central.FilePath, central.Text, opened, ReadProjectText );
+    }
+
+    static string? ReadProjectText( string path ) => File.Exists( path ) ? File.ReadAllText( path ) : null;
 
     void CheckOpened()
     {
@@ -978,6 +995,7 @@ public sealed class ConfiguratorEditorService : ISingletonAutoService
             {
                 (nodes, var p) = ConfigurationChecker.Check( nodes, catalog );
                 problems.AddRange( p );
+                EditorAppSets.Check( _appSets.Current, nodes, catalog, isCentral: true, problems );
             }
         }
         else
@@ -993,6 +1011,7 @@ public sealed class ConfiguratorEditorService : ISingletonAutoService
                 var roles = typed.ToDictionary( n => n.Path, StringComparer.OrdinalIgnoreCase );
                 nodes = nodes.Select( n => roles.TryGetValue( n.Path, out var t ) ? n with { Role = t.Role, TypeName = t.TypeName } : n ).ToList();
                 problems.AddRange( p );
+                EditorAppSets.Check( _appSets.Current, nodes.Where( n => n.Origin != EditorTree.RemovedOrigin ).ToList(), catalog, isCentral: false, problems );
             }
             DeploymentChecker.Check( GetCentral().Text,
                                      bases.Select( b => new DeploymentChecker.Layer( b.Base.Name!, b.Base.Text ) ).ToList(),
@@ -1216,9 +1235,38 @@ public sealed record EditorNodeData( string Path,
 /// <param name="Severity">"Error", "Warning" or "Info".</param>
 /// <param name="Message">The message.</param>
 /// <param name="Layer">"Static" (the rules, from the catalog) or "Build" (the check by the builders).</param>
-/// <param name="Fix">The fix that the editor offers, or null: <see cref="WriteHereFix"/>.</param>
-public sealed record EditorProblemData( string Path, string Severity, string Message, string Layer = "Static", string? Fix = null )
+/// <param name="Fix">The fix that the editor offers, or null: <see cref="WriteHereFix"/>, <see cref="AddPackageFix"/>...</param>
+/// <param name="FixArgument">The argument of the fix, when it needs one.</param>
+public sealed record EditorProblemData( string Path, string Severity, string Message, string Layer = "Static", string? Fix = null, string? FixArgument = null )
 {
+    /// <summary>
+    /// The fix of a package that an App needs: the package (the <see cref="FixArgument"/>) is added to the App (its
+    /// <c>PackageReference</c>, and its <c>"*, Assembly"</c> when the App writes packages).
+    /// </summary>
+    public const string AddPackageFix = "AddPackage";
+
+    /// <summary>
+    /// The fix of a written package that the App project doesn't reference: its <c>PackageReference</c> (the package is
+    /// the <see cref="FixArgument"/>) is added to the App project.
+    /// </summary>
+    public const string AddPackageReferenceFix = "AddPackageReference";
+
+    /// <summary>
+    /// The fix of an entry of the <c>"Types"</c> of an App (the <see cref="FixArgument"/>): it is removed.
+    /// </summary>
+    public const string RemoveTypesEntryFix = "RemoveTypesEntry";
+
+    /// <summary>
+    /// The fix of an entry of the <c>"ExcludedTypes"</c> of an App (the <see cref="FixArgument"/>): it is removed.
+    /// </summary>
+    public const string RemoveExclusionFix = "RemoveExclusion";
+
+    /// <summary>
+    /// The fix of a type of the set that requires an excluded one: it is excluded as well (the <see cref="FixArgument"/>
+    /// is its assembly qualified name).
+    /// </summary>
+    public const string ExcludeFix = "Exclude";
+
     /// <summary>
     /// The fix of an inherited value per deployment: the inherited value of the property is written in the overlay of
     /// the deployment (a <see cref="ConfiguratorEditorService.SetValueAsync"/> of its current value in the view).

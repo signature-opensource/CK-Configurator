@@ -216,6 +216,7 @@ public class CatalogTests
         all.Kept.ShouldContain( "CK.AppIdentity.HttpEndpoint" );
         all.Kept.ShouldContain( "CK.AspNet" );
         all.Unreached.ShouldBeEmpty();
+        all.Models.ShouldBe( all.Kept );
         // A written package restricts the set: the referenced packages that it doesn't bring are out (the top ones listed).
         var transportOnly = (await server.GetAppSetAsync( TestHelper.Monitor, new AppSetRequest { References = references, Packages = ["CK.AppIdentity.TransportLayer"] } ))
                                 .ShouldNotBeNull();

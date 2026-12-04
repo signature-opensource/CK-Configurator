@@ -1,0 +1,459 @@
+using CK.Configurator.Catalog;
+using CK.Core;
+using CK.Setup;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Xml.Linq;
+
+namespace CK.Configurator;
+
+/// <summary>
+/// The set of an App in the editor: what its central configuration and its App project say, and the set that the worker
+/// of the catalog computes from them (<see cref="AppSetRequest"/>).
+/// <para>
+/// The references of an App are the catalog packages of the <c>PackageReference</c>s of its App project and of the local
+/// projects that it references (<c>ProjectReference</c>, followed). Its local code (the App project and its local
+/// projects) is not in the catalog: it is opaque, what it brings is known by the build only.
+/// </para>
+/// </summary>
+public sealed class EditorAppSet
+{
+    internal EditorAppSet( string appPath,
+                           string appName,
+                           string? projectFile,
+                           IReadOnlyList<string> localProjects,
+                           IReadOnlyList<string> references,
+                           IReadOnlyList<string> packages,
+                           IReadOnlyList<string> localPackages,
+                           IReadOnlyList<string> excludedPackages,
+                           IReadOnlyList<string> excludedTypes )
+    {
+        AppPath = appPath;
+        AppName = appName;
+        ProjectFile = projectFile;
+        LocalProjects = localProjects;
+        References = references;
+        Packages = packages;
+        LocalPackages = localPackages;
+        ExcludedPackages = excludedPackages;
+        ExcludedTypes = excludedTypes;
+        Key = string.Join( '|', [appPath, projectFile,
+                                 string.Join( ',', references ), string.Join( ',', packages ),
+                                 string.Join( ',', excludedPackages ), string.Join( ',', excludedTypes )] );
+    }
+
+    /// <summary>
+    /// Gets the path of the App in the central configuration ("AppContexts:Front:App").
+    /// </summary>
+    public string AppPath { get; }
+
+    /// <summary>
+    /// Gets the name of the App ("$Front").
+    /// </summary>
+    public string AppName { get; }
+
+    /// <summary>
+    /// Gets the project file of the App project, null when it is not found.
+    /// </summary>
+    public string? ProjectFile { get; }
+
+    /// <summary>
+    /// Gets the assembly names of the local code: the App project and the local projects that it references.
+    /// </summary>
+    public IReadOnlyList<string> LocalProjects { get; }
+
+    /// <summary>
+    /// Gets the catalog packages that the App references (its project and its local projects).
+    /// </summary>
+    public IReadOnlyList<string> References { get; }
+
+    /// <summary>
+    /// Gets the written packages that are not local projects (the assembly names of the <c>"*, Assembly"</c> of the
+    /// <c>"Types"</c>): the roots sent to the worker.
+    /// </summary>
+    public IReadOnlyList<string> Packages { get; }
+
+    /// <summary>
+    /// Gets the written packages that are local projects: opaque roots.
+    /// </summary>
+    public IReadOnlyList<string> LocalPackages { get; }
+
+    /// <summary>
+    /// Gets the excluded packages.
+    /// </summary>
+    public IReadOnlyList<string> ExcludedPackages { get; }
+
+    /// <summary>
+    /// Gets the excluded single types (their names as written).
+    /// </summary>
+    public IReadOnlyList<string> ExcludedTypes { get; }
+
+    /// <summary>
+    /// Gets whether the App writes packages: its set is restricted to them (otherwise, every Model of its references).
+    /// </summary>
+    public bool IsRestricted => Packages.Count > 0 || LocalPackages.Count > 0;
+
+    /// <summary>
+    /// Gets the set computed by the worker, null when it is not computed (no catalog, or the worker failed).
+    /// </summary>
+    public AppSetResult? Result { get; internal set; }
+
+    /// <summary>
+    /// Gets why the set is not computed, null when it is (or when there is no catalog).
+    /// </summary>
+    public string? Error { get; internal set; }
+
+    internal string Key { get; }
+}
+
+/// <summary>
+/// The sets of the Apps of the opened solution: read from the central configuration and the App projects, computed by
+/// the worker of the catalog and cached by what they depend on.
+/// </summary>
+sealed class EditorAppSets
+{
+    const StringComparison _comparison = StringComparison.OrdinalIgnoreCase;
+
+    readonly Dictionary<string, (AppSetResult? Result, string? Error)> _cache = new( StringComparer.Ordinal );
+    IReadOnlyList<EditorAppSet> _current = [];
+
+    /// <summary>
+    /// Gets the sets of the Apps of the last update.
+    /// </summary>
+    public IReadOnlyList<EditorAppSet> Current => _current;
+
+    /// <summary>
+    /// Clears the sets (the solution is closed).
+    /// </summary>
+    public void Clear()
+    {
+        _cache.Clear();
+        _current = [];
+    }
+
+    /// <summary>
+    /// Reads the Apps of the central configuration and computes their sets (the ones that are not cached).
+    /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
+    /// <param name="centralFile">The file of the central configuration.</param>
+    /// <param name="centralText">The text of the central configuration.</param>
+    /// <param name="opened">The opened catalog of the solution, null when it is not opened.</param>
+    /// <param name="readText">Reads a file (a project), null when it doesn't exist.</param>
+    /// <returns>The awaitable.</returns>
+    public async Task UpdateAsync( IActivityMonitor monitor,
+                                   string centralFile,
+                                   string centralText,
+                                   ConfiguratorCatalogService.OpenedCatalog? opened,
+                                   Func<string, string?> readText )
+    {
+        if( opened == null )
+        {
+            _current = [];
+            return;
+        }
+        var catalog = opened.Catalog;
+        // The central configuration may be invalid while it is edited: the checker reports it.
+        var silent = new ActivityMonitor( ActivityMonitorOptions.SkipAutoConfiguration );
+        var central = CentralConfiguration.Parse( silent, centralFile, centralText );
+        if( central == null )
+        {
+            _current = [];
+            return;
+        }
+        var catalogPackages = new HashSet<string>( catalog.Packages.Select( p => p.PackageId ), StringComparer.OrdinalIgnoreCase );
+        var sets = new List<EditorAppSet>();
+        foreach( var app in central.AllApps )
+        {
+            var set = Read( app, catalogPackages, readText );
+            if( _cache.TryGetValue( set.Key, out var cached ) )
+            {
+                (set.Result, set.Error) = cached;
+            }
+            else
+            {
+                var server = await opened.GetServerAsync( monitor ).ConfigureAwait( false );
+                if( server == null )
+                {
+                    set.Error = "The worker of the catalog can't be started (see the logs).";
+                }
+                else
+                {
+                    using( monitor.OpenInfo( $"Computing the set of the App '{set.AppName}'." ) )
+                    {
+                        set.Result = await server.GetAppSetAsync( monitor, new AppSetRequest
+                        {
+                            References = set.References,
+                            Packages = set.Packages,
+                            ExcludedPackages = set.ExcludedPackages,
+                            ExcludedTypes = set.ExcludedTypes
+                        } ).ConfigureAwait( false );
+                        if( set.Result == null ) set.Error = "The worker failed to compute it (see the logs).";
+                    }
+                }
+                _cache[set.Key] = (set.Result, set.Error);
+            }
+            sets.Add( set );
+        }
+        _current = sets;
+    }
+
+    internal static EditorAppSet Read( CentralApp app, HashSet<string> catalogPackages, Func<string, string?> readText )
+    {
+        var projectFile = FindProjectFile( app.AppProjectFolder, readText );
+        var localProjects = new List<string>();
+        var references = new SortedSet<string>( StringComparer.OrdinalIgnoreCase );
+        if( projectFile != null ) ReadProject( projectFile, readText, new HashSet<string>( StringComparer.OrdinalIgnoreCase ), localProjects, references );
+        var packages = new List<string>();
+        var localPackages = new List<string>();
+        foreach( var p in ReadEntries( app.Configuration, "Types" ) )
+        {
+            if( !TypeNamePattern.TryGetPackageName( p, out var name, out _ ) || name == null ) continue;
+            (localProjects.Contains( name, StringComparer.OrdinalIgnoreCase ) ? localPackages : packages).Add( name );
+        }
+        var excludedPackages = new List<string>();
+        var excludedTypes = new List<string>();
+        foreach( var e in ReadEntries( app.Configuration, "ExcludedTypes" ) )
+        {
+            if( TypeNamePattern.TryGetPackageName( e, out var name, out _ ) )
+            {
+                if( name != null ) excludedPackages.Add( name );
+                else excludedTypes.Add( e );
+            }
+        }
+        // The path of the App in the document: its section path without the key of the root ("ckonf").
+        var root = app.AppContext.Central.Configuration.Path.ToString();
+        var appPath = app.Configuration.Path.ToString();
+        if( appPath.StartsWith( root + ":", StringComparison.Ordinal ) ) appPath = appPath[(root.Length + 1)..];
+        return new EditorAppSet( appPath,
+                                 app.Name,
+                                 projectFile,
+                                 localProjects,
+                                 references.Where( catalogPackages.Contains ).ToList(),
+                                 packages,
+                                 localPackages,
+                                 excludedPackages,
+                                 excludedTypes );
+    }
+
+    // The entries of "Types" or "ExcludedTypes": a string or an object with a "Name".
+    static IEnumerable<string> ReadEntries( ImmutableConfigurationSection app, string key )
+    {
+        var s = app.TryGetSection( key );
+        if( s == null ) yield break;
+        foreach( var c in s.GetChildren() )
+        {
+            var name = c.Value ?? c["Name"];
+            if( !string.IsNullOrWhiteSpace( name ) ) yield return name.Trim();
+        }
+    }
+
+    // The project of a folder: "{Folder}.csproj" or its single project file (as the App builder finds it).
+    static string? FindProjectFile( string folder, Func<string, string?> readText )
+    {
+        var named = Path.Combine( folder, Path.GetFileName( folder ) + ".csproj" );
+        if( readText( named ) != null ) return named;
+        if( !Directory.Exists( folder ) ) return null;
+        var all = Directory.GetFiles( folder, "*.csproj" );
+        return all.Length == 1 ? all[0] : null;
+    }
+
+    // Reads the package references of a project and of the local projects that it references.
+    static void ReadProject( string projectFile,
+                             Func<string, string?> readText,
+                             HashSet<string> visited,
+                             List<string> localProjects,
+                             SortedSet<string> references )
+    {
+        if( !visited.Add( Path.GetFullPath( projectFile ) ) ) return;
+        var text = readText( projectFile );
+        if( text == null ) return;
+        XDocument doc;
+        try
+        {
+            doc = XDocument.Parse( text );
+        }
+        catch( System.Xml.XmlException )
+        {
+            return;
+        }
+        var assemblyName = doc.Descendants( "AssemblyName" ).Select( e => e.Value.Trim() ).FirstOrDefault( v => v.Length > 0 )
+                           ?? Path.GetFileNameWithoutExtension( projectFile );
+        localProjects.Add( assemblyName );
+        foreach( var p in doc.Descendants( "PackageReference" ) )
+        {
+            if( (string?)p.Attribute( "Include" ) is string id && id.Length > 0 ) references.Add( id );
+        }
+        var dir = Path.GetDirectoryName( projectFile )!;
+        foreach( var p in doc.Descendants( "ProjectReference" ) )
+        {
+            if( (string?)p.Attribute( "Include" ) is string path && path.Length > 0 )
+            {
+                ReadProject( Path.GetFullPath( Path.Combine( dir, path.Replace( '\\', Path.DirectorySeparatorChar ) ) ), readText, visited, localProjects, references );
+            }
+        }
+    }
+
+    /// <summary>
+    /// The roles of the sections of a configurable type that must be in the set of their App.
+    /// </summary>
+    static readonly HashSet<string> _typedRoles = new( StringComparer.Ordinal )
+    {
+        "Singleton", "PartyFeature", "PartyFeatureOption", "ClientFeature", "ClientFeatureOption"
+    };
+
+    /// <summary>
+    /// Checks the sets of the Apps: their packages and exclusions in the central view, the sections of their
+    /// configurable types in every view.
+    /// </summary>
+    /// <param name="sets">The sets of the Apps.</param>
+    /// <param name="nodes">The typed nodes of the view.</param>
+    /// <param name="catalog">The catalog.</param>
+    /// <param name="isCentral">Whether the view is the central configuration (where "Types" is written).</param>
+    /// <param name="problems">Collects the problems.</param>
+    public static void Check( IReadOnlyList<EditorAppSet> sets,
+                              IReadOnlyList<EditorNodeData> nodes,
+                              Catalog.Catalog catalog,
+                              bool isCentral,
+                              List<EditorProblemData> problems )
+    {
+        if( sets.Count == 0 ) return;
+        var packageOfAssembly = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
+        foreach( var p in catalog.Packages )
+        {
+            foreach( var a in p.Assemblies ) packageOfAssembly.TryAdd( a.Name, p.PackageId );
+        }
+        foreach( var set in sets )
+        {
+            if( isCentral ) CheckPackages( set, nodes, catalog, packageOfAssembly, problems );
+            if( set.Result != null ) CheckSections( set, set.Result, nodes, catalog, packageOfAssembly, problems );
+        }
+    }
+
+    static void CheckPackages( EditorAppSet set,
+                               IReadOnlyList<EditorNodeData> nodes,
+                               Catalog.Catalog catalog,
+                               Dictionary<string, string> packageOfAssembly,
+                               List<EditorProblemData> problems )
+    {
+        var appPath = NodePath( nodes, set.AppPath );
+        var typesPath = NodePath( nodes, $"{set.AppPath}:Types" );
+        var excludedPath = NodePath( nodes, $"{set.AppPath}:ExcludedTypes" );
+        if( set.ProjectFile == null )
+        {
+            problems.Add( new EditorProblemData( appPath, "Info", $"The project of the App '{set.AppName}' is not found: its references are unknown, its set is not computed." ) );
+            return;
+        }
+        // A package both added and excluded (the engine refuses it).
+        foreach( var p in set.ExcludedPackages.Where( e => set.Packages.Contains( e, StringComparer.OrdinalIgnoreCase )
+                                                           || set.LocalPackages.Contains( e, StringComparer.OrdinalIgnoreCase ) ) )
+        {
+            problems.Add( new EditorProblemData( excludedPath, "Error",
+                                                 $"The package '*, {p}' is both added and excluded: remove it from the \"Types\".",
+                                                 Fix: EditorProblemData.RemoveTypesEntryFix, FixArgument: $"*, {p}" ) );
+        }
+        if( set.Error != null )
+        {
+            problems.Add( new EditorProblemData( appPath, "Warning", $"The set of the App '{set.AppName}' is not computed: {set.Error}" ) );
+            return;
+        }
+        var r = set.Result;
+        if( r == null ) return;
+        foreach( var p in r.UnknownPackages )
+        {
+            if( packageOfAssembly.TryGetValue( p, out var packageId ) )
+            {
+                problems.Add( new EditorProblemData( typesPath, "Error",
+                                                     $"The package '*, {p}' is not referenced by the App project: add its PackageReference ('{packageId}').",
+                                                     Fix: EditorProblemData.AddPackageReferenceFix, FixArgument: packageId ) );
+            }
+            else
+            {
+                problems.Add( new EditorProblemData( typesPath, "Error",
+                                                     $"The package '*, {p}' is not referenced by the App project, and no package of the catalog has the assembly '{p}'." ) );
+            }
+        }
+        foreach( var p in r.UnmatchedExclusions )
+        {
+            problems.Add( new EditorProblemData( excludedPath, "Warning",
+                                                 $"The excluded package '*, {p}' is not brought by the packages of the App: the exclusion matches nothing, remove it.",
+                                                 Fix: EditorProblemData.RemoveExclusionFix, FixArgument: $"*, {p}" ) );
+        }
+        foreach( var t in r.UnmatchedExcludedTypes )
+        {
+            problems.Add( new EditorProblemData( excludedPath, "Warning",
+                                                 $"The excluded type '{t}' excludes no type of the set of the App: remove it.",
+                                                 Fix: EditorProblemData.RemoveExclusionFix, FixArgument: t ) );
+        }
+        foreach( var a in r.Unreached )
+        {
+            var packageId = packageOfAssembly.GetValueOrDefault( a, a );
+            problems.Add( new EditorProblemData( typesPath, "Info",
+                                                 $"The App references '{a}' but no package of its \"Types\" brings it: it is out of the set, unless the code of the App uses it (the build tells).",
+                                                 Fix: EditorProblemData.AddPackageFix, FixArgument: packageId ) );
+        }
+        foreach( var b in r.BrokenRequirements )
+        {
+            var exclude = catalog.FindType( b.Type ) is { } found ? $"{b.Type}, {found.Assembly.Name}" : null;
+            problems.Add( new EditorProblemData( excludedPath, "Error",
+                                                 $"The type '{b.Type}' of the set requires '{b.Target}' ({b.Relation}) that '{b.ExcludedBy}' excludes: exclude it as well, or include the target again.",
+                                                 Fix: exclude != null ? EditorProblemData.ExcludeFix : null, FixArgument: exclude ) );
+        }
+    }
+
+    static void CheckSections( EditorAppSet set,
+                               AppSetResult r,
+                               IReadOnlyList<EditorNodeData> nodes,
+                               Catalog.Catalog catalog,
+                               Dictionary<string, string> packageOfAssembly,
+                               List<EditorProblemData> problems )
+    {
+        var prefix = set.AppPath + ":";
+        var kept = new HashSet<string>( r.Kept, StringComparer.OrdinalIgnoreCase );
+        var models = new HashSet<string>( r.Models, StringComparer.OrdinalIgnoreCase );
+        var cut = new HashSet<string>( r.Cut, StringComparer.OrdinalIgnoreCase );
+        foreach( var n in nodes )
+        {
+            if( n.Role == null || n.TypeName == null || !_typedRoles.Contains( n.Role ) ) continue;
+            if( !n.Path.StartsWith( prefix, _comparison ) || n.Value == "false" ) continue;
+            var assemblies = catalog.FindConfigurable( n.TypeName )
+                                    .Select( c => catalog.FindType( c.Type.FullName )?.Assembly.Name )
+                                    .Where( a => a != null )
+                                    .Select( a => a! )
+                                    .Distinct( StringComparer.OrdinalIgnoreCase )
+                                    .ToList();
+            // Unknown to the catalog (the checker says so), in the set, or brought by the local code (opaque).
+            if( assemblies.Count == 0
+                || assemblies.Any( kept.Contains )
+                || assemblies.Any( a => set.LocalProjects.Contains( a, StringComparer.OrdinalIgnoreCase ) ) )
+            {
+                continue;
+            }
+            var a = assemblies[0];
+            var packageId = packageOfAssembly.GetValueOrDefault( a, a );
+            if( assemblies.Any( cut.Contains ) )
+            {
+                problems.Add( new EditorProblemData( n.Path, "Warning",
+                                                     $"'{n.TypeName}' is not in the set of the App '{set.AppName}': its package '{a}' is cut by an exclusion." ) );
+            }
+            else if( assemblies.Any( models.Contains ) )
+            {
+                problems.Add( new EditorProblemData( n.Path, "Info",
+                                                     $"'{n.TypeName}' is not in the set of the App '{set.AppName}' unless its code uses it: no package of its \"Types\" brings '{a}'.",
+                                                     Fix: EditorProblemData.AddPackageFix, FixArgument: packageId ) );
+            }
+            else
+            {
+                problems.Add( new EditorProblemData( n.Path, "Warning",
+                                                     $"'{n.TypeName}' is not in the set of the App '{set.AppName}': the App doesn't reference its package '{packageId}'.",
+                                                     Fix: EditorProblemData.AddPackageFix, FixArgument: packageId ) );
+            }
+        }
+    }
+
+    // The path of a node as the document writes it (the configuration paths are case insensitive).
+    static string NodePath( IReadOnlyList<EditorNodeData> nodes, string path )
+        => nodes.FirstOrDefault( n => n.Path.Equals( path, _comparison ) )?.Path ?? path;
+}
