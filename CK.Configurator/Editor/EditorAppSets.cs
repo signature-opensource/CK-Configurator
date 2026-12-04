@@ -15,8 +15,9 @@ namespace CK.Configurator;
 /// of the catalog computes from them (<see cref="AppSetRequest"/>).
 /// <para>
 /// The references of an App are the catalog packages of the <c>PackageReference</c>s of its App project and of the local
-/// projects that it references (<c>ProjectReference</c>, followed). Its local code (the App project and its local
-/// projects) is not in the catalog: it is opaque, what it brings is known by the build only.
+/// projects that it references (<c>ProjectReference</c>, followed), and their dependencies that are catalog packages:
+/// what NuGet restores in its bin, that the engine sees. Its local code (the App project and its local projects) is not
+/// in the catalog: it is opaque, what it brings is known by the build only.
 /// </para>
 /// </summary>
 public sealed class EditorAppSet
@@ -66,7 +67,8 @@ public sealed class EditorAppSet
     public IReadOnlyList<string> LocalProjects { get; }
 
     /// <summary>
-    /// Gets the catalog packages that the App references (its project and its local projects).
+    /// Gets the catalog packages that the App references (its project and its local projects) and their dependencies
+    /// that are catalog packages.
     /// </summary>
     public IReadOnlyList<string> References { get; }
 
@@ -210,7 +212,7 @@ sealed class EditorAppSets
             _current = [];
             return;
         }
-        var catalogPackages = new HashSet<string>( catalog.Packages.Select( p => p.PackageId ), StringComparer.OrdinalIgnoreCase );
+        var catalogPackages = CatalogDependencies( catalog );
         var sets = new List<EditorAppSet>();
         foreach( var app in central.AllApps )
         {
@@ -262,7 +264,21 @@ sealed class EditorAppSets
         return result == null ? (null, "The worker failed to compute it (see the logs).") : (result, null);
     }
 
-    internal static EditorAppSet Read( CentralApp app, HashSet<string> catalogPackages, Func<string, string?> readText )
+    /// <summary>
+    /// Gets the packages of a catalog and their dependencies that are packages of the catalog.
+    /// </summary>
+    /// <param name="catalog">The catalog.</param>
+    /// <returns>The dependencies by package identifier (case insensitive).</returns>
+    internal static Dictionary<string, IReadOnlyList<string>> CatalogDependencies( Catalog.Catalog catalog )
+    {
+        var result = new Dictionary<string, IReadOnlyList<string>>( StringComparer.OrdinalIgnoreCase );
+        foreach( var p in catalog.Packages ) result[p.PackageId] = p.Dependencies.Select( d => d.PackageId ).ToList();
+        return result;
+    }
+
+    // The references of an App are what its bin holds: the catalog packages of its PackageReferences (and of its local
+    // projects) and their dependencies, as NuGet restores them (the engine sees the bin).
+    internal static EditorAppSet Read( CentralApp app, IReadOnlyDictionary<string, IReadOnlyList<string>> catalogPackages, Func<string, string?> readText )
     {
         var projectFile = FindProjectFile( app.AppProjectFolder, readText );
         var localProjects = new List<string>();
@@ -293,11 +309,28 @@ sealed class EditorAppSets
                                  app.Name,
                                  projectFile,
                                  localProjects,
-                                 references.Where( catalogPackages.Contains ).ToList(),
+                                 CloseReferences( references, catalogPackages ),
                                  packages,
                                  localPackages,
                                  excludedPackages,
                                  excludedTypes );
+    }
+
+    // The catalog packages of the direct references and their dependencies that are catalog packages (a package outside
+    // the catalog is not followed: its dependencies are unknown).
+    static List<string> CloseReferences( IEnumerable<string> direct, IReadOnlyDictionary<string, IReadOnlyList<string>> catalogPackages )
+    {
+        var closed = new SortedSet<string>( StringComparer.OrdinalIgnoreCase );
+        var todo = new Stack<string>( direct.Where( catalogPackages.ContainsKey ) );
+        while( todo.TryPop( out var p ) )
+        {
+            if( !closed.Add( p ) ) continue;
+            foreach( var d in catalogPackages[p] )
+            {
+                if( catalogPackages.ContainsKey( d ) && !closed.Contains( d ) ) todo.Push( d );
+            }
+        }
+        return closed.ToList();
     }
 
     // The entries of "Types" or "ExcludedTypes": a string or an object with a "Name".

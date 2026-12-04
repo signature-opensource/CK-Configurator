@@ -84,7 +84,8 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
   configuration is computed by the worker of the catalog (`CatalogWorkerServer.GetAppSetAsync`, started by the first
   one), as the engine computes it, and kept until what it depends on changes (`EditorAppSet`). Its references are the
   catalog packages of the `PackageReference`s of its App project (`CentralApp.AppProjectFolder`: `{Folder}.csproj` or
-  its single project) and of the local projects that it references (followed); its packages and exclusions are the
+  its single project) and of the local projects that it references (followed), with their dependencies in the catalog
+  (what NuGet restores in the bin, that the engine sees); its packages and exclusions are the
   `"*, Assembly"` entries of its `"Types"` and `"ExcludedTypes"`, its excluded single types the others. The local code
   (the App project, its local projects) is not in the catalog: a written local project is an opaque root. The central
   view reports: a package both added and excluded (an error, fix `EditorProblemData.RemoveTypesEntryFix`), a written

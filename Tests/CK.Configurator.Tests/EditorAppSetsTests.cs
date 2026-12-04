@@ -16,11 +16,12 @@ namespace CK.Configurator.Tests;
 [TestFixture]
 public class EditorAppSetsTests
 {
-    static PackageAnalysis Package( string id, string fullName, string name )
+    static PackageAnalysis Package( string id, string fullName, string name, params PackageDependency[] dependencies )
         => new()
         {
             PackageId = id,
             Version = "1.0.0",
+            Dependencies = dependencies,
             Assemblies =
             [
                 new AssemblyAnalysis
@@ -185,13 +186,20 @@ public class EditorAppSetsTests
               </ItemGroup>
             </Project>
             """ );
-        var catalogPackages = new HashSet<string>( _catalog.Packages.Select( p => p.PackageId ), StringComparer.OrdinalIgnoreCase );
-        var set = EditorAppSets.Read( app, catalogPackages, p => File.Exists( p ) ? File.ReadAllText( p ) : null );
+        // CK.Mail depends on CK.Far (a catalog package) and on a package outside the catalog.
+        var catalog = CatalogModel.Create( TestHelper.Monitor, null!,
+        [
+            Package( "CK.Mail", "Sample.Mail", "Mail", new PackageDependency( "CK.Far", "1.0.0" ), new PackageDependency( "Not.In.Catalog", "1.0.0" ) ),
+            Package( "CK.Audit", "Sample.Audit", "Audit" ),
+            Package( "CK.Zone", "Sample.Zone", "Zone" ),
+            Package( "CK.Far", "Sample.Far", "Far", new PackageDependency( "CK.Mail", "1.0.0" ) )
+        ] ).ShouldNotBeNull();
+        var set = EditorAppSets.Read( app, EditorAppSets.CatalogDependencies( catalog ), p => File.Exists( p ) ? File.ReadAllText( p ) : null );
         set.AppPath.ShouldBe( "AppContexts:Front:App" );
         set.ProjectFile.ShouldNotBeNull().ShouldEndWith( ".csproj" );
         set.LocalProjects.ShouldBe( [Path.GetFileName( folder ), "Sample.Shared"] );
-        // The catalog packages only, the ones of the local projects included.
-        set.References.ShouldBe( ["CK.Audit", "CK.Mail"] );
+        // The catalog packages only, the ones of the local projects and the dependencies (as NuGet restores them) included.
+        set.References.ShouldBe( ["CK.Audit", "CK.Far", "CK.Mail"] );
         set.Packages.ShouldBe( ["CK.Mail"] );
         set.LocalPackages.ShouldBe( ["Sample.Shared"] );
         set.ExcludedPackages.ShouldBe( ["CK.Zone"] );
