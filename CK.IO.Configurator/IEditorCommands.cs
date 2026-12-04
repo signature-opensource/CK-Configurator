@@ -167,7 +167,8 @@ public interface IRemoveLockEntryCommand : ICommand<IEditorState>, ICommandEdito
 /// <summary>
 /// Makes a value a secret: its place holds a handle, <c>{ "$SECRET": "&lt;Name&gt;" }</c>. In the central configuration,
 /// the value moves to the development secrets (<c>#Dev/Secrets.json</c>, a document of the solution saved with the
-/// others); in a deployment, only the handle is written in its overlay (its host is given the secret).
+/// others), or stays as the development default of the handle (<see cref="KeepAsDevDefault"/>); in a deployment, only
+/// the handle is written in its overlay (its host is given the secret).
 /// </summary>
 public interface IMakeSecretCommand : ICommand<IEditorState>, ICommandEditorView
 {
@@ -191,6 +192,14 @@ public interface IMakeSecretCommand : ICommand<IEditorState>, ICommandEditorView
     /// fails).
     /// </summary>
     bool Overwrite { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the value stays as the development default of the handle
+    /// (<c>{ "$SECRET": "&lt;Name&gt;", "$DEV_DEFAULT": "&lt;value&gt;" }</c>) instead of moving to the development secrets:
+    /// a known, risk-free value only (a public test secret, an Integrated Security connection string). Central view only:
+    /// a deployment never uses a development default.
+    /// </summary>
+    bool KeepAsDevDefault { get; set; }
 }
 
 /// <summary>
@@ -784,9 +793,16 @@ public interface IEditorNode : IPoco
 
     /// <summary>
     /// Gets or sets, in the central view, whether the development secrets (<c>#Dev/Secrets.json</c>) have the value of the
-    /// handle: "Set", "Missing" or "MissingOptional"; null otherwise. The value itself is never given.
+    /// handle: "Set", "Default" (missing, the development default is used), "Missing" or "MissingOptional"; null otherwise.
+    /// The value itself is never given.
     /// </summary>
     string? SecretStatus { get; set; }
+
+    /// <summary>
+    /// Gets or sets, in the central view, the development default of the handle (<c>"$DEV_DEFAULT"</c>): a known,
+    /// risk-free value, not a secret. Null otherwise.
+    /// </summary>
+    string? SecretDevDefault { get; set; }
 }
 
 /// <summary>
@@ -845,6 +861,9 @@ public interface IEditorProblem : IPoco
     /// (<see cref="IAddAppPackageReferenceCommand"/>, the package identifier), "RemoveTypesEntry"
     /// (<see cref="IRemoveAppPackageCommand"/> that keeps the reference, the entry), "RemoveExclusion"
     /// (<see cref="IIncludeAgainCommand"/>, the entry), "Exclude" (<see cref="IExcludeAppPackageCommand"/>, the type).
+    /// "MakeSecret" (central view): a secret written as a plain value becomes a handle whose development default is the
+    /// value (<see cref="IMakeSecretCommand"/> with <see cref="IMakeSecretCommand.KeepAsDevDefault"/>), the argument is the
+    /// proposed name of the secret.
     /// </summary>
     string? Fix { get; set; }
 

@@ -1,4 +1,5 @@
 using CK.Configurator.Catalog;
+using CK.Core;
 using CK.Setup;
 using System;
 using System.Collections.Generic;
@@ -465,10 +466,24 @@ public static class ConfigurationChecker
                 {
                     if( n.Kind is "String" or "Number" )
                     {
-                        Warn( n.Path, $"'{n.Name}' is a secret: write a handle, {{ \"$SECRET\": \"<the key of the secret>\" }}, not its value." );
+                        // The fix keeps the value as the development default of the handle (the central configuration only).
+                        var message = $"'{n.Name}' is a secret: write a handle, {{ \"$SECRET\": \"<the key of the secret>\" }}, not its value.";
+                        if( _isDeployment ) Warn( n.Path, message );
+                        else Problems.Add( new EditorProblemData( n.Path, "Warning",
+                                                                  message + " A known, risk-free value (a public test secret, an Integrated Security connection string) can stay as its development default (\"$DEV_DEFAULT\").",
+                                                                  Fix: EditorProblemData.MakeSecretFix,
+                                                                  FixArgument: ProposedSecretName( n.Path ) ) );
                     }
                 }
             }
+        }
+
+        // The proposed name of a secret: the last two names of its path ("Duende:ClientSecret"), as the editor does.
+        static string ProposedSecretName( string path )
+        {
+            var names = path.Split( ':' );
+            return string.Join( ':', names.Skip( Math.Max( 0, names.Length - 2 ) )
+                                          .Select( s => new string( s.Select( c => char.IsAsciiLetterOrDigit( c ) || c is '_' or '-' ? c : '_' ).ToArray() ) ) );
         }
 
         IEnumerable<EditorNodeData> Match( string path, string[] segments, int index )
@@ -663,9 +678,20 @@ public static class ConfigurationChecker
                     }
                     else if( n.Name.Equals( "$SECRET", StringComparison.OrdinalIgnoreCase ) || n.Name.Equals( "$SECRET?", StringComparison.OrdinalIgnoreCase ) )
                     {
-                        if( n.Kind != "String" || list.Count != 1 )
+                        if( n.Kind != "String" || list.Count( s => !ConfigurationSecret.IsDevDefaultKey( s.Name ) ) != 1 )
                         {
-                            Error( n.Path, $"\"{n.Name}\" must be the only key of its object and a string (the key of the secret)." );
+                            Error( n.Path, $"\"{n.Name}\" must be the only key of its object (with its optional \"{ConfigurationSecret.DevDefaultKey}\") and a string (the key of the secret)." );
+                        }
+                    }
+                    else if( ConfigurationSecret.IsDevDefaultKey( n.Name ) )
+                    {
+                        if( n.Kind != "String" || !list.Any( s => ConfigurationSecret.IsHandleKey( s.Name, out _ ) ) )
+                        {
+                            Error( n.Path, $"\"{ConfigurationSecret.DevDefaultKey}\" is the development default of a secret handle: a string beside its \"$SECRET\" (or \"$SECRET?\")." );
+                        }
+                        else if( _isDeployment )
+                        {
+                            Warn( n.Path, $"A deployment never uses a development default (\"{ConfigurationSecret.DevDefaultKey}\"): its build removes it, the secret is given to its host." );
                         }
                     }
                 }

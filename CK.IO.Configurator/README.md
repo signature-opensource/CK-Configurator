@@ -45,7 +45,7 @@ folder and file, whether a document is dirty, can undo or redo, changed on disk,
 (`IEditorDocument`: name, base, file, dirty, new, changed on disk, the counts of the errors and warnings of their view),
 the properties of the view (`IEditorNode`, in document order: path, name, depth, kind, value, comment, the `Role` and
 the `TypeName` that the catalog gives them, their `Origin` in the view of a deployment, their lock: `LockLevel`,
-`LockSource`, `CanUnlock`, the capability of the code: `MaxLevel`, and their secret: `SecretName`, `SecretStatus` in the
+`LockSource`, `CanUnlock`, the capability of the code: `MaxLevel`, and their secret: `SecretName`, `SecretStatus` and `SecretDevDefault` in the
 central view), its problems
 (`IEditorProblem`: the "Static" checks once the catalog is opened, a modeled section checked against its schema included, the "Build" ones of the check by the builders, and
 the `Fix` that the editor offers: "WriteHere" for an inherited value per deployment, its value written by an
@@ -69,7 +69,7 @@ configurable types of the set and the excluded ones with the entry that excludes
 | `ILockPropertyCommand` (`Path`, `Level`) | In the central configuration, locks a property: an entry of the `"$LOCK"` of its App or configurable real object. |
 | `IUnlockPropertyCommand` (`Path`) | Removes the literal pattern of a `"$LOCK"` that names the property. |
 | `IRemoveLockEntryCommand` (`ObjectPath`, `Pattern`) | Removes an entry of the `"$LOCK"` of an object, even one that names no property. |
-| `IMakeSecretCommand` (`Path`, `Name`, `IsOptional`, `Overwrite`) | Makes a value a secret: its handle in the configuration; in the central one, the value moves to `#Dev/Secrets.json`. |
+| `IMakeSecretCommand` (`Path`, `Name`, `IsOptional`, `Overwrite`, `KeepAsDevDefault`) | Makes a value a secret: its handle in the configuration; in the central one, the value moves to `#Dev/Secrets.json`, or stays as the development default of the handle (`"$DEV_DEFAULT"`). |
 | `IAddAppPackageCommand` (`AppPath`, `PackageId`) | Adds a package to an App: `"*, Assembly"` in its `"Types"` (an App that writes no package gets none), its `PackageReference` in the App project when the App doesn't reference it. Fix "AddPackage". |
 | `IAddAppPackageReferenceCommand` (`AppPath`, `PackageId`) | Adds the `PackageReference` of a package to the App project. Fix "AddPackageReference". |
 | `IRemoveAppPackageCommand` (`AppPath`, `Entry`, `KeepReference`) | Removes an entry of the `"Types"` of an App, and the `PackageReference` of a package unless it is kept. Fix "RemoveTypesEntry" (the reference kept). |

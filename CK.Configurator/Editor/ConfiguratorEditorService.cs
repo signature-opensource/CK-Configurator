@@ -681,8 +681,11 @@ public sealed class ConfiguratorEditorService : ISingletonAutoService
     /// <summary>
     /// Makes a value a secret: its place holds a handle, <c>{ "$SECRET": "&lt;name&gt;" }</c> (or <c>"$SECRET?"</c>). In
     /// the central view, the value moves to the development secrets (<c>#Dev/Secrets.json</c>, created if needed): a
-    /// secret of the same name with another value is replaced only when <paramref name="overwrite"/> is true. In the
-    /// view of a deployment, only the handle is written in its overlay: the secret is given to its host.
+    /// secret of the same name with another value is replaced only when <paramref name="overwrite"/> is true; or, with
+    /// <paramref name="keepAsDevDefault"/>, it stays as the development default of the handle
+    /// (<c>{ "$SECRET": "&lt;name&gt;", "$DEV_DEFAULT": "&lt;value&gt;" }</c>: a known, risk-free value only). In the view
+    /// of a deployment, only the handle is written in its overlay: the secret is given to its host (a deployment has no
+    /// development default).
     /// </summary>
     /// <param name="monitor">The monitor.</param>
     /// <param name="view">The view.</param>
@@ -690,8 +693,9 @@ public sealed class ConfiguratorEditorService : ISingletonAutoService
     /// <param name="name">The name of the secret.</param>
     /// <param name="isOptional">Whether the handle is optional (<c>"$SECRET?"</c>).</param>
     /// <param name="overwrite">Whether a development secret of the same name with another value is replaced.</param>
+    /// <param name="keepAsDevDefault">Whether the value stays as the development default of the handle (central view only).</param>
     /// <returns>The state.</returns>
-    public Task<EditorSnapshot> MakeSecretAsync( IActivityMonitor monitor, string? view, string path, string name, bool isOptional, bool overwrite )
+    public Task<EditorSnapshot> MakeSecretAsync( IActivityMonitor monitor, string? view, string path, string name, bool isOptional, bool overwrite, bool keepAsDevDefault = false )
     {
         return RunAsync( view, () =>
         {
@@ -704,7 +708,18 @@ public sealed class ConfiguratorEditorService : ISingletonAutoService
             if( n.Kind is not ("String" or "Number" or "Boolean") ) Throw.CKException( $"'{path}' is not a value: it can't be a secret." );
             var handle = $"{{ {System.Text.Json.JsonSerializer.Serialize( isOptional ? ConfigurationSecret.OptionalHandleKey : ConfigurationSecret.HandleKey )}: {System.Text.Json.JsonSerializer.Serialize( name )} }}";
             var changes = new List<(string?, string?)>();
-            if( view == null )
+            if( keepAsDevDefault )
+            {
+                if( view != null ) Throw.CKException( "A deployment never uses a development default: its secret is given to its host." );
+                // The development default is a string: the text of a number or a boolean.
+                var value = n.Kind == "String" ? n.Value! : System.Text.Json.JsonSerializer.Serialize( n.Value );
+                var withDefault = $"{handle[..^2]}, {System.Text.Json.JsonSerializer.Serialize( ConfigurationSecret.DevDefaultKey )}: {value} }}";
+                var newText = Apply( monitor, d.Text, e => e.SetJsonValue( path, withDefault, _comparison ) );
+                changes.Add( (d.Name, d.Text) );
+                d.Text = newText;
+                monitor.Info( $"'{path}' is the secret '{name}': its value is its development default." );
+            }
+            else if( view == null )
             {
                 // The value moves to the development secrets.
                 var secrets = _secrets!;
@@ -1689,10 +1704,16 @@ public sealed record EditorNodeData( string Path,
     public string? SecretName { get; init; }
 
     /// <summary>
-    /// Gets, in the central view, whether the development secrets have the value of the handle: "Set", "Missing" or
-    /// "MissingOptional" (an optional handle); null otherwise.
+    /// Gets, in the central view, whether the development secrets have the value of the handle: "Set", "Default" (missing,
+    /// the development default of the handle is used), "Missing" or "MissingOptional" (an optional handle); null otherwise.
     /// </summary>
     public string? SecretStatus { get; init; }
+
+    /// <summary>
+    /// Gets, in the central view, the development default of the handle (<c>"$DEV_DEFAULT"</c>): a known, risk-free value
+    /// that the development uses when no source gives the secret. Null otherwise.
+    /// </summary>
+    public string? SecretDevDefault { get; init; }
 }
 
 /// <summary>
@@ -1739,4 +1760,11 @@ public sealed record EditorProblemData( string Path, string Severity, string Mes
     /// the deployment (a <see cref="ConfiguratorEditorService.SetValueAsync"/> of its current value in the view).
     /// </summary>
     public const string WriteHereFix = "WriteHere";
+
+    /// <summary>
+    /// The fix of a secret written as a plain value (central view): it becomes a handle whose development default is the
+    /// value (<see cref="ConfiguratorEditorService.MakeSecretAsync"/> with keepAsDevDefault), the <see cref="FixArgument"/>
+    /// is the proposed name of the secret (the editor asks for it).
+    /// </summary>
+    public const string MakeSecretFix = "MakeSecret";
 }

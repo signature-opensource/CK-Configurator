@@ -214,6 +214,28 @@ public class ConfiguratorLocksAndSecretsTests
     }
 
     [Test]
+    public async Task a_value_can_stay_as_the_development_default_of_its_handle_Async()
+    {
+        var folder = CreateSolution( "secret-default", production: "{}" );
+        var editor = CreateEditor();
+        await editor.OpenAsync( TestHelper.Monitor, folder );
+        var s = await editor.MakeSecretAsync( TestHelper.Monitor, null, _local + ":Oidc:ClientSecret", "Oidc:ClientSecret", false, false, keepAsDevDefault: true );
+        s.Nodes.Single( n => n.Path == _local + ":Oidc:ClientSecret" ).ShouldSatisfyAllConditions( n => n.SecretName.ShouldBe( "Oidc:ClientSecret" ),
+                                                                                                 n => n.SecretDevDefault.ShouldBe( "s3cr3t" ),
+                                                                                                 n => n.SecretStatus.ShouldBe( "Default" ) );
+        s.Problems.ShouldNotContain( p => p.Path.StartsWith( _local + ":Oidc" ) );
+        // A deployment never uses a development default.
+        (await Should.ThrowAsync<CKException>( () => editor.MakeSecretAsync( TestHelper.Monitor, "#Production", _local + ":Demo:Password", "Demo:Password", false, false, keepAsDevDefault: true ) ))
+            .Message.ShouldContain( "A deployment never uses a development default" );
+        s = await editor.GetStateAsync( "#Production" );
+        s.Nodes.Single( n => n.Path == _local + ":Oidc:ClientSecret" ).ShouldSatisfyAllConditions( n => n.SecretName.ShouldBe( "Oidc:ClientSecret" ),
+                                                                                                 n => n.SecretDevDefault.ShouldBeNull() );
+        await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
+        File.ReadAllText( Path.Combine( folder, "ckonf.json" ) ).ShouldContain( "\"ClientSecret\": { \"$SECRET\": \"Oidc:ClientSecret\", \"$DEV_DEFAULT\": \"s3cr3t\" }" );
+        File.Exists( Path.Combine( folder, "#Dev", "Secrets.json" ) ).ShouldBeFalse( "The development default needs no development secret." );
+    }
+
+    [Test]
     public async Task in_a_deployment_only_the_handle_is_written_Async()
     {
         var folder = CreateSolution( "secret-deployment", production: "{}" );

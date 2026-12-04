@@ -178,9 +178,12 @@
                             <span class="ck-editor-origin-line">
                                 &#128273; {{ 'CK.Configurator.Editor.SecretOf' | translate: { name: n.secretName } }}
                                 @if ( n.secretStatus ) {
-                                    <span [class.ck-editor-missing]="n.secretStatus !== 'Set'">{{ ('CK.Configurator.Editor.SecretStatus.' + n.secretStatus) | translate }}</span>
+                                    <span [class.ck-editor-missing]="n.secretStatus !== 'Set' && n.secretStatus !== 'Default'">{{ ('CK.Configurator.Editor.SecretStatus.' + n.secretStatus) | translate }}</span>
                                 }
                             </span>
+                            @if ( n.secretDevDefault !== undefined && n.secretDevDefault !== null ) {
+                                <span class="ck-editor-origin-line">{{ 'CK.Configurator.Editor.SecretDevDefaultOf' | translate: { value: n.secretDevDefault } }}</span>
+                            }
                         }
                         @if ( n.origin ) {
                             <span class="ck-editor-origin-line">
@@ -199,6 +202,8 @@
                             <nz-alert [nzType]="p.severity === 'Error' ? 'error' : p.severity === 'Warning' ? 'warning' : 'info'" [nzMessage]="p.message" nzShowIcon />
                             @if ( isAppFix( p ) ) {
                                 <div><button nz-button nzSize="small" (click)="applyFixAsync( p )" [disabled]="busy()">{{ ('CK.Configurator.Editor.Fix.' + p.fix) | translate: { arg: p.fixArgument } }}</button></div>
+                            } @else if ( p.fix === 'MakeSecret' ) {
+                                <div><button nz-button nzSize="small" (click)="startSecretFix( p )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Fix.MakeSecret' | translate: { arg: p.fixArgument } }}</button></div>
                             }
                         }
                         @if ( selectedApp(); as a ) {
@@ -374,6 +379,8 @@
                             <div>{{ p.message }}</div>
                             @if ( p.fix === 'WriteHere' ) {
                                 <a (click)="writeHereAsync( p.path ); $event.stopPropagation()">{{ 'CK.Configurator.Editor.WriteHere' | translate }}</a>
+                            } @else if ( p.fix === 'MakeSecret' ) {
+                                <a (click)="startSecretFix( p ); $event.stopPropagation()">{{ 'CK.Configurator.Editor.Fix.MakeSecret' | translate: { arg: p.fixArgument } }}</a>
                             } @else if ( isAppFix( p ) ) {
                                 <a (click)="applyFixAsync( p ); $event.stopPropagation()">{{ ('CK.Configurator.Editor.Fix.' + p.fix) | translate: { arg: p.fixArgument } }}</a>
                             }
@@ -429,11 +436,16 @@
                     @if ( secretDialog(); as d ) {
                         <div class="ck-editor-secret-dialog">
                             <span class="sub">{{ shortPath( d.path ) }}</span>
-                            <input nz-input [ngModel]="d.name" (ngModelChange)="secretDialog.set( { path: d.path, name: $event, optional: d.optional, askOverwrite: false } )" />
-                            <label nz-checkbox [ngModel]="d.optional" (ngModelChange)="secretDialog.set( { path: d.path, name: d.name, optional: $event, askOverwrite: d.askOverwrite } )">
+                            <input nz-input [ngModel]="d.name" (ngModelChange)="secretDialog.set( { ...d, name: $event, askOverwrite: false } )" />
+                            <label nz-checkbox [ngModel]="d.optional" (ngModelChange)="secretDialog.set( { ...d, optional: $event } )">
                                 {{ 'CK.Configurator.Editor.SecretOptional' | translate }}
                             </label>
-                            <span>{{ (isDeploymentView() ? 'CK.Configurator.Editor.SecretInDeployment' : 'CK.Configurator.Editor.SecretInCentral') | translate: { name: d.name } }}</span>
+                            @if ( !isDeploymentView() ) {
+                                <label nz-checkbox [ngModel]="d.devDefault" (ngModelChange)="secretDialog.set( { ...d, devDefault: $event, askOverwrite: false } )">
+                                    {{ 'CK.Configurator.Editor.SecretDevDefault' | translate }}
+                                </label>
+                            }
+                            <span>{{ (isDeploymentView() ? 'CK.Configurator.Editor.SecretInDeployment' : d.devDefault ? 'CK.Configurator.Editor.SecretAsDevDefault' : 'CK.Configurator.Editor.SecretInCentral') | translate: { name: d.name } }}</span>
                             @if ( d.askOverwrite ) {
                                 <nz-alert nzType="warning" nzShowIcon [nzMessage]="'CK.Configurator.Editor.SecretExists' | translate: { name: d.name }" />
                             }

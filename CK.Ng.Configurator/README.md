@@ -94,7 +94,9 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   for another list and an opaque section with a link to its schema), "required", its level (a Compile key is burnt in
   the binary, a Compile secret's value included), secret and per deployment flags, its lock and its origin, its documentation, and for an absent key the value that it takes from a `Defaults`
   level or the default of the model. An edit writes the key (`ISetValueCommand` with `CreatePath`); "Reset to default"
-  removes it ("Revert to inherited" in a deployment); a secret property offers "Make it a secret". The form is driven by
+  removes it ("Revert to inherited" in a deployment); a secret property offers "Make it a secret" (in the central view,
+  the value can stay as the development default of the handle, which the form and the property panel show; the fix of
+  a secret written as a value opens it with this choice). The form is driven by
   `ModelSchema` (`config-schema.ts`, shared with the catalog page's table of the keys, `schemaKeys`).
 - **The palette** (right): what the catalog offers at the selected property, added as `true`: the party features of a
   party, the client features of a client, the options of a feature or of a client feature (each one opt-in or

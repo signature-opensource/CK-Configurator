@@ -68,8 +68,9 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
   a key in none is an error. Then the configurable types known by the catalog (a key of a party that is no feature is a warning: the
   build leaves it to the run time), an option under another owner, a configurable type that is not `true`, `false` or a
   section, `false` on an opt-in type of a local party or a client (redundant, a warning, unless it turns off a
-  declaration of a `"Defaults"` above), the syntax of `"$LOCK"`, `"$PER_DEPLOYMENT"` and `{ "$SECRET": "..." }`, a secret written as a
-  plain value, and the required types of the options ("only with it": an explicit option that requires a disabled type
+  declaration of a `"Defaults"` above), the syntax of `"$LOCK"`, `"$PER_DEPLOYMENT"` and `{ "$SECRET": "..." }` (with its
+  optional `"$DEV_DEFAULT"`, a warning in a deployment that never uses it), a secret written as a plain value (in the
+  central view, its fix `EditorProblemData.MakeSecretFix` makes it a handle whose development default is the value), and the required types of the options ("only with it": an explicit option that requires a disabled type
   is an error, an opt-out option that is not declared is disabled with it, an Info). The view of a deployment is checked the same
   way, then by [`DeploymentChecker`](Editor/DeploymentChecker.cs): the keys that an overlay can't write, its `"$BASE"`,
   the builders of its `"Deployment"` settings, and the values per deployment that it inherits
@@ -115,8 +116,11 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
 - **The development secrets** (`#Dev/Secrets.json`) are a document of the solution (not a view: their values are never
   shown): `MakeSecretAsync` moves a value of the central configuration there and writes its handle
   (`{ "$SECRET": "<name>" }`, or `"$SECRET?"`), one edit of the two documents; a secret of the same name with another
-  value is replaced only when asked. In a deployment, only the handle is written in its overlay (its host is given the
-  secret).
+  value is replaced only when asked. With `keepAsDevDefault`, the value stays as the development default of the handle
+  instead (`{ "$SECRET": "<name>", "$DEV_DEFAULT": "<value>" }`: a known, risk-free value only, no development secret);
+  the central view gives it (`SecretDevDefault`, the status `"Default"` when `#Dev/Secrets.json` doesn't have the secret).
+  In a deployment, only the handle is written in its overlay (its host is given the secret, never a development
+  default).
 - **The locks** are edited in the central configuration: `LockPropertyAsync` writes an entry of the `"$LOCK"` of the App
   or of the configurable real object that contains the property (its path relative to it as the pattern), up to the capability of
   the code; `UnlockPropertyAsync` removes the literal pattern that names it (and the `"$LOCK"` that becomes empty).

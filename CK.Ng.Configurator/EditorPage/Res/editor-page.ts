@@ -52,11 +52,16 @@ const lastFolderKey = 'ck-configurator-editor-folder';
 /** The levels of a lock, the lowest first. */
 const levels = ['Compile', 'Init', 'Run'];
 
-/** The "Make it a secret" dialog: the property, the name of the secret, optional, whether an existing one is replaced. */
+/**
+ * The "Make it a secret" dialog: the property, the name of the secret, optional, whether the value stays as the
+ * development default of the handle (central view), whether an existing one is replaced.
+ */
 export interface SecretDialog {
     readonly path: string;
     readonly name: string;
     readonly optional: boolean;
+    /** The value stays as the development default of the handle ("$DEV_DEFAULT"): a known, risk-free value only. */
+    readonly devDefault: boolean;
     /** True once the backend said that a development secret of this name has another value. */
     readonly askOverwrite: boolean;
 }
@@ -691,7 +696,12 @@ export class EditorPage {
     /** Opens the "Make it a secret" dialog: the name is the last two names of the path ("Google:ClientSecret"). */
     startSecret( n: EditorNode ): void {
         const name = n.path.split( ':' ).slice( -2 ).map( s => s.replace( /[^A-Za-z0-9_-]/g, '_' ) ).join( ':' );
-        this.secretDialog.set( { path: n.path, name, optional: false, askOverwrite: false } );
+        this.secretDialog.set( { path: n.path, name, optional: false, devDefault: false, askOverwrite: false } );
+    }
+
+    /** The "MakeSecret" fix: the dialog with the proposed name, the value kept as the development default. */
+    startSecretFix( p: EditorProblem ): void {
+        this.secretDialog.set( { path: p.path, name: p.fixArgument ?? '', optional: false, devDefault: true, askOverwrite: false } );
     }
 
     async makeSecretAsync( overwrite: boolean ): Promise<void> {
@@ -702,6 +712,7 @@ export class EditorPage {
         c.name = d.name.trim();
         c.isOptional = d.optional;
         c.overwrite = overwrite;
+        c.keepAsDevDefault = d.devDefault && !this.isDeploymentView();
         await this.runAsync( c );
         const e = this.error();
         if( !e ) {

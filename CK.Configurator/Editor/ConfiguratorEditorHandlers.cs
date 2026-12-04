@@ -104,6 +104,7 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
                     node.MaxLevel = n.MaxLevel;
                     node.SecretName = n.SecretName;
                     node.SecretStatus = n.SecretStatus;
+                    node.SecretDevDefault = n.SecretDevDefault;
                 } ) );
             }
             foreach( var p in s.Problems )
@@ -196,7 +197,7 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     /// </summary>
     [CommandHandler]
     public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IMakeSecretCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.MakeSecretAsync( monitor, command.Deployment, command.Path, command.Name, command.IsOptional, command.Overwrite ).ConfigureAwait( false ) );
+        => ToState( pocos, await editor.MakeSecretAsync( monitor, command.Deployment, command.Path, command.Name, command.IsOptional, command.Overwrite, command.KeepAsDevDefault ).ConfigureAwait( false ) );
 
     /// <summary>
     /// Gets the ranked candidates of an App.

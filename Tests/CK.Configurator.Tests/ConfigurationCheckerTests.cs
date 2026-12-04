@@ -235,6 +235,9 @@ public class ConfigurationCheckerTests
     [TestCase( """{ "AppContexts": { "B": { "App": { "$LOCK": { "Local:HttpEndpoint:Urls": "Later" } } } } }""", "AppContexts:B:App:$LOCK", "Error", "\"$LOCK\" must be an object" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "$PER_DEPLOYMENT": [ 1 ] } } } }""", "AppContexts:B:App:$PER_DEPLOYMENT", "Error", "\"$PER_DEPLOYMENT\" must be an array of paths" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "Logging": { "$SECRET": "k", "Other": 1 } } } } }""", "AppContexts:B:App:Logging:$SECRET", "Error", "must be the only key of its object" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "Logging": { "$SECRET": "k", "$DEV_DEFAULT": "d", "Other": 1 } } } } }""", "AppContexts:B:App:Logging:$SECRET", "Error", "must be the only key of its object (with its optional \"$DEV_DEFAULT\")" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "Logging": { "$DEV_DEFAULT": "d" } } } } }""", "AppContexts:B:App:Logging:$DEV_DEFAULT", "Error", "is the development default of a secret handle" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "Logging": { "$SECRET": "k", "$DEV_DEFAULT": 3 } } } } }""", "AppContexts:B:App:Logging:$DEV_DEFAULT", "Error", "is the development default of a secret handle" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "Nope": {} } } } }""", "AppContexts:B:App:Nope", "Warning", "Unknown key 'Nope' of the App" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Defaults": { "Nope": 1 } } } } } }""", "AppContexts:B:App:AppIdentity:Defaults:Nope", "Warning", "Unknown key 'Nope' in \"Defaults\": no section below reads it" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Defaults": { "PublicUrl": "x" } } } } } }""", "AppContexts:B:App:AppIdentity:Defaults:PublicUrl", "Warning", "Unknown key 'PublicUrl' in \"Defaults\"" )]
@@ -250,6 +253,18 @@ public class ConfigurationCheckerTests
         p.Path.ShouldBe( path );
         p.Severity.ShouldBe( severity );
         p.Message.ShouldContain( message );
+    }
+
+    [Test]
+    public void a_secret_written_as_a_value_can_stay_as_the_development_default_of_a_handle()
+    {
+        var (_, problems) = Check( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "AuthCenter": { "Oidc": { "G": { "ClientSecret": "s3cr3t" } } } } } } } } }""" );
+        problems.ShouldHaveSingleItem().ShouldSatisfyAllConditions( p => p.Fix.ShouldBe( EditorProblemData.MakeSecretFix ),
+                                                                    p => p.FixArgument.ShouldBe( "G:ClientSecret" ),
+                                                                    p => p.Message.ShouldContain( "can stay as its development default (\"$DEV_DEFAULT\")" ) );
+        // A handle with its development default is valid, and is not a value.
+        Check( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "AuthCenter": { "Oidc": { "G": { "ClientSecret": { "$SECRET": "G:ClientSecret", "$DEV_DEFAULT": "s3cr3t" } } } } } } } } } }""" )
+            .Problems.ShouldBeEmpty();
     }
 
     static readonly CatalogModel _requirements = CatalogModel.Create( TestHelper.Monitor, null!,
