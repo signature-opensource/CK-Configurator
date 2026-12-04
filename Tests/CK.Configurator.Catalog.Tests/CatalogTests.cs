@@ -27,7 +27,7 @@ public class CatalogTests
             { "Url": "https://github.com/signature-opensource/CK-AppIdentity", "Id": "19avtIQaSUE",
               "Packages": [ "{{FixturePackages.Pin( "CK.AppIdentity.PartyClient" )}}" ] },
             { "Url": "https://github.com/signature-opensource/CK-AppIdentity-Transport", "Id": "rzheU9-ntBE",
-              "Packages": [ "{{FixturePackages.Pin( "CK.AppIdentity.TransportLayer" )}}" ] },
+              "Packages": [ "{{FixturePackages.Pin( "CK.AppIdentity.TransportLayer" )}}", "{{FixturePackages.Pin( "CK.AppIdentity.Cris" )}}" ] },
             { "Url": "https://github.com/signature-opensource/CK-AspNet", "Id": "R-8R-4qqyVc",
               "Packages": [ "{{FixturePackages.Pin( "CK.AppIdentity.HttpEndpoint" )}}" ] },
             { "Url": "https://github.com/signature-opensource/CK-Cris-Abstractions", "Id": "NuqgNBQFZL0",
@@ -158,7 +158,7 @@ public class CatalogTests
         (await CatalogWorker.AnalyzeAsync( TestHelper.Monitor, source, cache, Path.Combine( bin, "Worker" ), analyzer )).ShouldBeTrue();
 
         var catalog = Catalog.Load( TestHelper.Monitor, source, cache ).ShouldNotBeNull();
-        catalog.Packages.Count.ShouldBe( 5 );
+        catalog.Packages.Count.ShouldBe( 6 );
 
         // The transport and the HTTP endpoint are party features with per deployment values.
         var transport = catalog.FindConfigurable( "Transport" ).ShouldHaveSingleItem();
@@ -209,6 +209,42 @@ public class CatalogTests
         (await server.GetClosureAsync( TestHelper.Monitor, ["No.Such.Type"], ["CK.AppIdentity.TransportLayer"] )).ShouldBeNull();
         (await server.GetClosureAsync( TestHelper.Monitor, [], ["CK.AppIdentity.TransportLayer"] )).ShouldBeEmpty();
         server.IsRunning.ShouldBeTrue();
+
+        // The set of an App: without written package, every Model of the references is in (the playground).
+        string[] references = ["CK.AppIdentity.HttpEndpoint", "CK.AppIdentity.TransportLayer"];
+        var all = (await server.GetAppSetAsync( TestHelper.Monitor, new AppSetRequest { References = references } )).ShouldNotBeNull();
+        all.Kept.ShouldContain( "CK.AppIdentity.HttpEndpoint" );
+        all.Kept.ShouldContain( "CK.AspNet" );
+        all.Unreached.ShouldBeEmpty();
+        // A written package restricts the set: the referenced packages that it doesn't bring are out (the top ones listed).
+        var transportOnly = (await server.GetAppSetAsync( TestHelper.Monitor, new AppSetRequest { References = references, Packages = ["CK.AppIdentity.TransportLayer"] } ))
+                                .ShouldNotBeNull();
+        transportOnly.Kept.ShouldContain( "CK.AppIdentity.TransportLayer" );
+        transportOnly.Kept.ShouldContain( "CK.AppIdentity" );
+        transportOnly.Kept.ShouldNotContain( "CK.AppIdentity.HttpEndpoint" );
+        transportOnly.Kept.ShouldNotContain( "CK.AspNet" );
+        transportOnly.Unreached.ShouldBe( ["CK.AppIdentity.HttpEndpoint"] );
+        // An excluded package is cut; the exclusions that match nothing are reported.
+        var excluded = (await server.GetAppSetAsync( TestHelper.Monitor, new AppSetRequest
+        {
+            References = references,
+            ExcludedPackages = ["CK.AspNet", "CK.Nope"],
+            ExcludedTypes = ["CK.AppIdentity.HttpEndpointFeatureDriver, CK.AppIdentity.HttpEndpoint", "No.Such, Nowhere"]
+        } )).ShouldNotBeNull();
+        excluded.Cut.ShouldBe( ["CK.AspNet"] );
+        excluded.UnmatchedExclusions.ShouldBe( ["CK.Nope"] );
+        excluded.UnmatchedExcludedTypes.ShouldBe( ["No.Such, Nowhere"] );
+        // An exclusion that removes what a kept type requires: CrisChannelFeatureDriver has [AlsoRegisterType<ICrisCallResult, ...>].
+        var broken = (await server.GetAppSetAsync( TestHelper.Monitor, new AppSetRequest
+        {
+            References = ["CK.AppIdentity.Cris"],
+            ExcludedTypes = ["CK.Cris.ICrisCallResult, CK.Cris"]
+        } )).ShouldNotBeNull();
+        var b = broken.BrokenRequirements.ShouldHaveSingleItem();
+        b.Type.ShouldBe( "CK.AppIdentity.Cris.CrisChannelFeatureDriver" );
+        b.Relation.ShouldBe( "AlsoRegisterType" );
+        b.Target.ShouldBe( "CK.Cris.ICrisCallResult" );
+        b.ExcludedBy.ShouldBe( "CK.Cris.ICrisCallResult, CK.Cris" );
     }
 
     /// <summary>

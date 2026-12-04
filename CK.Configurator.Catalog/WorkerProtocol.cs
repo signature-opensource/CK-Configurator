@@ -20,6 +20,11 @@ public sealed class WorkerRequest
     /// Gets the closure request.
     /// </summary>
     public ClosureRequest? Closure { get; init; }
+
+    /// <summary>
+    /// Gets the request of the set of an App.
+    /// </summary>
+    public AppSetRequest? AppSet { get; init; }
 }
 
 /// <summary>
@@ -41,6 +46,11 @@ public sealed class WorkerResponse
     /// Gets the result of a <see cref="WorkerRequest.Closure"/>.
     /// </summary>
     public ClosureResult? Closure { get; init; }
+
+    /// <summary>
+    /// Gets the result of a <see cref="WorkerRequest.AppSet"/>.
+    /// </summary>
+    public AppSetResult? AppSet { get; init; }
 }
 
 /// <summary>
@@ -72,6 +82,103 @@ public sealed class ClosureResult
     /// Gets the full names of the kept packages, ordered.
     /// </summary>
     public IReadOnlyList<string> Kept { get => field ?? []; init; }
+}
+
+/// <summary>
+/// Computes the set of an App, as the engine computes it (<c>PackageSelection</c> of CK.TypeCache, the Liskov exclusion
+/// of the single types): from the Model assemblies of the packages that the App references, its written packages
+/// (<c>"*, Assembly"</c> in its <c>"Types"</c>), its excluded packages and its excluded single types.
+/// </summary>
+public sealed class AppSetRequest
+{
+    /// <summary>
+    /// Gets the identifiers of the packages that the App references: their Model assemblies are the heads.
+    /// </summary>
+    public IReadOnlyList<string> References { get => field ?? []; init; }
+
+    /// <summary>
+    /// Gets the written packages (the names of their assemblies): the roots. Empty for the playground.
+    /// </summary>
+    public IReadOnlyList<string> Packages { get => field ?? []; init; }
+
+    /// <summary>
+    /// Gets the excluded packages (the names of their assemblies).
+    /// </summary>
+    public IReadOnlyList<string> ExcludedPackages { get => field ?? []; init; }
+
+    /// <summary>
+    /// Gets the excluded single types (their assembly qualified names).
+    /// </summary>
+    public IReadOnlyList<string> ExcludedTypes { get => field ?? []; init; }
+}
+
+/// <summary>
+/// The result of an <see cref="AppSetRequest"/>. The assemblies are the Model assemblies of the references and their
+/// closures, by name, ordered.
+/// </summary>
+public sealed class AppSetResult
+{
+    /// <summary>
+    /// Gets the assemblies whose types are in the set.
+    /// </summary>
+    public IReadOnlyList<string> Kept { get => field ?? []; init; }
+
+    /// <summary>
+    /// Gets the assemblies that the excluded packages remove: the excluded ones and the ones that only they bring.
+    /// </summary>
+    public IReadOnlyList<string> Cut { get => field ?? []; init; }
+
+    /// <summary>
+    /// Gets the assemblies that no written package reaches (the "top" ones). Always empty without written packages.
+    /// </summary>
+    public IReadOnlyList<string> Unreached { get => field ?? []; init; }
+
+    /// <summary>
+    /// Gets the written packages that are not assemblies of the references.
+    /// </summary>
+    public IReadOnlyList<string> UnknownPackages { get => field ?? []; init; }
+
+    /// <summary>
+    /// Gets the excluded packages that no written package brings.
+    /// </summary>
+    public IReadOnlyList<string> UnmatchedExclusions { get => field ?? []; init; }
+
+    /// <summary>
+    /// Gets the excluded single types that exclude no type of the set (or that are not found).
+    /// </summary>
+    public IReadOnlyList<string> UnmatchedExcludedTypes { get => field ?? []; init; }
+
+    /// <summary>
+    /// Gets the requirements that an exclusion breaks: a type of the set that requires an excluded type.
+    /// </summary>
+    public IReadOnlyList<BrokenRequirement> BrokenRequirements { get => field ?? []; init; }
+}
+
+/// <summary>
+/// A type of the set of an App that requires an excluded type: the engine fails on it.
+/// </summary>
+public sealed class BrokenRequirement
+{
+    /// <summary>
+    /// Gets the full name of the type of the set.
+    /// </summary>
+    public required string Type { get; init; }
+
+    /// <summary>
+    /// Gets the relation: "Requires" or "AlsoRegisterType".
+    /// </summary>
+    public required string Relation { get; init; }
+
+    /// <summary>
+    /// Gets the full name of the required type.
+    /// </summary>
+    public required string Target { get; init; }
+
+    /// <summary>
+    /// Gets the exclusion that removes the target: an excluded single type (its full name) or a package
+    /// (<c>"*, Assembly"</c>, an excluded or a cut one).
+    /// </summary>
+    public required string ExcludedBy { get; init; }
 }
 
 /// <summary>
