@@ -479,6 +479,23 @@ public class ConfigurationCheckerTests
     }
 
     [Test]
+    public void in_the_view_of_a_deployment_only_a_development_default_that_it_writes_is_a_warning()
+    {
+        // The view of a deployment: the central configuration and the overlays of its bases (their origin), then its own.
+        var nodes = ConfiguratorEditorService.ReadNodes( """
+            {
+              "AppContexts": { "B": {
+                "SqlServer": { "DefaultDatabaseConnectionString": { "$SECRET": "B:Database", "$DEV_DEFAULT": "Integrated Security=True" } },
+                "App": { "Demo": { "Password": { "$SECRET": "Demo:Password", "$DEV_DEFAULT": "pass" } } }
+              } }
+            }
+            """ ).Select( n => n with { Origin = n.Path.Contains( "Demo" ) ? EditorTree.DeploymentOrigin : EditorTree.CentralOrigin } ).ToList();
+        ConfigurationChecker.Check( nodes, _catalog, isDeployment: true ).Problems
+            .Where( p => p.Message.Contains( "never uses a development default" ) ).Select( p => p.Path )
+            .ShouldBe( ["AppContexts:B:App:Demo:Password:$DEV_DEFAULT"] );
+    }
+
+    [Test]
     public void the_root_key_BASE_is_accepted_in_the_view_of_a_deployment()
     {
         var nodes = ConfiguratorEditorService.ReadNodes( """{ "$BASE": "#Production" }""" );

@@ -693,7 +693,9 @@ public static class ConfigurationChecker
                         {
                             Error( n.Path, $"\"{ConfigurationSecret.DevDefaultKey}\" is the development default of a secret handle: a string beside its \"$SECRET\" (or \"$SECRET?\")." );
                         }
-                        else if( _isDeployment )
+                        // Only the ones that the deployment writes: the inherited ones (the central configuration, the
+                        // overlays of its bases) are not its own (its build removes them).
+                        else if( _isDeployment && (n.Origin is null || n.Origin == EditorTree.DeploymentOrigin) )
                         {
                             Warn( n.Path, $"A deployment never uses a development default (\"{ConfigurationSecret.DevDefaultKey}\"): its build removes it, the secret is given to its host." );
                         }
