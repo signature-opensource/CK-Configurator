@@ -1387,15 +1387,17 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                               ?? (File.Exists( builderFile ) ? File.ReadAllText( builderFile ) : null);
             if( builderText == null ) continue;
             var appPackages = AppContextReferences( c.Name ).ToList();
-            var (added, removed) = SolutionFiles.EngineChanges( catalog, ProjectFileEditor.GetPackageReferences( builderText ), appPackages );
+            var builderReferences = ProjectFileEditor.GetPackageReferences( builderText );
+            var (added, removed) = SolutionFiles.EngineChanges( catalog, builderReferences, appPackages );
             // An engine that is not a package of the profile can't be added (an upstream World).
             added = added.Where( e => catalog.Source.Profile.ProducedPackages.ContainsKey( e ) ).ToList();
             if( added.Count == 0 && removed.Count == 0 ) continue;
-            // A removed engine that the Apps require is redundant (another engine brings it): it can be optimized out,
-            // like a redundant head. Only a missing or an unrequired engine is a warning.
+            // A removed engine that another reference brings (or that the Apps require: a missing engine brings it) is
+            // redundant: it can be optimized out, like a redundant head. Only a missing or an unrequired engine is a warning.
             var required = SolutionFiles.RequiredEngines( catalog, appPackages );
-            var redundant = removed.Where( required.Contains ).ToList();
-            var unrequired = removed.Where( e => !required.Contains( e ) ).ToList();
+            var brought = SolutionFiles.BroughtEngines( catalog, builderReferences, removed );
+            var redundant = removed.Where( e => required.Contains( e ) || brought.Contains( e, StringComparer.OrdinalIgnoreCase ) ).ToList();
+            var unrequired = removed.Except( redundant, StringComparer.OrdinalIgnoreCase ).ToList();
             var what = new List<string>();
             if( added.Count > 0 ) what.Add( $"missing: {EditorAppSets.Names( added )}" );
             if( unrequired.Count > 0 ) what.Add( $"not required: {EditorAppSets.Names( unrequired )}" );

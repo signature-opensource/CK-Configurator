@@ -504,6 +504,24 @@ static class SolutionFiles
     }
 
     /// <summary>
+    /// Gets the engines that the other references of a Builder bring (their NuGet dependencies): a Builder that references
+    /// them too has a redundant reference.
+    /// </summary>
+    /// <param name="catalog">The catalog.</param>
+    /// <param name="builderReferences">The <c>PackageReference</c>s of the Builder.</param>
+    /// <param name="engines">The engines to consider (the removed ones of <see cref="EngineChanges"/>).</param>
+    /// <returns>The engines that another reference brings.</returns>
+    public static IReadOnlyList<string> BroughtEngines( Catalog.Catalog catalog,
+                                                        IReadOnlyCollection<string> builderReferences,
+                                                        IEnumerable<string> engines )
+    {
+        var dependencies = EditorAppSets.CatalogDependencies( catalog );
+        return engines.Where( e => EditorAppSets.CloseReferences( builderReferences.Where( r => !r.Equals( e, StringComparison.OrdinalIgnoreCase ) ), dependencies )
+                                                .Contains( e, StringComparer.OrdinalIgnoreCase ) )
+                      .ToList();
+    }
+
+    /// <summary>
     /// Gets whether a package is an engine: a package of the catalog with an engine assembly.
     /// </summary>
     /// <param name="catalog">The catalog.</param>

@@ -92,10 +92,12 @@ public class SolutionTests
         var (added, removed) = SolutionFiles.EngineChanges( catalog, [SolutionFiles.AppBuilderPackage, "CK.AppIdentity.Engine", "CK.Sample.Engine"], ["CK.Sample.Model"] );
         added.ShouldBeEmpty();
         removed.ShouldBe( ["CK.AppIdentity.Engine"] );
+        SolutionFiles.BroughtEngines( catalog, [SolutionFiles.AppBuilderPackage, "CK.AppIdentity.Engine", "CK.Sample.Engine"], removed ).ShouldBe( ["CK.AppIdentity.Engine"] );
         // The engines that no App requires go, the missing one comes.
         (added, removed) = SolutionFiles.EngineChanges( catalog, [SolutionFiles.AppBuilderPackage, "CK.Sample.Engine", "CK.Other.Engine"], ["CK.AppIdentity"] );
         added.ShouldBe( ["CK.AppIdentity.Engine"] );
         removed.ShouldBe( ["CK.Other.Engine", "CK.Sample.Engine"] );
+        SolutionFiles.BroughtEngines( catalog, [SolutionFiles.AppBuilderPackage, "CK.Sample.Engine", "CK.Other.Engine"], removed ).ShouldBeEmpty();
         // What is not an engine of the catalog is never removed.
         (added, removed) = SolutionFiles.EngineChanges( catalog, [SolutionFiles.AppBuilderPackage, "CK.AppHost", "Not.In.Catalog"], [] );
         added.ShouldBeEmpty();
