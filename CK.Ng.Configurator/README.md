@@ -121,6 +121,10 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   are buttons on the problems of the selected property and links in the problems pane. The App panel lists
   the configurable singletons of the set too: they come with their package (no checkbox), configured by their section
   ("its section" selects it) or their defaults.
+- **The packages of an AppContext** (central view, the AppContext selected): one row per package that one of its Apps
+  references, one column per App (head, brought (grayed, its bringers in a tooltip), excluded or cut, or empty); the
+  packages in every App first, then the ones in some Apps. An empty cell has "Add to $X...": the "Add a package..."
+  dialog of that App, the package selected and its impact computed. Nothing is written at the AppContext level.
 - **The modal of a level** ("Edit features..." on a party, a remote, a `"Defaults"` of parties or a client; "Edit
   options..." on a feature or a client feature; also in the contextual menu): the configurable types of its kind in
   the set of the App (every type of the catalog when the set is not computed) and the excluded ones. Each is on, off

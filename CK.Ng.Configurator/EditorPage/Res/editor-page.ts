@@ -86,6 +86,25 @@ export interface RemovePackageDialog {
     readonly headCount: number;
 }
 
+/** The state of a package in an App of an AppContext (Q5): excluded and cut first, then head, brought, or absent. */
+export type AppContextCellState = 'excluded' | 'cut' | 'head' | 'brought' | 'none';
+
+/** A cell of the packages of an AppContext: a package in one of its Apps. */
+export interface AppContextCell {
+    readonly app: EditorApp;
+    readonly state: AppContextCellState;
+    /** The heads that bring it (state 'brought'). */
+    readonly by: ReadonlyArray<string>;
+}
+
+/** A row of the packages of an AppContext: a package that one of its Apps references, and its state in each App. */
+export interface AppContextPackageRow {
+    readonly packageId: string;
+    readonly cells: ReadonlyArray<AppContextCell>;
+    /** Whether every App of the AppContext has it (head or brought). */
+    readonly inEvery: boolean;
+}
+
 /** The "Add a type" dialog of an App (Q6): an assembly qualified name for its "Types". */
 export interface AddTypeDialog {
     readonly appPath: string;
@@ -444,6 +463,45 @@ export class EditorPage {
             const app = a.appPath.toLowerCase();
             return p === app || p === app + ':types' || p === app + ':excludedtypes';
         } );
+    } );
+
+    /** The selected AppContext (central view, Q5): its path and its Apps. */
+    readonly selectedAppContext = computed( () => {
+        const path = this.selectedPath();
+        if( !path || this.isDeploymentView() || !/^appcontexts:[^:]+$/i.test( path ) ) return undefined;
+        const prefix = path.toLowerCase() + ':';
+        const apps = this.state()?.apps.filter( a => a.appPath.toLowerCase().startsWith( prefix ) ) ?? [];
+        return apps.length > 0 ? { path, apps } : undefined;
+    } );
+
+    /**
+     * The packages of the selected AppContext (Q5): one row per package that one of its Apps references (a head or
+     * brought), its state in each App; the ones in every App first. Nothing is written at the AppContext level.
+     */
+    readonly appContextPackages = computed<ReadonlyArray<AppContextPackageRow>>( () => {
+        const ctx = this.selectedAppContext();
+        if( !ctx ) return [];
+        const ids = new Map<string, string>();
+        for( const a of ctx.apps ) {
+            for( const p of [...a.heads, ...a.brought.map( b => b.packageId )] ) {
+                if( !ids.has( p.toLowerCase() ) ) ids.set( p.toLowerCase(), p );
+            }
+        }
+        const has = ( list: ReadonlyArray<string>, p: string ) => list.some( x => x.toLowerCase() === p.toLowerCase() );
+        const rows = [...ids.values()].map( packageId => {
+            const cells = ctx.apps.map( app => {
+                const brought = app.brought.find( b => b.packageId.toLowerCase() === packageId.toLowerCase() );
+                const state: AppContextCellState = has( app.excludedPackages, packageId ) ? 'excluded'
+                                                    : has( app.cut, packageId ) ? 'cut'
+                                                    : has( app.heads, packageId ) ? 'head'
+                                                    : brought ? 'brought'
+                                                    : 'none';
+                return { app, state, by: brought?.broughtBy ?? [] };
+            } );
+            return { packageId, cells, inEvery: cells.every( c => c.state === 'head' || c.state === 'brought' ) };
+        } );
+        return rows.sort( ( x, y ) => (x.inEvery === y.inEvery ? 0 : x.inEvery ? -1 : 1)
+                                      || x.packageId.localeCompare( y.packageId ) );
     } );
 
     /** The properties of the view by their path in lower case (the paths are case insensitive); a removed one is absent. */
@@ -977,16 +1035,20 @@ export class EditorPage {
     }
 
     /** Opens the "Add a package" dialog of an App: its ranked candidates. */
-    async startAddPackageAsync( a: EditorApp ): Promise<void> {
+    async startAddPackageAsync( a: EditorApp, preselected?: string ): Promise<void> {
         const c = new GetAppPackageCandidatesQCommand();
         c.appPath = a.appPath;
         const candidates = await this.#sendAsync<AppPackageCandidate[]>( c );
         if( !candidates ) return;
         this.candidates.set( candidates );
-        this.candidateFilter.set( '' );
+        this.candidateFilter.set( preselected ?? '' );
         this.selectedCandidate.set( null );
         this.impact.set( null );
         this.addDialog.set( { appPath: a.appPath, appName: a.appName } );
+        // "Add to $X..." of the packages of an AppContext (Q5): the package is selected, its impact computed.
+        const p = preselected?.toLowerCase();
+        const candidate = p ? candidates.find( x => x.packageId.toLowerCase() === p ) : undefined;
+        if( candidate ) await this.selectCandidateAsync( candidate );
     }
 
     /** Selects a candidate: its impact is computed (a set of the App with it). */
