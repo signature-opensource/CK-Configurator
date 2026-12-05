@@ -411,6 +411,22 @@ public class EditorAppSetsTests
         s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
         File.ReadAllText( projectFile ).ShouldBe( withClient );
 
+        // Q2: an exclusion tells what leaves the set before it is done (HttpEndpoint brings CK.AspNet).
+        var exclusion = await editor.GetExclusionImpactAsync( TestHelper.Monitor, app, "*,CK.AspNet" );
+        TestHelper.Monitor.Info( $"Leaving: {string.Join( ", ", exclusion.Leaving )}; types: {string.Join( ", ", exclusion.LeavingTypes )}; problems: {string.Join( " ", exclusion.Problems )}." );
+        exclusion.Entry.ShouldBe( "*, CK.AspNet" );
+        exclusion.Leaving.ShouldContain( "CK.AspNet" );
+        exclusion.Leaving.ShouldNotContain( "CK.AppIdentity.HttpEndpoint" );
+        // No requirement of the fixture is broken: nothing else to exclude.
+        exclusion.Problems.ShouldBeEmpty();
+        exclusion.Requirers.ShouldNotBeNull().ShouldBeEmpty();
+        // With the requirers: one edit, the entries normalized and deduplicated.
+        s = await editor.ExcludeAppPackageAsync( TestHelper.Monitor, null, app, "*,CK.AspNet", ["Some.Type, Some.Assembly", "*, CK.AspNet"] );
+        Value( s, "ExcludedTypes" ).ShouldBe( """[ "*, CK.AspNet", "Some.Type, Some.Assembly" ]""" );
+        (await editor.GetExclusionImpactAsync( TestHelper.Monitor, app, "*, CK.AspNet" )).Problems.ShouldBe( ["'*, CK.AspNet' is already excluded."] );
+        s = await editor.UndoAsync();
+        Value( s, "ExcludedTypes" ).ShouldBe( "[]" );
+
         // Removing a head: the impact tells what leaves; a brought package is not a head.
         impact = await editor.GetAppPackageImpactAsync( TestHelper.Monitor, app, "CK.AppIdentity.HttpEndpoint", removal: true );
         impact.LeavingPackages.ShouldContain( "CK.AppIdentity.HttpEndpoint" );

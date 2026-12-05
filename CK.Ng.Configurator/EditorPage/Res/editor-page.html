@@ -235,7 +235,7 @@
                                     <div class="ck-editor-app-entry ck-editor-app-brought">
                                         <code>{{ b.packageId }}</code>
                                         <span class="sub">{{ 'CK.Configurator.Editor.App.BroughtBy' | translate: { by: b.broughtBy.join( ', ' ) } }}</span>
-                                        <a (click)="excludeAsync( a.appPath, '*, ' + b.packageId )">{{ 'CK.Configurator.Editor.App.Exclude' | translate }}</a>
+                                        <a (click)="startExcludeAsync( a, '*, ' + b.packageId )">{{ 'CK.Configurator.Editor.App.Exclude' | translate }}</a>
                                     </div>
                                 }
                                 <div><button nz-button nzSize="small" (click)="startAddPackageAsync( a )" [disabled]="busy()">{{ 'CK.Configurator.Editor.App.Add' | translate }}</button></div>
@@ -250,8 +250,8 @@
                                 }
                                 <div class="ck-editor-add">
                                     <input nz-input [placeholder]="'CK.Configurator.Editor.App.ExcludePlaceholder' | translate" [ngModel]="excludeEntry()"
-                                           (ngModelChange)="excludeEntry.set( $event )" (keyup.enter)="excludeEntry().trim() && excludeAsync( a.appPath, excludeEntry().trim() )" />
-                                    <button nz-button nzSize="small" (click)="excludeAsync( a.appPath, excludeEntry().trim() )" [disabled]="busy() || !excludeEntry().trim()">{{ 'CK.Configurator.Editor.App.Exclude' | translate }}</button>
+                                           (ngModelChange)="excludeEntry.set( $event )" (keyup.enter)="excludeEntry().trim() && startExcludeAsync( a, excludeEntry().trim() )" />
+                                    <button nz-button nzSize="small" (click)="startExcludeAsync( a, excludeEntry().trim() )" [disabled]="busy() || !excludeEntry().trim()">{{ 'CK.Configurator.Editor.App.Exclude' | translate }}</button>
                                 </div>
                                 @if ( a.error ) {
                                     <nz-alert nzType="warning" nzShowIcon [nzMessage]="a.error" />
@@ -276,7 +276,7 @@
                                                         <span class="sub">{{ 'CK.Configurator.Editor.App.Via' | translate: { by: k.broughtBy.join( ', ' ) } }}</span>
                                                     }
                                                     @if ( !k.isHead ) {
-                                                        <a (click)="excludeAsync( a.appPath, '*, ' + k.assembly )">{{ 'CK.Configurator.Editor.App.Exclude' | translate }}</a>
+                                                        <a (click)="startExcludeAsync( a, '*, ' + k.assembly )">{{ 'CK.Configurator.Editor.App.Exclude' | translate }}</a>
                                                     }
                                                 }
                                             </div>
@@ -594,6 +594,50 @@
                 <ng-template #addFooter>
                     <button nz-button (click)="addDialog.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
                     <button nz-button nzType="primary" (click)="addSelectedPackageAsync()" [disabled]="busy() || !selectedCandidate()">{{ 'CK.Configurator.Editor.Add' | translate }}</button>
+                </ng-template>
+            </nz-modal>
+
+            <!-- "Exclude" (Q2): the preview shows what leaves the set and the requirements it breaks; then "Exclude it alone" or
+                 "Exclude with what requires it" (one edit). -->
+            <nz-modal [nzVisible]="!!excludeDialog()" [nzTitle]="'CK.Configurator.Editor.App.ExcludeTitle' | translate: { entry: excludeDialog()?.entry, name: excludeDialog()?.appName }"
+                      (nzOnCancel)="excludeDialog.set( null )" [nzFooter]="excludeFooter">
+                <ng-container *nzModalContent>
+                    <div class="ck-editor-impact">
+                        @if ( exclusionImpact(); as i ) {
+                            <span>{{ 'CK.Configurator.Editor.App.Leaving' | translate: { count: i.leaving.length } }}</span>
+                            @for ( p of i.leaving; track p ) {
+                                <code>{{ p }}</code>
+                            }
+                            @if ( i.leavingTypes.length > 0 ) {
+                                <span>{{ 'CK.Configurator.Editor.App.LeavingTypes' | translate: { names: i.leavingTypes.join( ', ' ) } }}</span>
+                            }
+                            @for ( p of i.problems; track $index ) {
+                                <nz-alert nzType="error" nzShowIcon [nzMessage]="p" />
+                            }
+                            @if ( i.problems.length > 0 ) {
+                                @if ( i.hasRequirers && i.requirers.length > 0 ) {
+                                    <span>{{ 'CK.Configurator.Editor.App.WithRequirersHelp' | translate: { names: i.requirers.join( ', ' ) } }}</span>
+                                } @else if ( !i.hasRequirers ) {
+                                    <span class="sub">{{ 'CK.Configurator.Editor.App.NoRequirers' | translate }}</span>
+                                }
+                            }
+                        } @else {
+                            <span class="sub">{{ 'CK.Configurator.Editor.App.ComputingLeaving' | translate }}</span>
+                        }
+                    </div>
+                </ng-container>
+                <ng-template #excludeFooter>
+                    <button nz-button (click)="excludeDialog.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
+                    @if ( exclusionImpact(); as i ) {
+                        @if ( i.problems.length === 0 ) {
+                            <button nz-button nzType="primary" (click)="confirmExcludeAsync( false )" [disabled]="busy()">{{ 'CK.Configurator.Editor.App.Exclude' | translate }}</button>
+                        } @else {
+                            <button nz-button (click)="confirmExcludeAsync( false )" [disabled]="busy()">{{ 'CK.Configurator.Editor.App.ExcludeAlone' | translate }}</button>
+                            @if ( i.hasRequirers && i.requirers.length > 0 ) {
+                                <button nz-button nzType="primary" (click)="confirmExcludeAsync( true )" [disabled]="busy()">{{ 'CK.Configurator.Editor.App.ExcludeWithRequirers' | translate }}</button>
+                            }
+                        }
+                    }
                 </ng-template>
             </nz-modal>
 

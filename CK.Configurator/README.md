@@ -104,13 +104,16 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
   its `PackageReference` at the version of the catalog, and the heads that it brings are optimized out; its exclusions
   and its entries in the `"Types"` are removed), `RemoveAppPackageAsync` (a head: its `PackageReference`),
   `RemoveAppTypeAsync` (an entry of the `"Types"`), `ExcludeAppPackageAsync` (a package or a single type in
-  `"ExcludedTypes"`) and `IncludeAgainAsync`. Their path is the App or a property in it (the path of a problem). The App project becomes a document of the solution (undo, save, change on
+  `"ExcludedTypes"`, with the types that require it when they are given) and `IncludeAgainAsync`. Their path is the App or a property in it (the path of a problem). The App project becomes a document of the solution (undo, save, change on
   disk); [`ProjectFileEditor`](Editor/ProjectFileEditor.cs) edits its `PackageReference`s as text (the whitespace and
   the comments are kept, an `ItemGroup` left empty is removed). One command is one edit of the two documents. A package
   is a package identifier or the name of one of its assemblies. `GetAppPackageCandidatesAsync` ranks the packages
   that can be added (`EditorAppCandidate`: the ones of a configurable singleton or real object, then by their
   requirements, the dependencies that are Model packages of the catalog, in the set, partly, not);
-  `GetAppPackageImpactAsync` computes the set with a candidate (`EditorAppPackageImpact`). The state of a view carries
+  `GetAppPackageImpactAsync` computes the set with a candidate (`EditorAppPackageImpact`), `GetExclusionImpactAsync` the
+  set with an exclusion (`EditorExclusionImpact`: the assemblies and the configurable types that leave it, the
+  requirements it breaks and the types that require what it excludes, found round after round until nothing breaks,
+  `MaxRequirerRounds` at most; none when a round fails). The state of a view carries
   the sets (`EditorSnapshot.Apps`), with the configurable types of each one (`EditorAppSet.ConfigurableTypes`) and the
   excluded ones (`EditorAppSet.ExcludedConfigurableTypes`: by a single type entry, an excluded package, or cut).
 - **The structure of the solution** is created and changed by the commands of

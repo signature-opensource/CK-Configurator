@@ -18,7 +18,7 @@ import {
     AddAppCommand, AddAppContextCommand, AddAppPackageCommand, AddPropertyCommand, CKliStacks, CKliWorld, CreateCKliSolutionCommand, CreateSolutionCommand,
     GetCKliStacksQCommand, GetCKliWorldQCommand, RemoveAppCommand, RemoveAppContextCommand, AppPackageCandidate, AppPackageImpact, CatalogSource,
     CatalogSourcePicker, CheckSolutionCommand, CloseSolutionCommand, ConfigurableTypeInfo, CreateDeploymentCommand, EditorApp,
-    EditorBroughtPackage, EditorDocument, EditorNode, EditorProblem, EditorState, ExcludeAppPackageCommand, GetAppPackageCandidatesQCommand,
+    EditorBroughtPackage, EditorDocument, EditorNode, EditorProblem, EditorState, ExcludeAppPackageCommand, ExclusionImpact, GetExclusionImpactQCommand, GetAppPackageCandidatesQCommand,
     GetAppPackageImpactQCommand, GetEditorStateQCommand, HttpCrisEndpoint, IncludeAgainCommand, LockPropertyCommand, MakeSecretCommand,
     MarkdownComponent, ModelForm, OpenSolutionCommand, PickFolderCommand, RedoCommand, ReloadCommand, RemoveAppPackageCommand,
     RemoveAppTypeCommand, RemoveLockEntryCommand, RemovePropertyCommand, RevertPropertyCommand, SaveCommand, SetCatalogSourceCommand, SetValueCommand, UndoCommand,
@@ -78,6 +78,13 @@ export interface RemovePackageDialog {
     readonly appPath: string;
     readonly appName: string;
     readonly packageId: string;
+}
+
+/** The "Exclude" dialog of an App (Q2): an entry of its "ExcludedTypes", previewed before it is written. */
+export interface ExcludeDialog {
+    readonly appPath: string;
+    readonly appName: string;
+    readonly entry: string;
 }
 
 /** The "New solution" dialog: its folder, its domain and the prefix of the domain that the names of the projects leave out. */
@@ -242,6 +249,9 @@ export class EditorPage {
     readonly removeImpact = signal<AppPackageImpact | null>( null );
     /** The entry of the "Exclude" input of the App panel. */
     readonly excludeEntry = signal( '' );
+    /** The "Exclude" dialog (shown when not null) and its impact. */
+    readonly excludeDialog = signal<ExcludeDialog | null>( null );
+    readonly exclusionImpact = signal<ExclusionImpact | null>( null );
     /** The modal of a level (shown when not null). */
     readonly levelDialog = signal<LevelDialog | null>( null );
     /** The "New solution" dialog (shown when not null). */
@@ -1031,6 +1041,39 @@ export class EditorPage {
         c.appPath = appPath;
         c.entry = entry;
         return this.runAsync( c );
+    }
+
+    /** Opens the "Exclude" dialog of an App: what the exclusion takes out of its set is computed first. */
+    async startExcludeAsync( a: EditorApp, entry: string ): Promise<void> {
+        const d = { appPath: a.appPath, appName: a.appName, entry };
+        this.exclusionImpact.set( null );
+        this.excludeDialog.set( d );
+        const c = new GetExclusionImpactQCommand();
+        c.appPath = a.appPath;
+        c.entry = entry;
+        try {
+            const impact = await this.#cris.sendOrThrowAsync( c ) as ExclusionImpact;
+            if( this.excludeDialog() === d ) this.exclusionImpact.set( impact );
+        } catch( e ) {
+            this.error.set( String( e ) );
+            this.excludeDialog.set( null );
+        }
+    }
+
+    /** Excludes the entry of the "Exclude" dialog, alone or with what requires it (one edit). */
+    async confirmExcludeAsync( withRequirers: boolean ): Promise<void> {
+        const d = this.excludeDialog();
+        const i = this.exclusionImpact();
+        if( !d || !i ) return;
+        const c = new ExcludeAppPackageCommand();
+        c.appPath = d.appPath;
+        c.entry = d.entry;
+        if( withRequirers ) c.requirers.push( ...i.requirers );
+        await this.runAsync( c );
+        if( !this.error() ) {
+            this.excludeDialog.set( null );
+            if( d.entry === this.excludeEntry().trim() ) this.excludeEntry.set( '' );
+        }
     }
 
     /** Excludes a package ("*, Assembly") or a single type from an App. */

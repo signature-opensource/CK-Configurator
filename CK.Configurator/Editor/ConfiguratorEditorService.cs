@@ -876,22 +876,117 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// <param name="view">The view of the returned state.</param>
     /// <param name="path">The path of the App or of a property in it.</param>
     /// <param name="entry">The entry: <c>"*, Assembly"</c> or a type name.</param>
+    /// <param name="requirers">
+    /// The types that require what the entry excludes, excluded with it in the same edit
+    /// (<see cref="EditorExclusionImpact.Requirers"/>).
+    /// </param>
     /// <returns>The state.</returns>
-    public Task<EditorSnapshot> ExcludeAppPackageAsync( IActivityMonitor monitor, string? view, string path, string entry )
+    public Task<EditorSnapshot> ExcludeAppPackageAsync( IActivityMonitor monitor, string? view, string path, string entry, IReadOnlyList<string>? requirers = null )
     {
         return RunAsync( view, () =>
         {
             var (set, _) = GetAppSet( path );
-            if( !TypeNamePattern.TryGetPackageName( entry, out var assembly, out var error ) ) Throw.CKException( error );
-            if( (assembly != null ? set.ExcludedPackages.Contains( assembly, StringComparer.OrdinalIgnoreCase ) : set.ExcludedTypes.Contains( entry.Trim(), StringComparer.Ordinal )) )
+            // The entry, then the single types that require what it excludes (Q2: "Exclude with what requires it").
+            var entries = new List<string>();
+            foreach( var x in requirers == null ? [entry] : requirers.Prepend( entry ) )
             {
-                monitor.Info( $"'{entry}' is already excluded from the App '{set.AppName}'." );
-                return view;
+                var normalized = NormalizeExclusion( x );
+                if( IsExcluded( set, normalized ) || entries.Contains( normalized, StringComparer.OrdinalIgnoreCase ) )
+                {
+                    monitor.Info( $"'{x}' is already excluded from the App '{set.AppName}'." );
+                    continue;
+                }
+                entries.Add( normalized );
             }
+            if( entries.Count == 0 ) return view;
             var central = GetCentral();
-            Commit( central, Apply( monitor, central.Text, e => AddAppEntry( e, set.AppPath, "ExcludedTypes", assembly != null ? $"*, {assembly}" : entry.Trim() ) ), null, null );
+            Commit( central, Apply( monitor, central.Text, e => entries.All( x => AddAppEntry( e, set.AppPath, "ExcludedTypes", x ) ) ), null, null );
             return view;
         } );
+    }
+
+    // An entry of the "ExcludedTypes": "*, Assembly" or a type name.
+    static string NormalizeExclusion( string entry )
+    {
+        if( !TypeNamePattern.TryGetPackageName( entry, out var assembly, out var error ) ) Throw.CKException( error );
+        return assembly != null ? $"*, {assembly}" : entry.Trim();
+    }
+
+    static bool IsExcluded( EditorAppSet set, string normalized )
+    {
+        return normalized.StartsWith( "*,", StringComparison.Ordinal )
+                ? set.ExcludedPackages.Contains( normalized[2..].Trim(), StringComparer.OrdinalIgnoreCase )
+                : set.ExcludedTypes.Contains( normalized, StringComparer.Ordinal );
+    }
+
+    /// <summary>
+    /// The maximal number of rounds of the worker to find what requires an exclusion (<see cref="GetExclusionImpactAsync"/>).
+    /// </summary>
+    public const int MaxRequirerRounds = 10;
+
+    /// <summary>
+    /// Computes what an exclusion takes out of the set of an App before doing it (Q2): the set with the exclusion, by the
+    /// worker of the catalog. When it breaks requirements, the single types that require what it excludes are excluded
+    /// too, round after round until nothing breaks (<see cref="MaxRequirerRounds"/> at most): the
+    /// <see cref="EditorExclusionImpact.Requirers"/> of "Exclude with what requires it".
+    /// </summary>
+    /// <param name="monitor">The monitor.</param>
+    /// <param name="path">The path of the App or of a property in it.</param>
+    /// <param name="entry">The entry: <c>"*, Assembly"</c> or a type name.</param>
+    /// <returns>The impact.</returns>
+    public async Task<EditorExclusionImpact> GetExclusionImpactAsync( IActivityMonitor monitor, string path, string entry )
+    {
+        await _lock.WaitAsync().ConfigureAwait( false );
+        try
+        {
+            var (set, catalog) = GetAppSet( path );
+            var normalized = NormalizeExclusion( entry );
+            var (_, world, version) = GetCatalog( EditorTree.Parse( GetCentral().Text ) );
+            var opened = _catalogs.TryGetOpened( world!, version! ) ?? Throw.CKException<ConfiguratorCatalogService.OpenedCatalog>( "The catalog of the solution is not opened." );
+            if( IsExcluded( set, normalized ) ) return new EditorExclusionImpact( normalized, [], [], [$"'{normalized}' is already excluded."], [] );
+            Catalog.AppSetRequest Request( IEnumerable<string> entries )
+            {
+                var packages = new List<string>( set.ExcludedPackages );
+                var types = new List<string>( set.ExcludedTypes );
+                foreach( var x in entries )
+                {
+                    if( x.StartsWith( "*,", StringComparison.Ordinal ) ) packages.Add( x[2..].Trim() );
+                    else types.Add( x );
+                }
+                return new Catalog.AppSetRequest { References = set.References, ExcludedPackages = packages, ExcludedTypes = types };
+            }
+            var (result, error) = await EditorAppSets.ComputeAsync( monitor, opened, Request( [normalized] ) ).ConfigureAwait( false );
+            if( result == null ) return new EditorExclusionImpact( normalized, [], [], [error!], null );
+            var after = new HashSet<string>( result.Kept, StringComparer.OrdinalIgnoreCase );
+            var leaving = (set.Result?.Kept ?? []).Where( k => !after.Contains( k ) ).ToList();
+            var excludedTypes = set.ExcludedTypes.Append( normalized ).ToList();
+            var typesAfter = new HashSet<string>( EditorAppSets.ConfigurableTypesOf( catalog, result.Kept, excludedTypes ), StringComparer.Ordinal );
+            var leavingTypes = set.ConfigurableTypes.Where( t => !typesAfter.Contains( t ) ).ToList();
+            var known = new HashSet<string>( (set.Result?.BrokenRequirements ?? []).Select( b => $"{b.Type}>{b.Target}" ), StringComparer.Ordinal );
+            var broken = result.BrokenRequirements.Where( b => !known.Contains( $"{b.Type}>{b.Target}" ) ).ToList();
+            var problems = broken.Select( b => $"'{b.Type}' requires '{b.Target}' ({b.Relation}) that '{b.ExcludedBy}' excludes." ).ToList();
+            // "Exclude with what requires it": the requiring types, until nothing breaks.
+            List<string>? requirers = [];
+            for( int round = 0; broken.Count > 0; ++round )
+            {
+                if( round == MaxRequirerRounds ) { requirers = null; break; }
+                foreach( var b in broken )
+                {
+                    if( catalog.FindType( b.Type ) is not { } found ) { requirers = null; break; }
+                    var x = $"{b.Type}, {found.Assembly.Name}";
+                    if( !requirers.Contains( x, StringComparer.Ordinal ) ) requirers.Add( x );
+                }
+                if( requirers == null ) break;
+                var (next, nextError) = await EditorAppSets.ComputeAsync( monitor, opened, Request( requirers.Prepend( normalized ) ) ).ConfigureAwait( false );
+                if( next == null ) { problems.Add( nextError! ); requirers = null; break; }
+                broken = next.BrokenRequirements.Where( b => !known.Contains( $"{b.Type}>{b.Target}" ) ).ToList();
+            }
+            return new EditorExclusionImpact( normalized, leaving, leavingTypes, problems, requirers );
+        }
+        finally
+        {
+            _lock.Release();
+        }
     }
 
     /// <summary>
@@ -1670,6 +1765,24 @@ public sealed record EditorAppCandidate( string PackageId,
                                          bool IsReferenced,
                                          IReadOnlyList<string> ConfigurableTypes,
                                          IReadOnlyList<string> MissingRequirements );
+
+/// <summary>
+/// What an exclusion takes out of the set of an App (<see cref="ConfiguratorEditorService.GetExclusionImpactAsync"/>).
+/// </summary>
+/// <param name="Entry">The entry of the <c>"ExcludedTypes"</c>: <c>"*, Assembly"</c> or a type name.</param>
+/// <param name="Leaving">The Model assemblies that leave the set (excluded or cut).</param>
+/// <param name="LeavingTypes">The configurable types that leave the set.</param>
+/// <param name="Problems">The requirements that it breaks, or why the set is not computed.</param>
+/// <param name="Requirers">
+/// The single types to exclude with it so that nothing breaks ("Exclude with what requires it"): empty when nothing breaks,
+/// null when they are not found (more than <see cref="ConfiguratorEditorService.MaxRequirerRounds"/> rounds, a type that is
+/// not in the catalog).
+/// </param>
+public sealed record EditorExclusionImpact( string Entry,
+                                            IReadOnlyList<string> Leaving,
+                                            IReadOnlyList<string> LeavingTypes,
+                                            IReadOnlyList<string> Problems,
+                                            IReadOnlyList<string>? Requirers );
 
 /// <summary>
 /// What adding a package to an App brings, or what removing a head takes away

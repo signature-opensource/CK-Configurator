@@ -417,6 +417,25 @@ sealed class EditorAppSets
     }
 
     /// <summary>
+    /// Gets the configurable types of a set: the ones of its kept assemblies that no single type entry excludes.
+    /// </summary>
+    /// <param name="catalog">The catalog.</param>
+    /// <param name="kept">The kept assemblies.</param>
+    /// <param name="excludedTypes">The single type entries of the "ExcludedTypes" (their names as written).</param>
+    /// <returns>The full names of the types.</returns>
+    public static IReadOnlyList<string> ConfigurableTypesOf( Catalog.Catalog catalog, IEnumerable<string> kept, IEnumerable<string> excludedTypes )
+    {
+        var keptSet = new HashSet<string>( kept, StringComparer.OrdinalIgnoreCase );
+        var excluded = new HashSet<string>( excludedTypes.Select( e => e.Split( ',' )[0].Trim() ), StringComparer.Ordinal );
+        return catalog.Packages.SelectMany( p => p.Assemblies )
+                               .Where( a => keptSet.Contains( a.Name ) )
+                               .SelectMany( a => a.Types )
+                               .Where( t => t.Configurable != null && !excluded.Contains( t.FullName ) )
+                               .Select( t => t.FullName )
+                               .ToList();
+    }
+
+    /// <summary>
     /// Gets the opt-in configurable types of Model assemblies, available to declare ("Name (Kind)": the features, the
     /// options, the singletons; a configurable real object belongs to the AppContext).
     /// </summary>

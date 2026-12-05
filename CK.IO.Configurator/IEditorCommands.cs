@@ -287,6 +287,62 @@ public interface IExcludeAppPackageCommand : ICommand<IEditorState>, ICommandEdi
     /// Gets or sets the entry: <c>"*, Assembly"</c> or a type name.
     /// </summary>
     string Entry { get; set; }
+
+    /// <summary>
+    /// Gets the single types excluded with it, in the same edit: the <see cref="IExclusionImpact.Requirers"/> of its
+    /// preview ("Exclude with what requires it").
+    /// </summary>
+    IList<string> Requirers { get; }
+}
+
+/// <summary>
+/// Computes what an exclusion takes out of the set of an App before doing it: the set with the exclusion, by the worker of
+/// the catalog, and the single types that require what it excludes.
+/// </summary>
+public interface IGetExclusionImpactQCommand : ICommand<IExclusionImpact>, ICommandAppPath
+{
+    /// <summary>
+    /// Gets or sets the entry: <c>"*, Assembly"</c> or a type name.
+    /// </summary>
+    string Entry { get; set; }
+}
+
+/// <summary>
+/// What an exclusion takes out of the set of an App.
+/// </summary>
+public interface IExclusionImpact : IPoco
+{
+    /// <summary>
+    /// Gets or sets the entry of the <c>"ExcludedTypes"</c>: <c>"*, Assembly"</c> or a type name.
+    /// </summary>
+    string Entry { get; set; }
+
+    /// <summary>
+    /// Gets the Model assemblies that leave the set (excluded or cut).
+    /// </summary>
+    IList<string> Leaving { get; }
+
+    /// <summary>
+    /// Gets the full names of the configurable types that leave the set.
+    /// </summary>
+    IList<string> LeavingTypes { get; }
+
+    /// <summary>
+    /// Gets the requirements that it breaks, or why the set is not computed.
+    /// </summary>
+    IList<string> Problems { get; }
+
+    /// <summary>
+    /// Gets or sets whether <see cref="Requirers"/> are found: false when more than 10 rounds of the worker are needed or a
+    /// requiring type is not in the catalog (the exclusion can then only be done alone).
+    /// </summary>
+    bool HasRequirers { get; set; }
+
+    /// <summary>
+    /// Gets the single types to exclude with it so that nothing breaks ("Exclude with what requires it"): empty when
+    /// nothing breaks.
+    /// </summary>
+    IList<string> Requirers { get; }
 }
 
 /// <summary>

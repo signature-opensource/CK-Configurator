@@ -381,7 +381,25 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     /// </summary>
     [CommandHandler]
     public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IExcludeAppPackageCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.ExcludeAppPackageAsync( monitor, command.Deployment, command.AppPath, command.Entry ).ConfigureAwait( false ) );
+        => ToState( pocos, await editor.ExcludeAppPackageAsync( monitor, command.Deployment, command.AppPath, command.Entry, command.Requirers.ToList() ).ConfigureAwait( false ) );
+
+    /// <summary>
+    /// Computes the impact of an exclusion.
+    /// </summary>
+    [CommandHandler]
+    public async Task<IExclusionImpact> HandleAsync( IActivityMonitor monitor, IGetExclusionImpactQCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+    {
+        var i = await editor.GetExclusionImpactAsync( monitor, command.AppPath, command.Entry ).ConfigureAwait( false );
+        return pocos.Create<IExclusionImpact>( p =>
+        {
+            p.Entry = i.Entry;
+            p.Leaving.AddRange( i.Leaving );
+            p.LeavingTypes.AddRange( i.LeavingTypes );
+            p.Problems.AddRange( i.Problems );
+            p.HasRequirers = i.Requirers != null;
+            if( i.Requirers != null ) p.Requirers.AddRange( i.Requirers );
+        } );
+    }
 
     /// <summary>
     /// Includes again an excluded package or type.

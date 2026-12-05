@@ -106,7 +106,9 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
 - **The packages of an App** (central view: the App, its `"Types"` or its `"ExcludedTypes"` selected): its project file,
   its heads (the references of its App project: "Remove", a dialog that shows what leaves the set; "brought by" when
   another head brings it; "local" for a local project), then what they bring, grayed ("brought by", "Exclude"), "Add a
-  package...", its exclusions ("Include again"), "Exclude" (a package `"*, Assembly"` or a type name), its computed
+  package...", its exclusions ("Include again"), "Exclude" (a package `"*, Assembly"` or a type name; every "Exclude"
+  opens a dialog, `IGetExclusionImpactQCommand`: what leaves the set and the requirements it breaks, then "Exclude it
+  alone" or "Exclude with what requires it"), its computed
   set (the assemblies kept, each with why: "local", "head", "via" the heads that bring its package, "Exclude" on the ones that are not heads; the cut ones) and its local code
   (`IEditorState.Apps`). "Add a package..." is a dialog: the ranked candidates (`IGetAppPackageCandidatesQCommand`,
   filtered by a package or a configurable type name) and, for the selected one, what it brings
