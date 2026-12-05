@@ -136,6 +136,41 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
         => ToState( pocos, await editor.OpenAsync( monitor, command.Folder ).ConfigureAwait( false ) );
 
     /// <summary>
+    /// Creates a solution and opens it.
+    /// </summary>
+    [CommandHandler]
+    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, ICreateSolutionCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => ToState( pocos, await editor.CreateSolutionAsync( monitor, command.Folder, command.Domain, command.GlobalDomainPrefix, command.World, command.Version ).ConfigureAwait( false ) );
+
+    /// <summary>
+    /// Adds an AppContext with its first App.
+    /// </summary>
+    [CommandHandler]
+    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IAddAppContextCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => ToState( pocos, await editor.AddAppContextAsync( monitor, command.Name, command.Packages.ToList() ).ConfigureAwait( false ) );
+
+    /// <summary>
+    /// Adds an App to an AppContext.
+    /// </summary>
+    [CommandHandler]
+    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IAddAppCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => ToState( pocos, await editor.AddAppAsync( monitor, command.AppContext, command.Party, command.Packages.ToList() ).ConfigureAwait( false ) );
+
+    /// <summary>
+    /// Removes an App.
+    /// </summary>
+    [CommandHandler]
+    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IRemoveAppCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => ToState( pocos, await editor.RemoveAppAsync( monitor, command.AppName ).ConfigureAwait( false ) );
+
+    /// <summary>
+    /// Removes an AppContext.
+    /// </summary>
+    [CommandHandler]
+    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IRemoveAppContextCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => ToState( pocos, await editor.RemoveAppContextAsync( monitor, command.Name ).ConfigureAwait( false ) );
+
+    /// <summary>
     /// Gets the state.
     /// </summary>
     [CommandHandler]

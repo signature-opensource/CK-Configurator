@@ -351,6 +351,100 @@ public interface ICheckSolutionCommand : ICommand<IEditorState>, ICommandEditorV
 }
 
 /// <summary>
+/// Creates a solution in a new (or empty) folder and opens it: its ".slnx", its "ckonf.json" (its domain, the source of
+/// its catalog, no AppContext), its "nuget.config" (the feeds of the profile, never a credential), "global.json",
+/// "Directory.Build.props" and ".gitignore"; then "git init" and a first commit. The catalog (<see cref="ICommandCatalogSource"/>)
+/// must be opened: the packages are written at the versions of its profile.
+/// </summary>
+public interface ICreateSolutionCommand : ICommand<IEditorState>, ICommandCatalogSource
+{
+    /// <summary>
+    /// Gets or sets the folder of the solution: it doesn't exist or it is empty.
+    /// </summary>
+    string Folder { get; set; }
+
+    /// <summary>
+    /// Gets or sets the domain of the solution ("Acme/Shop": '/' separated segments): the domain of its parties.
+    /// </summary>
+    string Domain { get; set; }
+
+    /// <summary>
+    /// Gets or sets the prefix of the domain that the names of the projects leave out: the domain or one of its prefixes,
+    /// the domain itself when null (the projects of an App are named after its party: "Shop.App").
+    /// </summary>
+    string? GlobalDomainPrefix { get; set; }
+}
+
+/// <summary>
+/// Adds an AppContext with its first App ("$Name"): its entry in the "AppContexts" (its "RootPath" is its name), its
+/// Builder (CK.AppBuilder and the engines that the packages require), the ".App" project of the App (the packages are its
+/// PackageReferences) and its ".Host" project, in a folder of the ".slnx". The files are written at once (the solution must
+/// have no unsaved edit), then the Builder checks the configuration.
+/// </summary>
+public interface IAddAppContextCommand : ICommand<IEditorState>
+{
+    /// <summary>
+    /// Gets or sets the name of the AppContext (letters, digits, '_' and '-').
+    /// </summary>
+    string Name { get; set; }
+
+    /// <summary>
+    /// Gets the packages of its App (at least one).
+    /// </summary>
+    IList<string> Packages { get; }
+}
+
+/// <summary>
+/// Adds an App to an AppContext: its entry (an AppContext with a single "App" gets "Apps"), its ".App" project (the
+/// packages are its PackageReferences) and its ".Host" project, in the folder of the Builder in the ".slnx"; the Builder
+/// references the new App project and gets the engines that it lacks. The files are written at once (the solution must have
+/// no unsaved edit), then the Builder checks the configuration.
+/// </summary>
+public interface IAddAppCommand : ICommand<IEditorState>
+{
+    /// <summary>
+    /// Gets or sets the name of the AppContext.
+    /// </summary>
+    string AppContext { get; set; }
+
+    /// <summary>
+    /// Gets or sets the party of the App ("Jobs" or "$Jobs": letters, digits, '_' and '-').
+    /// </summary>
+    string Party { get; set; }
+
+    /// <summary>
+    /// Gets the packages of the App (at least one).
+    /// </summary>
+    IList<string> Packages { get; }
+}
+
+/// <summary>
+/// Removes an App: its entry, its ".App" and ".Host" projects (their folders are deleted), their entries in the ".slnx" and
+/// the reference of the Builder. The single App of an AppContext is removed with the AppContext. A commit point is made
+/// first when the repository is dirty: git is the undo.
+/// </summary>
+public interface IRemoveAppCommand : ICommand<IEditorState>
+{
+    /// <summary>
+    /// Gets or sets the name of the App ("$Jobs").
+    /// </summary>
+    string AppName { get; set; }
+}
+
+/// <summary>
+/// Removes an AppContext: its entry (and its entries in the deployments), its Builder and the projects of its Apps (their
+/// folders are deleted), their entries in the ".slnx". A commit point is made first when the repository is dirty: git is the
+/// undo.
+/// </summary>
+public interface IRemoveAppContextCommand : ICommand<IEditorState>
+{
+    /// <summary>
+    /// Gets or sets the name of the AppContext.
+    /// </summary>
+    string Name { get; set; }
+}
+
+/// <summary>
 /// The state of a view of the solution, returned by every command of the editor.
 /// </summary>
 public interface IEditorState : IPoco

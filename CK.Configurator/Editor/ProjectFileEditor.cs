@@ -15,6 +15,8 @@ static class ProjectFileEditor
     static readonly Regex _comment = new( "<!--.*?-->", RegexOptions.Singleline | RegexOptions.CultureInvariant );
     static readonly Regex _packageReference = new( """<PackageReference\b(?<attrs>[^>]*?)(?:/>|>.*?</PackageReference\s*>)""",
                                                    RegexOptions.Singleline | RegexOptions.CultureInvariant );
+    static readonly Regex _projectReference = new( """<ProjectReference\b(?<attrs>[^>]*?)(?:/>|>.*?</ProjectReference\s*>)""",
+                                                   RegexOptions.Singleline | RegexOptions.CultureInvariant );
     static readonly Regex _include = new( """\bInclude\s*=\s*(?:"(?<v>[^"]*)"|'(?<v>[^']*)')""", RegexOptions.CultureInvariant );
     static readonly Regex _itemGroupOpen = new( """<ItemGroup\b[^>]*?(?<!/)>""", RegexOptions.CultureInvariant );
     static readonly Regex _itemGroupClose = new( """</ItemGroup\s*>""", RegexOptions.CultureInvariant );
@@ -30,6 +32,56 @@ static class ProjectFileEditor
     {
         return Find( Mask( text ) ).Any( r => r.Id.Equals( packageId, StringComparison.OrdinalIgnoreCase ) );
     }
+
+    /// <summary>
+    /// Gets the identifiers of the <c>PackageReference</c>s of a project.
+    /// </summary>
+    /// <param name="text">The text of the project file.</param>
+    /// <returns>The package identifiers.</returns>
+    public static IReadOnlyList<string> GetPackageReferences( string text ) => Find( Mask( text ) ).Select( r => r.Id ).ToList();
+
+    /// <summary>
+    /// Gets the <c>Include</c> of the <c>ProjectReference</c>s of a project (as written).
+    /// </summary>
+    /// <param name="text">The text of the project file.</param>
+    /// <returns>The paths.</returns>
+    public static IReadOnlyList<string> GetProjectReferences( string text ) => Find( Mask( text ), _projectReference ).Select( r => r.Id ).ToList();
+
+    /// <summary>
+    /// Adds a <c>ProjectReference</c> after the last one, with its indentation (a project without one gets a new
+    /// <c>ItemGroup</c>). Nothing changes when the project already references it.
+    /// </summary>
+    /// <param name="text">The text of the project file.</param>
+    /// <param name="include">The path of the project (relative to the referencing one).</param>
+    /// <returns>The new text.</returns>
+    public static string AddProjectReference( string text, string include )
+    {
+        var masked = Mask( text );
+        var references = Find( masked, _projectReference );
+        if( references.Any( r => SamePath( r.Id, include ) ) ) return text;
+        var element = $"<ProjectReference Include=\"{SecurityElement.Escape( include )}\" />";
+        if( references.Count > 0 )
+        {
+            var last = references[^1];
+            return text.Insert( last.Index + last.Length, NewLine( text ) + Indentation( text, last.Index ) + element );
+        }
+        return AddItemGroup( text, masked, element );
+    }
+
+    /// <summary>
+    /// Removes the <c>ProjectReference</c> of a project (its lines when it is alone on them), and its <c>ItemGroup</c> when
+    /// it becomes empty.
+    /// </summary>
+    /// <param name="text">The text of the project file.</param>
+    /// <param name="include">The path of the project (relative to the referencing one).</param>
+    /// <returns>The new text, null when the project doesn't reference it.</returns>
+    public static string? RemoveProjectReference( string text, string include )
+    {
+        var r = Find( Mask( text ), _projectReference ).FirstOrDefault( r => SamePath( r.Id, include ) );
+        return r.Id == null ? null : RemoveElement( text, r );
+    }
+
+    static bool SamePath( string a, string b ) => a.Replace( '/', '\\' ).Equals( b.Replace( '/', '\\' ),StringComparison.OrdinalIgnoreCase );
 
     /// <summary>
     /// Adds a <c>PackageReference</c> after the last one, with its indentation. A project without one gets a new
@@ -51,6 +103,13 @@ static class ProjectFileEditor
             var end = last.Index + last.Length;
             return text.Insert( end, nl + Indentation( text, last.Index ) + element );
         }
+        return AddItemGroup( text, masked, element );
+    }
+
+    // Adds a new ItemGroup with an element before the </Project>.
+    static string AddItemGroup( string text, string masked, string element )
+    {
+        var nl = NewLine( text );
         var close = _projectClose.Matches( masked ).LastOrDefault()
                     ?? throw new InvalidOperationException( "The project file has no </Project>." );
         var unit = IndentationUnit( text, masked );
@@ -76,9 +135,14 @@ static class ProjectFileEditor
     /// <returns>The new text, null when the project doesn't reference the package.</returns>
     public static string? RemovePackageReference( string text, string packageId )
     {
+        var r = Find( Mask( text ) ).FirstOrDefault( r => r.Id.Equals( packageId, StringComparison.OrdinalIgnoreCase ) );
+        return r.Id == null ? null : RemoveElement( text, r );
+    }
+
+    // Removes an element (its lines when it is alone on them), and its ItemGroup when it becomes empty.
+    static string RemoveElement( string text, (string Id, int Index, int Length) r )
+    {
         var masked = Mask( text );
-        var r = Find( masked ).FirstOrDefault( r => r.Id.Equals( packageId, StringComparison.OrdinalIgnoreCase ) );
-        if( r.Id == null ) return null;
         // The ItemGroup that contains it.
         var open = _itemGroupOpen.Matches( masked[..r.Index] ).LastOrDefault();
         var close = _itemGroupClose.Match( masked, r.Index + r.Length );
@@ -106,11 +170,11 @@ static class ProjectFileEditor
         return text;
     }
 
-    // The PackageReferences of a masked text: their identifier and their span.
-    static List<(string Id, int Index, int Length)> Find( string masked )
+    // The PackageReferences (or the elements of another regex) of a masked text: their Include and their span.
+    static List<(string Id, int Index, int Length)> Find( string masked, Regex? element = null )
     {
         var result = new List<(string, int, int)>();
-        foreach( Match m in _packageReference.Matches( masked ) )
+        foreach( Match m in (element ?? _packageReference).Matches( masked ) )
         {
             var include = _include.Match( m.Groups["attrs"].Value );
             if( include.Success ) result.Add( (include.Groups["v"].Value.Trim(), m.Index, m.Length) );

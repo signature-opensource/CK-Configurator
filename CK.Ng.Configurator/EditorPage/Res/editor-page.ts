@@ -14,7 +14,7 @@ import { NzSwitchModule } from 'ng-zorro-antd/switch';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
 import {
-    AddAppPackageCommand, AddPropertyCommand, AppPackageCandidate, AppPackageImpact, CatalogSource,
+    AddAppCommand, AddAppContextCommand, AddAppPackageCommand, AddPropertyCommand, CreateSolutionCommand, RemoveAppCommand, RemoveAppContextCommand, AppPackageCandidate, AppPackageImpact, CatalogSource,
     CatalogSourcePicker, CheckSolutionCommand, CloseSolutionCommand, ConfigurableTypeInfo, CreateDeploymentCommand, EditorApp,
     EditorBroughtPackage, EditorDocument, EditorNode, EditorProblem, EditorState, ExcludeAppPackageCommand, GetAppPackageCandidatesQCommand,
     GetAppPackageImpactQCommand, GetEditorStateQCommand, HttpCrisEndpoint, IncludeAgainCommand, LockPropertyCommand, MakeSecretCommand,
@@ -77,6 +77,32 @@ export interface RemovePackageDialog {
     readonly appName: string;
     readonly packageId: string;
 }
+
+/** The "New solution" dialog: its folder, its domain and the prefix of the domain that the names of the projects leave out. */
+export interface NewSolutionDialog {
+    readonly folder: string;
+    readonly domain: string;
+    readonly globalDomainPrefix: string;
+}
+
+/** The "Add an AppContext" (its first App is "$Name") or "Add an App" dialog: the name and the packages of the App. */
+export interface StructureDialog {
+    readonly kind: 'AppContext' | 'App';
+    /** The AppContext of a new App. */
+    readonly appContext?: string;
+    /** The name of the AppContext, or the party of the App. */
+    readonly name: string;
+    readonly packages: ReadonlyArray<string>;
+}
+
+/** The confirmation of the removal of an AppContext or of an App ("$Jobs"). */
+export interface RemoveStructureDialog {
+    readonly kind: 'AppContext' | 'App';
+    readonly name: string;
+}
+
+/** The package preselected in the packages of a new App. */
+const defaultAppPackage = 'CK.AppIdentity';
 
 /** What the modal of a level edits: the party features of a party, the client features of a client, the options of a feature. */
 export type LevelKind = 'Features' | 'ClientFeatures' | 'Options' | 'ClientOptions';
@@ -197,6 +223,14 @@ export class EditorPage {
     readonly excludeEntry = signal( '' );
     /** The modal of a level (shown when not null). */
     readonly levelDialog = signal<LevelDialog | null>( null );
+    /** The "New solution" dialog (shown when not null). */
+    readonly newSolution = signal<NewSolutionDialog | null>( null );
+    /** The "Add an AppContext" or "Add an App" dialog (shown when not null). */
+    readonly structureDialog = signal<StructureDialog | null>( null );
+    /** The confirmation of a removal of an AppContext or of an App (shown when not null). */
+    readonly removeStructure = signal<RemoveStructureDialog | null>( null );
+    /** The packages of the catalog that the dialog of an App offers. */
+    readonly packageIds = computed( () => this.source.packages().map( p => p.packageId ) );
 
     readonly isOpened = computed( () => !!this.state()?.folder );
     readonly documents = computed<ReadonlyArray<EditorDocument>>( () => this.state()?.documents ?? [] );
@@ -974,6 +1008,89 @@ export class EditorPage {
         c.appPath = appPath;
         c.entry = entry;
         return this.runAsync( c );
+    }
+
+    /** Opens the "New solution" dialog: the folder input is its folder. */
+    startNewSolution(): void {
+        this.newSolution.set( { folder: this.folder().trim(), domain: '', globalDomainPrefix: '' } );
+    }
+
+    /** Creates the solution of the dialog with the opened catalog, and opens it. */
+    async createSolutionAsync(): Promise<void> {
+        const d = this.newSolution();
+        const o = this.source.opened();
+        if( !d || !o ) return;
+        const c = new CreateSolutionCommand();
+        c.folder = d.folder.trim();
+        c.domain = d.domain.trim();
+        c.globalDomainPrefix = d.globalDomainPrefix.trim() || undefined;
+        c.world = o.world;
+        c.version = o.version;
+        this.view.set( null );
+        this.selectedPath.set( undefined );
+        this.collapsed.set( new Set() );
+        await this.runAsync( c );
+        if( !this.error() ) {
+            this.newSolution.set( null );
+            this.folder.set( c.folder );
+            try { localStorage.setItem( lastFolderKey, c.folder ); } catch { }
+        }
+    }
+
+    /** Opens the "Add an AppContext" dialog (its first App is "$Name"). */
+    startAddAppContext(): void {
+        this.structureDialog.set( { kind: 'AppContext', name: '', packages: this.packageIds().includes( defaultAppPackage ) ? [defaultAppPackage] : [] } );
+    }
+
+    /** Opens the "Add an App" dialog of an AppContext. */
+    startAddApp( appContext: string ): void {
+        this.structureDialog.set( { kind: 'App', appContext, name: '', packages: this.packageIds().includes( defaultAppPackage ) ? [defaultAppPackage] : [] } );
+    }
+
+    /** Updates the dialog of an AppContext or of an App. */
+    updateStructure( change: Partial<StructureDialog> ): void {
+        const d = this.structureDialog();
+        if( d ) this.structureDialog.set( { ...d, ...change } );
+    }
+
+    /** Adds the AppContext or the App of the dialog: its projects are written at once, then its Builder checks the configuration. */
+    async addStructureAsync(): Promise<void> {
+        const d = this.structureDialog();
+        if( !d ) return;
+        if( d.kind === 'AppContext' ) {
+            const c = new AddAppContextCommand();
+            c.name = d.name.trim();
+            c.packages.push( ...d.packages );
+            await this.runAsync( c );
+        } else {
+            const c = new AddAppCommand();
+            c.appContext = d.appContext!;
+            c.party = d.name.trim();
+            c.packages.push( ...d.packages );
+            await this.runAsync( c );
+        }
+        if( !this.error() ) this.structureDialog.set( null );
+    }
+
+    /** The App of a property of the tree when it is the App itself (its contextual menu removes it). */
+    appNodeApp( n: EditorNode ): EditorApp | undefined {
+        return n.role === 'App' ? this.state()?.apps.find( a => a.appPath === n.path ) : undefined;
+    }
+
+    /** Removes the AppContext or the App of the confirmation: their projects are deleted (git is the undo). */
+    async removeStructureAsync(): Promise<void> {
+        const d = this.removeStructure();
+        if( !d ) return;
+        if( d.kind === 'AppContext' ) {
+            const c = new RemoveAppContextCommand();
+            c.name = d.name;
+            await this.runAsync( c );
+        } else {
+            const c = new RemoveAppCommand();
+            c.appName = d.name;
+            await this.runAsync( c );
+        }
+        if( !this.error() ) this.removeStructure.set( null );
     }
 
     /** Whether a problem has a fix of the set of an App. */

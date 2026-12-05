@@ -31,7 +31,7 @@ namespace CK.Configurator;
 /// Once saved, the configuration is checked by the builders of the solution (<see cref="SolutionCheckRunner"/>).
 /// </para>
 /// </summary>
-public sealed class ConfiguratorEditorService : ISingletonAutoService
+public sealed partial class ConfiguratorEditorService : ISingletonAutoService
 {
     /// <summary>
     /// The file name of the central configuration of a solution (and of the overlay of a deployment).
@@ -794,7 +794,11 @@ public sealed class ConfiguratorEditorService : ISingletonAutoService
                                     return true;
                                 } );
             var (project, projectText) = EnsurePackageReference( set, package, catalog );
-            if( !Commit( central, centralText, project, projectText ) )
+            // The Builder gets the engines that the package requires (P6).
+            var (builder, builderText) = projectText == null
+                                            ? (null, null)
+                                            : AddBuilderEngines( monitor, set, catalog, set.References.Append( package.PackageId ) );
+            if( !Commit( central, centralText, project, projectText, builder, builderText ) )
             {
                 monitor.Info( $"The App '{set.AppName}' already has the package '{package.PackageId}'." );
             }
@@ -1105,9 +1109,25 @@ public sealed class ConfiguratorEditorService : ISingletonAutoService
         return d;
     }
 
-    // Applies the new texts of the central configuration and of an App project: one entry of the undo history. False when
-    // nothing changes.
-    bool Commit( Document central, string centralText, Document? project, string? projectText )
+    // The Builder of the AppContext of an App with the engines that the references of its Apps require and that it lacks
+    // ((null, null) when it has them, or when it is not found).
+    (Document? Builder, string? Text) AddBuilderEngines( IActivityMonitor monitor, EditorAppSet set, Catalog.Catalog catalog, IEnumerable<string> appReferences )
+    {
+        var appContext = set.AppPath.Split( ':' )[1];
+        var builderFile = TryParseCentral( GetCentral().Text, out _ )?.AppContexts
+                                                                      .FirstOrDefault( c => c.Name.Equals( appContext, _comparison ) ) is { } c
+                            ? BuilderFile( c )
+                            : null;
+        if( builderFile == null || !File.Exists( builderFile ) ) return (null, null);
+        var builder = GetProjectDocument( builderFile );
+        var others = AppContextReferences( appContext ).Except( set.References, StringComparer.OrdinalIgnoreCase );
+        var text = AddEngines( monitor, catalog, builder.Text, others.Concat( References( catalog, appReferences ) ) );
+        return text == builder.Text ? (null, null) : (builder, text);
+    }
+
+    // Applies the new texts of the central configuration and of an App project (and of the Builder): one entry of the
+    // undo history. False when nothing changes.
+    bool Commit( Document central, string centralText, Document? project, string? projectText, Document? builder = null, string? builderText = null )
     {
         var changes = new List<(string?, string?)>();
         if( centralText != central.Text )
@@ -1119,6 +1139,11 @@ public sealed class ConfiguratorEditorService : ISingletonAutoService
         {
             changes.Add( (project.Name, project.Text) );
             project.Text = projectText;
+        }
+        if( builder != null && builderText != null && builderText != builder.Text )
+        {
+            changes.Add( (builder.Name, builder.Text) );
+            builder.Text = builderText;
         }
         if( changes.Count == 0 ) return false;
         _undo.Add( new UndoEntry( changes, null ) );

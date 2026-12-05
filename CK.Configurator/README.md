@@ -113,6 +113,27 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
   `GetAppPackageImpactAsync` computes the set with a candidate (`EditorAppPackageImpact`). The state of a view carries
   the sets (`EditorSnapshot.Apps`), with the configurable types of each one (`EditorAppSet.ConfigurableTypes`) and the
   excluded ones (`EditorAppSet.ExcludedConfigurableTypes`: by a single type entry, an excluded package, or cut).
+- **The structure of the solution** is created and changed by the commands of
+  [`ConfiguratorEditorService.Solution.cs`](Editor/ConfiguratorEditorService.Solution.cs). They write the files at
+  once, so they need a solution without unsaved edits; then the solution is read again (the undo history restarts)
+  and the builders check it. The texts are in [`SolutionFiles`](Editor/SolutionFiles.cs), with the constants of the
+  configurator (the SDK, `net10.0`).
+  - `CreateSolutionAsync` writes a new solution in an empty or new folder: its `.slnx`, its `ckonf.json` (the
+    `"Domain"`, the optional `"GlobalDomainPrefix"`, the `"$configurator"` catalog, no AppContext yet), a
+    `nuget.config` with the feeds of the profile (never a credential), `global.json`, `Directory.Build.props` and
+    `.gitignore`. It runs `git init` and makes a first commit (a warning when git fails). The catalog must be opened:
+    its profile gives the versions.
+  - `AddAppContextAsync` adds an AppContext with its first App (`"$Name"`). Its folder is its name; it holds the
+    `.Builder` (CK.AppBuilder, the engines that the packages of the Apps require and that nothing brings already) and
+    the `.App` and `.Host` projects of each App.
+  - `AddAppAsync` adds an App to an AppContext (a single `"App"` becomes `"Apps"`). Its App project references the
+    packages of the dialog; its Host is an `Exe` that runs `CKomposableAppHost.Run( args )`, references the App and
+    the Builder, and has a `launchSettings.json` in `Development`. The Builder references the App project and gets
+    the engines it now requires. Adding a package to an App does the same: an engine is only ever added (an old
+    profile doesn't declare all of them), never removed with its App or package.
+  - `RemoveAppAsync` (not the only App of its AppContext) and `RemoveAppContextAsync` (with its entries in the
+    deployments) delete the projects, the `.slnx` entries and the references. They need a git repository and commit
+    the changes first when there are any, so that a removal can be undone with git.
 - **The development secrets** (`#Dev/Secrets.json`) are a document of the solution (not a view: their values are never
   shown): `MakeSecretAsync` moves a value of the central configuration there and writes its handle
   (`{ "$SECRET": "<name>" }`, or `"$SECRET?"`), one edit of the two documents; a secret of the same name with another

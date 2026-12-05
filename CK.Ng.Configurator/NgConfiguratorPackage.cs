@@ -54,6 +54,11 @@ namespace CK.Ng.Configurator;
 [RegisterTypeScriptType( typeof( ISaveCommand ) )]
 [RegisterTypeScriptType( typeof( IReloadCommand ) )]
 [RegisterTypeScriptType( typeof( IPickFolderCommand ) )]
+[RegisterTypeScriptType( typeof( ICreateSolutionCommand ) )]
+[RegisterTypeScriptType( typeof( IAddAppContextCommand ) )]
+[RegisterTypeScriptType( typeof( IAddAppCommand ) )]
+[RegisterTypeScriptType( typeof( IRemoveAppCommand ) )]
+[RegisterTypeScriptType( typeof( IRemoveAppContextCommand ) )]
 public class NgConfiguratorPackage : TypeScriptPackage
 {
 }

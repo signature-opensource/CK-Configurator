@@ -124,6 +124,11 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   and removes what it writes otherwise (its declaration or its section). An excluded type is greyed, with the entry
   of the `"ExcludedTypes"` that excludes it and "Include again" (an opt-out one is flagged in orange), or "cut" when
   another exclusion cuts its package.
+- **The structure of the solution:** "New solution..." (by "Open") asks for a folder, the domain and the optional
+  global domain prefix, with the catalog to use. "Add an AppContext..." (in the views bar, and on the
+  `"AppContexts"` node), "Add an App..." and "Remove" (the contextual menu of an AppContext or an App) are dialogs:
+  a name and the packages of the first App (CK.AppIdentity preselected), or a confirmation. They need the edits
+  saved first.
 - **Undo, Redo, Save, Close**, the "Not saved" tag; a file that changed on disk offers "Reload" or "Overwrite".
 - **The check by the builders:** its status after a save (running, checked, problems found, "changed since") and
   "Check"; the state is polled while it runs, and its problems are tagged "build".
