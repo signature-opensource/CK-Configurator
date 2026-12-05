@@ -33,4 +33,5 @@ With `--serve` (`CatalogWorker.Arguments.Serve`), `WorkerProgram.Run` loads the 
 the requested packages (an abstraction is never a candidate). An `AppSetRequest` runs `PackageSelection.Compute`
 (CK.TypeCache) on the Model assemblies of the references, then excludes the single types from the types of the kept
 assemblies (`TypeExclusion` of CK.Engine.Configuration) and reads the requirements of the kept types
-(`ICachedType.AlsoRegisterTypes`, the `Requires` of `ResPackageRelationReader`).
+(`ICachedType.AlsoRegisterTypes`, the `Requires` of `ResPackageRelationReader`). A `PublicTypesRequest` lists the
+exported types of the assemblies of the requested packages.

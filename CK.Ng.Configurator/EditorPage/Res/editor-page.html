@@ -243,7 +243,10 @@
                                         }
                                     </div>
                                 }
-                                <div><button nz-button nzSize="small" (click)="startAddPackageAsync( a )" [disabled]="busy()">{{ 'CK.Configurator.Editor.App.Add' | translate }}</button></div>
+                                <div>
+                                    <button nz-button nzSize="small" (click)="startAddPackageAsync( a )" [disabled]="busy()">{{ 'CK.Configurator.Editor.App.Add' | translate }}</button>
+                                    <button nz-button nzSize="small" (click)="startAddTypeAsync( a )" [disabled]="busy()">{{ 'CK.Configurator.Editor.App.AddType' | translate }}</button>
+                                </div>
                                 @if ( excludedEntries( a ).length > 0 ) {
                                     <span class="sub">{{ 'CK.Configurator.Editor.App.Excluded' | translate }}</span>
                                     @for ( e of excludedEntries( a ); track e ) {
@@ -599,6 +602,35 @@
                 <ng-template #addFooter>
                     <button nz-button (click)="addDialog.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
                     <button nz-button nzType="primary" (click)="addSelectedPackageAsync()" [disabled]="busy() || !selectedCandidate()">{{ 'CK.Configurator.Editor.Add' | translate }}</button>
+                </ng-template>
+            </nz-modal>
+
+            <!-- "Add a type" (Q6): an assembly qualified name for the "Types" of the App (the kind of an external type is
+                 declared by an adapter package, never here); the public types of the assemblies of its packages are suggested. -->
+            <nz-modal [nzVisible]="!!addTypeDialog()" [nzTitle]="'CK.Configurator.Editor.App.AddTypeTitle' | translate: { name: addTypeDialog()?.appName }"
+                      nzWidth="700px" (nzOnCancel)="addTypeDialog.set( null )" [nzFooter]="addTypeFooter">
+                <ng-container *nzModalContent>
+                    @if ( addTypeDialog(); as d ) {
+                        <div class="ck-editor-impact">
+                            <input nz-input [ngModel]="d.typeName" (ngModelChange)="updateAddType( $event )" (keyup.enter)="addTypeAsync()"
+                                   placeholder="Namespace.Type, Assembly" list="ck-editor-type-candidates" />
+                            <datalist id="ck-editor-type-candidates">
+                                @for ( t of typeSuggestions(); track t ) {
+                                    <option [value]="t"></option>
+                                }
+                            </datalist>
+                            @if ( typeCandidates(); as c ) {
+                                <span class="sub">{{ 'CK.Configurator.Editor.App.TypeCandidates' | translate: { count: c.length } }}</span>
+                            } @else {
+                                <span class="sub">{{ 'CK.Configurator.Editor.App.ListingTypes' | translate }}</span>
+                            }
+                            <span class="sub">{{ 'CK.Configurator.Editor.App.AddTypeHelp' | translate }}</span>
+                        </div>
+                    }
+                </ng-container>
+                <ng-template #addTypeFooter>
+                    <button nz-button (click)="addTypeDialog.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
+                    <button nz-button nzType="primary" (click)="addTypeAsync()" [disabled]="busy() || !addTypeDialog()?.typeName?.trim()">{{ 'CK.Configurator.Editor.App.AddTypeOk' | translate }}</button>
                 </ng-template>
             </nz-modal>
 

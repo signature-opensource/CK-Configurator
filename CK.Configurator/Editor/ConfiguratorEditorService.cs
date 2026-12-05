@@ -867,6 +867,77 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     }
 
     /// <summary>
+    /// Adds a single type to the <c>"Types"</c> of an App (Q6): its assembly qualified name only. A package is not a
+    /// type (its <c>PackageReference</c> is added with <see cref="AddAppPackageAsync"/>), and the kind of an external type
+    /// is declared by an adapter package, never here.
+    /// </summary>
+    /// <param name="monitor">The monitor.</param>
+    /// <param name="view">The view of the returned state.</param>
+    /// <param name="path">The path of the App or of a property in it.</param>
+    /// <param name="typeName">The assembly qualified name: <c>"Namespace.Type, Assembly"</c>.</param>
+    /// <returns>The state.</returns>
+    public Task<EditorSnapshot> AddAppTypeAsync( IActivityMonitor monitor, string? view, string path, string typeName )
+    {
+        return RunAsync( view, () =>
+        {
+            var (set, _) = GetAppSet( path );
+            var entry = CheckTypeEntry( typeName );
+            var central = GetCentral();
+            if( set.WrittenTypes.Contains( entry, StringComparer.Ordinal ) )
+            {
+                monitor.Info( $"'{entry}' is already in the \"Types\" of the App '{set.AppName}'." );
+                return view;
+            }
+            Commit( central, Apply( monitor, central.Text, e => AddAppEntry( e, set.AppPath, "Types", entry ) ), null, null );
+            return view;
+        } );
+    }
+
+    // A single type entry of the "Types": "Namespace.Type, Assembly" (trimmed).
+    internal static string CheckTypeEntry( string typeName )
+    {
+        if( !TypeNamePattern.TryGetPackageName( typeName, out var assembly, out var error ) ) Throw.CKException( error );
+        if( assembly != null )
+        {
+            Throw.CKException( $"'{typeName.Trim()}' is a package: its PackageReference is added to the App project (\"Add a package...\")." );
+        }
+        var comma = typeName.IndexOf( ',' );
+        if( comma <= 0 || typeName[(comma + 1)..].Trim().Length == 0 || typeName[..comma].Trim().Length == 0 )
+        {
+            Throw.CKException( $"'{typeName.Trim()}' is not an assembly qualified name: a type is \"Namespace.Type, Assembly\"." );
+        }
+        return $"{typeName[..comma].Trim()}, {typeName[(comma + 1)..].Trim()}";
+    }
+
+    /// <summary>
+    /// Gets the names that <see cref="AddAppTypeAsync"/> suggests: the public types of the assemblies of the catalog
+    /// packages that the App references (every role), by the worker of the catalog, without the ones of its <c>"Types"</c>.
+    /// </summary>
+    /// <param name="monitor">The monitor.</param>
+    /// <param name="path">The path of the App or of a property in it.</param>
+    /// <returns>The assembly qualified names.</returns>
+    public async Task<IReadOnlyList<string>> GetAppTypeCandidatesAsync( IActivityMonitor monitor, string path )
+    {
+        await _lock.WaitAsync().ConfigureAwait( false );
+        try
+        {
+            var (set, _) = GetAppSet( path );
+            var (_, world, version) = GetCatalog( EditorTree.Parse( GetCentral().Text ) );
+            var opened = _catalogs.TryGetOpened( world!, version! ) ?? Throw.CKException<ConfiguratorCatalogService.OpenedCatalog>( "The catalog of the solution is not opened." );
+            var server = await opened.GetServerAsync( monitor ).ConfigureAwait( false )
+                         ?? Throw.CKException<Catalog.CatalogWorkerServer>( "The worker of the catalog can't be started (see the logs)." );
+            var types = await server.GetPublicTypesAsync( monitor, set.References ).ConfigureAwait( false )
+                        ?? Throw.CKException<IReadOnlyList<string>>( "The worker failed to list the public types (see the logs)." );
+            var written = new HashSet<string>( set.WrittenTypes, StringComparer.Ordinal );
+            return types.Where( t => !written.Contains( t ) ).ToList();
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    /// <summary>
     /// Removes an entry of the <c>"Types"</c> of an App: a single type, or a package written there (an error).
     /// </summary>
     /// <param name="monitor">The monitor.</param>

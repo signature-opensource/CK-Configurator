@@ -34,6 +34,7 @@ static class WorkerServer
             {
                 ClosureResult? closure = null;
                 AppSetResult? appSet = null;
+                PublicTypesResult? publicTypes = null;
                 try
                 {
                     var request = WorkerProtocol.ReadRequest( line );
@@ -54,6 +55,10 @@ static class WorkerServer
                             monitor.Error( $"The packages of this profile predate the sets of the Apps (CK.TypeCache.PackageSelection): {ex.Message}" );
                         }
                     }
+                    else if( request.PublicTypes != null )
+                    {
+                        publicTypes = ComputePublicTypes( monitor, result, byPackage, request.PublicTypes );
+                    }
                     else
                     {
                         monitor.Error( "Empty request." );
@@ -65,13 +70,47 @@ static class WorkerServer
                 }
                 response = errors.Count > 0
                             ? new WorkerResponse { Id = id, Errors = errors.Select( e => e.Text ).ToList() }
-                            : new WorkerResponse { Id = id, Closure = closure, AppSet = appSet };
+                            : new WorkerResponse { Id = id, Closure = closure, AppSet = appSet, PublicTypes = publicTypes };
             }
             Console.Out.WriteLine( WorkerProtocol.Write( response ) );
             Console.Out.Flush();
         }
         monitor.Info( "Input closed: stopping." );
         return true;
+    }
+
+    static PublicTypesResult ComputePublicTypes( IActivityMonitor monitor,
+                                                 AssemblyCache.Result result,
+                                                 Dictionary<string, List<string>> byPackage,
+                                                 PublicTypesRequest request )
+    {
+        var types = new SortedSet<string>( StringComparer.Ordinal );
+        foreach( var p in request.Packages )
+        {
+            if( !byPackage.TryGetValue( p, out var names ) )
+            {
+                monitor.Warn( $"Package '{p}' is not in the worker." );
+                continue;
+            }
+            foreach( var name in names )
+            {
+                if( !result.AssemblyCache.Assemblies.TryGetValue( name, out var a ) ) continue;
+                Type?[] exported;
+                try
+                {
+                    exported = a.Assembly.GetExportedTypes();
+                }
+                catch( System.Reflection.ReflectionTypeLoadException ex )
+                {
+                    exported = ex.Types;
+                }
+                foreach( var t in exported )
+                {
+                    if( t != null && t.FullName != null && !t.IsGenericTypeDefinition ) types.Add( $"{t.FullName}, {name}" );
+                }
+            }
+        }
+        return new PublicTypesResult { Types = types.ToList() };
     }
 
     static AppSetResult ComputeAppSet( IActivityMonitor monitor,

@@ -103,7 +103,8 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
   `AddAppPackageAsync` (nothing is written in the App project when the App references the package already; otherwise
   its `PackageReference` at the version of the catalog, and the heads that it brings are optimized out; its exclusions
   and its entries in the `"Types"` are removed), `RemoveAppPackageAsync` (a head: its `PackageReference`; or the heads that bring a package, when they are all package heads),
-  `RemoveAppTypeAsync` (an entry of the `"Types"`), `ExcludeAppPackageAsync` (a package or a single type in
+  `AddAppTypeAsync` (a single type in the `"Types"`: an assembly qualified name, `GetAppTypeCandidatesAsync` lists
+  the public types of the assemblies of the App's catalog packages with the worker), `RemoveAppTypeAsync` (an entry of the `"Types"`), `ExcludeAppPackageAsync` (a package or a single type in
   `"ExcludedTypes"`, with the types that require it when they are given) and `IncludeAgainAsync`. Their path is the App or a property in it (the path of a problem). The App project becomes a document of the solution (undo, save, change on
   disk); [`ProjectFileEditor`](Editor/ProjectFileEditor.cs) edits its `PackageReference`s as text (the whitespace and
   the comments are kept, an `ItemGroup` left empty is removed). One command is one edit of the two documents. A package

@@ -371,6 +371,20 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
         => ToState( pocos, await editor.RemoveAppPackageAsync( monitor, command.Deployment, command.AppPath, command.PackageId, command.Bringers ).ConfigureAwait( false ) );
 
     /// <summary>
+    /// Adds a single type to the "Types" of an App.
+    /// </summary>
+    [CommandHandler]
+    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IAddAppTypeCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => ToState( pocos, await editor.AddAppTypeAsync( monitor, command.Deployment, command.AppPath, command.TypeName ).ConfigureAwait( false ) );
+
+    /// <summary>
+    /// Gets the names that "Add a type..." suggests.
+    /// </summary>
+    [CommandHandler]
+    public async Task<IList<string>> HandleAsync( IActivityMonitor monitor, IGetAppTypeCandidatesQCommand command, ConfiguratorEditorService editor )
+        => (await editor.GetAppTypeCandidatesAsync( monitor, command.AppPath ).ConfigureAwait( false )).ToList();
+
+    /// <summary>
     /// Removes an entry of the "Types" of an App.
     /// </summary>
     [CommandHandler]

@@ -275,6 +275,26 @@ public interface IRemoveAppPackageCommand : ICommand<IEditorState>, ICommandEdit
 }
 
 /// <summary>
+/// Adds a single type to the <c>"Types"</c> of an App: its assembly qualified name only (a package is added with
+/// <see cref="IAddAppPackageCommand"/>; the kind of an external type is declared by an adapter package).
+/// </summary>
+public interface IAddAppTypeCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
+{
+    /// <summary>
+    /// Gets or sets the assembly qualified name: <c>"Namespace.Type, Assembly"</c>.
+    /// </summary>
+    string TypeName { get; set; }
+}
+
+/// <summary>
+/// Gets the names that <see cref="IAddAppTypeCommand"/> suggests: the public types of the assemblies of the catalog
+/// packages that the App references, without the ones of its <c>"Types"</c>.
+/// </summary>
+public interface IGetAppTypeCandidatesQCommand : ICommand<IList<string>>, ICommandAppPath
+{
+}
+
+/// <summary>
 /// Removes an entry of the <c>"Types"</c> of an App: a single type, or a package written there (an error).
 /// </summary>
 public interface IRemoveAppTypeCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath

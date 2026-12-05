@@ -33,7 +33,8 @@ public sealed class EditorAppSet
                            IReadOnlyDictionary<string, IReadOnlyList<string>> broughtBy,
                            IReadOnlyList<string> writtenPackages,
                            IReadOnlyList<string> excludedPackages,
-                           IReadOnlyList<string> excludedTypes )
+                           IReadOnlyList<string> excludedTypes,
+                           IReadOnlyList<string>? writtenTypes = null )
     {
         AppPath = appPath;
         AppName = appName;
@@ -46,6 +47,7 @@ public sealed class EditorAppSet
         WrittenPackages = writtenPackages;
         ExcludedPackages = excludedPackages;
         ExcludedTypes = excludedTypes;
+        WrittenTypes = writtenTypes ?? [];
         Key = string.Join( '|', [appPath, projectFile,
                                  string.Join( ',', references ),
                                  string.Join( ',', excludedPackages ), string.Join( ',', excludedTypes )] );
@@ -103,6 +105,11 @@ public sealed class EditorAppSet
     /// packages of an App are the references of its App project.
     /// </summary>
     public IReadOnlyList<string> WrittenPackages { get; }
+
+    /// <summary>
+    /// Gets the single types written in the <c>"Types"</c> (their assembly qualified names).
+    /// </summary>
+    public IReadOnlyList<string> WrittenTypes { get; }
 
     /// <summary>
     /// Gets the excluded packages.
@@ -362,9 +369,14 @@ sealed class EditorAppSets
             }
         }
         var writtenPackages = new List<string>();
+        var writtenTypes = new List<string>();
         foreach( var p in ReadEntries( app.Configuration, "Types" ) )
         {
-            if( TypeNamePattern.TryGetPackageName( p, out var name, out _ ) && name != null ) writtenPackages.Add( name );
+            if( TypeNamePattern.TryGetPackageName( p, out var name, out _ ) )
+            {
+                if( name != null ) writtenPackages.Add( name );
+                else writtenTypes.Add( p );
+            }
         }
         var excludedPackages = new List<string>();
         var excludedTypes = new List<string>();
@@ -390,7 +402,8 @@ sealed class EditorAppSets
                                  broughtBy.ToDictionary( kv => kv.Key, kv => (IReadOnlyList<string>)kv.Value, StringComparer.OrdinalIgnoreCase ),
                                  writtenPackages,
                                  excludedPackages,
-                                 excludedTypes );
+                                 excludedTypes,
+                                 writtenTypes );
 
         void AddBringer( string package, string head )
         {

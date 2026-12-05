@@ -25,6 +25,11 @@ public sealed class WorkerRequest
     /// Gets the request of the set of an App.
     /// </summary>
     public AppSetRequest? AppSet { get; init; }
+
+    /// <summary>
+    /// Gets the request of the public types of packages.
+    /// </summary>
+    public PublicTypesRequest? PublicTypes { get; init; }
 }
 
 /// <summary>
@@ -51,6 +56,35 @@ public sealed class WorkerResponse
     /// Gets the result of a <see cref="WorkerRequest.AppSet"/>.
     /// </summary>
     public AppSetResult? AppSet { get; init; }
+
+    /// <summary>
+    /// Gets the result of a <see cref="WorkerRequest.PublicTypes"/>.
+    /// </summary>
+    public PublicTypesResult? PublicTypes { get; init; }
+}
+
+/// <summary>
+/// Lists the public types of the assemblies of packages (every role): the names that a single type entry of the
+/// <c>"Types"</c> of an App can take.
+/// </summary>
+public sealed class PublicTypesRequest
+{
+    /// <summary>
+    /// Gets the identifiers of the packages.
+    /// </summary>
+    public IReadOnlyList<string> Packages { get => field ?? []; init; }
+}
+
+/// <summary>
+/// The result of a <see cref="PublicTypesRequest"/>.
+/// </summary>
+public sealed class PublicTypesResult
+{
+    /// <summary>
+    /// Gets the assembly qualified names (<c>"Namespace.Type, Assembly"</c>) of the public types that are not generic
+    /// definitions, ordered.
+    /// </summary>
+    public IReadOnlyList<string> Types { get => field ?? []; init; }
 }
 
 /// <summary>

@@ -110,6 +110,7 @@ channel is internal to the configurator's backend, it is never exposed.
 |---|---|
 | `ClosureRequest` (`CatalogWorkerServer.GetClosureAsync`) | The packages that a ResourceSpace keeps (`ResPackageClosure.Compute` of CK.ResourceSpace): the `Roots` (full names) are kept, every resource group of the models of the `Packages` (package identifiers) is a candidate. |
 | `AppSetRequest` (`CatalogWorkerServer.GetAppSetAsync`) | The set of an App, as the engine computes it: from the Model assemblies of its `References` (package identifiers: the references of its App project and what they bring), its `ExcludedPackages` (assembly names, `PackageSelection` of CK.TypeCache) and its `ExcludedTypes` (assembly qualified names, the Liskov exclusion). The `AppSetResult` gives the `Models` of the references, the `Kept` and `Cut` assemblies, the `UnmatchedExclusions` and `UnmatchedExcludedTypes`, and the `BrokenRequirements`: a type of the set whose `[AlsoRegisterType]` or (non optional) `[Requires]` targets an excluded type. |
+| `PublicTypesRequest` (`CatalogWorkerServer.GetPublicTypesAsync`) | The public types of the assemblies of the `Packages` (package identifiers, every role of assembly), generic definitions excluded: their assembly qualified names, ordered (`PublicTypesResult.Types`). |
 
 A request that logs an error answers its errors (`WorkerResponse.Errors`) and no result.
 

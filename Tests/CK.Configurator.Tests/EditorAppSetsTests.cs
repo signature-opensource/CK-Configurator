@@ -265,6 +265,18 @@ public class EditorAppSetsTests
         Should.Throw<CKException>( () => ConfiguratorEditorService.RemovedHeads( set, "CK.Zone", bringers: true ) );
     }
 
+    [TestCase( " Sample.Mail ,  CK.Mail ", "Sample.Mail, CK.Mail" )]
+    [TestCase( "Sample.Outer+Inner, CK.Mail", "Sample.Outer+Inner, CK.Mail" )]
+    [TestCase( "*, CK.Mail", null )]
+    [TestCase( "Sample.Mail", null )]
+    [TestCase( "Sample.Mail, ", null )]
+    [TestCase( ", CK.Mail", null )]
+    public void a_type_of_the_Types_is_its_assembly_qualified_name( string typeName, string? expected )
+    {
+        if( expected != null ) ConfiguratorEditorService.CheckTypeEntry( typeName ).ShouldBe( expected );
+        else Should.Throw<CKException>( () => ConfiguratorEditorService.CheckTypeEntry( typeName ) );
+    }
+
     [Test]
     public void Remove_what_brings_it_removes_every_head_that_brings_the_package()
     {
@@ -484,6 +496,18 @@ public class EditorAppSetsTests
         s.Apps.ShouldHaveSingleItem().Result.ShouldNotBeNull().Kept.ShouldNotContain( "CK.AspNet" );
         s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
         File.ReadAllText( projectFile ).ShouldNotContain( "HttpEndpoint" );
+
+        // Q6: "Add a type...": the public types of the assemblies of the packages are suggested, a name is added.
+        var typeCandidates = await editor.GetAppTypeCandidatesAsync( TestHelper.Monitor, app );
+        TestHelper.Monitor.Info( $"{typeCandidates.Count} type candidates." );
+        typeCandidates.ShouldContain( t => t.EndsWith( ", CK.AppIdentity.TransportLayer", StringComparison.Ordinal ) );
+        var added = typeCandidates.First( t => t.EndsWith( ", CK.AppIdentity.TransportLayer", StringComparison.Ordinal ) );
+        s = await editor.AddAppTypeAsync( TestHelper.Monitor, null, app, "  " + added.Replace( ", ", " ,  " ) );
+        Value( s, "Types" ).ShouldBe( $"""[ "{added}" ]""" );
+        (await editor.GetAppTypeCandidatesAsync( TestHelper.Monitor, app )).ShouldNotContain( added );
+        await Should.ThrowAsync<CKException>( () => editor.AddAppTypeAsync( TestHelper.Monitor, null, app, "*, CK.AppIdentity" ) );
+        s = await editor.UndoAsync();
+        Value( s, "Types" ).ShouldBe( "[]" );
 
         // A single type is excluded, and removed from the "Types".
         s = await editor.ExcludeAppPackageAsync( TestHelper.Monitor, null, app, "No.Such.Type, CK.AppIdentity.TransportLayer" );

@@ -15,7 +15,7 @@ import { NzSwitchModule } from 'ng-zorro-antd/switch';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
 import {
-    AddAppCommand, AddAppContextCommand, AddAppPackageCommand, AddPropertyCommand, CKliStacks, CKliWorld, CreateCKliSolutionCommand, CreateSolutionCommand,
+    AddAppCommand, AddAppContextCommand, AddAppPackageCommand, AddAppTypeCommand, GetAppTypeCandidatesQCommand, AddPropertyCommand, CKliStacks, CKliWorld, CreateCKliSolutionCommand, CreateSolutionCommand,
     GetCKliStacksQCommand, GetCKliWorldQCommand, RemoveAppCommand, RemoveAppContextCommand, AppPackageCandidate, AppPackageImpact, CatalogSource,
     CatalogSourcePicker, CheckSolutionCommand, CloseSolutionCommand, ConfigurableTypeInfo, CreateDeploymentCommand, EditorApp,
     EditorBroughtPackage, EditorDocument, EditorNode, EditorProblem, EditorState, ExcludeAppPackageCommand, ExclusionImpact, GetExclusionImpactQCommand, GetAppPackageCandidatesQCommand,
@@ -84,6 +84,13 @@ export interface RemovePackageDialog {
     readonly bringers: boolean;
     /** The number of heads of the App: when they are all removed, the App has no package left. */
     readonly headCount: number;
+}
+
+/** The "Add a type" dialog of an App (Q6): an assembly qualified name for its "Types". */
+export interface AddTypeDialog {
+    readonly appPath: string;
+    readonly appName: string;
+    readonly typeName: string;
 }
 
 /** The "Exclude" dialog of an App (Q2): an entry of its "ExcludedTypes", previewed before it is written. */
@@ -257,6 +264,16 @@ export class EditorPage {
     readonly excludeEntry = signal( '' );
     /** The "Exclude" dialog (shown when not null) and its impact. */
     readonly excludeDialog = signal<ExcludeDialog | null>( null );
+    /** The "Add a type" dialog (shown when not null), the names it suggests (null while they are listed) and the first matches. */
+    readonly addTypeDialog = signal<AddTypeDialog | null>( null );
+    readonly typeCandidates = signal<string[] | null>( null );
+    readonly typeSuggestions = computed( () => {
+        const d = this.addTypeDialog();
+        const c = this.typeCandidates();
+        if( !d || !c ) return [];
+        const f = d.typeName.trim().toLowerCase();
+        return (f ? c.filter( t => t.toLowerCase().includes( f ) ) : c).slice( 0, 50 );
+    } );
     readonly exclusionImpact = signal<ExclusionImpact | null>( null );
     /** The modal of a level (shown when not null). */
     readonly levelDialog = signal<LevelDialog | null>( null );
@@ -1054,6 +1071,39 @@ export class EditorPage {
         c.appPath = appPath;
         c.entry = entry;
         return this.runAsync( c );
+    }
+
+    /** Opens the "Add a type" dialog of an App: the public types of the assemblies of its packages are listed. */
+    async startAddTypeAsync( a: EditorApp ): Promise<void> {
+        const d = { appPath: a.appPath, appName: a.appName, typeName: '' };
+        this.typeCandidates.set( null );
+        this.addTypeDialog.set( d );
+        const c = new GetAppTypeCandidatesQCommand();
+        c.appPath = a.appPath;
+        try {
+            const names = await this.#cris.sendOrThrowAsync( c ) as string[];
+            if( this.addTypeDialog()?.appPath === d.appPath ) this.typeCandidates.set( names );
+        } catch( e ) {
+            // The name can still be typed.
+            this.typeCandidates.set( [] );
+            this.error.set( String( e ) );
+        }
+    }
+
+    updateAddType( typeName: string ): void {
+        const d = this.addTypeDialog();
+        if( d ) this.addTypeDialog.set( { ...d, typeName } );
+    }
+
+    /** Adds the type of the "Add a type" dialog to the "Types" of its App. */
+    async addTypeAsync(): Promise<void> {
+        const d = this.addTypeDialog();
+        if( !d || !d.typeName.trim() ) return;
+        const c = new AddAppTypeCommand();
+        c.appPath = d.appPath;
+        c.typeName = d.typeName.trim();
+        await this.runAsync( c );
+        if( !this.error() ) this.addTypeDialog.set( null );
     }
 
     /** Opens the "Exclude" dialog of an App: what the exclusion takes out of its set is computed first. */
