@@ -105,7 +105,8 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   package (a key of a specialization is valid only if the AppContext holds it: a warning). Then **the problems** of the document: a click selects the property.
 - **The packages of an App** (central view: the App, its `"Types"` or its `"ExcludedTypes"` selected): its project file,
   its heads (the references of its App project: "Remove", a dialog that shows what leaves the set; "brought by" when
-  another head brings it; "local" for a local project), then what they bring, grayed ("brought by", "Exclude"), "Add a
+  another head brings it; "local" for a local project), then what they bring, grayed ("brought by", "Exclude", and "Remove what brings it" when
+  only package heads bring it: the same dialog, that names the removed heads and says when the App has no package left), "Add a
   package...", its exclusions ("Include again"), "Exclude" (a package `"*, Assembly"` or a type name; every "Exclude"
   opens a dialog, `IGetExclusionImpactQCommand`: what leaves the set and the requirements it breaks, then "Exclude it
   alone" or "Exclude with what requires it"), its computed

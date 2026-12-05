@@ -809,25 +809,49 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// <summary>
     /// Removes a head of an App: the <c>PackageReference</c> of its App project. What only it brings leaves the set
     /// (<see cref="GetAppPackageImpactAsync"/> tells it before). A redundant head (another head brings it) is optimized
-    /// out: the set is the same.
+    /// out: the set is the same. With <paramref name="bringers"/>, the package is a brought one and the heads that bring
+    /// it are removed (Q3, "Remove what brings it"): they must all be package heads (a local project is not removed).
     /// </summary>
     /// <param name="monitor">The monitor.</param>
     /// <param name="view">The view of the returned state.</param>
     /// <param name="path">The path of the App or of a property in it.</param>
-    /// <param name="packageId">The package identifier: a <c>PackageReference</c> of the App project.</param>
+    /// <param name="packageId">
+    /// The package identifier: a <c>PackageReference</c> of the App project, or a brought package with <paramref name="bringers"/>.
+    /// </param>
+    /// <param name="bringers">True to remove the heads that bring the package instead.</param>
     /// <returns>The state.</returns>
-    public Task<EditorSnapshot> RemoveAppPackageAsync( IActivityMonitor monitor, string? view, string path, string packageId )
+    public Task<EditorSnapshot> RemoveAppPackageAsync( IActivityMonitor monitor, string? view, string path, string packageId, bool bringers = false )
     {
         return RunAsync( view, () =>
         {
             var (set, _) = GetAppSet( path );
-            var head = FindHead( set, packageId );
+            var heads = RemovedHeads( set, packageId, bringers );
             var project = GetProjectDocument( set.ProjectFile! );
-            var projectText = ProjectFileEditor.RemovePackageReference( project.Text, head )
+            var projectText = project.Text;
+            foreach( var head in heads )
+            {
+                projectText = ProjectFileEditor.RemovePackageReference( projectText, head )
                               ?? Throw.CKException<string>( $"The project '{project.FilePath}' has no PackageReference '{head}'." );
+            }
             Commit( GetCentral(), GetCentral().Text, project, projectText );
             return view;
         } );
+    }
+
+    // The heads that a removal takes out: the head itself, or (bringers) every head that brings the package.
+    internal static IReadOnlyList<string> RemovedHeads( EditorAppSet set, string packageId, bool bringers )
+    {
+        if( !bringers ) return [FindHead( set, packageId )];
+        if( !set.BroughtBy.TryGetValue( packageId, out var by ) )
+        {
+            Throw.CKException( $"'{packageId}' is not brought by a head of the App '{set.AppName}'." );
+        }
+        var local = by.Where( b => set.LocalHeads.Contains( b, StringComparer.OrdinalIgnoreCase ) ).ToList();
+        if( local.Count > 0 )
+        {
+            Throw.CKException( $"'{packageId}' is brought by the local project(s) {EditorAppSets.Names( local )} of the App '{set.AppName}': exclude it." );
+        }
+        return by.Select( b => FindHead( set, b ) ).ToList();
     }
 
     // The head of an App (a PackageReference of its App project): an error that says what the package is otherwise.
@@ -1077,24 +1101,30 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// <param name="path">The path of the App or of a property in it.</param>
     /// <param name="packageId">The package identifier (or the name of one of its assemblies).</param>
     /// <param name="removal">True for the removal of a head (<see cref="RemoveAppPackageAsync"/>).</param>
+    /// <param name="bringers">With <paramref name="removal"/>, the removal of the heads that bring the package.</param>
     /// <returns>The impact.</returns>
-    public async Task<EditorAppPackageImpact> GetAppPackageImpactAsync( IActivityMonitor monitor, string path, string packageId, bool removal = false )
+    public async Task<EditorAppPackageImpact> GetAppPackageImpactAsync( IActivityMonitor monitor, string path, string packageId, bool removal = false, bool bringers = false )
     {
         await _lock.WaitAsync().ConfigureAwait( false );
         try
         {
-            var (set, package, catalog) = GetAppPackage( path, packageId );
+            // A removal needs no package of the catalog: a head or a brought package can be out of it (Q3).
+            var (set, catalog) = GetAppSet( path );
+            var package = FindPackage( catalog, packageId );
+            if( package == null && !removal ) Throw.CKException( $"The package '{packageId}' is not in the catalog." );
+            var id = package?.PackageId ?? packageId;
             var (_, world, version) = GetCatalog( EditorTree.Parse( GetCentral().Text ) );
             var opened = _catalogs.TryGetOpened( world!, version! ) ?? Throw.CKException<ConfiguratorCatalogService.OpenedCatalog>( "The catalog of the solution is not opened." );
             var dependencies = EditorAppSets.CatalogDependencies( catalog );
             bool addsReference = false;
             IReadOnlyList<string> optimizedOut = [];
+            IReadOnlyList<string> removedHeads = [];
             Catalog.AppSetRequest request;
             if( removal )
             {
-                var head = FindHead( set, package.PackageId );
+                removedHeads = RemovedHeads( set, id, bringers );
                 // The other heads and what the local heads bring.
-                var remaining = set.Heads.Where( h => !h.Equals( head, StringComparison.OrdinalIgnoreCase ) )
+                var remaining = set.Heads.Where( h => !removedHeads.Contains( h, StringComparer.OrdinalIgnoreCase ) )
                                          .Concat( set.BroughtBy.Where( kv => kv.Value.Any( b => set.LocalHeads.Contains( b, StringComparer.OrdinalIgnoreCase ) ) )
                                                                .Select( kv => kv.Key ) );
                 request = new Catalog.AppSetRequest
@@ -1106,18 +1136,18 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             }
             else
             {
-                var assemblies = package.Assemblies.Select( a => a.Name ).ToList();
-                addsReference = !set.References.Contains( package.PackageId, StringComparer.OrdinalIgnoreCase );
+                var assemblies = package!.Assemblies.Select( a => a.Name ).ToList();
+                addsReference = !set.References.Contains( id, StringComparer.OrdinalIgnoreCase );
                 if( addsReference ) optimizedOut = BroughtHeads( set, package, dependencies );
                 request = new Catalog.AppSetRequest
                 {
-                    References = addsReference ? EditorAppSets.CloseReferences( set.References.Append( package.PackageId ), dependencies ) : set.References,
+                    References = addsReference ? EditorAppSets.CloseReferences( set.References.Append( id ), dependencies ) : set.References,
                     ExcludedPackages = set.ExcludedPackages.Where( e => !assemblies.Contains( e, StringComparer.OrdinalIgnoreCase ) ).ToList(),
                     ExcludedTypes = set.ExcludedTypes
                 };
             }
             var (result, error) = await EditorAppSets.ComputeAsync( monitor, opened, request ).ConfigureAwait( false );
-            if( result == null ) return new EditorAppPackageImpact( package.PackageId, addsReference, optimizedOut, [], [], [], [error!], [], [] );
+            if( result == null ) return new EditorAppPackageImpact( id, addsReference, optimizedOut, [], [], [], [error!], [], [], removedHeads );
             var before = new HashSet<string>( set.Result?.Kept ?? [], StringComparer.OrdinalIgnoreCase );
             var after = new HashSet<string>( result.Kept, StringComparer.OrdinalIgnoreCase );
             var added = result.Kept.Where( k => !before.Contains( k ) ).ToList();
@@ -1140,9 +1170,9 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             if( !removal )
             {
                 optIn = EditorAppSets.OptInTypes( catalog, added );
-                otherApps = EditorAppSets.OtherAppsWith( _appSets.Current, set, package );
+                otherApps = EditorAppSets.OtherAppsWith( _appSets.Current, set, package! );
             }
-            return new EditorAppPackageImpact( package.PackageId, addsReference, optimizedOut, added, leaving, optOut, problems, optIn, otherApps );
+            return new EditorAppPackageImpact( id, addsReference, optimizedOut, added, leaving, optOut, problems, optIn, otherApps, removedHeads );
         }
         finally
         {
@@ -1165,11 +1195,16 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     (EditorAppSet Set, Catalog.PackageAnalysis Package, Catalog.Catalog Catalog) GetAppPackage( string path, string packageId )
     {
         var (set, catalog) = GetAppSet( path );
-        // A package identifier, or the name of one of its assemblies (the sets list assemblies).
-        var package = catalog.Packages.FirstOrDefault( p => p.PackageId.Equals( packageId, StringComparison.OrdinalIgnoreCase ) )
-                      ?? FindPackageOfAssembly( catalog, packageId )
+        var package = FindPackage( catalog, packageId )
                       ?? Throw.CKException<Catalog.PackageAnalysis>( $"The package '{packageId}' is not in the catalog." );
         return (set, package, catalog);
+    }
+
+    // A package identifier, or the name of one of its assemblies (the sets list assemblies).
+    static Catalog.PackageAnalysis? FindPackage( Catalog.Catalog catalog, string packageId )
+    {
+        return catalog.Packages.FirstOrDefault( p => p.PackageId.Equals( packageId, StringComparison.OrdinalIgnoreCase ) )
+               ?? FindPackageOfAssembly( catalog, packageId );
     }
 
     static Catalog.PackageAnalysis? FindPackageOfAssembly( Catalog.Catalog catalog, string assembly )
@@ -1800,6 +1835,9 @@ public sealed record EditorExclusionImpact( string Entry,
 /// singletons). Empty for a removal.
 /// </param>
 /// <param name="OtherApps">The other Apps of the solution whose set already has the package. Empty for a removal.</param>
+/// <param name="RemovedHeads">
+/// For a removal, the heads whose <c>PackageReference</c> is removed: the head, or the heads that bring the package.
+/// </param>
 public sealed record EditorAppPackageImpact( string PackageId,
                                              bool AddsReference,
                                              IReadOnlyList<string> OptimizedOut,
@@ -1808,7 +1846,8 @@ public sealed record EditorAppPackageImpact( string PackageId,
                                              IReadOnlyList<string> OptOutComponents,
                                              IReadOnlyList<string> Problems,
                                              IReadOnlyList<string> OptInTypes,
-                                             IReadOnlyList<string> OtherApps );
+                                             IReadOnlyList<string> OtherApps,
+                                             IReadOnlyList<string> RemovedHeads );
 
 /// <summary>
 /// A document of the solution.

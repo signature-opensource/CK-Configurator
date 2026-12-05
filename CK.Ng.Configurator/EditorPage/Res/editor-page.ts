@@ -73,11 +73,17 @@ export interface AddPackageDialog {
     readonly appName: string;
 }
 
-/** The "Remove a head" dialog of an App: what leaves its set. */
+/**
+ * The "Remove a head" dialog of an App: what leaves its set. With bringers, the package is a brought one and the heads
+ * that bring it are removed (Q3, "Remove what brings it").
+ */
 export interface RemovePackageDialog {
     readonly appPath: string;
     readonly appName: string;
     readonly packageId: string;
+    readonly bringers: boolean;
+    /** The number of heads of the App: when they are all removed, the App has no package left. */
+    readonly headCount: number;
 }
 
 /** The "Exclude" dialog of an App (Q2): an entry of its "ExcludedTypes", previewed before it is written. */
@@ -943,6 +949,11 @@ export class EditorPage {
         return a.brought.filter( b => !this.isHead( a, b.packageId ) );
     }
 
+    /** Whether the heads that bring a package are all package heads: "Remove what brings it" (a local project is not removed). */
+    canRemoveBringers( a: EditorApp, b: EditorBroughtPackage ): boolean {
+        return b.broughtBy.length > 0 && b.broughtBy.every( h => this.isHead( a, h ) );
+    }
+
     /** The entries of the "ExcludedTypes" of an App: its packages ("*, Assembly") and its single types. */
     excludedEntries( a: EditorApp ): string[] {
         return [...a.excludedPackages.map( p => `*, ${p}` ), ...a.excludedTypes];
@@ -1002,15 +1013,16 @@ export class EditorPage {
         return this.runAsync( c );
     }
 
-    /** Opens the "Remove a head" dialog of an App: what leaves its set is computed. */
-    async startRemovePackageAsync( a: EditorApp, packageId: string ): Promise<void> {
-        const d = { appPath: a.appPath, appName: a.appName, packageId };
+    /** Opens the "Remove a head" dialog of an App (or "Remove what brings it", bringers): what leaves its set is computed. */
+    async startRemovePackageAsync( a: EditorApp, packageId: string, bringers = false ): Promise<void> {
+        const d = { appPath: a.appPath, appName: a.appName, packageId, bringers, headCount: a.heads.length };
         this.removeImpact.set( null );
         this.removeDialog.set( d );
         const c = new GetAppPackageImpactQCommand();
         c.appPath = a.appPath;
         c.packageId = packageId;
         c.removal = true;
+        c.bringers = bringers;
         try {
             const impact = await this.#cris.sendOrThrowAsync( c ) as AppPackageImpact;
             if( this.removeDialog() === d ) this.removeImpact.set( impact );
@@ -1023,15 +1035,16 @@ export class EditorPage {
     async removeSelectedPackageAsync(): Promise<void> {
         const d = this.removeDialog();
         if( !d ) return;
-        await this.removePackageAsync( d.appPath, d.packageId );
+        await this.removePackageAsync( d.appPath, d.packageId, d.bringers );
         if( !this.error() ) this.removeDialog.set( null );
     }
 
-    /** Removes a head of an App: the PackageReference of its App project. */
-    removePackageAsync( appPath: string, packageId: string ): Promise<void> {
+    /** Removes a head of an App (or the heads that bring a package, bringers): the PackageReference of its App project. */
+    removePackageAsync( appPath: string, packageId: string, bringers = false ): Promise<void> {
         const c = new RemoveAppPackageCommand();
         c.appPath = appPath;
         c.packageId = packageId;
+        c.bringers = bringers;
         return this.runAsync( c );
     }
 

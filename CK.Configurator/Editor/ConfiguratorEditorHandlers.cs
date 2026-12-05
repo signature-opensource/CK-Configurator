@@ -340,7 +340,7 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     [CommandHandler]
     public async Task<IAppPackageImpact> HandleAsync( IActivityMonitor monitor, IGetAppPackageImpactQCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
     {
-        var i = await editor.GetAppPackageImpactAsync( monitor, command.AppPath, command.PackageId, command.Removal ).ConfigureAwait( false );
+        var i = await editor.GetAppPackageImpactAsync( monitor, command.AppPath, command.PackageId, command.Removal, command.Bringers ).ConfigureAwait( false );
         return pocos.Create<IAppPackageImpact>( p =>
         {
             p.PackageId = i.PackageId;
@@ -352,6 +352,7 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
             p.Problems.AddRange( i.Problems );
             p.OptInTypes.AddRange( i.OptInTypes );
             p.OtherApps.AddRange( i.OtherApps );
+            p.RemovedHeads.AddRange( i.RemovedHeads );
         } );
     }
 
@@ -367,7 +368,7 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     /// </summary>
     [CommandHandler]
     public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IRemoveAppPackageCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.RemoveAppPackageAsync( monitor, command.Deployment, command.AppPath, command.PackageId ).ConfigureAwait( false ) );
+        => ToState( pocos, await editor.RemoveAppPackageAsync( monitor, command.Deployment, command.AppPath, command.PackageId, command.Bringers ).ConfigureAwait( false ) );
 
     /// <summary>
     /// Removes an entry of the "Types" of an App.

@@ -236,6 +236,11 @@
                                         <code>{{ b.packageId }}</code>
                                         <span class="sub">{{ 'CK.Configurator.Editor.App.BroughtBy' | translate: { by: b.broughtBy.join( ', ' ) } }}</span>
                                         <a (click)="startExcludeAsync( a, '*, ' + b.packageId )">{{ 'CK.Configurator.Editor.App.Exclude' | translate }}</a>
+                                        @if ( canRemoveBringers( a, b ) ) {
+                                            <a (click)="startRemovePackageAsync( a, b.packageId, true )">{{ 'CK.Configurator.Editor.App.RemoveBringers' | translate }}</a>
+                                        } @else {
+                                            <span class="sub">{{ 'CK.Configurator.Editor.App.BroughtByLocal' | translate }}</span>
+                                        }
                                     </div>
                                 }
                                 <div><button nz-button nzSize="small" (click)="startAddPackageAsync( a )" [disabled]="busy()">{{ 'CK.Configurator.Editor.App.Add' | translate }}</button></div>
@@ -642,11 +647,18 @@
             </nz-modal>
 
             <!-- "Remove a head": its PackageReference leaves the App project, the preview shows what leaves the set. -->
-            <nz-modal [nzVisible]="!!removeDialog()" [nzTitle]="'CK.Configurator.Editor.App.RemoveTitle' | translate: { package: removeDialog()?.packageId, name: removeDialog()?.appName }"
+            <nz-modal [nzVisible]="!!removeDialog()"
+                      [nzTitle]="(removeDialog()?.bringers ? 'CK.Configurator.Editor.App.RemoveBringersTitle' : 'CK.Configurator.Editor.App.RemoveTitle') | translate: { package: removeDialog()?.packageId, name: removeDialog()?.appName }"
                       (nzOnCancel)="removeDialog.set( null )" [nzFooter]="removeFooter">
                 <ng-container *nzModalContent>
                     <div class="ck-editor-impact">
                         @if ( removeImpact(); as i ) {
+                            @if ( removeDialog()?.bringers ) {
+                                <span>{{ 'CK.Configurator.Editor.App.RemovedHeads' | translate: { names: i.removedHeads.join( ', ' ) } }}</span>
+                            }
+                            @if ( i.removedHeads.length > 0 && i.removedHeads.length === removeDialog()?.headCount ) {
+                                <nz-alert nzType="warning" nzShowIcon [nzMessage]="'CK.Configurator.Editor.App.NoPackageLeft' | translate" />
+                            }
                             <span>{{ 'CK.Configurator.Editor.App.Leaving' | translate: { count: i.leavingPackages.length } }}</span>
                             @for ( p of i.leavingPackages; track p ) {
                                 <code>{{ p }}</code>
