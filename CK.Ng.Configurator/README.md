@@ -124,8 +124,10 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   and removes what it writes otherwise (its declaration or its section). An excluded type is greyed, with the entry
   of the `"ExcludedTypes"` that excludes it and "Include again" (an opt-out one is flagged in orange), or "cut" when
   another exclusion cuts its package.
-- **The structure of the solution:** "New solution..." (by "Open") asks for a folder, the domain and the optional
-  global domain prefix, with the catalog to use. "Add an AppContext..." (in the views bar, and on the
+- **The structure of the solution:** "New solution..." (by "Open") creates the solution "In a CKli stack" (offered when
+  CKli is available: the stack, the folder of the repository in its World, its URL whose last part is its name, a name
+  that the World has is refused, and the confirmation that a remote repository is created) or in an "Independent
+  folder" (a new or empty folder), with the domain and the optional global domain prefix, and the catalog to use. "Add an AppContext..." (in the views bar, and on the
   `"AppContexts"` node), "Add an App..." and "Remove" (the contextual menu of an AppContext or an App) are dialogs:
   a name and the packages of the first App (CK.AppIdentity preselected), or a confirmation. They need the edits
   saved first.

@@ -58,10 +58,15 @@ static class SolutionFiles
     static string X( string s ) => SecurityElement.Escape( s );
 
     /// <summary>
+    /// The folder of the files of a <c>.slnx</c>.
+    /// </summary>
+    public const string SolutionItemsFolder = "/Solution Items/";
+
+    /// <summary>
     /// The <c>.slnx</c> of a new solution: its files in "/Solution Items/".
     /// </summary>
     public static string Slnx() => Lines( "<Solution>",
-                                          "  <Folder Name=\"/Solution Items/\">",
+                                          $"  <Folder Name=\"{SolutionItemsFolder}\">",
                                           "    <File Path=\".gitignore\" />",
                                           "    <File Path=\"ckonf.json\" />",
                                           "    <File Path=\"Directory.Build.props\" />",
@@ -121,13 +126,13 @@ static class SolutionFiles
                                                 "}" );
 
     /// <summary>
-    /// The <c>Directory.Build.props</c> of a new solution: what every project shares.
+    /// The <c>Directory.Build.props</c> of a new solution: what every project shares (a project of an App is not a
+    /// package: each one says it, in a stack too).
     /// </summary>
     public static string DirectoryBuildProps() => Lines( "<Project>",
                                                          "  <PropertyGroup>",
                                                          "    <Nullable>enable</Nullable>",
                                                          "    <ImplicitUsings>disable</ImplicitUsings>",
-                                                         "    <IsPackable>false</IsPackable>",
                                                          "  </PropertyGroup>",
                                                          "</Project>" );
 
@@ -167,6 +172,7 @@ static class SolutionFiles
         var lines = new List<string> { "<Project Sdk=\"Microsoft.NET.Sdk\">",
                                        "  <PropertyGroup>",
                                        $"    <TargetFramework>{TargetFramework}</TargetFramework>",
+                                       "    <IsPackable>false</IsPackable>",
                                        "    <!-- The engine discovers the App in its bin folder: its packages are copied there. -->",
                                        "    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>",
                                        "  </PropertyGroup>",
@@ -190,6 +196,7 @@ static class SolutionFiles
                   "  <PropertyGroup>",
                   $"    <TargetFramework>{TargetFramework}</TargetFramework>",
                   "    <OutputType>Exe</OutputType>",
+                  "    <IsPackable>false</IsPackable>",
                   "  </PropertyGroup>",
                   "  <ItemGroup>",
                   "    <!-- The bootstrap of the host (Program.cs) and the conventions of the host project. -->",
@@ -237,6 +244,7 @@ static class SolutionFiles
         var lines = new List<string> { "<Project Sdk=\"Microsoft.NET.Sdk\">",
                                        "  <PropertyGroup>",
                                        $"    <TargetFramework>{TargetFramework}</TargetFramework>",
+                                       "    <IsPackable>false</IsPackable>",
                                        "  </PropertyGroup>",
                                        "  <!-- CK.AppBuilder runs the engine after the build; the engines are the ones that the packages of the Apps require. -->",
                                        "  <ItemGroup>",
@@ -270,8 +278,12 @@ static class SolutionFiles
     #region The .slnx
     static readonly Regex _comment = new( "<!--.*?-->", RegexOptions.Singleline | RegexOptions.CultureInvariant );
     static readonly Regex _folder = new( """<Folder\b[^>]*?\bName\s*=\s*"(?<n>[^"]*)"[^>]*?(?:/>|>(?<c>.*?)</Folder\s*>)""", RegexOptions.Singleline | RegexOptions.CultureInvariant );
-    static readonly Regex _project = new( """<Project\b[^>]*?\bPath\s*=\s*"(?<p>[^"]*)"[^>]*?(?:/>|>.*?</Project\s*>)""", RegexOptions.Singleline | RegexOptions.CultureInvariant );
+    static readonly Regex _project = Item( "Project" );
+    static readonly Regex _file = Item( "File" );
     static readonly Regex _solutionClose = new( """</Solution\s*>""", RegexOptions.CultureInvariant );
+
+    // An item of a .slnx with its path ("Project", "File").
+    static Regex Item( string element ) => new( $$$"""<{{{element}}}\b[^>]*?\bPath\s*=\s*"(?<p>[^"]*)"[^>]*?(?:/>|>.*?</{{{element}}}\s*>)""", RegexOptions.Singleline | RegexOptions.CultureInvariant );
 
     static string Mask( string text ) => _comment.Replace( text, m => new string( ' ', m.Length ) );
 
@@ -312,9 +324,20 @@ static class SolutionFiles
     /// <param name="folder">The folder ("/Front/"), null for the root.</param>
     /// <param name="paths">The paths of the projects, relative to the solution.</param>
     /// <returns>The new text.</returns>
-    public static string AddSlnxProjects( string text, string? folder, IEnumerable<string> paths )
+    public static string AddSlnxProjects( string text, string? folder, IEnumerable<string> paths ) => AddSlnxItems( text, folder, paths, "Project", _project );
+
+    /// <summary>
+    /// Adds files to a <c>.slnx</c>, as <see cref="AddSlnxProjects(string, string?, IEnumerable{string})"/> does for projects.
+    /// </summary>
+    /// <param name="text">The text of the <c>.slnx</c>.</param>
+    /// <param name="folder">The folder ("/Solution Items/"), null for the root.</param>
+    /// <param name="paths">The paths of the files, relative to the solution.</param>
+    /// <returns>The new text.</returns>
+    public static string AddSlnxFiles( string text, string? folder, IEnumerable<string> paths ) => AddSlnxItems( text, folder, paths, "File", _file );
+
+    static string AddSlnxItems( string text, string? folder, IEnumerable<string> paths, string element, Regex item )
     {
-        var existing = GetSlnxProjects( text );
+        var existing = item.Matches( Mask( text ) ).Select( m => SlnxPath( m.Groups["p"].Value ) ).ToList();
         var added = paths.Select( SlnxPath ).Where( p => !existing.Contains( p, StringComparer.OrdinalIgnoreCase ) ).ToList();
         if( added.Count == 0 ) return text;
         var nl = NewLine( text );
@@ -329,16 +352,16 @@ static class SolutionFiles
                 while( close > 0 && text[close] != '<' ) --close;
                 var indent = Indentation( text, f.Index ) + "  ";
                 int lineStart = LineStart( text, close );
-                var block = string.Concat( added.Select( p => $"{indent}<Project Path=\"{X( p )}\" />{nl}" ) );
+                var block = string.Concat( added.Select( p => $"{indent}<{element} Path=\"{X( p )}\" />{nl}" ) );
                 if( text.AsSpan( lineStart, close - lineStart ).IsWhiteSpace() ) return text.Insert( lineStart, block );
                 return text.Insert( close, nl + block );
             }
             var group = $"  <Folder Name=\"{X( folder )}\">{nl}"
-                        + string.Concat( added.Select( p => $"    <Project Path=\"{X( p )}\" />{nl}" ) )
+                        + string.Concat( added.Select( p => $"    <{element} Path=\"{X( p )}\" />{nl}" ) )
                         + $"  </Folder>{nl}";
             return InsertBeforeSolutionClose( text, masked, group );
         }
-        return InsertBeforeSolutionClose( text, masked, string.Concat( added.Select( p => $"  <Project Path=\"{X( p )}\" />{nl}" ) ) );
+        return InsertBeforeSolutionClose( text, masked, string.Concat( added.Select( p => $"  <{element} Path=\"{X( p )}\" />{nl}" ) ) );
     }
 
     static string InsertBeforeSolutionClose( string text, string masked, string block )

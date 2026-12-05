@@ -1,6 +1,7 @@
 using CK.Core;
 using CK.Cris;
 using CK.IO.Configurator;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -141,6 +142,71 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     [CommandHandler]
     public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, ICreateSolutionCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
         => ToState( pocos, await editor.CreateSolutionAsync( monitor, command.Folder, command.Domain, command.GlobalDomainPrefix, command.World, command.Version ).ConfigureAwait( false ) );
+
+    /// <summary>
+    /// Creates a solution in a new repository of a CKli stack and opens it.
+    /// </summary>
+    [CommandHandler]
+    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, ICreateCKliSolutionCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => ToState( pocos, await editor.CreateCKliSolutionAsync( monitor, command.StackPath, command.WorldFolder, command.RepositoryUrl, command.Domain, command.GlobalDomainPrefix, command.World, command.Version ).ConfigureAwait( false ) );
+
+    /// <summary>
+    /// Lists the local CKli stacks.
+    /// </summary>
+    [CommandHandler]
+    public Task<ICKliStacks> HandleAsync( IActivityMonitor monitor, IGetCKliStacksQCommand command, PocoDirectory pocos )
+    {
+        return Task.Run( () => pocos.Create<ICKliStacks>( r =>
+        {
+            r.Problem = CKli.CheckVersion( out var version );
+            r.Version = version?.ToString();
+            if( r.Problem != null ) return;
+            try
+            {
+                foreach( var s in CKli.GetStacks() )
+                {
+                    r.Stacks.Add( pocos.Create<ICKliStackInfo>( i =>
+                    {
+                        i.Url = s.Url;
+                        i.IsPrivate = s.IsPrivate;
+                        i.Path = s.Path;
+                    } ) );
+                }
+            }
+            catch( CKException ex )
+            {
+                monitor.Warn( ex );
+                r.Problem = ex.Message;
+            }
+        } ) );
+    }
+
+    /// <summary>
+    /// Gets the default World of a CKli stack.
+    /// </summary>
+    [CommandHandler]
+    public Task<ICKliWorld> HandleAsync( IActivityMonitor monitor, IGetCKliWorldQCommand command, PocoDirectory pocos )
+    {
+        return Task.Run( () => pocos.Create<ICKliWorld>( r =>
+        {
+            r.StackPath = command.StackPath;
+            try
+            {
+                var w = CKli.GetWorld( System.IO.Path.GetFullPath( command.StackPath ) );
+                r.StackName = w.StackName;
+                r.StackPath = w.StackPath;
+                r.World = w.World;
+                r.RepositoryUrlPrefix = w.RepositoryUrlPrefix;
+                foreach( var f in w.Folders ) r.Folders.Add( f );
+                foreach( var n in w.RepositoryNames ) r.RepositoryNames.Add( n );
+            }
+            catch( Exception ex ) when( ex is CKException or System.IO.IOException or ArgumentException )
+            {
+                monitor.Warn( ex );
+                r.Problem = ex.Message;
+            }
+        } ) );
+    }
 
     /// <summary>
     /// Adds an AppContext with its first App.

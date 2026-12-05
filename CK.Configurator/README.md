@@ -122,7 +122,18 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
     `"Domain"`, the optional `"GlobalDomainPrefix"`, the `"$configurator"` catalog, no AppContext yet), a
     `nuget.config` with the feeds of the profile (never a credential), `global.json`, `Directory.Build.props` and
     `.gitignore`. It runs `git init` and makes a first commit (a warning when git fails). The catalog must be opened:
-    its profile gives the versions.
+    its profile gives the versions. This independent folder works outside of any stack (tests, demonstrations).
+  - `CreateCKliSolutionAsync` creates the solution as a new repository of a CKli stack, through
+    [`CKli`](Editor/CKli.cs) (the `ckli` tool on the PATH, 0.62.0 at least, whose `--json` output is read, never its
+    display). `ckli status --json` lists the local stacks (outside of any stack) and the repositories of the default
+    World of a stack; the new repository is checked first: its folder in the World (not in a repository, not an LTS
+    World), its name (the last part of its URL) that no repository of the World has. `ckli repo create` creates the
+    remote repository, adds it to the World (a commit of the Stack repository, pushed later by `ckli push`) and clones
+    it on the `dev/` branch of its root branch, with the common files of the stack; `ckli issue --fix` follows (an
+    idempotent safety net). When CKli fails, the configurator writes nothing. It then writes only what CKli doesn't
+    own: the `ckonf.json`, in the `.slnx` of the stack, committed on the `dev/` branch. The projects of the Apps say
+    `IsPackable` false themselves (a stack's `Directory.Build.props` is for packages); their restore uses the
+    repository's `nuget.config`.
   - `AddAppContextAsync` adds an AppContext with its first App (`"$Name"`). Its folder is its name; it holds the
     `.Builder` (CK.AppBuilder, the engines that the packages of the Apps require and that nothing brings already) and
     the `.App` and `.Host` projects of each App.
@@ -133,7 +144,8 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
     profile doesn't declare all of them), never removed with its App or package.
   - `RemoveAppAsync` (not the only App of its AppContext) and `RemoveAppContextAsync` (with its entries in the
     deployments) delete the projects, the `.slnx` entries and the references. They need a git repository and commit
-    the changes first when there are any, so that a removal can be undone with git.
+    the changes first when there are any, so that a removal can be undone with git. In a repository of a CKli World (in
+    a stack, with the root branch `stable`), this commit is made on a `dev/` (or `fix/`) branch only.
 - **The development secrets** (`#Dev/Secrets.json`) are a document of the solution (not a view: their values are never
   shown): `MakeSecretAsync` moves a value of the central configuration there and writes its handle
   (`{ "$SECRET": "<name>" }`, or `"$SECRET?"`), one edit of the two documents; a secret of the same name with another

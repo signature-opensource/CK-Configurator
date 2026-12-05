@@ -50,24 +50,11 @@ public sealed partial class ConfiguratorEditorService
             {
                 Throw.CKException( $"The folder '{full}' is not empty: a solution is created in a new or empty folder." );
             }
-            domain = domain?.Trim() ?? "";
-            var segments = domain.Split( '/' );
-            if( segments.Any( s => !_name.IsMatch( s ) ) )
-            {
-                Throw.CKException( $"Invalid domain '{domain}': '/' separated segments of letters, digits, '_' and '-' (\"Acme/Shop\")." );
-            }
-            globalDomainPrefix = string.IsNullOrWhiteSpace( globalDomainPrefix ) ? domain : globalDomainPrefix.Trim();
-            if( globalDomainPrefix != domain && !domain.StartsWith( globalDomainPrefix + "/", StringComparison.Ordinal ) )
-            {
-                Throw.CKException( $"Invalid global domain prefix '{globalDomainPrefix}': it is the domain '{domain}' or one of its prefixes." );
-            }
-            var opened = _catalogs.TryGetOpened( world, version )
-                         ?? Throw.CKException<ConfiguratorCatalogService.OpenedCatalog>( $"The catalog '{world}' ({version}) is not opened: a solution is created with the feeds and the versions of its profile." );
-            var source = opened.Catalog.Source;
+            var source = CheckNewSolution( ref domain, ref globalDomainPrefix, world, version ).Source;
             Directory.CreateDirectory( full );
             var name = Path.GetFileName( full.TrimEnd( Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar ) );
             WriteNewFile( monitor, Path.Combine( full, name + ".slnx" ), SolutionFiles.Slnx() );
-            WriteNewFile( monitor, Path.Combine( full, FileName ), SolutionFiles.Central( domain, globalDomainPrefix, world, version ) );
+            WriteNewFile( monitor, Path.Combine( full, FileName ), SolutionFiles.Central( domain, globalDomainPrefix!, world, version ) );
             WriteNewFile( monitor, Path.Combine( full, "nuget.config" ), SolutionFiles.NuGetConfig( source.Feeds ) );
             WriteNewFile( monitor, Path.Combine( full, "global.json" ), SolutionFiles.GlobalJson() );
             WriteNewFile( monitor, Path.Combine( full, "Directory.Build.props" ), SolutionFiles.DirectoryBuildProps() );
@@ -84,6 +71,114 @@ public sealed partial class ConfiguratorEditorService
             monitor.Info( $"Created the solution '{full}'." );
             return null;
         } );
+    }
+
+    /// <summary>
+    /// Creates a solution in a new repository of a CKli stack and opens it (CL1-CL9): "ckli repo create" creates the
+    /// remote repository, adds it to the default World (a commit of the Stack repository, pushed later by "ckli push")
+    /// and clones it in its folder, on the "dev/" branch of its root branch; "ckli issue --fix" brings the common files of
+    /// the stack (its <c>.slnx</c>, <c>Directory.Build.props</c>, <c>global.json</c>, <c>.gitignore</c>,
+    /// <c>nuget.config</c>...). The configurator then writes only the <c>ckonf.json</c> (in the <c>.slnx</c>) and commits
+    /// it. The catalog must be opened: the versions of its profile are the ones of the packages.
+    /// </summary>
+    /// <param name="monitor">The monitor.</param>
+    /// <param name="stackPath">The folder of the stack.</param>
+    /// <param name="worldFolder">The folder of the repository in the World, relative to the stack folder ("" or "Sample").</param>
+    /// <param name="repositoryUrl">The URL of the repository to create (its last part is its name).</param>
+    /// <param name="domain">The domain of the solution ("Acme/Shop": '/' separated segments).</param>
+    /// <param name="globalDomainPrefix">The prefix of the domain that the names of the projects leave out (the domain when null).</param>
+    /// <param name="world">The World of the catalog.</param>
+    /// <param name="version">The version of its profile.</param>
+    /// <returns>The state of the opened solution.</returns>
+    public System.Threading.Tasks.Task<EditorSnapshot> CreateCKliSolutionAsync( IActivityMonitor monitor,
+                                                                               string stackPath,
+                                                                               string? worldFolder,
+                                                                               string repositoryUrl,
+                                                                               string domain,
+                                                                               string? globalDomainPrefix,
+                                                                               string world,
+                                                                               string version )
+    {
+        return RunAsync( null, () =>
+        {
+            Throw.CheckNotNullOrWhiteSpaceArgument( stackPath );
+            CheckNewSolution( ref domain, ref globalDomainPrefix, world, version );
+            if( CKli.CheckVersion( out _ ) is { } ckliProblem ) Throw.CKException( ckliProblem );
+            var ckliWorld = CKli.GetWorld( Path.GetFullPath( stackPath.Trim() ) );
+            var folder = CKli.CheckNewRepository( ckliWorld, worldFolder, repositoryUrl, out var name );
+            repositoryUrl = repositoryUrl.Trim();
+            var repositoryFolder = Path.Combine( folder, name );
+            // A new folder of the World is created for CKli to run in it (removed when CKli fails).
+            var created = new List<string>();
+            for( var d = folder; !Directory.Exists( d ); d = Path.GetDirectoryName( d )! ) created.Add( d );
+            Directory.CreateDirectory( folder );
+            using( monitor.OpenInfo( $"Creating the repository '{repositoryUrl}' in '{folder}' (ckli repo create)." ) )
+            {
+                var r = CKli.Run( folder, "repo", "create", repositoryUrl, "--ckli-screen", "no-color" );
+                monitor.Info( $"{r.Output}{Environment.NewLine}{r.Error}".Trim() );
+                if( !r.Success )
+                {
+                    foreach( var d in created.Where( d => Directory.Exists( d ) && !Directory.EnumerateFileSystemEntries( d ).Any() ) ) Directory.Delete( d );
+                    // CKli can fail after the creation of the repository (its first push): it is then in the World.
+                    var state = Directory.Exists( repositoryFolder )
+                                    ? $"CKli failed after it cloned the repository in '{repositoryFolder}' (see its output): the configurator writes nothing in it."
+                                    : "Nothing is written.";
+                    Throw.CKException( $"'ckli repo create {repositoryUrl}' failed. {state}{Environment.NewLine}{r.Output}{Environment.NewLine}{r.Error}".Trim() );
+                }
+            }
+            if( !Directory.Exists( repositoryFolder ) ) Throw.CKException( $"'ckli repo create' succeeded but the folder '{repositoryFolder}' doesn't exist." );
+            using( monitor.OpenInfo( $"Bringing the common files of the stack (ckli issue --fix)." ) )
+            {
+                CKli.RunJson( repositoryFolder, "issue", "--fix", "--json" );
+            }
+            var branch = CurrentBranch( repositoryFolder );
+            if( !CKli.CanCommitOn( branch ) ) Throw.CKException( $"The repository '{repositoryFolder}' is on the branch '{branch}': the configurator commits on a 'dev/' branch only. Nothing is written." );
+            WriteNewFile( monitor, Path.Combine( repositoryFolder, FileName ), SolutionFiles.Central( domain, globalDomainPrefix!, world, version ) );
+            var slnx = Directory.GetFiles( repositoryFolder, "*.slnx" ) is [var single] ? single : null;
+            if( slnx != null ) File.WriteAllText( slnx, SolutionFiles.AddSlnxFiles( File.ReadAllText( slnx ), SolutionFiles.SolutionItemsFolder, [FileName] ) );
+            else monitor.Warn( $"The repository '{repositoryFolder}' has no single .slnx: the {FileName} is not added to it." );
+            var gitProblem = CommitAll( repositoryFolder, "Created by the configurator." );
+            Load( repositoryFolder );
+            if( gitProblem != null )
+            {
+                monitor.Warn( gitProblem );
+                _folderProblems.Add( new EditorProblemData( "", "Warning", $"The solution is created but not committed: {gitProblem}" ) );
+            }
+            monitor.Info( $"Created the solution '{repositoryFolder}' in the World '{ckliWorld.World}' (on '{branch}'). The Stack repository is pushed by 'ckli push'." );
+            return null;
+        } );
+    }
+
+    // Checks the domain and the global domain prefix of a new solution (the prefix is the domain when empty), and that
+    // its catalog is opened.
+    Catalog.Catalog CheckNewSolution( ref string domain, ref string? globalDomainPrefix, string world, string version )
+    {
+        domain = domain?.Trim() ?? "";
+        var segments = domain.Split( '/' );
+        if( segments.Any( s => !_name.IsMatch( s ) ) )
+        {
+            Throw.CKException( $"Invalid domain '{domain}': '/' separated segments of letters, digits, '_' and '-' (\"Acme/Shop\")." );
+        }
+        globalDomainPrefix = string.IsNullOrWhiteSpace( globalDomainPrefix ) ? domain : globalDomainPrefix.Trim();
+        if( globalDomainPrefix != domain && !domain.StartsWith( globalDomainPrefix + "/", StringComparison.Ordinal ) )
+        {
+            Throw.CKException( $"Invalid global domain prefix '{globalDomainPrefix}': it is the domain '{domain}' or one of its prefixes." );
+        }
+        var opened = _catalogs.TryGetOpened( world, version )
+                     ?? Throw.CKException<ConfiguratorCatalogService.OpenedCatalog>( $"The catalog '{world}' ({version}) is not opened: a solution is created with the versions of its profile." );
+        return opened.Catalog;
+    }
+
+    // Whether a repository is one of a CKli World: it is in a stack and has the root branch of the branch model ("stable",
+    // local or remote). A repository that "git init" created in a stack (an independent solution) is not.
+    internal static bool IsWorldRepository( string folder )
+        => CKli.IsInStack( folder ) && Git( folder, "show-ref", "--quiet", "refs/heads/stable", "refs/remotes/origin/stable" ).Success;
+
+    // The current branch of a repository.
+    static string CurrentBranch( string folder )
+    {
+        var r = Git( folder, "rev-parse", "--abbrev-ref", "HEAD" );
+        return r.Success ? r.Output : Throw.CKException<string>( $"The branch of '{folder}' is unknown: {r.Output}" );
     }
 
     /// <summary>
@@ -475,6 +570,11 @@ public sealed partial class ConfiguratorEditorService
         var status = Git( _folder!, "status", "--porcelain" );
         if( !status.Success ) Throw.CKException( $"'git status' failed: {status.Output}" );
         if( status.Output.Length == 0 ) return;
+        // In a repository of a CKli World, never on a bare branch of the branch model.
+        if( IsWorldRepository( _folder! ) && CurrentBranch( _folder! ) is var branch && !CKli.CanCommitOn( branch ) )
+        {
+            Throw.CKException( $"The solution is a repository of a CKli World, on the branch '{branch}': the commit point before the removal is made on a 'dev/' branch only (checkout 'dev/{branch}' first)." );
+        }
         if( CommitAll( _folder!, message ) is { } error ) Throw.CKException( $"The commit point before the removal failed: {error}" );
     }
 

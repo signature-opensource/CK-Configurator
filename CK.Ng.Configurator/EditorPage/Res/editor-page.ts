@@ -8,13 +8,15 @@ import { NzCheckboxModule } from 'ng-zorro-antd/checkbox';
 import { NzContextMenuService, NzDropdownMenuComponent, NzDropdownModule } from 'ng-zorro-antd/dropdown';
 import { NzMenuModule } from 'ng-zorro-antd/menu';
 import { NzModalModule } from 'ng-zorro-antd/modal';
+import { NzRadioModule } from 'ng-zorro-antd/radio';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzSelectModule } from 'ng-zorro-antd/select';
 import { NzSwitchModule } from 'ng-zorro-antd/switch';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
 import {
-    AddAppCommand, AddAppContextCommand, AddAppPackageCommand, AddPropertyCommand, CreateSolutionCommand, RemoveAppCommand, RemoveAppContextCommand, AppPackageCandidate, AppPackageImpact, CatalogSource,
+    AddAppCommand, AddAppContextCommand, AddAppPackageCommand, AddPropertyCommand, CKliStacks, CKliWorld, CreateCKliSolutionCommand, CreateSolutionCommand,
+    GetCKliStacksQCommand, GetCKliWorldQCommand, RemoveAppCommand, RemoveAppContextCommand, AppPackageCandidate, AppPackageImpact, CatalogSource,
     CatalogSourcePicker, CheckSolutionCommand, CloseSolutionCommand, ConfigurableTypeInfo, CreateDeploymentCommand, EditorApp,
     EditorBroughtPackage, EditorDocument, EditorNode, EditorProblem, EditorState, ExcludeAppPackageCommand, GetAppPackageCandidatesQCommand,
     GetAppPackageImpactQCommand, GetEditorStateQCommand, HttpCrisEndpoint, IncludeAgainCommand, LockPropertyCommand, MakeSecretCommand,
@@ -80,9 +82,27 @@ export interface RemovePackageDialog {
 
 /** The "New solution" dialog: its folder, its domain and the prefix of the domain that the names of the projects leave out. */
 export interface NewSolutionDialog {
+    /** "ckli": a new repository of a CKli stack; "folder": an independent folder. */
+    readonly mode: 'ckli' | 'folder';
+    /** The folder of an independent solution. */
     readonly folder: string;
     readonly domain: string;
     readonly globalDomainPrefix: string;
+    /** In a CKli stack: the folder of the stack. */
+    readonly stackPath: string | null;
+    /** In a CKli stack: the folder of the repository in the World, relative to the stack folder ("" for the stack folder). */
+    readonly worldFolder: string;
+    /** In a CKli stack: the URL of the repository to create (its last part is its name). */
+    readonly repositoryUrl: string;
+    /** In a CKli stack: the creation of the remote repository is confirmed. */
+    readonly confirmed: boolean;
+}
+
+/** The name of a repository: the last part of its URL (without ".git"). */
+export function repositoryName( url: string ): string {
+    const parts = url.trim().replace( /\/+$/, '' ).split( '/' );
+    const last = parts[parts.length - 1] ?? '';
+    return last.toLowerCase().endsWith( '.git' ) ? last.slice( 0, -4 ) : last;
 }
 
 /** The "Add an AppContext" (its first App is "$Name") or "Add an App" dialog: the name and the packages of the App. */
@@ -165,6 +185,7 @@ function readLastFolder(): string {
         NzDropdownModule,
         NzMenuModule,
         NzModalModule,
+        NzRadioModule,
         NzInputModule,
         NzSelectModule,
         NzSwitchModule,
@@ -225,6 +246,24 @@ export class EditorPage {
     readonly levelDialog = signal<LevelDialog | null>( null );
     /** The "New solution" dialog (shown when not null). */
     readonly newSolution = signal<NewSolutionDialog | null>( null );
+    /** The local CKli stacks (null while they are read), and the World of the stack of the "New solution" dialog. */
+    readonly ckliStacks = signal<CKliStacks | null>( null );
+    readonly ckliWorld = signal<CKliWorld | null>( null );
+    readonly ckliLoading = signal( false );
+    /** The name of the repository of the "New solution" dialog in a CKli stack, and the repository of the World that has it. */
+    readonly ckliName = computed( () => repositoryName( this.newSolution()?.repositoryUrl ?? '' ) );
+    readonly ckliClash = computed( () => {
+        const n = this.ckliName().toLowerCase();
+        return n ? this.ckliWorld()?.repositoryNames.find( r => r.toLowerCase() === n ) ?? null : null;
+    } );
+    /** Whether the "New solution" dialog can create its solution. */
+    readonly canCreateSolution = computed( () => {
+        const d = this.newSolution();
+        if( !d || this.busy() || !this.source.opened() || !d.domain.trim() ) return false;
+        if( d.mode === 'folder' ) return !!d.folder.trim();
+        const w = this.ckliWorld();
+        return !!w && !w.problem && !!this.ckliName() && !this.ckliClash() && d.confirmed;
+    } );
     /** The "Add an AppContext" or "Add an App" dialog (shown when not null). */
     readonly structureDialog = signal<StructureDialog | null>( null );
     /** The confirmation of a removal of an AppContext or of an App (shown when not null). */
@@ -1010,18 +1049,73 @@ export class EditorPage {
         return this.runAsync( c );
     }
 
-    /** Opens the "New solution" dialog: the folder input is its folder. */
-    startNewSolution(): void {
-        this.newSolution.set( { folder: this.folder().trim(), domain: '', globalDomainPrefix: '' } );
+    /**
+     * Opens the "New solution" dialog: in a CKli stack when CKli is available (the stack of the folder input, otherwise the
+     * first one), otherwise in an independent folder (the folder input).
+     */
+    async startNewSolution(): Promise<void> {
+        const folder = this.folder().trim();
+        this.newSolution.set( { mode: 'folder', folder, domain: '', globalDomainPrefix: '', stackPath: null, worldFolder: '', repositoryUrl: '', confirmed: false } );
+        this.ckliStacks.set( null );
+        this.ckliWorld.set( null );
+        this.ckliLoading.set( true );
+        try {
+            const stacks = await this.#cris.sendOrThrowAsync( new GetCKliStacksQCommand() ) as CKliStacks;
+            this.ckliStacks.set( stacks );
+            if( stacks.problem || stacks.stacks.length === 0 ) return;
+            const f = folder.replace( /\\/g, '/' ).toLowerCase();
+            const stack = stacks.stacks.find( s => f.startsWith( s.path.replace( /\\/g, '/' ).toLowerCase() + '/' ) ) ?? stacks.stacks[0];
+            this.updateNewSolution( { mode: 'ckli' } );
+            await this.selectStackAsync( stack.path );
+        } catch( e ) {
+            this.ckliStacks.set( null );
+        } finally {
+            this.ckliLoading.set( false );
+        }
+    }
+
+    /** Updates the "New solution" dialog. */
+    updateNewSolution( patch: Partial<NewSolutionDialog> ): void {
+        const d = this.newSolution();
+        if( d ) this.newSolution.set( { ...d, ...patch } );
+    }
+
+    /** Selects the stack of the "New solution" dialog: its World is read (its folders, the names of its repositories). */
+    async selectStackAsync( stackPath: string ): Promise<void> {
+        this.updateNewSolution( { stackPath, confirmed: false } );
+        this.ckliWorld.set( null );
+        this.ckliLoading.set( true );
+        try {
+            const c = new GetCKliWorldQCommand();
+            c.stackPath = stackPath;
+            const w = await this.#cris.sendOrThrowAsync( c ) as CKliWorld;
+            if( this.newSolution()?.stackPath !== stackPath ) return;
+            this.ckliWorld.set( w );
+            const d = this.newSolution();
+            // The URL starts with the owner of the Stack repository: the name follows.
+            if( d && w.repositoryUrlPrefix && !repositoryName( d.repositoryUrl ) ) this.updateNewSolution( { repositoryUrl: w.repositoryUrlPrefix } );
+        } finally {
+            this.ckliLoading.set( false );
+        }
     }
 
     /** Creates the solution of the dialog with the opened catalog, and opens it. */
     async createSolutionAsync(): Promise<void> {
         const d = this.newSolution();
         const o = this.source.opened();
-        if( !d || !o ) return;
-        const c = new CreateSolutionCommand();
-        c.folder = d.folder.trim();
+        if( !d || !o || !this.canCreateSolution() ) return;
+        let c: CreateSolutionCommand | CreateCKliSolutionCommand;
+        if( d.mode === 'ckli' ) {
+            const k = new CreateCKliSolutionCommand();
+            k.stackPath = d.stackPath!;
+            k.worldFolder = d.worldFolder.trim();
+            k.repositoryUrl = d.repositoryUrl.trim();
+            c = k;
+        } else {
+            const f = new CreateSolutionCommand();
+            f.folder = d.folder.trim();
+            c = f;
+        }
         c.domain = d.domain.trim();
         c.globalDomainPrefix = d.globalDomainPrefix.trim() || undefined;
         c.world = o.world;
@@ -1030,10 +1124,11 @@ export class EditorPage {
         this.selectedPath.set( undefined );
         this.collapsed.set( new Set() );
         await this.runAsync( c );
-        if( !this.error() ) {
+        const folder = this.state()?.folder;
+        if( !this.error() && folder ) {
             this.newSolution.set( null );
-            this.folder.set( c.folder );
-            try { localStorage.setItem( lastFolderKey, c.folder ); } catch { }
+            this.folder.set( folder );
+            try { localStorage.setItem( lastFolderKey, folder ); } catch { }
         }
     }
 

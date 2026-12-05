@@ -649,20 +649,75 @@
         </ng-template>
     </nz-modal>
 
-    <!-- "New solution": a new (or empty) folder with the feeds and the versions of the opened catalog. -->
+    <!-- "New solution": a new repository of a CKli stack (ckli repo create), or a new (or empty) independent folder with
+         the feeds of the opened catalog; the versions are the ones of its profile. -->
     <nz-modal [nzVisible]="!!newSolution()" [nzTitle]="'CK.Configurator.Editor.Structure.NewSolutionTitle' | translate"
-              nzWidth="700px" (nzOnCancel)="newSolution.set( null )" [nzFooter]="newSolutionFooter">
+              nzWidth="760px" (nzOnCancel)="newSolution.set( null )" [nzFooter]="newSolutionFooter">
         <ng-container *nzModalContent>
             @if ( newSolution(); as d ) {
                 <div class="ck-editor-structure">
-                    <span>{{ 'CK.Configurator.Editor.Structure.SolutionFolder' | translate }}</span>
-                    <input nz-input [ngModel]="d.folder" (ngModelChange)="newSolution.set( { folder: $event, domain: d.domain, globalDomainPrefix: d.globalDomainPrefix } )" />
+                    <nz-radio-group [ngModel]="d.mode" (ngModelChange)="updateNewSolution( { mode: $event } )">
+                        <label nz-radio-button nzValue="ckli" [nzDisabled]="!ckliStacks() || !!ckliStacks()?.problem || !ckliStacks()?.stacks?.length">
+                            {{ 'CK.Configurator.Editor.Structure.InCKliStack' | translate }}</label>
+                        <label nz-radio-button nzValue="folder">{{ 'CK.Configurator.Editor.Structure.IndependentFolder' | translate }}</label>
+                    </nz-radio-group>
+                    @if ( ckliStacks()?.problem; as problem ) {
+                        <span class="sub">{{ 'CK.Configurator.Editor.Structure.NoCKli' | translate: { problem } }}</span>
+                    } @else if ( ckliLoading() && !ckliStacks() ) {
+                        <span class="sub">{{ 'CK.Configurator.Editor.Structure.ReadingStacks' | translate }}</span>
+                    }
+                    @if ( d.mode === 'ckli' ) {
+                        <span>{{ 'CK.Configurator.Editor.Structure.Stack' | translate }}</span>
+                        <nz-select [ngModel]="d.stackPath" (ngModelChange)="selectStackAsync( $event )" [nzDisabled]="ckliLoading()">
+                            @for ( s of ckliStacks()?.stacks ?? []; track s.path ) {
+                                <nz-option [nzValue]="s.path" [nzLabel]="s.path + '  (' + s.url + ')'" />
+                            }
+                        </nz-select>
+                        @if ( ckliWorld(); as w ) {
+                            @if ( w.problem ) {
+                                <nz-alert nzType="error" [nzMessage]="w.problem" />
+                            } @else {
+                                <span>{{ 'CK.Configurator.Editor.Structure.WorldFolder' | translate: { world: w.world } }}</span>
+                                <input nz-input [ngModel]="d.worldFolder" (ngModelChange)="updateNewSolution( { worldFolder: $event } )"
+                                       [placeholder]="'CK.Configurator.Editor.Structure.StackFolder' | translate" list="ck-editor-world-folders" />
+                                <datalist id="ck-editor-world-folders">
+                                    @for ( f of w.folders; track f ) {
+                                        @if ( f ) {
+                                            <option [value]="f"></option>
+                                        }
+                                    }
+                                </datalist>
+                                <span>{{ 'CK.Configurator.Editor.Structure.RepositoryUrl' | translate }}</span>
+                                <input nz-input [ngModel]="d.repositoryUrl" (ngModelChange)="updateNewSolution( { repositoryUrl: $event, confirmed: false } )" />
+                                @if ( ckliClash(); as clash ) {
+                                    <nz-alert nzType="error" [nzMessage]="'CK.Configurator.Editor.Structure.RepositoryClash' | translate: { name: clash, world: w.world }" />
+                                } @else if ( ckliName() ) {
+                                    <span class="sub">{{ 'CK.Configurator.Editor.Structure.RepositoryFolder' | translate: { folder: (d.worldFolder.trim() ? d.worldFolder.trim() + '/' : '') + ckliName() } }}</span>
+                                }
+                            }
+                        } @else if ( ckliLoading() ) {
+                            <span class="sub">{{ 'CK.Configurator.Editor.Structure.ReadingWorld' | translate }}</span>
+                        }
+                    } @else {
+                        <span>{{ 'CK.Configurator.Editor.Structure.SolutionFolder' | translate }}</span>
+                        <input nz-input [ngModel]="d.folder" (ngModelChange)="updateNewSolution( { folder: $event } )" />
+                    }
                     <span>{{ 'CK.Configurator.Editor.Structure.Domain' | translate }}</span>
-                    <input nz-input [ngModel]="d.domain" (ngModelChange)="newSolution.set( { folder: d.folder, domain: $event, globalDomainPrefix: d.globalDomainPrefix } )" />
+                    <input nz-input [ngModel]="d.domain" (ngModelChange)="updateNewSolution( { domain: $event } )" />
                     <span>{{ 'CK.Configurator.Editor.Structure.GlobalDomainPrefix' | translate }}</span>
                     <input nz-input [ngModel]="d.globalDomainPrefix" [placeholder]="d.domain"
-                           (ngModelChange)="newSolution.set( { folder: d.folder, domain: d.domain, globalDomainPrefix: $event } )" />
-                    <span class="sub">{{ 'CK.Configurator.Editor.Structure.NewSolutionHelp' | translate }}</span>
+                           (ngModelChange)="updateNewSolution( { globalDomainPrefix: $event } )" />
+                    @if ( d.mode === 'ckli' ) {
+                        <span class="sub">{{ 'CK.Configurator.Editor.Structure.NewCKliSolutionHelp' | translate }}</span>
+                        @if ( ckliWorld(); as w ) {
+                            @if ( !w.problem && ckliName() && !ckliClash() ) {
+                                <label nz-checkbox [ngModel]="d.confirmed" (ngModelChange)="updateNewSolution( { confirmed: $event } )">
+                                    {{ 'CK.Configurator.Editor.Structure.ConfirmRemote' | translate: { url: d.repositoryUrl.trim(), world: w.world } }}</label>
+                            }
+                        }
+                    } @else {
+                        <span class="sub">{{ 'CK.Configurator.Editor.Structure.NewSolutionHelp' | translate }}</span>
+                    }
                     @if ( source.opened(); as o ) {
                         <span>{{ 'CK.Configurator.Editor.Structure.Catalog' | translate: { version: o.version } }}</span>
                     } @else {
@@ -676,8 +731,8 @@
         </ng-container>
         <ng-template #newSolutionFooter>
             <button nz-button (click)="newSolution.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
-            <button nz-button nzType="primary" (click)="createSolutionAsync()"
-                    [disabled]="busy() || !source.opened() || !newSolution()?.folder?.trim() || !newSolution()?.domain?.trim()">{{ 'CK.Configurator.Editor.Create' | translate }}</button>
+            <button nz-button nzType="primary" (click)="createSolutionAsync()" [nzLoading]="busy()"
+                    [disabled]="!canCreateSolution()">{{ 'CK.Configurator.Editor.Create' | translate }}</button>
         </ng-template>
     </nz-modal>
 </div>
