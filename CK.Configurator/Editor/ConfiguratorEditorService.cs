@@ -1191,7 +1191,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         return count;
     }
 
-    // The name of an entry of "Types" or "ExcludedTypes": a string or an object with a "Name".
+    // The name of an entry of "Types" or "ExcludedTypes": a string (an object is a problem).
     static string? ReadEntryName( string json )
     {
         try
@@ -1203,16 +1203,6 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             } );
             var root = doc.RootElement;
             if( root.ValueKind == System.Text.Json.JsonValueKind.String ) return root.GetString()?.Trim();
-            if( root.ValueKind == System.Text.Json.JsonValueKind.Object )
-            {
-                foreach( var p in root.EnumerateObject() )
-                {
-                    if( p.Name.Equals( "Name", StringComparison.OrdinalIgnoreCase ) && p.Value.ValueKind == System.Text.Json.JsonValueKind.String )
-                    {
-                        return p.Value.GetString()?.Trim();
-                    }
-                }
-            }
         }
         catch( System.Text.Json.JsonException )
         {

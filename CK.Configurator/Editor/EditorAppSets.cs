@@ -386,15 +386,34 @@ sealed class EditorAppSets
         return closed.ToList();
     }
 
-    // The entries of "Types" or "ExcludedTypes": a string or an object with a "Name".
+    // The entries of "Types" or "ExcludedTypes": their names (an object is a problem).
     static IEnumerable<string> ReadEntries( ImmutableConfigurationSection app, string key )
     {
         var s = app.TryGetSection( key );
         if( s == null ) yield break;
         foreach( var c in s.GetChildren() )
         {
-            var name = c.Value ?? c["Name"];
-            if( !string.IsNullOrWhiteSpace( name ) ) yield return name.Trim();
+            if( !string.IsNullOrWhiteSpace( c.Value ) ) yield return c.Value.Trim();
+        }
+    }
+
+    // Whether the JSON text of an array has an object item.
+    static bool HasObjectItem( string? json )
+    {
+        if( json == null ) return false;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse( json, new System.Text.Json.JsonDocumentOptions
+            {
+                CommentHandling = System.Text.Json.JsonCommentHandling.Skip,
+                AllowTrailingCommas = true
+            } );
+            return doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Array
+                   && doc.RootElement.EnumerateArray().Any( i => i.ValueKind == System.Text.Json.JsonValueKind.Object );
+        }
+        catch( System.Text.Json.JsonException )
+        {
+            return false;
         }
     }
 
@@ -507,6 +526,11 @@ sealed class EditorAppSets
         {
             problems.Add( new EditorProblemData( appPath, "Info", $"The project of the App '{set.AppName}' is not found: its references are unknown, its set is not computed." ) );
             return;
+        }
+        // An object in the "Types" (the build refuses it): a type is its name, its kind is never configured.
+        if( HasObjectItem( nodes.FirstOrDefault( n => n.Path.Equals( typesPath, _comparison ) )?.Value ) )
+        {
+            problems.Add( new EditorProblemData( typesPath, "Error", "A type is its assembly qualified name. The kind of an external type is declared by an adapter package ([assembly: AddType( typeof( X ), kind )]), not by the configuration." ) );
         }
         // A package in the "Types" (the build refuses it): the packages of an App are the references of its App project.
         foreach( var p in set.WrittenPackages )

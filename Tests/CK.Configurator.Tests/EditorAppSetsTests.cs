@@ -81,7 +81,7 @@ public class EditorAppSetsTests
         set.RedundantHeads.ShouldBe( ["CK.Zone"] );
         EditorNodeData[] nodes =
         [
-            new( $"{_app}:Types", "Types", 3, "Array", "[]", null ),
+            new( $"{_app}:Types", "Types", 3, "Array", """[ "*, CK.Mail", { "Name": "Some.Type, Some.Assembly", "Kind": "IsScoped" } ]""", null ),
             new( $"{_app}:ExcludedTypes", "ExcludedTypes", 3, "Array", "[]", null ),
             Feature( "Mail" ),
             Feature( "Audit", "true" ),
@@ -102,6 +102,8 @@ public class EditorAppSetsTests
         problems.ShouldContain( p => p.Path == types && p.Severity == "Error" && p.Message.Contains( "'*, A.App' is a package" )
                                      && p.Fix == EditorProblemData.RemoveTypesEntryFix && p.FixArgument == "*, A.App" );
         problems.ShouldContain( p => p.Path == types && p.Severity == "Error" && p.Message.Contains( "'*, CK.Ghost' is a package" ) && p.Fix == null );
+        // A kind is never configured: an object in the "Types" is an error.
+        problems.ShouldContain( p => p.Path == types && p.Severity == "Error" && p.Message.Contains( "A type is its assembly qualified name. The kind of an external type is declared by an adapter package" ) );
         // A redundant reference: never silent.
         problems.ShouldContain( p => p.Path == _app && p.Severity == "Info" && p.Message.Contains( "'CK.Zone' of the App project is brought by 'CK.Mail'" )
                                      && p.Fix == EditorProblemData.OptimizeOutFix && p.FixArgument == "CK.Zone" );
@@ -116,7 +118,7 @@ public class EditorAppSetsTests
         problems.ShouldContain( p => p.Path.EndsWith( "Local:Far" ) && p.Severity == "Warning" && p.Message.Contains( "doesn't reference its package 'CK.Far'" )
                                      && p.Fix == EditorProblemData.AddPackageFix && p.FixArgument == "CK.Far" );
         problems.ShouldNotContain( p => p.Path.EndsWith( "R:Far" ) );
-        problems.Count.ShouldBe( 10 );
+        problems.Count.ShouldBe( 11 );
 
         // A deployment doesn't write "Types": only the sections are checked.
         problems.Clear();
@@ -164,7 +166,7 @@ public class EditorAppSetsTests
               "AppContexts": {
                 "Front": {
                   "App": {
-                    "Types": [ "*, CK.Mail", "*, Sample.Shared", { "Name": "CK.Core.IActivityMonitor, CK.ActivityMonitor", "Kind": "IsScoped" } ],
+                    "Types": [ "*, CK.Mail", "*, Sample.Shared", "CK.Core.IActivityMonitor, CK.ActivityMonitor" ],
                     "ExcludedTypes": [ "*, CK.Zone", "Some.Type, Some.Assembly" ]
                   }
                 }
