@@ -117,7 +117,8 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   (`IGetAppPackageImpactQCommand`: its `PackageReference` or nothing, the heads optimized out, the packages that enter
   the set, the opt-out party components that come on, the opt-in configurable types that it makes available to declare,
   the other Apps that already have it, the new problems). The fixes of the set of an App ("Add the
-  package", "Make it a reference", "Optimize out", "Remove from the Types", "Remove the exclusion", "Exclude as well")
+  package", "Make it a reference", "Optimize out", "Remove from the Types", "Remove the exclusion", "Exclude as well", and on an AppContext
+  "Synchronize the engines of the Builder")
   are buttons on the problems of the selected property and links in the problems pane. The App panel lists
   the configurable singletons of the set too: they come with their package (no checkbox), configured by their section
   ("its section" selects it) or their defaults.

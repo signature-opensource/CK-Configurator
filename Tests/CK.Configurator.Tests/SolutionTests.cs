@@ -75,10 +75,31 @@ public class SolutionTests
         SolutionFiles.MissingEngines( catalog, [SolutionFiles.AppBuilderPackage], ["CK.Sample.Model", "CK.Other.Model"] )
                      .ShouldBe( ["CK.Other.Engine", "CK.Other.Runtime", "CK.Sample.Engine"] );
         SolutionFiles.MissingEngines( catalog, [SolutionFiles.AppBuilderPackage], ["CK.AppIdentity"] ).ShouldBe( ["CK.AppIdentity.Engine"] );
-        // What the Builder references (and what it brings) is not missing; an engine that is not required stays.
+        // What the Builder references (and what it brings) is not missing.
         SolutionFiles.MissingEngines( catalog, [SolutionFiles.AppBuilderPackage, "CK.Sample.Engine", "CK.Other.Engine"], ["CK.Sample.Model", "CK.Other.Model"] )
                      .ShouldBe( ["CK.Other.Runtime"] );
         SolutionFiles.MissingEngines( catalog, [SolutionFiles.AppBuilderPackage, "CK.Other.Engine"], [] ).ShouldBeEmpty();
+    }
+
+    [Test]
+    public void the_engines_of_a_Builder_follow_the_packages_of_its_Apps()
+    {
+        var catalog = CreateCatalog( TestHelper.TestProjectFolder );
+        SolutionFiles.IsEngine( catalog, "CK.Engine" ).ShouldBeTrue();
+        SolutionFiles.IsEngine( catalog, "CK.AppIdentity" ).ShouldBeFalse();
+        SolutionFiles.IsEngine( catalog, SolutionFiles.AppBuilderPackage ).ShouldBeFalse();
+        // CK.Sample.Engine brings CK.AppIdentity.Engine: the latter goes.
+        var (added, removed) = SolutionFiles.EngineChanges( catalog, [SolutionFiles.AppBuilderPackage, "CK.AppIdentity.Engine", "CK.Sample.Engine"], ["CK.Sample.Model"] );
+        added.ShouldBeEmpty();
+        removed.ShouldBe( ["CK.AppIdentity.Engine"] );
+        // The engines that no App requires go, the missing one comes.
+        (added, removed) = SolutionFiles.EngineChanges( catalog, [SolutionFiles.AppBuilderPackage, "CK.Sample.Engine", "CK.Other.Engine"], ["CK.AppIdentity"] );
+        added.ShouldBe( ["CK.AppIdentity.Engine"] );
+        removed.ShouldBe( ["CK.Other.Engine", "CK.Sample.Engine"] );
+        // What is not an engine of the catalog is never removed.
+        (added, removed) = SolutionFiles.EngineChanges( catalog, [SolutionFiles.AppBuilderPackage, "CK.AppHost", "Not.In.Catalog"], [] );
+        added.ShouldBeEmpty();
+        removed.ShouldBeEmpty();
     }
 
     [Test]
@@ -186,6 +207,18 @@ public class SolutionTests
             SolutionFiles.FindSlnxFolder( File.ReadAllText( Path.Combine( folder, "Shop.slnx" ) ), "Front/Front.Host/Front.Host.csproj" ).ShouldBe( "/Front/" );
             s.Nodes.ShouldContain( n => n.Path == "AppContexts:Front:App" );
 
+            // L10': the engines of the Builder follow the packages of the Apps, in the same edit as the App project.
+            s = await editor.AddAppPackageAsync( TestHelper.Monitor, null, "AppContexts:Front:App", "CK.Other.Model" );
+            s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
+            builderText = File.ReadAllText( builder );
+            builderText.ShouldContain( "<PackageReference Include=\"CK.Other.Runtime\" Version=\"1.0.0\" />" );
+            builderText.ShouldContain( "<PackageReference Include=\"CK.Other.Engine\" Version=\"1.0.0\" />" );
+            s = await editor.RemoveAppPackageAsync( TestHelper.Monitor, null, "AppContexts:Front:App", "CK.Other.Model" );
+            s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
+            builderText = File.ReadAllText( builder );
+            builderText.ShouldNotContain( "CK.Other." );
+            builderText.ShouldContain( "<PackageReference Include=\"CK.AppIdentity.Engine\" Version=\"1.0.0\" />" );
+
             // The structure is written at once: no unsaved edit.
             s = await editor.SetValueAsync( TestHelper.Monitor, null, "AppContexts:Front:App:CompileOption", "\"None\"", createPath: true );
             await Should.ThrowAsync<CKException>( () => editor.AddAppAsync( TestHelper.Monitor, "Front", "Jobs", ["CK.Sample.Model"] ) );
@@ -205,6 +238,8 @@ public class SolutionTests
             builderText = File.ReadAllText( builder );
             builderText.ShouldContain( "<ProjectReference Include=\"..\\Jobs.App\\Jobs.App.csproj\" />" );
             builderText.ShouldContain( "<PackageReference Include=\"CK.Sample.Engine\" Version=\"1.0.0\" />" );
+            // CK.Sample.Engine brings CK.AppIdentity.Engine: the smallest set.
+            builderText.ShouldNotContain( "CK.AppIdentity.Engine" );
             File.Exists( Path.Combine( folder, "Front", "Jobs.Host", "Jobs.Host.csproj" ) ).ShouldBeTrue();
             SolutionFiles.FindSlnxFolder( File.ReadAllText( Path.Combine( folder, "Shop.slnx" ) ), "Front/Jobs.App/Jobs.App.csproj" ).ShouldBe( "/Front/" );
             await Should.ThrowAsync<CKException>( () => editor.AddAppAsync( TestHelper.Monitor, "Front", "Jobs", ["CK.AppIdentity"] ) );
@@ -216,6 +251,22 @@ public class SolutionTests
             Directory.Exists( Path.Combine( folder, "Front", "Jobs.App" ) ).ShouldBeFalse();
             Directory.Exists( Path.Combine( folder, "Front", "Jobs.Host" ) ).ShouldBeFalse();
             File.ReadAllText( builder ).ShouldNotContain( "Jobs.App" );
+            // The engine that only $Jobs required leaves; CK.AppIdentity.Engine comes back.
+            File.ReadAllText( builder ).ShouldNotContain( "CK.Sample.Engine" );
+            File.ReadAllText( builder ).ShouldContain( "<PackageReference Include=\"CK.AppIdentity.Engine\" Version=\"1.0.0\" />" );
+            s.Problems.ShouldNotContain( p => p.Fix == EditorProblemData.SyncEnginesFix );
+
+            // A Builder edited by hand: a warning on the AppContext, and its fix.
+            File.WriteAllText( builder, ProjectFileEditor.AddPackageReference( File.ReadAllText( builder ), "CK.Other.Engine", "1.0.0" ) );
+            s = await editor.GetStateAsync();
+            Log( s );
+            s.Problems.ShouldContain( p => p.Path == "AppContexts:Front" && p.Severity == "Warning"
+                                           && p.Fix == EditorProblemData.SyncEnginesFix && p.FixArgument == "Front"
+                                           && p.Message.Contains( "not required: 'CK.Other.Engine'" ) );
+            s = await editor.SyncBuilderEnginesAsync( TestHelper.Monitor, null, "Front" );
+            s.Problems.ShouldNotContain( p => p.Fix == EditorProblemData.SyncEnginesFix );
+            s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
+            File.ReadAllText( builder ).ShouldNotContain( "CK.Other.Engine" );
             File.ReadAllText( Path.Combine( folder, "Shop.slnx" ) ).ShouldNotContain( "Jobs" );
             ReadJson( folder ).GetProperty( "AppContexts" ).GetProperty( "Front" ).GetProperty( "Apps" ).GetArrayLength().ShouldBe( 1 );
             // The single App of an AppContext is removed with it.

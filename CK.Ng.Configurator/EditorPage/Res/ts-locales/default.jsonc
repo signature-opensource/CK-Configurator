@@ -94,6 +94,7 @@
     "CK.Configurator.Editor.Fix.AddPackage": "Add the package {{arg}}",
     "CK.Configurator.Editor.Fix.MakeReference": "Make {{arg}} a reference of the App project",
     "CK.Configurator.Editor.Fix.OptimizeOut": "Optimize out the PackageReference {{arg}}",
+    "CK.Configurator.Editor.Fix.SyncEngines": "Synchronize the engines of the Builder of {{arg}}",
     "CK.Configurator.Editor.Fix.RemoveTypesEntry": "Remove {{arg}} from the \"Types\"",
     "CK.Configurator.Editor.Fix.RemoveExclusion": "Remove the exclusion {{arg}}",
     "CK.Configurator.Editor.Fix.Exclude": "Exclude {{arg}} as well",

@@ -455,9 +455,7 @@ static class SolutionFiles
 
     /// <summary>
     /// Gets the required engines that a Builder doesn't have (directly or brought by its references, CK.AppBuilder or the
-    /// App projects): only the ones that no other missing engine brings. An engine is never removed: one that is not
-    /// required anymore stays (it finds nothing to do), and a profile that predates a <c>[RequiredEngine]</c> would
-    /// remove an engine that is needed.
+    /// App projects): only the ones that no other missing engine brings.
     /// </summary>
     /// <param name="catalog">The catalog.</param>
     /// <param name="builderReferences">The <c>PackageReference</c>s of the Builder.</param>
@@ -480,5 +478,39 @@ static class SolutionFiles
                       .Order( StringComparer.OrdinalIgnoreCase )
                       .ToList();
     }
+
+    /// <summary>
+    /// Gets what synchronizes the engines of a Builder with the packages of its Apps (L10'): its engines become the
+    /// smallest set of the required ones (<see cref="MissingEngines"/> from its other references). An engine is a package
+    /// of the catalog with an engine assembly: the other references (CK.AppBuilder, a package outside the catalog) are
+    /// never removed. The packages come from one profile: an engine that no Model requires anymore is not needed.
+    /// </summary>
+    /// <param name="catalog">The catalog.</param>
+    /// <param name="builderReferences">The <c>PackageReference</c>s of the Builder.</param>
+    /// <param name="appPackages">The packages of the Apps of the AppContext (the closure of their references).</param>
+    /// <returns>The engines to add and the ones to remove, ordered by name.</returns>
+    public static (IReadOnlyList<string> Added, IReadOnlyList<string> Removed) EngineChanges( Catalog.Catalog catalog,
+                                                                                            IReadOnlyCollection<string> builderReferences,
+                                                                                            IEnumerable<string> appPackages )
+    {
+        var engines = builderReferences.Where( r => IsEngine( catalog, r ) ).ToList();
+        var others = builderReferences.Where( r => !IsEngine( catalog, r ) ).ToList();
+        var target = MissingEngines( catalog, others, appPackages );
+        var added = target.Where( e => !engines.Contains( e, StringComparer.OrdinalIgnoreCase ) ).ToList();
+        var removed = engines.Where( e => !target.Contains( e, StringComparer.OrdinalIgnoreCase ) )
+                             .Order( StringComparer.OrdinalIgnoreCase )
+                             .ToList();
+        return (added, removed);
+    }
+
+    /// <summary>
+    /// Gets whether a package is an engine: a package of the catalog with an engine assembly.
+    /// </summary>
+    /// <param name="catalog">The catalog.</param>
+    /// <param name="packageId">The package identifier.</param>
+    /// <returns>True for an engine.</returns>
+    public static bool IsEngine( Catalog.Catalog catalog, string packageId )
+        => catalog.Packages.Any( p => p.PackageId.Equals( packageId, StringComparison.OrdinalIgnoreCase )
+                                      && p.Assemblies.Any( a => a.Role == Catalog.AssemblyRole.Engine ) );
     #endregion
 }

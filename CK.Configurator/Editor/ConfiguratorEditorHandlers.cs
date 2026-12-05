@@ -371,6 +371,13 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
         => ToState( pocos, await editor.RemoveAppPackageAsync( monitor, command.Deployment, command.AppPath, command.PackageId, command.Bringers ).ConfigureAwait( false ) );
 
     /// <summary>
+    /// Synchronizes the engines of the Builder of an AppContext.
+    /// </summary>
+    [CommandHandler]
+    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, ISyncBuilderEnginesCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => ToState( pocos, await editor.SyncBuilderEnginesAsync( monitor, command.Deployment, command.AppContext ).ConfigureAwait( false ) );
+
+    /// <summary>
     /// Adds a single type to the "Types" of an App.
     /// </summary>
     [CommandHandler]

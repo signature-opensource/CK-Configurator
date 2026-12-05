@@ -275,6 +275,19 @@ public interface IRemoveAppPackageCommand : ICommand<IEditorState>, ICommandEdit
 }
 
 /// <summary>
+/// Synchronizes the engines of the Builder of an AppContext with the packages of its Apps: the smallest set of the
+/// engines that their Models require (<c>[RequiredEngine]</c>), the missing ones added, the others removed. One edit of
+/// the Builder project. The fix "SyncEngines".
+/// </summary>
+public interface ISyncBuilderEnginesCommand : ICommand<IEditorState>, ICommandEditorView
+{
+    /// <summary>
+    /// Gets or sets the name of the AppContext.
+    /// </summary>
+    string AppContext { get; set; }
+}
+
+/// <summary>
 /// Adds a single type to the <c>"Types"</c> of an App: its assembly qualified name only (a package is added with
 /// <see cref="IAddAppPackageCommand"/>; the kind of an external type is declared by an adapter package).
 /// </summary>
@@ -1098,7 +1111,8 @@ public interface IEditorProblem : IPoco
     /// "AddPackage" and "MakeReference" (<see cref="IAddAppPackageCommand"/>, the argument is the package identifier),
     /// "OptimizeOut" (<see cref="IRemoveAppPackageCommand"/>, the redundant head), "RemoveTypesEntry"
     /// (<see cref="IRemoveAppTypeCommand"/>, the entry), "RemoveExclusion" (<see cref="IIncludeAgainCommand"/>, the
-    /// entry), "Exclude" (<see cref="IExcludeAppPackageCommand"/>, the type).
+    /// entry), "Exclude" (<see cref="IExcludeAppPackageCommand"/>, the type). "SyncEngines" (on an AppContext): its
+    /// Builder's engines are synchronized (<see cref="ISyncBuilderEnginesCommand"/>, the argument is the AppContext).
     /// "MakeSecret" (central view): a secret written as a plain value becomes a handle whose development default is the
     /// value (<see cref="IMakeSecretCommand"/> with <see cref="IMakeSecretCommand.KeepAsDevDefault"/>), the argument is the
     /// proposed name of the secret.

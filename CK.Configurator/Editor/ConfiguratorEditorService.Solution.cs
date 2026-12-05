@@ -288,7 +288,7 @@ public sealed partial class ConfiguratorEditorService
             var builderText = ProjectFileEditor.AddProjectReference( File.ReadAllText( builderFile ),
                                                                      SolutionFiles.RelativeProjectPath( Path.GetDirectoryName( builderFile )!, appFile ) );
             var appPackages = AppContextReferences( appContext.Name ).Concat( References( catalog, references.Select( r => r.Id ) ) );
-            builderText = AddEngines( monitor, catalog, builderText, appPackages );
+            builderText = SyncEngines( monitor, catalog, builderText, appPackages );
             WriteApp( monitor, catalog, app, builderFile, references );
             File.WriteAllText( builderFile, builderText );
             AddToSolution( monitor, null, [appFile, hostFile], builderFile );
@@ -299,7 +299,8 @@ public sealed partial class ConfiguratorEditorService
 
     /// <summary>
     /// Removes an App: its entry, its <c>.App</c> and <c>.Host</c> projects (their folders are deleted), their entries in
-    /// the <c>.slnx</c> and the reference of the Builder. The single App of an AppContext is removed with the AppContext.
+    /// the <c>.slnx</c> and the reference of the Builder; the engines that only it required leave the Builder (when the
+    /// catalog is opened). The single App of an AppContext is removed with the AppContext.
     /// A commit point is made first when the repository is dirty (git is the undo).
     /// </summary>
     /// <param name="monitor">The monitor.</param>
@@ -309,7 +310,7 @@ public sealed partial class ConfiguratorEditorService
     {
         return RunAsync( null, () =>
         {
-            CheckStructuralEdit( catalogRequired: false );
+            var catalog = CheckStructuralEdit( catalogRequired: false );
             var central = GetCentral();
             var current = ParseCentral( central.Text );
             var app = current.AllApps.FirstOrDefault( a => a.Name.Equals( appName?.Trim(), _comparison ) )
@@ -327,9 +328,12 @@ public sealed partial class ConfiguratorEditorService
             var builderFile = BuilderFile( appContext );
             if( File.Exists( builderFile ) )
             {
-                var builderText = ProjectFileEditor.RemoveProjectReference( File.ReadAllText( builderFile ),
-                                                                            SolutionFiles.RelativeProjectPath( Path.GetDirectoryName( builderFile )!, appFile ) );
-                if( builderText != null ) File.WriteAllText( builderFile, builderText );
+                var original = File.ReadAllText( builderFile );
+                var builderText = ProjectFileEditor.RemoveProjectReference( original,
+                                                                            SolutionFiles.RelativeProjectPath( Path.GetDirectoryName( builderFile )!, appFile ) )
+                                  ?? original;
+                if( catalog != null ) builderText = SyncEngines( monitor, catalog, builderText, AppContextReferences( appContext.Name, exceptApp: app.Name ) );
+                if( builderText != original ) File.WriteAllText( builderFile, builderText );
             }
             RemoveFromSolution( monitor, [appFile, hostFile] );
             DeleteFolders( monitor, app.AppProjectFolder, app.HostProjectFolder );
@@ -426,11 +430,12 @@ public sealed partial class ConfiguratorEditorService
     static IReadOnlyList<string> References( Catalog.Catalog catalog, IEnumerable<string> packages )
         => EditorAppSets.CloseReferences( packages, EditorAppSets.CatalogDependencies( catalog ) );
 
-    // The references of the Apps of an AppContext (their computed sets).
-    IEnumerable<string> AppContextReferences( string appContext )
+    // The references of the Apps of an AppContext (their computed sets), without the ones of an App.
+    IEnumerable<string> AppContextReferences( string appContext, string? exceptApp = null )
     {
         var prefix = $"{CentralConfiguration.AppContextsKey}:{appContext}:";
-        return _appSets.Current.Where( s => s.AppPath.StartsWith( prefix, _comparison ) ).SelectMany( s => s.References );
+        return _appSets.Current.Where( s => s.AppPath.StartsWith( prefix, _comparison ) && !s.AppName.Equals( exceptApp, _comparison ) )
+                               .SelectMany( s => s.References );
     }
 
     // The version of a package of the profile (CK.AppBuilder is not a package of the catalog).
@@ -453,11 +458,17 @@ public sealed partial class ConfiguratorEditorService
         return result;
     }
 
-    // Adds to a Builder the engines that the packages of its Apps require and that it lacks.
-    static string AddEngines( IActivityMonitor monitor, Catalog.Catalog catalog, string builderText, IEnumerable<string> appPackages )
+    // Synchronizes the engines of a Builder with the packages of its Apps (L10'): the missing ones are added, the ones
+    // that no App requires anymore (or that another required engine brings) are removed.
+    static string SyncEngines( IActivityMonitor monitor, Catalog.Catalog catalog, string builderText, IEnumerable<string> appPackages )
     {
-        var missing = SolutionFiles.MissingEngines( catalog, ProjectFileEditor.GetPackageReferences( builderText ), appPackages );
-        foreach( var (id, version) in Versions( monitor, catalog, missing ) )
+        var (added, removed) = SolutionFiles.EngineChanges( catalog, ProjectFileEditor.GetPackageReferences( builderText ), appPackages );
+        foreach( var e in removed )
+        {
+            builderText = ProjectFileEditor.RemovePackageReference( builderText, e ) ?? builderText;
+            monitor.Info( $"The Builder loses the engine '{e}': the Apps of its AppContext don't require it." );
+        }
+        foreach( var (id, version) in Versions( monitor, catalog, added ) )
         {
             builderText = ProjectFileEditor.AddPackageReference( builderText, id, version );
             monitor.Info( $"The Builder gets the engine '{id}'." );

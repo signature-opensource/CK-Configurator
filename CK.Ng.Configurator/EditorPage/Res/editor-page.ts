@@ -15,7 +15,7 @@ import { NzSwitchModule } from 'ng-zorro-antd/switch';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
 import {
-    AddAppCommand, AddAppContextCommand, AddAppPackageCommand, AddAppTypeCommand, GetAppTypeCandidatesQCommand, AddPropertyCommand, CKliStacks, CKliWorld, CreateCKliSolutionCommand, CreateSolutionCommand,
+    AddAppCommand, AddAppContextCommand, AddAppPackageCommand, AddAppTypeCommand, SyncBuilderEnginesCommand, GetAppTypeCandidatesQCommand, AddPropertyCommand, CKliStacks, CKliWorld, CreateCKliSolutionCommand, CreateSolutionCommand,
     GetCKliStacksQCommand, GetCKliWorldQCommand, RemoveAppCommand, RemoveAppContextCommand, AppPackageCandidate, AppPackageImpact, CatalogSource,
     CatalogSourcePicker, CheckSolutionCommand, CloseSolutionCommand, ConfigurableTypeInfo, CreateDeploymentCommand, EditorApp,
     EditorBroughtPackage, EditorDocument, EditorNode, EditorProblem, EditorState, ExcludeAppPackageCommand, ExclusionImpact, GetExclusionImpactQCommand, GetAppPackageCandidatesQCommand,
@@ -199,7 +199,7 @@ function isOnValue( n: EditorNode ): boolean {
 }
 
 /** The fixes of the problems of the set of an App: applied by the App package commands (the path of the problem designates the App). */
-const appFixes = ['AddPackage', 'MakeReference', 'OptimizeOut', 'RemoveTypesEntry', 'RemoveExclusion', 'Exclude'];
+const appFixes = ['AddPackage', 'MakeReference', 'OptimizeOut', 'RemoveTypesEntry', 'RemoveExclusion', 'Exclude', 'SyncEngines'];
 
 /** The polling of the state while the builders check the configuration. */
 const checkPollingMs = 2000;
@@ -1127,6 +1127,13 @@ export class EditorPage {
         return this.runAsync( c );
     }
 
+    /** Synchronizes the engines of the Builder of an AppContext with the packages of its Apps (the fix "SyncEngines"). */
+    syncEnginesAsync( appContext: string ): Promise<void> {
+        const c = new SyncBuilderEnginesCommand();
+        c.appContext = appContext;
+        return this.runAsync( c );
+    }
+
     /** Removes an entry of the "Types" of an App. */
     removeTypeAsync( appPath: string, entry: string ): Promise<void> {
         const c = new RemoveAppTypeCommand();
@@ -1371,6 +1378,7 @@ export class EditorPage {
             case 'RemoveTypesEntry': return this.removeTypeAsync( p.path, arg );
             case 'RemoveExclusion': return this.includeAgainAsync( p.path, arg );
             case 'Exclude': return this.excludeAsync( p.path, arg );
+            case 'SyncEngines': return this.syncEnginesAsync( arg );
         }
         return Promise.resolve();
     }

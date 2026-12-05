@@ -794,10 +794,10 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                                     return true;
                                 } );
             var (project, projectText) = EnsurePackageReference( set, package, catalog );
-            // The Builder gets the engines that the package requires (P6).
+            // The engines of the Builder follow the packages of the Apps (P6, L10').
             var (builder, builderText) = projectText == null
                                             ? (null, null)
-                                            : AddBuilderEngines( monitor, set, catalog, set.References.Append( package.PackageId ) );
+                                            : SyncBuilderEngines( monitor, set, catalog, set.References.Append( package.PackageId ) );
             if( !Commit( central, centralText, project, projectText, builder, builderText ) )
             {
                 monitor.Info( $"The App '{set.AppName}' already has the package '{package.PackageId}'." );
@@ -811,6 +811,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// (<see cref="GetAppPackageImpactAsync"/> tells it before). A redundant head (another head brings it) is optimized
     /// out: the set is the same. With <paramref name="bringers"/>, the package is a brought one and the heads that bring
     /// it are removed (Q3, "Remove what brings it"): they must all be package heads (a local project is not removed).
+    /// The engines that the Apps of the AppContext don't require anymore leave its Builder (L10'), in the same edit.
     /// </summary>
     /// <param name="monitor">The monitor.</param>
     /// <param name="view">The view of the returned state.</param>
@@ -824,7 +825,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     {
         return RunAsync( view, () =>
         {
-            var (set, _) = GetAppSet( path );
+            var (set, catalog) = GetAppSet( path );
             var heads = RemovedHeads( set, packageId, bringers );
             var project = GetProjectDocument( set.ProjectFile! );
             var projectText = project.Text;
@@ -833,10 +834,17 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                 projectText = ProjectFileEditor.RemovePackageReference( projectText, head )
                               ?? Throw.CKException<string>( $"The project '{project.FilePath}' has no PackageReference '{head}'." );
             }
-            Commit( GetCentral(), GetCentral().Text, project, projectText );
+            var (builder, builderText) = SyncBuilderEngines( monitor, set, catalog, RemainingReferences( set, heads ) );
+            Commit( GetCentral(), GetCentral().Text, project, projectText, builder, builderText );
             return view;
         } );
     }
+
+    // The references of an App without heads: its other heads and what its local heads bring.
+    static IEnumerable<string> RemainingReferences( EditorAppSet set, IReadOnlyList<string> removedHeads )
+        => set.Heads.Where( h => !removedHeads.Contains( h, StringComparer.OrdinalIgnoreCase ) )
+                    .Concat( set.BroughtBy.Where( kv => kv.Value.Any( b => set.LocalHeads.Contains( b, StringComparer.OrdinalIgnoreCase ) ) )
+                                          .Select( kv => kv.Key ) );
 
     // The heads that a removal takes out: the head itself, or (bringers) every head that brings the package.
     internal static IReadOnlyList<string> RemovedHeads( EditorAppSet set, string packageId, bool bringers )
@@ -1194,13 +1202,9 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             if( removal )
             {
                 removedHeads = RemovedHeads( set, id, bringers );
-                // The other heads and what the local heads bring.
-                var remaining = set.Heads.Where( h => !removedHeads.Contains( h, StringComparer.OrdinalIgnoreCase ) )
-                                         .Concat( set.BroughtBy.Where( kv => kv.Value.Any( b => set.LocalHeads.Contains( b, StringComparer.OrdinalIgnoreCase ) ) )
-                                                               .Select( kv => kv.Key ) );
                 request = new Catalog.AppSetRequest
                 {
-                    References = EditorAppSets.CloseReferences( remaining, dependencies ),
+                    References = EditorAppSets.CloseReferences( RemainingReferences( set, removedHeads ), dependencies ),
                     ExcludedPackages = set.ExcludedPackages,
                     ExcludedTypes = set.ExcludedTypes
                 };
@@ -1319,9 +1323,9 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         return d;
     }
 
-    // The Builder of the AppContext of an App with the engines that the references of its Apps require and that it lacks
-    // ((null, null) when it has them, or when it is not found).
-    (Document? Builder, string? Text) AddBuilderEngines( IActivityMonitor monitor, EditorAppSet set, Catalog.Catalog catalog, IEnumerable<string> appReferences )
+    // The Builder of the AppContext of an App with its engines synchronized with the references of its Apps, the ones of
+    // this App being given (L10'): (null, null) when they don't change, or when the Builder is not found.
+    (Document? Builder, string? Text) SyncBuilderEngines( IActivityMonitor monitor, EditorAppSet set, Catalog.Catalog catalog, IEnumerable<string> appReferences )
     {
         var appContext = set.AppPath.Split( ':' )[1];
         var builderFile = TryParseCentral( GetCentral().Text, out _ )?.AppContexts
@@ -1330,9 +1334,69 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                             : null;
         if( builderFile == null || !File.Exists( builderFile ) ) return (null, null);
         var builder = GetProjectDocument( builderFile );
-        var others = AppContextReferences( appContext ).Except( set.References, StringComparer.OrdinalIgnoreCase );
-        var text = AddEngines( monitor, catalog, builder.Text, others.Concat( References( catalog, appReferences ) ) );
+        var others = AppContextReferences( appContext, exceptApp: set.AppName );
+        var text = SyncEngines( monitor, catalog, builder.Text, others.Concat( References( catalog, appReferences ) ) );
         return text == builder.Text ? (null, null) : (builder, text);
+    }
+
+    /// <summary>
+    /// Synchronizes the engines of the Builder of an AppContext with the packages of its Apps (L10', the fix
+    /// <see cref="EditorProblemData.SyncEnginesFix"/>): one edit of the Builder project.
+    /// </summary>
+    /// <param name="monitor">The monitor.</param>
+    /// <param name="view">The view of the returned state.</param>
+    /// <param name="appContextName">The name of the AppContext.</param>
+    /// <returns>The state.</returns>
+    public Task<EditorSnapshot> SyncBuilderEnginesAsync( IActivityMonitor monitor, string? view, string appContextName )
+    {
+        return RunAsync( view, () =>
+        {
+            CheckOpened();
+            var catalog = GetCatalog( EditorTree.Parse( GetCentral().Text ) ).Catalog
+                          ?? Throw.CKException<Catalog.Catalog>( "The catalog of the solution is not opened: the engines are the ones of its profile." );
+            var appContext = ParseCentral( GetCentral().Text ).AppContexts.FirstOrDefault( c => c.Name.Equals( appContextName?.Trim(), _comparison ) )
+                             ?? Throw.CKException<CentralAppContext>( $"The AppContext '{appContextName}' doesn't exist." );
+            var builderFile = BuilderFile( appContext );
+            if( !File.Exists( builderFile ) ) Throw.CKException( $"The Builder '{builderFile}' of the AppContext '{appContext.Name}' doesn't exist." );
+            var builder = GetProjectDocument( builderFile );
+            var text = SyncEngines( monitor, catalog, builder.Text, AppContextReferences( appContext.Name ) );
+            if( !Commit( GetCentral(), GetCentral().Text, null, null, builder, text ) )
+            {
+                monitor.Info( $"The engines of the Builder of the AppContext '{appContext.Name}' are the required ones." );
+            }
+            return view;
+        } );
+    }
+
+    // L10': a Builder whose engines are not the ones that the Apps of its AppContext require (a hand edit, another
+    // profile) is a warning on the AppContext, with the fix SyncEngines. An AppContext with an App whose project is not
+    // found is skipped (its references are unknown).
+    void CheckBuilderEngines( Catalog.Catalog catalog, IReadOnlyList<EditorNodeData> nodes, List<EditorProblemData> problems )
+    {
+        var central = TryParseCentral( GetCentral().Text, out _ );
+        if( central == null ) return;
+        foreach( var c in central.AppContexts )
+        {
+            var prefix = $"{CentralConfiguration.AppContextsKey}:{c.Name}:";
+            var sets = _appSets.Current.Where( s => s.AppPath.StartsWith( prefix, _comparison ) ).ToList();
+            if( sets.Count == 0 || sets.Any( s => s.ProjectFile == null ) ) continue;
+            var builderFile = Path.GetFullPath( BuilderFile( c ) );
+            var builderText = _projects.FirstOrDefault( p => p.FilePath.Equals( builderFile, StringComparison.OrdinalIgnoreCase ) )?.Text
+                              ?? (File.Exists( builderFile ) ? File.ReadAllText( builderFile ) : null);
+            if( builderText == null ) continue;
+            var (added, removed) = SolutionFiles.EngineChanges( catalog, ProjectFileEditor.GetPackageReferences( builderText ), AppContextReferences( c.Name ) );
+            // An engine that is not a package of the profile can't be added (an upstream World).
+            added = added.Where( e => catalog.Source.Profile.ProducedPackages.ContainsKey( e ) ).ToList();
+            if( added.Count == 0 && removed.Count == 0 ) continue;
+            var what = new List<string>();
+            if( added.Count > 0 ) what.Add( $"missing: {EditorAppSets.Names( added )}" );
+            if( removed.Count > 0 ) what.Add( $"not required: {EditorAppSets.Names( removed )}" );
+            var path = $"{CentralConfiguration.AppContextsKey}:{c.Name}";
+            path = nodes.FirstOrDefault( n => n.Path.Equals( path, _comparison ) )?.Path ?? path;
+            problems.Add( new EditorProblemData( path, "Warning",
+                                                 $"The engines of the Builder '{Path.GetFileName( builderFile )}' are not the ones that the Apps of the AppContext '{c.Name}' require ({string.Join( "; ", what )}): synchronize them.",
+                                                 Fix: EditorProblemData.SyncEnginesFix, FixArgument: c.Name ) );
+        }
     }
 
     // Applies the new texts of the central configuration and of an App project (and of the Builder): one entry of the
@@ -1691,6 +1755,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                 (nodes, var p) = ConfigurationChecker.Check( nodes, catalog );
                 problems.AddRange( p );
                 EditorAppSets.Check( _appSets.Current, nodes, catalog, isCentral: true, problems );
+                CheckBuilderEngines( catalog, nodes, problems );
             }
         }
         else
@@ -2029,6 +2094,12 @@ public sealed record EditorProblemData( string Path, string Severity, string Mes
     /// same (<see cref="ConfiguratorEditorService.RemoveAppPackageAsync"/>, the package is the <see cref="FixArgument"/>).
     /// </summary>
     public const string OptimizeOutFix = "OptimizeOut";
+
+    /// <summary>
+    /// The fix of a Builder whose engines are not the ones that the Apps of its AppContext require: they are synchronized
+    /// (<see cref="ConfiguratorEditorService.SyncBuilderEnginesAsync"/>, the AppContext is the <see cref="FixArgument"/>).
+    /// </summary>
+    public const string SyncEnginesFix = "SyncEngines";
 
     /// <summary>
     /// The fix of an entry of the <c>"Types"</c> of an App (the <see cref="FixArgument"/>): it is removed.

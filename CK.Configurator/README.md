@@ -143,9 +143,14 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
     the `.App` and `.Host` projects of each App.
   - `AddAppAsync` adds an App to an AppContext (a single `"App"` becomes `"Apps"`). Its App project references the
     packages of the dialog; its Host is an `Exe` that runs `CKomposableAppHost.Run( args )`, references the App and
-    the Builder, and has a `launchSettings.json` in `Development`. The Builder references the App project and gets
-    the engines it now requires. Adding a package to an App does the same: an engine is only ever added (an old
-    profile doesn't declare all of them), never removed with its App or package.
+    the Builder, and has a `launchSettings.json` in `Development`. The Builder references the App project.
+  - **The engines of a Builder follow the packages of its Apps** (`SolutionFiles.EngineChanges`): they are the smallest
+    set of the engines that their Models require (`[RequiredEngine]`, and the engines that these engines require),
+    the missing ones added, the others removed (the packages come from one profile: an engine that no Model requires
+    is not needed). Only the engines of the catalog are touched: CK.AppBuilder and the other references stay. Adding
+    an App or a package, removing an App, a head or what brings a package synchronize them, in the same edit. A
+    Builder whose engines differ (edited by hand, another profile) is a warning on its AppContext, with the fix
+    "SyncEngines" (`SyncBuilderEnginesAsync`).
   - `RemoveAppAsync` (not the only App of its AppContext) and `RemoveAppContextAsync` (with its entries in the
     deployments) delete the projects, the `.slnx` entries and the references. They need a git repository and commit
     the changes first when there are any, so that a removal can be undone with git. In a repository of a CKli World (in

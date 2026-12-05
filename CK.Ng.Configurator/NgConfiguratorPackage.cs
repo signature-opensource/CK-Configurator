@@ -45,6 +45,7 @@ namespace CK.Ng.Configurator;
 [RegisterTypeScriptType( typeof( IRemoveAppPackageCommand ) )]
 [RegisterTypeScriptType( typeof( IRemoveAppTypeCommand ) )]
 [RegisterTypeScriptType( typeof( IAddAppTypeCommand ) )]
+[RegisterTypeScriptType( typeof( ISyncBuilderEnginesCommand ) )]
 [RegisterTypeScriptType( typeof( IGetAppTypeCandidatesQCommand ) )]
 [RegisterTypeScriptType( typeof( IExcludeAppPackageCommand ) )]
 [RegisterTypeScriptType( typeof( IGetExclusionImpactQCommand ) )]
