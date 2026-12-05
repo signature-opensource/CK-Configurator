@@ -137,11 +137,19 @@ export interface NewSolutionDialog {
     readonly confirmed: boolean;
 }
 
-/** The name of a repository: the last part of its URL (without ".git"). */
+/**
+ * The name of a repository: the last part of its URL (without ".git"), empty when the URL is invalid or names an owner
+ * only ("https://github.com/Owner/"): the owner, then the name.
+ */
 export function repositoryName( url: string ): string {
-    const parts = url.trim().replace( /\/+$/, '' ).split( '/' );
-    const last = parts[parts.length - 1] ?? '';
-    return last.toLowerCase().endsWith( '.git' ) ? last.slice( 0, -4 ) : last;
+    try {
+        const parts = new URL( url.trim() ).pathname.split( '/' ).filter( p => p.length > 0 );
+        if( parts.length < 2 ) return '';
+        const last = decodeURIComponent( parts[parts.length - 1] );
+        return last.toLowerCase().endsWith( '.git' ) ? last.slice( 0, -4 ) : last;
+    } catch {
+        return '';
+    }
 }
 
 /** The "Add an AppContext" (its first App is "$Name") or "Add an App" dialog: the name and the packages of the App. */

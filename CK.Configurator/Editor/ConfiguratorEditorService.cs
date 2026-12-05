@@ -1384,16 +1384,23 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             var builderText = _projects.FirstOrDefault( p => p.FilePath.Equals( builderFile, StringComparison.OrdinalIgnoreCase ) )?.Text
                               ?? (File.Exists( builderFile ) ? File.ReadAllText( builderFile ) : null);
             if( builderText == null ) continue;
-            var (added, removed) = SolutionFiles.EngineChanges( catalog, ProjectFileEditor.GetPackageReferences( builderText ), AppContextReferences( c.Name ) );
+            var appPackages = AppContextReferences( c.Name ).ToList();
+            var (added, removed) = SolutionFiles.EngineChanges( catalog, ProjectFileEditor.GetPackageReferences( builderText ), appPackages );
             // An engine that is not a package of the profile can't be added (an upstream World).
             added = added.Where( e => catalog.Source.Profile.ProducedPackages.ContainsKey( e ) ).ToList();
             if( added.Count == 0 && removed.Count == 0 ) continue;
+            // A removed engine that the Apps require is redundant (another engine brings it): it can be optimized out,
+            // like a redundant head. Only a missing or an unrequired engine is a warning.
+            var required = SolutionFiles.RequiredEngines( catalog, appPackages );
+            var redundant = removed.Where( required.Contains ).ToList();
+            var unrequired = removed.Where( e => !required.Contains( e ) ).ToList();
             var what = new List<string>();
             if( added.Count > 0 ) what.Add( $"missing: {EditorAppSets.Names( added )}" );
-            if( removed.Count > 0 ) what.Add( $"not required: {EditorAppSets.Names( removed )}" );
+            if( unrequired.Count > 0 ) what.Add( $"not required: {EditorAppSets.Names( unrequired )}" );
+            if( redundant.Count > 0 ) what.Add( $"brought by another engine: {EditorAppSets.Names( redundant )}" );
             var path = $"{CentralConfiguration.AppContextsKey}:{c.Name}";
             path = nodes.FirstOrDefault( n => n.Path.Equals( path, _comparison ) )?.Path ?? path;
-            problems.Add( new EditorProblemData( path, "Warning",
+            problems.Add( new EditorProblemData( path, added.Count > 0 || unrequired.Count > 0 ? "Warning" : "Info",
                                                  $"The engines of the Builder '{Path.GetFileName( builderFile )}' are not the ones that the Apps of the AppContext '{c.Name}' require ({string.Join( "; ", what )}): synchronize them.",
                                                  Fix: EditorProblemData.SyncEnginesFix, FixArgument: c.Name ) );
         }

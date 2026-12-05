@@ -40,6 +40,8 @@
     "CK.Configurator.Editor.Role.PartyFeature": "party feature",
     "CK.Configurator.Editor.Role.PartyFeatureOption": "option",
     "CK.Configurator.Editor.Role.Client": "client",
+    "CK.Configurator.Editor.Role.Remote": "remote",
+    "CK.Configurator.Editor.Role.HostSection": "host section",
     "CK.Configurator.Editor.Role.ClientFeature": "client feature",
     "CK.Configurator.Editor.Role.ClientFeatureOption": "client option",
     "CK.Configurator.Editor.View": "View",

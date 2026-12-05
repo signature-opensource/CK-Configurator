@@ -86,6 +86,8 @@ public class CKliTests
     [TestCase( ".PublicStack", "https://github.com/Owner/Cart", "is hidden" )]
     [TestCase( "Sample/../Core", "https://github.com/Owner/Cart", "Invalid folder" )]
     [TestCase( "Sample", "not an url", "Invalid repository URL" )]
+    [TestCase( "Sample", "https://github.com/Owner/", "has no repository name" )]
+    [TestCase( "Sample", "https://github.com/Owner", "has no repository name" )]
     [TestCase( "Sample", "https://github.com/Owner/Other-Stack", "is the name of a Stack repository" )]
     [TestCase( "Sample", "https://github.com/Owner/Bad%20Name", "Invalid repository name" )]
     public void a_new_repository_that_CKli_would_refuse_is_refused_first( string worldFolder, string url, string message )

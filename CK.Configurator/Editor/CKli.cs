@@ -250,8 +250,10 @@ static class CKli
         {
             Throw.CKException( $"Invalid repository URL '{repositoryUrl}': an absolute URL (\"https://github.com/Owner/Name\")." );
         }
-        name = url.AbsolutePath.TrimEnd( '/' );
-        name = name[(name.LastIndexOf( '/' ) + 1)..];
+        // The owner, then the name: an URL of an owner ("https://github.com/Owner/") names no repository.
+        var parts = url.AbsolutePath.Split( '/', StringSplitOptions.RemoveEmptyEntries );
+        if( parts.Length < 2 ) Throw.CKException( $"The URL '{repositoryUrl!.Trim()}' has no repository name: its last part is the name (\"https://github.com/Owner/Name\")." );
+        name = parts[^1];
         if( name.EndsWith( ".git", StringComparison.OrdinalIgnoreCase ) ) name = name[..^4];
         if( !_repositoryName.IsMatch( name ) ) Throw.CKException( $"Invalid repository name '{name}': letters, digits, '.', '_' and '-'." );
         if( name.EndsWith( "-Stack", StringComparison.OrdinalIgnoreCase ) ) Throw.CKException( $"'{name}' is the name of a Stack repository." );

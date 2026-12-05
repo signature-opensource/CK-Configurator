@@ -240,6 +240,14 @@ public class SolutionTests
             builderText.ShouldContain( "<PackageReference Include=\"CK.Sample.Engine\" Version=\"1.0.0\" />" );
             // CK.Sample.Engine brings CK.AppIdentity.Engine: the smallest set.
             builderText.ShouldNotContain( "CK.AppIdentity.Engine" );
+            // An engine that another engine brings is redundant: an information, not a warning.
+            File.WriteAllText( builder, ProjectFileEditor.AddPackageReference( builderText, "CK.AppIdentity.Engine", "1.0.0" ) );
+            s = await editor.GetStateAsync();
+            s.Problems.ShouldContain( p => p.Path == "AppContexts:Front" && p.Severity == "Info"
+                                           && p.Fix == EditorProblemData.SyncEnginesFix
+                                           && p.Message.Contains( "brought by another engine: 'CK.AppIdentity.Engine'" )
+                                           && !p.Message.Contains( "not required" ) );
+            File.WriteAllText( builder, builderText );
             File.Exists( Path.Combine( folder, "Front", "Jobs.Host", "Jobs.Host.csproj" ) ).ShouldBeTrue();
             SolutionFiles.FindSlnxFolder( File.ReadAllText( Path.Combine( folder, "Shop.slnx" ) ), "Front/Jobs.App/Jobs.App.csproj" ).ShouldBe( "/Front/" );
             await Should.ThrowAsync<CKException>( () => editor.AddAppAsync( TestHelper.Monitor, "Front", "Jobs", ["CK.AppIdentity"] ) );
