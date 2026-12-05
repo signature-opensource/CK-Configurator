@@ -141,8 +141,8 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
   - `AddAppContextAsync` adds an AppContext with its first App (`"$Name"`). Its folder is its name; it holds the
     `.Builder` (CK.AppBuilder, the engines that the packages of the Apps require and that nothing brings already) and
     the `.App` and `.Host` projects of each App.
-  - `AddAppAsync` adds an App to an AppContext (a single `"App"` becomes `"Apps"`). Its App project references the
-    packages of the dialog; its Host is an `Exe` that runs `CKomposableAppHost.Run( args )`, references the App and
+  - `AddAppAsync` adds an App to an AppContext (a single `"App"` becomes the first App of `"Apps"`, keyed by its name).
+    Its App project references the packages of the dialog; its Host is an `Exe` that runs `CKomposableAppHost.Run( args )`, references the App and
     the Builder, and has a `launchSettings.json` in `Development`. The Builder references the App project.
   - **The engines of a Builder follow the packages of its Apps** (`SolutionFiles.EngineChanges`): they are the smallest
     set of the engines that their Models require (`[RequiredEngine]`, and the engines that these engines require),

@@ -209,6 +209,7 @@ public static class ConfigurationChecker
                 foreach( var k in Children( b.Path ) )
                 {
                     if( k.Name.Equals( "App", StringComparison.OrdinalIgnoreCase ) ) CheckApp( k );
+                    else if( k.Name.Equals( "Apps", StringComparison.OrdinalIgnoreCase ) ) CheckApps( k );
                     else if( k.Name.StartsWith( '$' ) || AppContextConfiguration.StructuralKeys.Contains( k.Name ) ) continue;
                     // Another key is a configurable real object, by its name.
                     else if( _catalog.FindRealObject( k.Name )?.Type is { } realObject )
@@ -224,6 +225,29 @@ public static class ConfigurationChecker
                         Warn( k.Path, $"Unknown key '{k.Name}' in the AppContext '{b.Name}': its keys are RootPath, App (or Apps) and its configurable real objects, and '{k.Name}' is not a configurable real object of the catalog (the build refuses it unless a package of the AppContext declares it)." );
                     }
                 }
+            }
+        }
+
+        // The Apps of an AppContext, keyed by their name (the build checks the names).
+        void CheckApps( EditorNodeData apps )
+        {
+            if( apps.Kind != "Object" )
+            {
+                Error( apps.Path, "\"Apps\" must be an object: the Apps keyed by their name (\"Apps\": { \"$Party\": { ... } })." );
+                return;
+            }
+            foreach( var a in Children( apps.Path ) )
+            {
+                if( a.Kind != "Object" )
+                {
+                    Error( a.Path, $"The App '{a.Name}' must be an object." );
+                    continue;
+                }
+                if( Children( a.Path ).FirstOrDefault( k => k.Name.Equals( "Name", StringComparison.OrdinalIgnoreCase ) ) is { } name )
+                {
+                    Error( name.Path, $"An App of \"Apps\" is named by its key ('{a.Name}'): it has no \"Name\"." );
+                }
+                CheckApp( a );
             }
         }
 
@@ -509,10 +533,8 @@ public static class ConfigurationChecker
 
         IEnumerable<AppScopes> GetScopes()
         {
-            foreach( var b in Roles.Where( r => r.Value.Role == "AppContext" ).Select( r => r.Key ) )
+            foreach( var app in Roles.Where( r => r.Value.Role == "App" && r.Key.StartsWith( "AppContexts:", StringComparison.OrdinalIgnoreCase ) ).Select( r => r.Key ) )
             {
-                var app = $"{b}:App";
-                if( !_byPath.TryGetValue( app, out var appNode ) || appNode.Kind != "Object" ) continue;
                 // The local party: "AppIdentity:Local" and the "Defaults" above it (EditorLevels).
                 var party = new Scope( EditorLevels.Of( $"{app}:AppIdentity:Local" ) );
                 // A party declares its own clients (no "Defaults"): the App's "Local" and its twin in "Defaults:App".
@@ -731,7 +753,7 @@ public static class ConfigurationChecker
             }
         }
 
-        // The objects where a "$LOCK" can be (AppContextConfiguration): in an App ("AppContexts:{b}:App", "AppContexts:{b}:Apps",
+        // The objects where a "$LOCK" can be (AppContextConfiguration): in an App ("AppContexts:{b}:App", "AppContexts:{b}:Apps:{a}",
         // "Defaults:App"), in the section of a configurable real object ("AppContexts:{b}:{realObject}") or at the root
         // of an AppContext ("AppContexts:{b}": its patterns then start with the name of a configurable real object).
         static bool IsLockable( string objectPath )

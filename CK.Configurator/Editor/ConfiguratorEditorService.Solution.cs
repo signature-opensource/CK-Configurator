@@ -242,7 +242,8 @@ public sealed partial class ConfiguratorEditorService
     }
 
     /// <summary>
-    /// Adds an App to an AppContext: its entry (an AppContext with a single <c>"App"</c> gets <c>"Apps"</c>), its
+    /// Adds an App to an AppContext: its entry in <c>"Apps"</c>, keyed by its name (the single <c>"App"</c> of an AppContext
+    /// becomes the first one, keyed by its name, without its <c>"Name"</c>), its
     /// <c>.App</c> project (the packages are its <c>PackageReference</c>s) and its <c>.Host</c> project, in the folder of
     /// the Builder in the <c>.slnx</c>; the Builder references the new App project and gets the engines that it lacks.
     /// Then the Builder checks the configuration.
@@ -267,16 +268,23 @@ public sealed partial class ConfiguratorEditorService
             if( current.AllApps.Any( a => a.Name.Equals( appName, _comparison ) ) ) Throw.CKException( $"The App '{appName}' already exists." );
             var references = ResolvePackages( catalog, packages );
             var contextPath = $"{CentralConfiguration.AppContextsKey}:{appContext.Name}";
-            var entry = $$"""{ "Name": {{JsonSerializer.Serialize( appName )}} }""";
             var text = Apply( monitor, central.Text, e =>
             {
-                if( e.Code.FindJsonProperty( $"{contextPath}:Apps", _comparison ) != null ) return e.AddJsonArrayItem( $"{contextPath}:Apps", entry, _comparison );
-                // The single App of the AppContext becomes the first one of its "Apps" (with its default name).
+                if( e.Code.FindJsonProperty( $"{contextPath}:Apps", _comparison ) != null ) return e.AddJsonProperty( $"{contextPath}:Apps", appName, "{}", _comparison );
+                // The single App of the AppContext becomes the first one of its "Apps": its name is its key.
+                if( e.Code.FindJsonProperty( $"{contextPath}:App:Name", _comparison ) != null
+                    && !e.RemoveJsonProperty( $"{contextPath}:App:Name", _comparison ) )
+                {
+                    return false;
+                }
                 var single = e.Code.FindJsonProperty( $"{contextPath}:App", _comparison );
-                var first = single == null ? null : WithName( Rebase( e.Code.GetJsonValueText( single ) ), appContext.Apps[0].Name );
+                var first = single == null ? null : Rebase( e.Code.GetJsonValueText( single ) );
                 if( single != null && !e.RemoveJsonProperty( $"{contextPath}:App", _comparison ) ) return false;
-                var items = first == null ? $"  {entry}" : $"  {Indent( first, "  " )},\n  {entry}";
-                return e.AddJsonProperty( contextPath, "Apps", $"[\n{items}\n]", _comparison );
+                var entry = $"{JsonSerializer.Serialize( appName )}: {{}}";
+                var items = first == null
+                                ? $"  {entry}"
+                                : $"  {JsonSerializer.Serialize( appContext.Apps[0].Name )}: {Indent( first, "  " )},\n  {entry}";
+                return e.AddJsonProperty( contextPath, "Apps", $"{{\n{items}\n}}", _comparison );
             } );
             var app = ParseCentral( text ).AllApps.Single( a => a.Name.Equals( appName, _comparison ) );
             var builderFile = BuilderFile( app.AppContext );
@@ -298,7 +306,7 @@ public sealed partial class ConfiguratorEditorService
     }
 
     /// <summary>
-    /// Removes an App: its entry, its <c>.App</c> and <c>.Host</c> projects (their folders are deleted), their entries in
+    /// Removes an App: its entry (and its entries in the deployments), its <c>.App</c> and <c>.Host</c> projects (their folders are deleted), their entries in
     /// the <c>.slnx</c> and the reference of the Builder; the engines that only it required leave the Builder (when the
     /// catalog is opened). The single App of an AppContext is removed with the AppContext.
     /// A commit point is made first when the repository is dirty (git is the undo).
@@ -317,12 +325,17 @@ public sealed partial class ConfiguratorEditorService
                       ?? Throw.CKException<CentralApp>( $"The App '{appName}' doesn't exist." );
             var appContext = app.AppContext;
             if( appContext.Apps.Count == 1 ) Throw.CKException( $"The App '{app.Name}' is the only App of the AppContext '{appContext.Name}': remove the AppContext." );
-            var contextPath = $"{CentralConfiguration.AppContextsKey}:{appContext.Name}";
-            int index = appContext.Apps.ToList().IndexOf( app );
-            var text = Apply( monitor, central.Text, e => e.RemoveJsonArrayItem( $"{contextPath}:Apps", index, _comparison ) );
+            var path = $"{CentralConfiguration.AppContextsKey}:{appContext.Name}:Apps:{app.Name}";
+            var text = Apply( monitor, central.Text, e => e.RemoveJsonProperty( path, _comparison ) );
             CommitPoint( $"Before removing the App '{app.Name}' (the configurator)." );
             // A running check of the Builders holds files of the projects.
             _check.Stop();
+            // Its entries in the deployments.
+            foreach( var d in _documents.Where( d => d.Name != null && d.Text.Length > 0 ) )
+            {
+                if( EditorTree.Parse( d.Text ).Find( path ) == null ) continue;
+                WriteCentral( monitor, d, Apply( monitor, d.Text, e => e.RemoveJsonProperty( path, _comparison ) ), reload: false );
+            }
             var appFile = ProjectFile( app.AppProjectFolder );
             var hostFile = ProjectFile( app.HostProjectFolder );
             var builderFile = BuilderFile( appContext );
@@ -637,18 +650,6 @@ public sealed partial class ConfiguratorEditorService
             lines[i] = l[n..];
         }
         return string.Join( "\n", lines ).Trim();
-    }
-
-    // An App object with its "Name" first.
-    static string WithName( string json, string name )
-    {
-        var property = $"\"Name\": {JsonSerializer.Serialize( name )}";
-        var inner = json.Trim()[1..^1];
-        if( string.IsNullOrWhiteSpace( inner ) ) return $"{{ {property} }}";
-        if( !inner.Contains( '\n' ) ) return $"{{ {property}, {inner.Trim()} }}";
-        var firstLine = inner.Split( '\n' ).First( l => !string.IsNullOrWhiteSpace( l ) );
-        var indent = firstLine[..(firstLine.Length - firstLine.TrimStart().Length)];
-        return $"{{\n{indent}{property},{inner.TrimEnd( ' ', '\t' )}}}".Replace( $",\n\n", ",\n" );
     }
 
     static string Indent( string text, string indent ) => text.Replace( "\n", "\n" + indent );

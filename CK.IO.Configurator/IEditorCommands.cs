@@ -491,7 +491,7 @@ public interface IAddAppContextCommand : ICommand<IEditorState>
 }
 
 /// <summary>
-/// Adds an App to an AppContext: its entry (an AppContext with a single "App" gets "Apps"), its ".App" project (the
+/// Adds an App to an AppContext: its entry in "Apps", keyed by its name (a single "App" becomes the first one), its ".App" project (the
 /// packages are its PackageReferences) and its ".Host" project, in the folder of the Builder in the ".slnx"; the Builder
 /// references the new App project and gets the engines that it lacks. The files are written at once (the solution must have
 /// no unsaved edit), then the Builder checks the configuration.
@@ -515,7 +515,7 @@ public interface IAddAppCommand : ICommand<IEditorState>
 }
 
 /// <summary>
-/// Removes an App: its entry, its ".App" and ".Host" projects (their folders are deleted), their entries in the ".slnx" and
+/// Removes an App: its entry (and its entries in the deployments), its ".App" and ".Host" projects (their folders are deleted), their entries in the ".slnx" and
 /// the reference of the Builder. The single App of an AppContext is removed with the AppContext. A commit point is made
 /// first when the repository is dirty: git is the undo.
 /// </summary>

@@ -224,17 +224,17 @@ public class SolutionTests
             await Should.ThrowAsync<CKException>( () => editor.AddAppAsync( TestHelper.Monitor, "Front", "Jobs", ["CK.Sample.Model"] ) );
             s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
 
-            // A second App: the single "App" becomes the first of the "Apps" (with its name), the Builder references the
+            // A second App: the single "App" becomes the first of the "Apps" (keyed by its name), the Builder references the
             // new App project and gets the engine that it lacks (CK.Sample.Engine: it has CK.AppIdentity.Engine).
             s = await editor.AddAppAsync( TestHelper.Monitor, "Front", "$Jobs", ["CK.Sample.Model"] );
             Log( s );
             var apps = ReadJson( folder ).GetProperty( "AppContexts" ).GetProperty( "Front" );
             apps.TryGetProperty( "App", out _ ).ShouldBeFalse();
-            var items = apps.GetProperty( "Apps" ).EnumerateArray().ToList();
-            items.Count.ShouldBe( 2 );
-            items[0].GetProperty( "Name" ).GetString().ShouldBe( "$Front" );
-            items[0].GetProperty( "CompileOption" ).GetString().ShouldBe( "None" );
-            items[1].GetProperty( "Name" ).GetString().ShouldBe( "$Jobs" );
+            var items = apps.GetProperty( "Apps" ).EnumerateObject().ToList();
+            items.Select( i => i.Name ).ShouldBe( ["$Front", "$Jobs"] );
+            items[0].Value.TryGetProperty( "Name", out _ ).ShouldBeFalse();
+            items[0].Value.GetProperty( "CompileOption" ).GetString().ShouldBe( "None" );
+            items[1].Value.EnumerateObject().ShouldBeEmpty();
             builderText = File.ReadAllText( builder );
             builderText.ShouldContain( "<ProjectReference Include=\"..\\Jobs.App\\Jobs.App.csproj\" />" );
             builderText.ShouldContain( "<PackageReference Include=\"CK.Sample.Engine\" Version=\"1.0.0\" />" );
@@ -248,6 +248,13 @@ public class SolutionTests
                                            && p.Message.Contains( "brought by another engine: 'CK.AppIdentity.Engine'" )
                                            && !p.Message.Contains( "not required" ) );
             File.WriteAllText( builder, builderText );
+            // An App of "Apps" is a row of the editor (its panel): its "Types" is written in its entry.
+            s = await editor.GetStateAsync();
+            s.Nodes.ShouldContain( n => n.Path == "AppContexts:Front:Apps:$Jobs" && n.Role == "App" );
+            s.Apps.Select( a => a.AppPath ).ShouldBe( ["AppContexts:Front:Apps:$Front", "AppContexts:Front:Apps:$Jobs"], ignoreOrder: true );
+            s = await editor.AddAppTypeAsync( TestHelper.Monitor, null, "AppContexts:Front:Apps:$Jobs", "Some.Type, Some.Assembly" );
+            s.Nodes.Single( n => n.Path == "AppContexts:Front:Apps:$Jobs:Types" ).Value.ShouldBe( """[ "Some.Type, Some.Assembly" ]""" );
+            s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
             File.Exists( Path.Combine( folder, "Front", "Jobs.Host", "Jobs.Host.csproj" ) ).ShouldBeTrue();
             SolutionFiles.FindSlnxFolder( File.ReadAllText( Path.Combine( folder, "Shop.slnx" ) ), "Front/Jobs.App/Jobs.App.csproj" ).ShouldBe( "/Front/" );
             await Should.ThrowAsync<CKException>( () => editor.AddAppAsync( TestHelper.Monitor, "Front", "Jobs", ["CK.AppIdentity"] ) );

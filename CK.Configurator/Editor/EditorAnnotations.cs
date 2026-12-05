@@ -50,13 +50,14 @@ static class EditorAnnotations
     public sealed record Lock( string Level, string Source, string? Container, string? Pattern, bool CanUnlock );
 
     /// <summary>
-    /// Whether a path is the one of an App: "AppContexts:{name}:App" (or "Defaults:App" when <paramref name="withDefaults"/>
-    /// is true). Structural: it doesn't need the catalog.
+    /// Whether a path is the one of an App: "AppContexts:{name}:App", "AppContexts:{name}:Apps:{app}" (or "Defaults:App" when
+    /// <paramref name="withDefaults"/> is true). Structural: it doesn't need the catalog.
     /// </summary>
     public static bool IsAppPath( string path, bool withDefaults )
     {
         var s = path.Split( ':' );
         return (s.Length == 3 && s[0].Equals( "AppContexts", StringComparison.OrdinalIgnoreCase ) && s[2].Equals( "App", StringComparison.OrdinalIgnoreCase ))
+               || (s.Length == 4 && s[0].Equals( "AppContexts", StringComparison.OrdinalIgnoreCase ) && s[2].Equals( "Apps", StringComparison.OrdinalIgnoreCase ))
                || (withDefaults && s.Length == 2 && s[0].Equals( "Defaults", StringComparison.OrdinalIgnoreCase ) && s[1].Equals( "App", StringComparison.OrdinalIgnoreCase ));
     }
 
