@@ -1146,6 +1146,8 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             {
                 var m = models[p.PackageId];
                 if( m.Count == 0 || m.All( kept.Contains ) ) continue;
+                // A local project of the App is its code: a PackageReference of the same name would duplicate it.
+                if( set.LocalProjects.Contains( p.PackageId, StringComparer.OrdinalIgnoreCase ) ) continue;
                 var requirements = p.Dependencies.Where( d => models.TryGetValue( d.PackageId, out var dm ) && dm.Count > 0 ).Select( d => d.PackageId ).ToList();
                 var missing = requirements.Where( r => !models[r].All( kept.Contains ) ).ToList();
                 var types = p.Assemblies.SelectMany( a => a.Types );

@@ -163,14 +163,16 @@
         padding: 2px 4px;
     }
     .ck-editor-selected { background: rgba(24, 144, 255, 0.15); }
-    .ck-editor-impact {
-        flex: 2;
-        overflow-y: auto;
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-        code { margin-right: 4px; }
-    }
+    .ck-editor-impact { flex: 2; }
+}
+
+// The preview of an impact (what an edit adds, what leaves the set): the dialogs of an App, outside the page.
+.ck-editor-impact {
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    code { margin-right: 4px; }
 }
 
 // The modal of a level (a modal: outside the page).

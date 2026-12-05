@@ -404,9 +404,15 @@ public class EditorAppSetsTests
                 <PackageReference Include="CK.AppIdentity.TransportLayer" Version="1.0.0" />
                 <PackageReference Include="CK.AppIdentity.HttpEndpoint" Version="1.0.0" />
               </ItemGroup>
+              <ItemGroup>
+                <ProjectReference Include="..\CK.IO.DynamicConfiguration\CK.IO.DynamicConfiguration.csproj" />
+              </ItemGroup>
             </Project>
             """;
         File.WriteAllText( projectFile, projectText );
+        // A local project named like a package of the catalog: the App has it as local code.
+        Directory.CreateDirectory( Path.Combine( root, "CK.IO.DynamicConfiguration" ) );
+        File.WriteAllText( Path.Combine( root, "CK.IO.DynamicConfiguration", "CK.IO.DynamicConfiguration.csproj" ), """<Project Sdk="Microsoft.NET.Sdk" />""" );
         var editor = new ConfiguratorEditorService( catalogs );
         var s = await editor.OpenAsync( TestHelper.Monitor, root );
         const string app = "AppContexts:Front:App";
@@ -431,6 +437,9 @@ public class EditorAppSetsTests
         // The candidates: the packages out of the set; the impact of one before adding it.
         var candidates = await editor.GetAppPackageCandidatesAsync( app );
         candidates.ShouldNotContain( c => c.PackageId == "CK.AppIdentity.TransportLayer" || c.PackageId == "CK.AppIdentity.HttpEndpoint" );
+        // A local project of the App is not a candidate: its PackageReference would duplicate it.
+        opened.Catalog.Packages.Single( p => p.PackageId == "CK.IO.DynamicConfiguration" ).Assemblies.ShouldContain( a => a.Role == CK.Configurator.Catalog.AssemblyRole.Model );
+        candidates.ShouldNotContain( c => c.PackageId == "CK.IO.DynamicConfiguration" );
         candidates.Single( c => c.PackageId == "CK.AppIdentity.PartyClient" ).IsReferenced.ShouldBeFalse();
         var impact = await editor.GetAppPackageImpactAsync( TestHelper.Monitor, app, "CK.AppIdentity.PartyClient" );
         impact.AddsReference.ShouldBeTrue();

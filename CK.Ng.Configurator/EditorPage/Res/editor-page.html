@@ -682,7 +682,11 @@
                 <ng-container *nzModalContent>
                     <div class="ck-editor-impact">
                         @if ( exclusionImpact(); as i ) {
-                            <span>{{ 'CK.Configurator.Editor.App.Leaving' | translate: { count: i.leaving.length } }}</span>
+                            @if ( i.leaving.length > 0 ) {
+                                <span>{{ 'CK.Configurator.Editor.App.Leaving' | translate: { count: i.leaving.length } }}</span>
+                            } @else {
+                                <span>{{ 'CK.Configurator.Editor.App.NothingLeaves' | translate }}</span>
+                            }
                             @for ( p of i.leaving; track p ) {
                                 <code>{{ p }}</code>
                             }
@@ -732,7 +736,11 @@
                             @if ( i.removedHeads.length > 0 && i.removedHeads.length === removeDialog()?.headCount ) {
                                 <nz-alert nzType="warning" nzShowIcon [nzMessage]="'CK.Configurator.Editor.App.NoPackageLeft' | translate" />
                             }
-                            <span>{{ 'CK.Configurator.Editor.App.Leaving' | translate: { count: i.leavingPackages.length } }}</span>
+                            @if ( i.leavingPackages.length > 0 ) {
+                                <span>{{ 'CK.Configurator.Editor.App.Leaving' | translate: { count: i.leavingPackages.length } }}</span>
+                            } @else {
+                                <span>{{ 'CK.Configurator.Editor.App.NothingLeaves' | translate }}</span>
+                            }
                             @for ( p of i.leavingPackages; track p ) {
                                 <code>{{ p }}</code>
                             }
