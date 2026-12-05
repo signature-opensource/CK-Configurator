@@ -104,6 +104,8 @@
     "CK.Configurator.Editor.App.Redundant": "apporté par {{by}}",
     "CK.Configurator.Editor.App.BroughtBy": "apporté par {{by}}",
     "CK.Configurator.Editor.App.Local": "local",
+    "CK.Configurator.Editor.App.OptIn": "Disponibles pour une déclaration (opt-in) : {{names}}",
+    "CK.Configurator.Editor.App.OtherApps": "Déjà dans l'ensemble de : {{names}}",
     "CK.Configurator.Editor.App.Head": "tête",
     "CK.Configurator.Editor.App.Via": "via {{by}}",
     "CK.Configurator.Editor.App.InPackage": "dans {{package}}",

@@ -350,6 +350,8 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
             p.LeavingPackages.AddRange( i.LeavingPackages );
             p.OptOutComponents.AddRange( i.OptOutComponents );
             p.Problems.AddRange( i.Problems );
+            p.OptInTypes.AddRange( i.OptInTypes );
+            p.OtherApps.AddRange( i.OtherApps );
         } );
     }
 

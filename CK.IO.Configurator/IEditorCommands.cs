@@ -790,6 +790,17 @@ public interface IAppPackageImpact : IPoco
     /// Gets the new problems (a requirement that an exclusion breaks), or why the set is not computed.
     /// </summary>
     IList<string> Problems { get; }
+
+    /// <summary>
+    /// Gets the opt-in configurable types of the new assemblies, available to declare ("Name (Kind)": the features, the
+    /// options, the singletons). Empty for a removal.
+    /// </summary>
+    IList<string> OptInTypes { get; }
+
+    /// <summary>
+    /// Gets the other Apps of the solution whose set already has the package. Empty for a removal.
+    /// </summary>
+    IList<string> OtherApps { get; }
 }
 
 /// <summary>

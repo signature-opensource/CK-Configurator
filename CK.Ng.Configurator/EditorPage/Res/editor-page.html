@@ -575,6 +575,12 @@
                                     @if ( i.optOutComponents.length > 0 ) {
                                         <span>{{ 'CK.Configurator.Editor.App.OptOut' | translate: { names: i.optOutComponents.join( ', ' ) } }}</span>
                                     }
+                                    @if ( i.optInTypes.length > 0 ) {
+                                        <span>{{ 'CK.Configurator.Editor.App.OptIn' | translate: { names: i.optInTypes.join( ', ' ) } }}</span>
+                                    }
+                                    @if ( i.otherApps.length > 0 ) {
+                                        <span>{{ 'CK.Configurator.Editor.App.OtherApps' | translate: { names: i.otherApps.join( ', ' ) } }}</span>
+                                    }
                                     @for ( p of i.problems; track $index ) {
                                         <nz-alert nzType="error" nzShowIcon [nzMessage]="p" />
                                     }

@@ -144,6 +144,22 @@ public class EditorAppSetsTests
     }
 
     [Test]
+    public void the_impact_of_an_addition_tells_what_it_makes_available_and_the_other_Apps_that_have_it()
+    {
+        EditorAppSets.OptInTypes( _catalog, ["CK.Mail", "CK.Zone", "Not.In.Catalog"] ).ShouldBe( ["Mail (PartyFeature)", "Zone (PartyFeature)"] );
+        var a = Set( ["A.App"], heads: ["CK.Mail"], references: ["CK.Mail"] );
+        a.Result = new AppSetResult { Models = ["CK.Mail"], Kept = ["CK.Mail"] };
+        // B is not computed: its references say it.
+        var b = new EditorAppSet( "AppContexts:B:App", "$B", "B.App.csproj", ["B.App"], ["CK.Mail"], [], ["CK.Mail"],
+                                  new Dictionary<string, IReadOnlyList<string>>(), [], [], [] );
+        var c = new EditorAppSet( "AppContexts:C:App", "$C", "C.App.csproj", ["C.App"], ["CK.Audit"], [], ["CK.Audit"],
+                                  new Dictionary<string, IReadOnlyList<string>>(), [], [], [] );
+        var mail = _catalog.Packages.Single( p => p.PackageId == "CK.Mail" );
+        EditorAppSets.OtherAppsWith( [a, b, c], c, mail ).ShouldBe( ["$A", "$B"] );
+        EditorAppSets.OtherAppsWith( [a, b, c], a, mail ).ShouldBe( ["$B"] );
+    }
+
+    [Test]
     public void a_kept_assembly_says_why_it_is_in_the_set()
     {
         // Audit is a head; Mail is a head that Audit brings too; Far is brought by Mail; A.App is the local code.
@@ -370,6 +386,10 @@ public class EditorAppSetsTests
         impact.NewPackages.ShouldContain( "CK.AppIdentity.PartyClient" );
         impact.LeavingPackages.ShouldBeEmpty();
         impact.Problems.ShouldBeEmpty();
+        // Q4: what it makes available to declare; no other App (the solution has one).
+        TestHelper.Monitor.Info( $"Opt-in: {string.Join( ", ", impact.OptInTypes )}." );
+        impact.OptInTypes.ShouldNotContain( t => t.EndsWith( "(ConfigurableRealObject)" ) );
+        impact.OtherApps.ShouldBeEmpty();
 
         // A package that the App doesn't reference: its PackageReference (the heads that it brings would be optimized out).
         s = await editor.AddAppPackageAsync( TestHelper.Monitor, null, app, "CK.AppIdentity.PartyClient" );

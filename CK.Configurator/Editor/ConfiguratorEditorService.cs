@@ -1022,7 +1022,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                 };
             }
             var (result, error) = await EditorAppSets.ComputeAsync( monitor, opened, request ).ConfigureAwait( false );
-            if( result == null ) return new EditorAppPackageImpact( package.PackageId, addsReference, optimizedOut, [], [], [], [error!] );
+            if( result == null ) return new EditorAppPackageImpact( package.PackageId, addsReference, optimizedOut, [], [], [], [error!], [], [] );
             var before = new HashSet<string>( set.Result?.Kept ?? [], StringComparer.OrdinalIgnoreCase );
             var after = new HashSet<string>( result.Kept, StringComparer.OrdinalIgnoreCase );
             var added = result.Kept.Where( k => !before.Contains( k ) ).ToList();
@@ -1038,7 +1038,16 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             var problems = result.BrokenRequirements.Where( b => !known.Contains( $"{b.Type}>{b.Target}" ) )
                                  .Select( b => $"'{b.Type}' requires '{b.Target}' ({b.Relation}) that '{b.ExcludedBy}' excludes." )
                                  .ToList();
-            return new EditorAppPackageImpact( package.PackageId, addsReference, optimizedOut, added, leaving, optOut, problems );
+            // Q4: what the new assemblies make available to declare (the opt-in configurable types: features, options,
+            // singletons; a real object belongs to the AppContext), and the other Apps that already have the package.
+            IReadOnlyList<string> optIn = [];
+            IReadOnlyList<string> otherApps = [];
+            if( !removal )
+            {
+                optIn = EditorAppSets.OptInTypes( catalog, added );
+                otherApps = EditorAppSets.OtherAppsWith( _appSets.Current, set, package );
+            }
+            return new EditorAppPackageImpact( package.PackageId, addsReference, optimizedOut, added, leaving, optOut, problems, optIn, otherApps );
         }
         finally
         {
@@ -1673,13 +1682,20 @@ public sealed record EditorAppCandidate( string PackageId,
 /// <param name="LeavingPackages">The Model assemblies that leave the set of the App (a removed head).</param>
 /// <param name="OptOutComponents">The opt-out party components that come on with the new ones (in every party of the App).</param>
 /// <param name="Problems">The new problems (a requirement that an exclusion breaks), or why the set is not computed.</param>
+/// <param name="OptInTypes">
+/// The opt-in configurable types of the new assemblies, available to declare ("Name (Kind)": the features, the options, the
+/// singletons). Empty for a removal.
+/// </param>
+/// <param name="OtherApps">The other Apps of the solution whose set already has the package. Empty for a removal.</param>
 public sealed record EditorAppPackageImpact( string PackageId,
                                              bool AddsReference,
                                              IReadOnlyList<string> OptimizedOut,
                                              IReadOnlyList<string> NewPackages,
                                              IReadOnlyList<string> LeavingPackages,
                                              IReadOnlyList<string> OptOutComponents,
-                                             IReadOnlyList<string> Problems );
+                                             IReadOnlyList<string> Problems,
+                                             IReadOnlyList<string> OptInTypes,
+                                             IReadOnlyList<string> OtherApps );
 
 /// <summary>
 /// A document of the solution.

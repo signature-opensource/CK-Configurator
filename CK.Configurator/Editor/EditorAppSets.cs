@@ -416,6 +416,45 @@ sealed class EditorAppSets
         return closed.ToList();
     }
 
+    /// <summary>
+    /// Gets the opt-in configurable types of Model assemblies, available to declare ("Name (Kind)": the features, the
+    /// options, the singletons; a configurable real object belongs to the AppContext).
+    /// </summary>
+    /// <param name="catalog">The catalog.</param>
+    /// <param name="assemblies">The assembly names.</param>
+    /// <returns>The types, ordered.</returns>
+    public static IReadOnlyList<string> OptInTypes( Catalog.Catalog catalog, IEnumerable<string> assemblies )
+    {
+        var names = new HashSet<string>( assemblies, StringComparer.OrdinalIgnoreCase );
+        return catalog.Packages.SelectMany( p => p.Assemblies )
+                               .Where( a => names.Contains( a.Name ) )
+                               .SelectMany( a => a.Types )
+                               .Where( t => t.Configurable is { OptOut: false } c && c.Kind != "ConfigurableRealObject" )
+                               .Select( t => $"{t.Configurable!.Name} ({t.Configurable.Kind})" )
+                               .Distinct()
+                               .Order( StringComparer.Ordinal )
+                               .ToList();
+    }
+
+    /// <summary>
+    /// Gets the names of the other Apps whose set has a package: one of its assemblies is kept (its references when the
+    /// set is not computed).
+    /// </summary>
+    /// <param name="sets">The sets of the Apps.</param>
+    /// <param name="set">The set of the App that is not considered.</param>
+    /// <param name="package">The package.</param>
+    /// <returns>The names of the Apps.</returns>
+    public static IReadOnlyList<string> OtherAppsWith( IEnumerable<EditorAppSet> sets, EditorAppSet set, Catalog.PackageAnalysis package )
+    {
+        var assemblies = package.Assemblies.Select( a => a.Name ).ToList();
+        return sets.Where( s => s != set
+                                && (s.Result != null
+                                        ? s.Result.Kept.Any( k => assemblies.Contains( k, StringComparer.OrdinalIgnoreCase ) )
+                                        : s.References.Contains( package.PackageId, StringComparer.OrdinalIgnoreCase )) )
+                   .Select( s => s.AppName )
+                   .ToList();
+    }
+
     // The entries of "Types" or "ExcludedTypes": their names (an object is a problem).
     static IEnumerable<string> ReadEntries( ImmutableConfigurationSection app, string key )
     {
