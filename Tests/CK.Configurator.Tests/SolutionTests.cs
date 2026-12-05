@@ -283,7 +283,7 @@ public class SolutionTests
             s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
             File.ReadAllText( builder ).ShouldNotContain( "CK.Other.Engine" );
             File.ReadAllText( Path.Combine( folder, "Shop.slnx" ) ).ShouldNotContain( "Jobs" );
-            ReadJson( folder ).GetProperty( "AppContexts" ).GetProperty( "Front" ).GetProperty( "Apps" ).GetArrayLength().ShouldBe( 1 );
+            ReadJson( folder ).GetProperty( "AppContexts" ).GetProperty( "Front" ).GetProperty( "Apps" ).EnumerateObject().Select( a => a.Name ).ShouldBe( ["$Front"] );
             // The single App of an AppContext is removed with it.
             await Should.ThrowAsync<CKException>( () => editor.RemoveAppAsync( TestHelper.Monitor, "$Front" ) );
 
