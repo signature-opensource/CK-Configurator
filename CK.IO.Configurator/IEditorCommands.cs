@@ -600,9 +600,9 @@ public interface IEditorApp : IPoco
     bool IsComputed { get; set; }
 
     /// <summary>
-    /// Gets the Model assemblies of the set.
+    /// Gets the Model assemblies of the set, with why they are in it.
     /// </summary>
-    IList<string> Kept { get; }
+    IList<IEditorKeptAssembly> Kept { get; }
 
     /// <summary>
     /// Gets the Model assemblies that an exclusion cuts.
@@ -623,6 +623,33 @@ public interface IEditorApp : IPoco
     /// Gets the configurable types that the exclusions take out of the set.
     /// </summary>
     IList<IEditorExcludedType> ExcludedConfigurableTypes { get; }
+}
+
+/// <summary>
+/// A Model assembly of the set of an App, with why it is in it: the local code, its package as a head, or the heads that
+/// bring its package.
+/// </summary>
+public interface IEditorKeptAssembly : IPoco
+{
+    /// <summary>
+    /// Gets or sets the assembly name.
+    /// </summary>
+    string Assembly { get; set; }
+
+    /// <summary>
+    /// Gets or sets its package, null when it is the local code of the App (its project or a local project).
+    /// </summary>
+    string? PackageId { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether its package is a head of the App (a <c>PackageReference</c> of its App project).
+    /// </summary>
+    bool IsHead { get; set; }
+
+    /// <summary>
+    /// Gets the heads that bring its package (package identifiers, or the assembly names of local projects).
+    /// </summary>
+    IList<string> BroughtBy { get; }
 }
 
 /// <summary>

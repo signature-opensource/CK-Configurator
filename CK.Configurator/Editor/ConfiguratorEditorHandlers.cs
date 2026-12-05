@@ -63,7 +63,16 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
                     app.IsComputed = a.Result != null;
                     if( a.Result != null )
                     {
-                        app.Kept.AddRange( a.Result.Kept );
+                        foreach( var k in a.KeptAssemblies )
+                        {
+                            app.Kept.Add( pocos.Create<IEditorKeptAssembly>( e =>
+                            {
+                                e.Assembly = k.Assembly;
+                                e.PackageId = k.PackageId;
+                                e.IsHead = k.IsHead;
+                                e.BroughtBy.AddRange( k.BroughtBy );
+                            } ) );
+                        }
                         app.Cut.AddRange( a.Result.Cut );
                     }
                     app.Error = a.Error;

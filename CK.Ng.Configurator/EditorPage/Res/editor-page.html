@@ -259,11 +259,25 @@
                                 @if ( a.isComputed ) {
                                     <details class="ck-editor-app-set" open>
                                         <summary>{{ 'CK.Configurator.Editor.App.Set' | translate: { count: a.kept.length } }}</summary>
-                                        @for ( k of a.kept; track k ) {
+                                        @for ( k of a.kept; track k.assembly ) {
+                                            <!-- Q1: why it is in the set: the local code, a head, or the heads that bring its package. -->
                                             <div class="ck-editor-app-entry">
-                                                <code>{{ k }}</code>
-                                                @if ( !isHead( a, k ) ) {
-                                                    <a (click)="excludeAsync( a.appPath, '*, ' + k )">{{ 'CK.Configurator.Editor.App.Exclude' | translate }}</a>
+                                                <code>{{ k.assembly }}</code>
+                                                @if ( k.packageId == null ) {
+                                                    <nz-tag>{{ 'CK.Configurator.Editor.App.Local' | translate }}</nz-tag>
+                                                } @else {
+                                                    @if ( k.packageId.toLowerCase() !== k.assembly.toLowerCase() ) {
+                                                        <span class="sub">{{ 'CK.Configurator.Editor.App.InPackage' | translate: { package: k.packageId } }}</span>
+                                                    }
+                                                    @if ( k.isHead ) {
+                                                        <nz-tag>{{ 'CK.Configurator.Editor.App.Head' | translate }}</nz-tag>
+                                                    }
+                                                    @if ( k.broughtBy.length > 0 ) {
+                                                        <span class="sub">{{ 'CK.Configurator.Editor.App.Via' | translate: { by: k.broughtBy.join( ', ' ) } }}</span>
+                                                    }
+                                                    @if ( !k.isHead ) {
+                                                        <a (click)="excludeAsync( a.appPath, '*, ' + k.assembly )">{{ 'CK.Configurator.Editor.App.Exclude' | translate }}</a>
+                                                    }
                                                 }
                                             </div>
                                         }

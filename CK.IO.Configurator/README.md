@@ -55,7 +55,7 @@ problem as their `AppPath`) and
 the status of that check (`CheckStatus`, `CheckIsStale`), the values that the absent keys of the modeled sections take
 from a `Defaults` level (`IEditorDefaultedValue`: path, value, the property that gives it), and the sets of the Apps of
 the central configuration once the catalog is opened (`IEditorApp`: its project file, local code, references, written
-packages and exclusions, the kept, cut and unreached Model assemblies that the worker of the catalog computes, the
+packages and exclusions, the kept (`IEditorKeptAssembly`: with its package and the heads that bring it, or the local code), cut and unreached Model assemblies that the worker of the catalog computes, the
 configurable types of the set and the excluded ones with the entry that excludes them, `IEditorExcludedType`).
 
 | Command | What it does |

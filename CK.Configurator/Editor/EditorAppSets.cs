@@ -134,6 +134,12 @@ public sealed class EditorAppSet
     /// </summary>
     public IReadOnlyList<EditorExcludedType> ExcludedConfigurableTypes { get; private set; } = [];
 
+    /// <summary>
+    /// Gets the Model assemblies of the set with why they are in it: their package and the heads that bring it (empty
+    /// when it is not computed).
+    /// </summary>
+    public IReadOnlyList<EditorKeptAssembly> KeptAssemblies { get; private set; } = [];
+
     internal string Key { get; }
 
     // The configurable types of the catalog in the set, and the excluded ones: by a single type entry (its full name), by
@@ -161,8 +167,32 @@ public sealed class EditorAppSet
         }
         ConfigurableTypes = inSet;
         ExcludedConfigurableTypes = excluded;
+        // Why an assembly is in the set: the local code, a head (its package), or what brings its package.
+        var packageOfAssembly = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
+        foreach( var p in catalog.Packages )
+        {
+            foreach( var a in p.Assemblies ) packageOfAssembly.TryAdd( a.Name, p.PackageId );
+        }
+        KeptAssemblies = Result.Kept.Select( k =>
+        {
+            if( LocalProjects.Contains( k, StringComparer.OrdinalIgnoreCase ) ) return new EditorKeptAssembly( k, null, false, [] );
+            var package = packageOfAssembly.GetValueOrDefault( k ) ?? k;
+            return new EditorKeptAssembly( k,
+                                           package,
+                                           Heads.Contains( package, StringComparer.OrdinalIgnoreCase ),
+                                           BroughtBy.GetValueOrDefault( package ) ?? [] );
+        } ).ToList();
     }
 }
+
+/// <summary>
+/// A Model assembly of the set of an App, with why it is in it.
+/// </summary>
+/// <param name="Assembly">The assembly name.</param>
+/// <param name="PackageId">Its package, null when it is the local code of the App.</param>
+/// <param name="IsHead">Whether its package is a head of the App (a <c>PackageReference</c> of its App project).</param>
+/// <param name="BroughtBy">The heads that bring its package (package identifiers, or the assembly names of local projects).</param>
+public sealed record EditorKeptAssembly( string Assembly, string? PackageId, bool IsHead, IReadOnlyList<string> BroughtBy );
 
 /// <summary>
 /// A configurable type that the exclusions of an App take out of its set.

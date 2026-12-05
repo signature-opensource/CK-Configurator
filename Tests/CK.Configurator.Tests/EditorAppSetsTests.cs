@@ -144,6 +144,25 @@ public class EditorAppSetsTests
     }
 
     [Test]
+    public void a_kept_assembly_says_why_it_is_in_the_set()
+    {
+        // Audit is a head; Mail is a head that Audit brings too; Far is brought by Mail; A.App is the local code.
+        var set = Set( ["A.App"],
+                       heads: ["CK.Audit", "CK.Mail"],
+                       references: ["CK.Audit", "CK.Mail", "CK.Far"],
+                       broughtBy: new Dictionary<string, IReadOnlyList<string>> { ["CK.Mail"] = ["CK.Audit"], ["CK.Far"] = ["CK.Mail", "CK.Audit"] } );
+        set.Result = new AppSetResult { Models = ["CK.Audit", "CK.Mail", "CK.Far", "A.App"], Kept = ["CK.Audit", "CK.Mail", "CK.Far", "A.App"] };
+        set.ComputeTypes( _catalog );
+        set.KeptAssemblies.Select( k => (k.Assembly, k.PackageId, k.IsHead, string.Join( ",", k.BroughtBy )) ).ShouldBe(
+        [
+            ("CK.Audit", "CK.Audit", true, ""),
+            ("CK.Mail", "CK.Mail", true, "CK.Audit"),
+            ("CK.Far", "CK.Far", false, "CK.Mail,CK.Audit"),
+            ("A.App", null, false, "")
+        ] );
+    }
+
+    [Test]
     public void the_local_code_of_an_App_is_opaque()
     {
         // The section of a type of the local code is fine.
