@@ -67,6 +67,16 @@
                 }
             </div>
             <span class="sub">{{ s.filePath }}</span>
+            @if ( s.files.length > 0 ) {
+                <div class="ck-editor-files sub">
+                    <span>{{ 'CK.Configurator.Editor.Files' | translate }}</span>
+                    @for ( f of s.files; track f.filePath ) {
+                        <span [class.ck-editor-dirty-doc]="f.isDirty" [title]="f.filePath">{{ f.name }}</span>
+                        @if ( f.isNew ) { <nz-tag nzColor="blue">{{ 'CK.Configurator.Editor.New' | translate }}</nz-tag> }
+                        @if ( f.changedOnDisk ) { <nz-tag nzColor="orange">{{ 'CK.Configurator.Editor.FileChangedOnDisk' | translate }}</nz-tag> }
+                    }
+                </div>
+            }
             @if ( s.changedOnDisk ) {
                 <nz-alert nzType="warning" nzShowIcon [nzMessage]="'CK.Configurator.Editor.ChangedOnDisk' | translate" [nzAction]="changedActions" />
                 <ng-template #changedActions>

@@ -53,6 +53,8 @@
     "CK.Configurator.Editor.Create": "Create",
     "CK.Configurator.Editor.Cancel": "Cancel",
     "CK.Configurator.Editor.New": "new",
+    "CK.Configurator.Editor.Files": "Files edited by the commands (an unsaved one ends with *):",
+    "CK.Configurator.Editor.FileChangedOnDisk": "changed on disk",
     "CK.Configurator.Editor.Origin.Central": "central",
     "CK.Configurator.Editor.Origin.Deployment": "written here",
     "CK.Configurator.Editor.Origin.Removed": "removed here",

@@ -73,6 +73,8 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
 
         public bool IsNew => SavedText == null;
         public bool IsDirty => Text != SavedText;
+        // The development secrets are listed in the files of the state once a command changed them.
+        public bool IsEdited { get; set; }
     }
 
     /// <summary>
@@ -732,6 +734,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                 var newSecrets = existing?.Value == n.Value ? secretsText : Apply( monitor, secretsText, e => WriteInOverlay( e, name, n.Value! ) );
                 changes.Add( (_secretsName, secrets.Text) );
                 secrets.Text = newSecrets;
+                secrets.IsEdited = true;
                 var newText = Apply( monitor, d.Text, e => e.SetJsonValue( path, handle, _comparison ) );
                 changes.Add( (d.Name, d.Text) );
                 d.Text = newText;
@@ -1829,7 +1832,14 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                                    problems )
         {
             DefaultedValues = defaulted,
-            Apps = _appSets.For( current.Name )
+            Apps = _appSets.For( current.Name ),
+            Files = (_secrets is { IsEdited: true } ? _projects.Prepend( _secrets ) : _projects)
+                    .Select( d => new EditorFileData( d.Name!,
+                                                      d.FilePath,
+                                                      d.IsDirty,
+                                                      d.IsNew,
+                                                      IsChangedOnDisk( d ) ) )
+                    .ToList()
         };
     }
 
@@ -2010,10 +2020,28 @@ public sealed record EditorSnapshot( string? Folder,
     public IReadOnlyList<EditorDefaultedValueData> DefaultedValues { get; init; } = [];
 
     /// <summary>
-    /// Gets the sets of the Apps of the central configuration (empty while the catalog is not opened).
+    /// Gets the sets of the Apps of the view (empty while the catalog is not opened): in the view of a deployment, with the
+    /// packages that it adds.
     /// </summary>
     public IReadOnlyList<EditorAppSet> Apps { get; init; } = [];
+
+    /// <summary>
+    /// Gets the files that the commands edit besides the views: the loaded projects, and the development secrets once a
+    /// command changed them.
+    /// </summary>
+    public IReadOnlyList<EditorFileData> Files { get; init; } = [];
 }
+
+/// <summary>
+/// A file that the commands edit besides the views: a project (loaded by the first command that edits it) or the
+/// development secrets.
+/// </summary>
+/// <param name="Name">The path of the file relative to the folder of the solution.</param>
+/// <param name="FilePath">The file path.</param>
+/// <param name="IsDirty">Whether it has unsaved edits.</param>
+/// <param name="IsNew">Whether its file is written at the next save.</param>
+/// <param name="ChangedOnDisk">Whether its file changed on disk since it was read or saved.</param>
+public sealed record EditorFileData( string Name, string FilePath, bool IsDirty, bool IsNew, bool ChangedOnDisk );
 
 /// <summary>
 /// A package that can be added to an App (<see cref="ConfiguratorEditorService.GetAppPackageCandidatesAsync"/>).

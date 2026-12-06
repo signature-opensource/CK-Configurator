@@ -43,6 +43,8 @@ merged configuration, and its edits are written in its overlay. Every command re
 folder and file, whether a document is dirty, can undo or redo, changed on disk, the source of the catalog (the
 `"$configurator"` root key of the central configuration: `CatalogWorld`, `CatalogVersion`), the documents
 (`IEditorDocument`: name, base, file, dirty, new, changed on disk, the counts of the errors and warnings of their view),
+the files that the commands edit besides the views (`IEditorFile`: the loaded App and Builder projects, the development
+secrets once a command changed them; name, file, dirty, new, changed on disk),
 the properties of the view (`IEditorNode`, in document order: path, name, depth, kind, value, comment, the `Role` and
 the `TypeName` that the catalog gives them, their `Origin` in the view of a deployment, their lock: `LockLevel`,
 `LockSource`, `CanUnlock`, the capability of the code: `MaxLevel`, and their secret: `SecretName`, `SecretStatus` and `SecretDevDefault` in the

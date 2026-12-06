@@ -172,11 +172,17 @@ public class ConfiguratorLocksAndSecretsTests
         var editor = CreateEditor();
         var s = await editor.OpenAsync( TestHelper.Monitor, folder );
         s.Nodes.Single( n => n.Path == _local + ":Oidc:ClientSecret" ).SecretName.ShouldBeNull();
+        s.Files.ShouldBeEmpty();
 
         (await Should.ThrowAsync<CKException>( () => editor.MakeSecretAsync( TestHelper.Monitor, null, _local + ":Oidc:ClientSecret", "Bad Name", false, false ) ))
             .Message.ShouldContain( "Invalid secret name" );
         s = await editor.MakeSecretAsync( TestHelper.Monitor, null, _local + ":Oidc:ClientSecret", "Oidc:ClientSecret", false, false );
         s.IsDirty.ShouldBeTrue();
+        // The development secrets are a file of the state once a command changed them (S12a).
+        var file = s.Files.ShouldHaveSingleItem();
+        file.Name.ShouldBe( "#Dev/Secrets.json" );
+        Path.GetFullPath( file.FilePath ).ShouldBe( Path.GetFullPath( secretsFile ) );
+        file.IsDirty.ShouldBeTrue();
         s.Nodes.Single( n => n.Path == _local + ":Oidc:ClientSecret" ).ShouldSatisfyAllConditions( n => n.Kind.ShouldBe( "Object" ),
                                                                                                  n => n.SecretName.ShouldBe( "Oidc:ClientSecret" ),
                                                                                                  n => n.SecretStatus.ShouldBe( "Set" ) );
@@ -188,6 +194,7 @@ public class ConfiguratorLocksAndSecretsTests
 
         s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
         s.IsDirty.ShouldBeFalse();
+        s.Files.ShouldHaveSingleItem().IsDirty.ShouldBeFalse();
         var central = File.ReadAllText( Path.Combine( folder, "ckonf.json" ) );
         central.ShouldContain( "\"ClientSecret\": { \"$SECRET\": \"Oidc:ClientSecret\" }" );
         central.ShouldContain( "\"Password\": { \"$SECRET?\": \"Demo:Password\" }" );

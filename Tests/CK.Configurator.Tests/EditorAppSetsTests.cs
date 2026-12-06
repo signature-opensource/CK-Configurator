@@ -625,6 +625,14 @@ public class EditorAppSetsTests
         // A package that the App doesn't reference: its PackageReference (the heads that it brings would be optimized out).
         s = await editor.AddAppPackageAsync( TestHelper.Monitor, null, app, "CK.AppIdentity.PartyClient" );
         s.IsDirty.ShouldBeTrue();
+        // The edited App project is a file of the state (S12a): not a view, saved with them.
+        var file = s.Files.ShouldHaveSingleItem();
+        file.Name.ShouldBe( "Front.App/Front.App.csproj" );
+        Path.GetFullPath( file.FilePath ).ShouldBe( Path.GetFullPath( projectFile ) );
+        file.IsDirty.ShouldBeTrue();
+        file.IsNew.ShouldBeFalse();
+        file.ChangedOnDisk.ShouldBeFalse();
+        s.Documents.ShouldNotContain( d => Path.GetFullPath( d.FilePath ) == Path.GetFullPath( projectFile ) );
         var withClient = projectText.Replace( """<PackageReference Include="CK.AppIdentity.HttpEndpoint" Version="1.0.0" />""",
                                             $"""
                                             <PackageReference Include="CK.AppIdentity.HttpEndpoint" Version="1.0.0" />
@@ -632,6 +640,7 @@ public class EditorAppSetsTests
                                             """ );
         s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
         File.ReadAllText( projectFile ).ShouldBe( withClient );
+        s.Files.ShouldHaveSingleItem().IsDirty.ShouldBeFalse();
         s.Apps.ShouldHaveSingleItem().Heads.ShouldBe( ["CK.AppIdentity.TransportLayer", "CK.AppIdentity.HttpEndpoint", "CK.AppIdentity.PartyClient"] );
 
         // Undone, redone.

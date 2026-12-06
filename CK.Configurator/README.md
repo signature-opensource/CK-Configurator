@@ -114,7 +114,8 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
   `AddAppTypeAsync` (a single type in the `"Types"`: an assembly qualified name, `GetAppTypeCandidatesAsync` lists
   the public types of the assemblies of the App's catalog packages with the worker), `RemoveAppTypeAsync` (an entry of the `"Types"`), `ExcludeAppPackageAsync` (a package or a single type in
   `"ExcludedTypes"`, with the types that require it when they are given) and `IncludeAgainAsync`. Their path is the App or a property in it (the path of a problem). The App project becomes a document of the solution (undo, save, change on
-  disk); [`ProjectFileEditor`](Editor/ProjectFileEditor.cs) edits its `PackageReference`s as text (the whitespace and
+  disk), listed in the files of the state (`EditorSnapshot.Files`: not a view, every project loaded since the solution
+  was opened or reloaded); [`ProjectFileEditor`](Editor/ProjectFileEditor.cs) edits its `PackageReference`s as text (the whitespace and
   the comments are kept, an `ItemGroup` left empty is removed). One command is one edit of the two documents. A package
   is a package identifier or the name of one of its assemblies. `GetAppPackageCandidatesAsync` ranks the packages
   that can be added (`EditorAppCandidate`: the ones of a configurable singleton or real object, then by their
@@ -164,7 +165,7 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
     the changes first when there are any, so that a removal can be undone with git. In a repository of a CKli World (in
     a stack, with the root branch `stable`), this commit is made on a `dev/` (or `fix/`) branch only.
 - **The development secrets** (`#Dev/Secrets.json`) are a document of the solution (not a view: their values are never
-  shown): `MakeSecretAsync` moves a value of the central configuration there and writes its handle
+  shown; in the files of the state once a command changed them): `MakeSecretAsync` moves a value of the central configuration there and writes its handle
   (`{ "$SECRET": "<name>" }`, or `"$SECRET?"`), one edit of the two documents; a secret of the same name with another
   value is replaced only when asked. With `keepAsDevDefault`, the value stays as the development default of the handle
   instead (`{ "$SECRET": "<name>", "$DEV_DEFAULT": "<value>" }`: a known, risk-free value only, no development secret);

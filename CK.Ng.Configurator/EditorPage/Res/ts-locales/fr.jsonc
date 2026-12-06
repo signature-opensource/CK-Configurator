@@ -53,6 +53,8 @@
     "CK.Configurator.Editor.Create": "Créer",
     "CK.Configurator.Editor.Cancel": "Annuler",
     "CK.Configurator.Editor.New": "nouveau",
+    "CK.Configurator.Editor.Files": "Fichiers modifiés par les commandes (un fichier non enregistré se termine par *) :",
+    "CK.Configurator.Editor.FileChangedOnDisk": "changé sur le disque",
     "CK.Configurator.Editor.Origin.Central": "central",
     "CK.Configurator.Editor.Origin.Deployment": "écrit ici",
     "CK.Configurator.Editor.Origin.Removed": "supprimé ici",

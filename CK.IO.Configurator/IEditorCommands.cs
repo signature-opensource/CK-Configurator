@@ -628,9 +628,17 @@ public interface IEditorState : IPoco
     IList<IEditorProblem> Problems { get; }
 
     /// <summary>
-    /// Gets the sets of the Apps of the central configuration (empty while the catalog is not opened).
+    /// Gets the sets of the Apps of the view (empty while the catalog is not opened): in the view of a deployment, with
+    /// the packages that it adds.
     /// </summary>
     IList<IEditorApp> Apps { get; }
+
+    /// <summary>
+    /// Gets the files that the commands edit besides the views: the projects that they loaded (App projects, Builder
+    /// projects) since the solution was opened or reloaded, and the development secrets once a command changed them.
+    /// Saving writes the dirty ones with the views.
+    /// </summary>
+    IList<IEditorFile> Files { get; }
 }
 
 /// <summary>
@@ -960,6 +968,38 @@ public interface IEditorDocument : IPoco
     /// Gets or sets the number of warnings of its view.
     /// </summary>
     int Warnings { get; set; }
+}
+
+/// <summary>
+/// A file that the commands edit besides the views (<see cref="IEditorState.Files"/>): a project or the development
+/// secrets.
+/// </summary>
+public interface IEditorFile : IPoco
+{
+    /// <summary>
+    /// Gets or sets the path of the file relative to the folder of the solution ("Front.App/Front.App.csproj").
+    /// </summary>
+    string Name { get; set; }
+
+    /// <summary>
+    /// Gets or sets the path of the file.
+    /// </summary>
+    string FilePath { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the file has unsaved edits.
+    /// </summary>
+    bool IsDirty { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the file is created by the editor: it is written at the next save.
+    /// </summary>
+    bool IsNew { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the file changed on disk since it was read or saved.
+    /// </summary>
+    bool ChangedOnDisk { get; set; }
 }
 
 /// <summary>
