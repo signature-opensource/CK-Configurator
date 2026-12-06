@@ -251,7 +251,7 @@ public interface ICommandAppPath : ICommandPart
 public interface IAddAppPackageCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
 {
     /// <summary>
-    /// Gets or sets the package identifier (or the name of one of its assemblies).
+    /// Gets or sets the package identifier.
     /// </summary>
     string PackageId { get; set; }
 }
@@ -852,7 +852,7 @@ public interface IAppPackageCandidate : IPoco
 public interface IGetAppPackageImpactQCommand : ICommand<IAppPackageImpact>, ICommandAppPath
 {
     /// <summary>
-    /// Gets or sets the package identifier (or the name of one of its assemblies).
+    /// Gets or sets the package identifier (a removed head can be out of the catalog).
     /// </summary>
     string PackageId { get; set; }
 

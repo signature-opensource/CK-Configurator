@@ -779,7 +779,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// <param name="monitor">The monitor.</param>
     /// <param name="view">The view of the returned state.</param>
     /// <param name="path">The path of the App or of a property in it ("AppContexts:Front:App:Types").</param>
-    /// <param name="packageId">The package identifier (or the name of one of its assemblies).</param>
+    /// <param name="packageId">The package identifier.</param>
     /// <returns>The state.</returns>
     public Task<EditorSnapshot> AddAppPackageAsync( IActivityMonitor monitor, string? view, string path, string packageId )
     {
@@ -1262,7 +1262,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// </summary>
     /// <param name="monitor">The monitor.</param>
     /// <param name="path">The path of the App or of a property in it.</param>
-    /// <param name="packageId">The package identifier (or the name of one of its assemblies).</param>
+    /// <param name="packageId">The package identifier (a removed head can be out of the catalog).</param>
     /// <param name="removal">True for the removal of a head (<see cref="RemoveAppPackageAsync"/>).</param>
     /// <param name="bringers">With <paramref name="removal"/>, the removal of the heads that bring the package.</param>
     /// <returns>The impact.</returns>
@@ -1354,16 +1354,11 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         return (set, package, catalog);
     }
 
-    // A package identifier, or the name of one of its assemblies (the sets list assemblies).
-    static Catalog.PackageAnalysis? FindPackage( Catalog.Catalog catalog, string packageId )
+    // A package of the catalog by its identifier (S16: the name of one of its assemblies is not a package, never guessed).
+    internal static Catalog.PackageAnalysis? FindPackage( Catalog.Catalog catalog, string packageId )
     {
-        return catalog.Packages.FirstOrDefault( p => p.PackageId.Equals( packageId, StringComparison.OrdinalIgnoreCase ) )
-               ?? FindPackageOfAssembly( catalog, packageId );
-    }
-
-    static Catalog.PackageAnalysis? FindPackageOfAssembly( Catalog.Catalog catalog, string assembly )
-    {
-        return catalog.Packages.FirstOrDefault( p => p.Assemblies.Any( a => a.Name.Equals( assembly, StringComparison.OrdinalIgnoreCase ) ) );
+        packageId = packageId.Trim();
+        return catalog.Packages.FirstOrDefault( p => p.PackageId.Equals( packageId, StringComparison.OrdinalIgnoreCase ) );
     }
 
     // The App project with the PackageReference of a package and without the heads that it brings (optimized out):

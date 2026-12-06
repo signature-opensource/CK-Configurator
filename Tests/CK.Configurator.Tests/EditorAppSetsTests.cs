@@ -154,6 +154,26 @@ public class EditorAppSetsTests
     }
 
     [Test]
+    public void a_package_command_takes_a_package_identifier_only()
+    {
+        // "CK.Bundle" has the assembly "CK.Inner": the name of an assembly is not a package (S16).
+        var catalog = CatalogModel.Create( TestHelper.Monitor, null!,
+        [
+            new PackageAnalysis
+            {
+                PackageId = "CK.Bundle",
+                Version = "1.0.0",
+                Assemblies = [new AssemblyAnalysis { Name = "CK.Inner", Role = AssemblyRole.Model }]
+            }
+        ] ).ShouldNotBeNull();
+        ConfiguratorEditorService.FindPackage( catalog, "ck.bundle" ).ShouldNotBeNull().PackageId.ShouldBe( "CK.Bundle" );
+        ConfiguratorEditorService.FindPackage( catalog, "CK.Inner" ).ShouldBeNull();
+        ConfiguratorEditorService.ResolvePackages( catalog, [" CK.Bundle "] ).ShouldBe( [("CK.Bundle", "1.0.0")] );
+        Should.Throw<CKException>( () => ConfiguratorEditorService.ResolvePackages( catalog, ["CK.Inner"] ) )
+              .Message.ShouldBe( "The package 'CK.Inner' is not in the catalog." );
+    }
+
+    [Test]
     public void the_requirements_of_a_candidate_are_the_first_Model_packages_of_its_dependencies()
     {
         // CK.Candidate depends on CK.Direct (a Model), on CK.Abstractions (no Model) that depends on CK.Deep (a Model) and on

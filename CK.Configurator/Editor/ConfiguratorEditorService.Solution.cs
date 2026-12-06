@@ -424,15 +424,14 @@ public sealed partial class ConfiguratorEditorService
     CentralConfiguration ParseCentral( string text )
         => TryParseCentral( text, out var error ) ?? Throw.CKException<CentralConfiguration>( $"The central configuration is invalid: {error}" );
 
-    // The packages of the catalog (an identifier or the name of one of their assemblies), with their version.
-    static IReadOnlyList<(string Id, string Version)> ResolvePackages( Catalog.Catalog catalog, IReadOnlyList<string> packages )
+    // The packages of the catalog (their identifiers, S16), with their version.
+    internal static IReadOnlyList<(string Id, string Version)> ResolvePackages( Catalog.Catalog catalog, IReadOnlyList<string> packages )
     {
         if( packages == null || packages.Count == 0 ) Throw.CKException( "An App has at least one package." );
         var result = new List<(string, string)>();
         foreach( var p in packages )
         {
-            var package = catalog.Packages.FirstOrDefault( x => x.PackageId.Equals( p.Trim(), StringComparison.OrdinalIgnoreCase ) )
-                          ?? FindPackageOfAssembly( catalog, p.Trim() )
+            var package = FindPackage( catalog, p )
                           ?? Throw.CKException<Catalog.PackageAnalysis>( $"The package '{p}' is not in the catalog." );
             if( !result.Any( r => r.Item1.Equals( package.PackageId, StringComparison.OrdinalIgnoreCase ) ) ) result.Add( (package.PackageId, package.Version) );
         }
