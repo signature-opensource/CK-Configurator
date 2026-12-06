@@ -695,6 +695,12 @@ public interface IEditorApp : IPoco
     IList<string> ExcludedPackages { get; }
 
     /// <summary>
+    /// Gets the package identifiers of the <see cref="ExcludedPackages"/> (their assembly names), in the same order: null
+    /// for an assembly that no package of the catalog has.
+    /// </summary>
+    IList<string?> ExcludedPackageIds { get; }
+
+    /// <summary>
     /// Gets the excluded single types.
     /// </summary>
     IList<string> ExcludedTypes { get; }

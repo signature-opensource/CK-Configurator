@@ -1033,11 +1033,11 @@ export class EditorPage {
     }
 
     /** Opens the "Add a package" dialog of an App: its ranked candidates. */
-    async startAddPackageAsync( a: EditorApp, preselected?: string ): Promise<void> {
+    async startAddPackageAsync( a: EditorApp, preselected?: string ): Promise<boolean> {
         const c = new GetAppPackageCandidatesQCommand();
         c.appPath = a.appPath;
         const candidates = await this.#sendAsync<AppPackageCandidate[]>( c );
-        if( !candidates ) return;
+        if( !candidates ) return false;
         this.candidates.set( candidates );
         this.candidateFilter.set( preselected ?? '' );
         this.selectedCandidate.set( null );
@@ -1047,6 +1047,7 @@ export class EditorPage {
         const p = preselected?.toLowerCase();
         const candidate = p ? candidates.find( x => x.packageId.toLowerCase() === p ) : undefined;
         if( candidate ) await this.selectCandidateAsync( candidate );
+        return !!candidate;
     }
 
     /** Selects a candidate: its impact is computed (a set of the App with it). */
@@ -1215,6 +1216,27 @@ export class EditorPage {
         if( !this.error() && entry === this.excludeEntry().trim() ) this.excludeEntry.set( '' );
     }
 
+    /**
+     * "Include again" an entry of the "ExcludedTypes" of an App (S19): a single type at once; a package ("*, Assembly")
+     * through the "Add a package" dialog, the package selected and its impact shown first (what comes back, the opt-out
+     * types that come on), its "Add" includes it again. A package that is not a candidate (no Model assembly, out of the
+     * catalog) is included again at once.
+     */
+    async startIncludeAgainAsync( a: EditorApp, entry: string, packageId: string | null | undefined ): Promise<void> {
+        if( packageId && entry.trim().startsWith( '*' ) ) {
+            if( await this.startAddPackageAsync( a, packageId ) ) return;
+            this.addDialog.set( null );
+        }
+        await this.includeAgainAsync( a.appPath, entry );
+    }
+
+    /** The package identifier of an entry of the "ExcludedTypes" of an App, undefined for a single type or an unknown assembly. */
+    excludedPackageId( a: EditorApp, entry: string ): string | undefined {
+        const i = a.excludedPackages.findIndex( p => `*, ${p}` === entry );
+        return i >= 0 ? a.excludedPackageIds[i] ?? undefined : undefined;
+    }
+
+    /** Includes again an entry of the "ExcludedTypes" of an App at once (the fix of an exclusion that matches nothing). */
     includeAgainAsync( appPath: string, entry: string ): Promise<void> {
         const c = new IncludeAgainCommand();
         c.appPath = appPath;

@@ -303,7 +303,7 @@
                                     @for ( e of excludedEntries( a ); track e ) {
                                         <div class="ck-editor-app-entry">
                                             <code>{{ e }}</code>
-                                            <a (click)="includeAgainAsync( a.appPath, e )">{{ 'CK.Configurator.Editor.App.IncludeAgain' | translate }}</a>
+                                            <a (click)="startIncludeAgainAsync( a, e, excludedPackageId( a, e ) )">{{ 'CK.Configurator.Editor.App.IncludeAgain' | translate }}</a>
                                         </div>
                                     }
                                 }
@@ -565,7 +565,7 @@
                                         <nz-tag [nzColor]="i.type.optOut ? 'orange' : 'default'">{{ 'CK.Configurator.Editor.Level.Excluded' | translate }}</nz-tag>
                                         @if ( i.excludedBy ) {
                                             <code>{{ i.excludedBy }}</code>
-                                            <a (click)="includeAgainAsync( levelApp()!.appPath, i.excludedBy )">{{ 'CK.Configurator.Editor.App.IncludeAgain' | translate }}</a>
+                                            <a (click)="startIncludeAgainAsync( levelApp()!, i.excludedBy, i.type.packageId )">{{ 'CK.Configurator.Editor.App.IncludeAgain' | translate }}</a>
                                         } @else {
                                             <span class="sub">{{ 'CK.Configurator.Editor.Level.Cut' | translate }}</span>
                                         }

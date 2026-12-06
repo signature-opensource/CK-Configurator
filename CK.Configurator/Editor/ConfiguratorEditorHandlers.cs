@@ -70,6 +70,7 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
                         } ) );
                     }
                     app.ExcludedPackages.AddRange( a.ExcludedPackages );
+                    app.ExcludedPackageIds.AddRange( a.ExcludedPackageIds );
                     app.ExcludedTypes.AddRange( a.ExcludedTypes );
                     app.IsComputed = a.Result != null;
                     if( a.Result != null )

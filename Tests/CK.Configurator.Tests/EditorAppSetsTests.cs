@@ -181,6 +181,10 @@ public class EditorAppSetsTests
         ConfiguratorEditorService.ResolvePackages( catalog, [" CK.Bundle "] ).ShouldBe( [("CK.Bundle", "1.0.0")] );
         Should.Throw<CKException>( () => ConfiguratorEditorService.ResolvePackages( catalog, ["CK.Inner"] ) )
               .Message.ShouldBe( "The package 'CK.Inner' is not in the catalog." );
+        // The excluded packages of a set have their package identifiers (S19: "Include again" previews the package).
+        var set = Set( ["A.App"], heads: ["CK.Bundle"], references: ["CK.Bundle"], excludedPackages: ["CK.Inner", "Not.In.Catalog"] );
+        set.ComputeTypes( catalog );
+        set.ExcludedPackageIds.ShouldBe( ["CK.Bundle", null] );
     }
 
     [Test]

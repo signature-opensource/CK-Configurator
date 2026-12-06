@@ -142,6 +142,12 @@ public sealed class EditorAppSet
     public IReadOnlyList<string> ExcludedPackages { get; }
 
     /// <summary>
+    /// Gets the package identifiers of the <see cref="ExcludedPackages"/> (their assembly names), in the same order: null
+    /// for an assembly that no package of the catalog has (empty while the catalog is not opened).
+    /// </summary>
+    public IReadOnlyList<string?> ExcludedPackageIds { get; private set; } = [];
+
+    /// <summary>
     /// Gets the excluded single types (their names as written).
     /// </summary>
     public IReadOnlyList<string> ExcludedTypes { get; }
@@ -178,6 +184,12 @@ public sealed class EditorAppSet
     // an excluded package, or cut by an exclusion (no entry of their own).
     internal void ComputeTypes( Catalog.Catalog catalog )
     {
+        var packageOfAssembly = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
+        foreach( var p in catalog.Packages )
+        {
+            foreach( var a in p.Assemblies ) packageOfAssembly.TryAdd( a.Name, p.PackageId );
+        }
+        ExcludedPackageIds = ExcludedPackages.Select( e => packageOfAssembly.GetValueOrDefault( e ) ).ToList();
         if( Result == null ) return;
         var kept = new HashSet<string>( Result.Kept, StringComparer.OrdinalIgnoreCase );
         var cut = new HashSet<string>( Result.Cut, StringComparer.OrdinalIgnoreCase );
@@ -200,11 +212,6 @@ public sealed class EditorAppSet
         ConfigurableTypes = inSet;
         ExcludedConfigurableTypes = excluded;
         // Why an assembly is in the set: the local code, a head (its package), or what brings its package.
-        var packageOfAssembly = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
-        foreach( var p in catalog.Packages )
-        {
-            foreach( var a in p.Assemblies ) packageOfAssembly.TryAdd( a.Name, p.PackageId );
-        }
         KeptAssemblies = Result.Kept.Select( k =>
         {
             if( LocalProjects.Contains( k, StringComparer.OrdinalIgnoreCase ) ) return new EditorKeptAssembly( k, null, false, [] );

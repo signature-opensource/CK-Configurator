@@ -108,7 +108,7 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   another head brings it; "local" for a local project), then what they bring, grayed ("brought by", "Exclude", and "Remove what brings it" when
   only package heads bring it: the same dialog, that names the removed heads and says when the App has no package left), "Add a
   package...", "Add a type..." (a dialog: an assembly qualified name for the `"Types"`, the public types of the
-  assemblies of its packages suggested as it is typed, `IGetAppTypeCandidatesQCommand`), its exclusions ("Include again"), "Exclude" (a package `"*, Assembly"` or a type name; every "Exclude"
+  assemblies of its packages suggested as it is typed, `IGetAppTypeCandidatesQCommand`), its exclusions ("Include again": a single type at once; a package opens "Add a package" with it selected and its impact, what comes back and the opt-out types that come on, before its "Add" includes it again), "Exclude" (a package `"*, Assembly"` or a type name; every "Exclude"
   opens a dialog, `IGetExclusionImpactQCommand`: what leaves the set and the requirements it breaks, then "Exclude it
   alone" or "Exclude with what requires it"), its computed
   set (the assemblies kept, each with why: "local", "head", "via" the heads that bring its package, "Exclude" on the ones that are not heads; the cut ones) and its local code
@@ -134,7 +134,7 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   finds what a level inherits (the central `"Defaults:App"` too, and the options of a feature in a `"Defaults"`); they
   are read again when the state changes. Checking or unchecking writes `true` or `false` where the level differs from what it inherits,
   and removes what it writes otherwise (its declaration or its section). An excluded type is greyed, with the entry
-  of the `"ExcludedTypes"` that excludes it and "Include again" (an opt-out one is flagged in orange), or "cut" when
+  of the `"ExcludedTypes"` that excludes it and "Include again" (as in the panel: a package entry shows its impact first; an opt-out one is flagged in orange), or "cut" when
   another exclusion cuts its package.
 - **The structure of the solution:** "New solution..." (by "Open") creates the solution "In a CKli stack" (offered when
   CKli is available: the stack, the folder of the repository in its World, its URL whose last part is its name, a name
