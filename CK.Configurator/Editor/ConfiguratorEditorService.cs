@@ -1218,9 +1218,8 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             var models = catalog.Packages.ToDictionary( p => p.PackageId,
                                                         p => p.Assemblies.Where( a => a.Role == Catalog.AssemblyRole.Model ).Select( a => a.Name ).ToList(),
                                                         StringComparer.OrdinalIgnoreCase );
-            // Without the computed set: the Models of the references.
-            var kept = new HashSet<string>( set.Result?.Kept ?? set.References.SelectMany( r => models.GetValueOrDefault( r ) ?? [] ),
-                                            StringComparer.OrdinalIgnoreCase );
+            // Without the computed set: the Models of the references but the excluded packages.
+            var kept = EditorAppSets.InSet( set, catalog );
             var byId = catalog.Packages.ToDictionary( p => p.PackageId, StringComparer.OrdinalIgnoreCase );
             var result = new List<EditorAppCandidate>();
             foreach( var p in catalog.Packages )

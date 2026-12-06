@@ -154,6 +154,16 @@ public class EditorAppSetsTests
     }
 
     [Test]
+    public void without_a_computed_set_the_Models_of_the_references_but_the_excluded_ones_are_in_it()
+    {
+        // S17: an excluded package is a candidate (Add includes it again), whether the set is computed or not.
+        var set = Set( ["A.App"], heads: ["CK.Mail", "CK.Zone"], references: ["CK.Mail", "CK.Zone"], excludedPackages: ["ck.zone"] );
+        EditorAppSets.InSet( set, _catalog ).ShouldBe( ["CK.Mail"], ignoreOrder: true );
+        set.Result = new AppSetResult { Models = ["CK.Mail", "CK.Zone"], Kept = ["CK.Mail"], Cut = ["CK.Zone"] };
+        EditorAppSets.InSet( set, _catalog ).ShouldBe( ["CK.Mail"], ignoreOrder: true );
+    }
+
+    [Test]
     public void a_package_command_takes_a_package_identifier_only()
     {
         // "CK.Bundle" has the assembly "CK.Inner": the name of an assembly is not a package (S16).

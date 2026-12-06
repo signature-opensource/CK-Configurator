@@ -708,6 +708,26 @@ sealed class EditorAppSets
     };
 
     /// <summary>
+    /// Gets the Model assemblies in the set of an App: the kept ones of its computed set; without it (the worker failed,
+    /// an old profile), the Model assemblies of its references but the excluded packages (S17: an excluded package is
+    /// not in the set; what an exclusion cuts is unknown without the computed set).
+    /// </summary>
+    /// <param name="set">The set of the App.</param>
+    /// <param name="catalog">The catalog.</param>
+    /// <returns>The assembly names (case insensitive).</returns>
+    internal static HashSet<string> InSet( EditorAppSet set, Catalog.Catalog catalog )
+    {
+        if( set.Result != null ) return new HashSet<string>( set.Result.Kept, StringComparer.OrdinalIgnoreCase );
+        var references = new HashSet<string>( set.References, StringComparer.OrdinalIgnoreCase );
+        var excluded = new HashSet<string>( set.ExcludedPackages, StringComparer.OrdinalIgnoreCase );
+        return new HashSet<string>( catalog.Packages.Where( p => references.Contains( p.PackageId ) )
+                                                    .SelectMany( p => p.Assemblies )
+                                                    .Where( a => a.Role == Catalog.AssemblyRole.Model && !excluded.Contains( a.Name ) )
+                                                    .Select( a => a.Name ),
+                                    StringComparer.OrdinalIgnoreCase );
+    }
+
+    /// <summary>
     /// Gets the requirements of a package (C4/C5): the first packages of the catalog with a Model assembly that its
     /// dependencies reach, through the packages without one (an ".Abstractions" package that depends on a Model package);
     /// a Model package stops the walk (its own requirements are its business), a package outside the catalog is not
