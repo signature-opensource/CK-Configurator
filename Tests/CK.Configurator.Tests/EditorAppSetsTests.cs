@@ -154,6 +154,29 @@ public class EditorAppSetsTests
     }
 
     [Test]
+    public void the_requirements_of_a_candidate_are_the_first_Model_packages_of_its_dependencies()
+    {
+        // CK.Candidate depends on CK.Direct (a Model), on CK.Abstractions (no Model) that depends on CK.Deep (a Model) and on
+        // CK.Core (no Model, no Model below it), and on a package outside the catalog.
+        static PackageDependency On( string id ) => new( id, "[1.0.0, )" );
+        static PackageAnalysis Basic( string id, params PackageDependency[] dependencies )
+            => new() { PackageId = id, Version = "1.0.0", Dependencies = dependencies, Assemblies = [new AssemblyAnalysis { Name = id, Role = AssemblyRole.Basic }] };
+        var catalog = CatalogModel.Create( TestHelper.Monitor, null!,
+        [
+            Package( "CK.Candidate", "Sample.Candidate", "Candidate", On( "CK.Direct" ), On( "CK.Abstractions" ), On( "Not.In.Catalog" ) ),
+            Package( "CK.Direct", "Sample.Direct", "Direct", On( "CK.Abstractions" ) ),
+            Basic( "CK.Abstractions", On( "CK.Deep" ), On( "CK.Core" ) ),
+            Basic( "CK.Core" ),
+            Package( "CK.Deep", "Sample.Deep", "Deep", On( "CK.Core" ) )
+        ] ).ShouldNotBeNull();
+        var byId = catalog.Packages.ToDictionary( p => p.PackageId );
+        // CK.Deep is reached through CK.Abstractions (that has no Model): a requirement too. A Model package stops the walk.
+        EditorAppSets.ModelRequirements( byId["CK.Candidate"], byId ).ShouldBe( ["CK.Direct", "CK.Deep"] );
+        EditorAppSets.ModelRequirements( byId["CK.Direct"], byId ).ShouldBe( ["CK.Deep"] );
+        EditorAppSets.ModelRequirements( byId["CK.Deep"], byId ).ShouldBeEmpty();
+    }
+
+    [Test]
     public void the_configurable_types_of_a_set_and_the_excluded_ones()
     {
         var set = Set( ["A.App"],

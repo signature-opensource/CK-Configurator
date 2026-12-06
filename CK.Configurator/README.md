@@ -119,7 +119,8 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
   the comments are kept, an `ItemGroup` left empty is removed). One command is one edit of the two documents. A package
   is a package identifier or the name of one of its assemblies. `GetAppPackageCandidatesAsync` ranks the packages
   that can be added (`EditorAppCandidate`: the ones of a configurable singleton or real object, then by their
-  requirements, the dependencies that are Model packages of the catalog, in the set, partly, not);
+  requirements, the first Model packages of the catalog that its dependencies reach through the packages without
+  one, in the set, partly, not);
   `GetAppPackageImpactAsync` computes the set with a candidate (`EditorAppPackageImpact`), `GetExclusionImpactAsync` the
   set with an exclusion (`EditorExclusionImpact`: the assemblies and the configurable types that leave it, the
   requirements it breaks and the types that require what it excludes, found round after round until nothing breaks,

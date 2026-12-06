@@ -1203,8 +1203,9 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// Gets the packages of the catalog that can be added to an App (C5): the ones with a Model assembly that is not in
     /// its set, ranked: the packages of a configurable singleton or real object first ("Aspect"), then the ones whose
     /// requirements are in the set ("Satisfied"), partly ("PartlySatisfied"), the others ("Other"). The requirements of a
-    /// package are its dependencies that are packages of the catalog with a Model assembly (the infrastructure packages
-    /// are ignored). In a rank, the packages that the App references come first.
+    /// package are the first packages of the catalog with a Model assembly that its dependencies reach, through the
+    /// packages without one (<see cref="EditorAppSets.ModelRequirements"/>: the infrastructure packages are ignored, what
+    /// they bring is not). In a rank, the packages that the App references come first.
     /// </summary>
     /// <param name="path">The path of the App or of a property in it.</param>
     /// <returns>The ranked candidates.</returns>
@@ -1220,6 +1221,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             // Without the computed set: the Models of the references.
             var kept = new HashSet<string>( set.Result?.Kept ?? set.References.SelectMany( r => models.GetValueOrDefault( r ) ?? [] ),
                                             StringComparer.OrdinalIgnoreCase );
+            var byId = catalog.Packages.ToDictionary( p => p.PackageId, StringComparer.OrdinalIgnoreCase );
             var result = new List<EditorAppCandidate>();
             foreach( var p in catalog.Packages )
             {
@@ -1227,7 +1229,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                 if( m.Count == 0 || m.All( kept.Contains ) ) continue;
                 // A local project of the App is its code: a PackageReference of the same name would duplicate it.
                 if( set.LocalProjects.Contains( p.PackageId, StringComparer.OrdinalIgnoreCase ) ) continue;
-                var requirements = p.Dependencies.Where( d => models.TryGetValue( d.PackageId, out var dm ) && dm.Count > 0 ).Select( d => d.PackageId ).ToList();
+                var requirements = EditorAppSets.ModelRequirements( p, byId );
                 var missing = requirements.Where( r => !models[r].All( kept.Contains ) ).ToList();
                 var types = p.Assemblies.SelectMany( a => a.Types );
                 string rank = types.Any( t => t.Singleton != null || t.RealObject != null )

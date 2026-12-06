@@ -687,6 +687,33 @@ sealed class EditorAppSets
     };
 
     /// <summary>
+    /// Gets the requirements of a package (C4/C5): the first packages of the catalog with a Model assembly that its
+    /// dependencies reach, through the packages without one (an ".Abstractions" package that depends on a Model package);
+    /// a Model package stops the walk (its own requirements are its business), a package outside the catalog is not
+    /// followed (its dependencies are unknown).
+    /// </summary>
+    /// <param name="package">The package.</param>
+    /// <param name="packages">The packages of the catalog by identifier.</param>
+    /// <returns>The identifiers of its requirements, in the order of its dependencies.</returns>
+    internal static IReadOnlyList<string> ModelRequirements( Catalog.PackageAnalysis package, IReadOnlyDictionary<string, Catalog.PackageAnalysis> packages )
+    {
+        var result = new List<string>();
+        var visited = new HashSet<string>( StringComparer.OrdinalIgnoreCase ) { package.PackageId };
+        Walk( package );
+        return result;
+
+        void Walk( Catalog.PackageAnalysis p )
+        {
+            foreach( var d in p.Dependencies )
+            {
+                if( !visited.Add( d.PackageId ) || !packages.TryGetValue( d.PackageId, out var dp ) ) continue;
+                if( dp.Assemblies.Any( a => a.Role == Catalog.AssemblyRole.Model ) ) result.Add( dp.PackageId );
+                else Walk( dp );
+            }
+        }
+    }
+
+    /// <summary>
     /// Gets the exclusions that cut a package from the set of an App: the excluded packages (<c>"*, Assembly"</c> entries)
     /// that bring it, when its Model assemblies are cut and none of them is excluded itself. Adding it can't bring it back:
     /// the roots of the engine are the head assemblies of the bin, and an excluded package that references it keeps it
