@@ -811,7 +811,8 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// (<see cref="GetAppPackageImpactAsync"/> tells it before). A redundant head (another head brings it) is optimized
     /// out: the set is the same. With <paramref name="bringers"/>, the package is a brought one and the heads that bring
     /// it are removed (Q3, "Remove what brings it"): they must all be package heads (a local project is not removed).
-    /// The engines that the Apps of the AppContext don't require anymore leave its Builder (L10'), in the same edit.
+    /// The engines that the Apps of the AppContext don't require anymore leave its Builder (L10'), and the exclusions of a
+    /// removed head that nothing else brought leave the <c>"ExcludedTypes"</c>, in the same edit.
     /// </summary>
     /// <param name="monitor">The monitor.</param>
     /// <param name="view">The view of the returned state.</param>
@@ -835,7 +836,19 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                               ?? Throw.CKException<string>( $"The project '{project.FilePath}' has no PackageReference '{head}'." );
             }
             var (builder, builderText) = SyncBuilderEngines( monitor, set, catalog, RemainingReferences( set, heads ) );
-            Commit( GetCentral(), GetCentral().Text, project, projectText, builder, builderText );
+            // The exclusions of a removed head that nothing else brings match nothing anymore: they go with it.
+            var packageOfAssembly = EditorAppSets.PackageOfAssembly( catalog );
+            var dead = set.ExcludedPackages.Where( p => set.FindRootHead( p, packageOfAssembly ) is { } h && heads.Contains( h, StringComparer.OrdinalIgnoreCase ) )
+                                           .ToList();
+            var central = GetCentral();
+            var centralText = dead.Count == 0
+                                ? central.Text
+                                : Apply( monitor, central.Text, e =>
+                                {
+                                    foreach( var p in dead ) RemoveAppEntries( e, set.AppPath, "ExcludedTypes", $"*, {p}" );
+                                    return true;
+                                } );
+            Commit( central, centralText, project, projectText, builder, builderText );
             return view;
         } );
     }
@@ -988,12 +1001,13 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     {
         return RunAsync( view, () =>
         {
-            var (set, _) = GetAppSet( path );
+            var (set, catalog) = GetAppSet( path );
             // The entry, then the single types that require what it excludes (Q2: "Exclude with what requires it").
             var entries = new List<string>();
             foreach( var x in requirers == null ? [entry] : requirers.Prepend( entry ) )
             {
                 var normalized = NormalizeExclusion( x );
+                CheckNotRootHead( set, catalog, normalized );
                 if( IsExcluded( set, normalized ) || entries.Contains( normalized, StringComparer.OrdinalIgnoreCase ) )
                 {
                     monitor.Info( $"'{x}' is already excluded from the App '{set.AppName}'." );
@@ -1006,6 +1020,18 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             Commit( central, Apply( monitor, central.Text, e => entries.All( x => AddAppEntry( e, set.AppPath, "ExcludedTypes", x ) ) ), null, null );
             return view;
         } );
+    }
+
+    // A head that nothing else brings is removed, never excluded (the engine warns on an excluded root).
+    static void CheckNotRootHead( EditorAppSet set, Catalog.Catalog catalog, string normalized )
+    {
+        if( !normalized.StartsWith( "*,", StringComparison.Ordinal ) ) return;
+        var assembly = normalized[2..].Trim();
+        var head = set.FindRootHead( assembly, EditorAppSets.PackageOfAssembly( catalog ) );
+        if( head == null ) return;
+        Throw.CKException( set.LocalHeads.Contains( head, StringComparer.OrdinalIgnoreCase )
+                            ? $"'{assembly}' is a local project that the project of the App '{set.AppName}' references: remove its ProjectReference rather than excluding it."
+                            : $"'{head}' is a PackageReference of the project of the App '{set.AppName}' that nothing else brings: remove it rather than excluding it." );
     }
 
     // An entry of the "ExcludedTypes": "*, Assembly" or a type name.
@@ -1044,6 +1070,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         {
             var (set, catalog) = GetAppSet( path );
             var normalized = NormalizeExclusion( entry );
+            CheckNotRootHead( set, catalog, normalized );
             var (_, world, version) = GetCatalog( EditorTree.Parse( GetCentral().Text ) );
             var opened = _catalogs.TryGetOpened( world!, version! ) ?? Throw.CKException<ConfiguratorCatalogService.OpenedCatalog>( "The catalog of the solution is not opened." );
             if( IsExcluded( set, normalized ) ) return new EditorExclusionImpact( normalized, [], [], [$"'{normalized}' is already excluded."], [] );
@@ -2105,6 +2132,12 @@ public sealed record EditorProblemData( string Path, string Severity, string Mes
     /// same (<see cref="ConfiguratorEditorService.RemoveAppPackageAsync"/>, the package is the <see cref="FixArgument"/>).
     /// </summary>
     public const string OptimizeOutFix = "OptimizeOut";
+
+    /// <summary>
+    /// The fix of an excluded <c>PackageReference</c> of the App project that nothing else brings: it is removed, with its
+    /// exclusion (<see cref="ConfiguratorEditorService.RemoveAppPackageAsync"/>, the package is the <see cref="FixArgument"/>).
+    /// </summary>
+    public const string RemoveReferenceFix = "RemoveReference";
 
     /// <summary>
     /// The fix of a Builder whose engines are not the ones that the Apps of its AppContext require: they are synchronized

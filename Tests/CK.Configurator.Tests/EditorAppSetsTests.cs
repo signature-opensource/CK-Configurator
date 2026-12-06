@@ -108,6 +108,10 @@ public class EditorAppSetsTests
         problems.ShouldContain( p => p.Path == _app && p.Severity == "Info" && p.Message.Contains( "'CK.Zone' of the App project is brought by 'CK.Mail'" )
                                      && p.Fix == EditorProblemData.OptimizeOutFix && p.FixArgument == "CK.Zone" );
         problems.ShouldContain( p => p.Path == excluded && p.Severity == "Warning" && p.Fix == EditorProblemData.RemoveExclusionFix && p.FixArgument == "*, CK.Nope" );
+        // Excluding a head that nothing else brings: remove its reference. Zone is brought by Mail: excluding it is fine.
+        problems.ShouldContain( p => p.Path == excluded && p.Severity == "Warning" && p.Message.Contains( "excludes the PackageReference 'CK.Twice'" )
+                                     && p.Fix == EditorProblemData.RemoveReferenceFix && p.FixArgument == "CK.Twice" );
+        problems.ShouldNotContain( p => p.Fix == EditorProblemData.RemoveReferenceFix && p.FixArgument == "CK.Zone" );
         problems.ShouldContain( p => p.Path == excluded && p.Severity == "Warning" && p.Fix == EditorProblemData.RemoveExclusionFix && p.FixArgument == "No.Such, Nowhere" );
         problems.ShouldContain( p => p.Path == excluded && p.Severity == "Error" && p.Message.Contains( "'Sample.Mail' of the set requires 'Sample.Zone'" )
                                      && p.Fix == EditorProblemData.ExcludeFix && p.FixArgument == "Sample.Mail, CK.Mail" );
@@ -118,7 +122,7 @@ public class EditorAppSetsTests
         problems.ShouldContain( p => p.Path.EndsWith( "Local:Far" ) && p.Severity == "Warning" && p.Message.Contains( "doesn't reference its package 'CK.Far'" )
                                      && p.Fix == EditorProblemData.AddPackageFix && p.FixArgument == "CK.Far" );
         problems.ShouldNotContain( p => p.Path.EndsWith( "R:Far" ) );
-        problems.Count.ShouldBe( 11 );
+        problems.Count.ShouldBe( 12 );
 
         // A deployment doesn't write "Types": only the sections are checked.
         problems.Clear();
@@ -481,6 +485,10 @@ public class EditorAppSetsTests
         // No requirement of the fixture is broken: nothing else to exclude.
         exclusion.Problems.ShouldBeEmpty();
         exclusion.Requirers.ShouldNotBeNull().ShouldBeEmpty();
+        // A head that nothing else brings is removed, never excluded (neither its preview nor the command).
+        (await Should.ThrowAsync<CKException>( () => editor.GetExclusionImpactAsync( TestHelper.Monitor, app, "*, CK.AppIdentity.HttpEndpoint" ) ))
+            .Message.ShouldContain( "remove it rather than excluding it" );
+        await Should.ThrowAsync<CKException>( () => editor.ExcludeAppPackageAsync( TestHelper.Monitor, null, app, "*, CK.AppIdentity.HttpEndpoint" ) );
         // With the requirers: one edit, the entries normalized and deduplicated.
         s = await editor.ExcludeAppPackageAsync( TestHelper.Monitor, null, app, "*,CK.AspNet", ["Some.Type, Some.Assembly", "*, CK.AspNet"] );
         Value( s, "ExcludedTypes" ).ShouldBe( """[ "*, CK.AspNet", "Some.Type, Some.Assembly" ]""" );
@@ -501,7 +509,11 @@ public class EditorAppSetsTests
         impact.LeavingPackages.ShouldNotContain( "CK.AppIdentity" );
         impact.NewPackages.ShouldBeEmpty();
         await Should.ThrowAsync<CKException>( () => editor.RemoveAppPackageAsync( TestHelper.Monitor, null, app, "CK.AspNet" ) );
+        // Its exclusion written by hand: a warning whose fix removes the reference, and the exclusion goes with it.
+        s = await editor.SetValueAsync( TestHelper.Monitor, null, $"{app}:ExcludedTypes", """[ "*, CK.AppIdentity.HttpEndpoint" ]""" );
+        s.Problems.ShouldContain( p => p.Severity == "Warning" && p.Fix == EditorProblemData.RemoveReferenceFix && p.FixArgument == "CK.AppIdentity.HttpEndpoint" );
         s = await editor.RemoveAppPackageAsync( TestHelper.Monitor, null, app, "CK.AppIdentity.HttpEndpoint" );
+        Value( s, "ExcludedTypes" ).ShouldBe( "[]" );
         s.Apps.ShouldHaveSingleItem().Result.ShouldNotBeNull().Kept.ShouldNotContain( "CK.AspNet" );
         s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
         File.ReadAllText( projectFile ).ShouldNotContain( "HttpEndpoint" );

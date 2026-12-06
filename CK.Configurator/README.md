@@ -94,7 +94,9 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
   types only; fix `EditorProblemData.MakeReferenceFix` when a package of the catalog has its assembly,
   `EditorProblemData.RemoveTypesEntryFix` for a local project), a head that another head brings (an Info, never
   silent: fix `EditorProblemData.OptimizeOutFix`, the set is the same and the package then comes at the version that
-  the others require), an exclusion that matches nothing (a warning, fix `EditorProblemData.RemoveExclusionFix`), a
+  the others require), an excluded head that nothing else brings (a warning, as in the engine: fix
+  `EditorProblemData.RemoveReferenceFix` removes the reference and its exclusion; `ExcludeAppPackageAsync` refuses
+  it), an exclusion that matches nothing (a warning, fix `EditorProblemData.RemoveExclusionFix`), a
   type of the set that requires an excluded type (an error, fix `EditorProblemData.ExcludeFix`). Every view reports the
   sections of the configurable types (singletons, party and client features, their options) whose type is not in the
   set of their App: cut by an exclusion, or not referenced (warnings), with the fix `EditorProblemData.AddPackageFix`

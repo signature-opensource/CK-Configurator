@@ -101,6 +101,22 @@ public sealed class EditorAppSet
     public IEnumerable<string> RedundantHeads => Heads.Where( BroughtBy.ContainsKey );
 
     /// <summary>
+    /// Finds the head that an excluded package (<c>"*, Assembly"</c>) is when nothing else brings it: excluding it is
+    /// removing its reference while the reference stays (the engine warns too: an excluded root).
+    /// </summary>
+    /// <param name="assembly">The assembly name of the excluded package.</param>
+    /// <param name="packageOfAssembly">The catalog package of an assembly.</param>
+    /// <returns>The head (a package identifier or the assembly name of a local project), null when it is not one.</returns>
+    internal string? FindRootHead( string assembly, IReadOnlyDictionary<string, string> packageOfAssembly )
+    {
+        var local = LocalHeads.FirstOrDefault( h => h.Equals( assembly, StringComparison.OrdinalIgnoreCase ) );
+        if( local != null ) return local;
+        var package = packageOfAssembly.GetValueOrDefault( assembly ) ?? assembly;
+        var head = Heads.FirstOrDefault( h => h.Equals( package, StringComparison.OrdinalIgnoreCase ) );
+        return head == null || BroughtBy.ContainsKey( head ) ? null : head;
+    }
+
+    /// <summary>
     /// Gets the packages written in the <c>"Types"</c> (the assembly names of the <c>"*, Assembly"</c>): an error, the
     /// packages of an App are the references of its App project.
     /// </summary>
@@ -586,6 +602,17 @@ sealed class EditorAppSets
         "Singleton", "PartyFeature", "PartyFeatureOption", "ClientFeature", "ClientFeatureOption"
     };
 
+    // The catalog package of each assembly.
+    internal static Dictionary<string, string> PackageOfAssembly( Catalog.Catalog catalog )
+    {
+        var packageOfAssembly = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
+        foreach( var p in catalog.Packages )
+        {
+            foreach( var a in p.Assemblies ) packageOfAssembly.TryAdd( a.Name, p.PackageId );
+        }
+        return packageOfAssembly;
+    }
+
     /// <summary>
     /// Checks the sets of the Apps: their packages and exclusions in the central view, the sections of their
     /// configurable types in every view.
@@ -602,11 +629,7 @@ sealed class EditorAppSets
                               List<EditorProblemData> problems )
     {
         if( sets.Count == 0 ) return;
-        var packageOfAssembly = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
-        foreach( var p in catalog.Packages )
-        {
-            foreach( var a in p.Assemblies ) packageOfAssembly.TryAdd( a.Name, p.PackageId );
-        }
+        var packageOfAssembly = PackageOfAssembly( catalog );
         foreach( var set in sets )
         {
             if( isCentral ) CheckPackages( set, nodes, catalog, packageOfAssembly, problems );
@@ -658,6 +681,23 @@ sealed class EditorAppSets
             problems.Add( new EditorProblemData( appPath, "Info",
                                                  $"The PackageReference '{h}' of the App project is brought by {Names( set.BroughtBy[h] )}: it can be optimized out (the set is the same; the package then comes at the version that they require).",
                                                  Fix: EditorProblemData.OptimizeOutFix, FixArgument: h ) );
+        }
+        // An excluded head that nothing else brings (the engine warns too): its reference is removed, never excluded.
+        foreach( var p in set.ExcludedPackages )
+        {
+            var head = set.FindRootHead( p, packageOfAssembly );
+            if( head == null ) continue;
+            if( set.LocalHeads.Contains( head, StringComparer.OrdinalIgnoreCase ) )
+            {
+                problems.Add( new EditorProblemData( excludedPath, "Warning",
+                                                     $"'*, {p}' excludes the local project '{head}' that the App project references: remove its ProjectReference rather than excluding it." ) );
+            }
+            else
+            {
+                problems.Add( new EditorProblemData( excludedPath, "Warning",
+                                                     $"'*, {p}' excludes the PackageReference '{head}' of the App project, that nothing else brings: remove the reference rather than excluding it.",
+                                                     Fix: EditorProblemData.RemoveReferenceFix, FixArgument: head ) );
+            }
         }
         if( set.Error != null )
         {

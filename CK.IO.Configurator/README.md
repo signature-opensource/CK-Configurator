@@ -50,7 +50,7 @@ central view), its problems
 (`IEditorProblem`: the "Static" checks once the catalog is opened, a modeled section checked against its schema included, the "Build" ones of the check by the builders, and
 the `Fix` that the editor offers: "WriteHere" for an inherited value per deployment, its value written by an
 `ISetValueCommand`; the fixes of the set of an App, with their `FixArgument`: "AddPackage", "MakeReference",
-"OptimizeOut", "RemoveTypesEntry", "RemoveExclusion", "Exclude", applied by the App package commands below with the `Path` of the
+"OptimizeOut", "RemoveReference", "RemoveTypesEntry", "RemoveExclusion", "Exclude", applied by the App package commands below with the `Path` of the
 problem as their `AppPath`) and
 the status of that check (`CheckStatus`, `CheckIsStale`), the values that the absent keys of the modeled sections take
 from a `Defaults` level (`IEditorDefaultedValue`: path, value, the property that gives it), and the sets of the Apps of
@@ -71,11 +71,11 @@ configurable types of the set and the excluded ones with the entry that excludes
 | `IRemoveLockEntryCommand` (`ObjectPath`, `Pattern`) | Removes an entry of the `"$LOCK"` of an object, even one that names no property. |
 | `IMakeSecretCommand` (`Path`, `Name`, `IsOptional`, `Overwrite`, `KeepAsDevDefault`) | Makes a value a secret: its handle in the configuration; in the central one, the value moves to `#Dev/Secrets.json`, or stays as the development default of the handle (`"$DEV_DEFAULT"`). |
 | `IAddAppPackageCommand` (`AppPath`, `PackageId`) | Adds a package to an App: the packages of an App are the references of its App project. Nothing is written there when the App references it already; otherwise its `PackageReference`, and the heads that it brings are optimized out. Its exclusions and its entries in the `"Types"` are removed. Fixes "AddPackage" and "MakeReference". |
-| `IRemoveAppPackageCommand` (`AppPath`, `PackageId`, `Bringers`) | Removes a head of an App: the `PackageReference` of its App project. With `Bringers`, the heads that bring the package ("Remove what brings it": all package heads, no local project), in one edit. Fix "OptimizeOut". |
+| `IRemoveAppPackageCommand` (`AppPath`, `PackageId`, `Bringers`) | Removes a head of an App: the `PackageReference` of its App project. With `Bringers`, the heads that bring the package ("Remove what brings it": all package heads, no local project), in one edit. The exclusions of a removed head that nothing else brought go with it. Fixes "OptimizeOut" and "RemoveReference". |
 | `IAddAppTypeCommand` (`AppPath`, `TypeName`) | Adds a single type to the `"Types"` of an App: its assembly qualified name only (a package is refused: "Add a package..."; the kind of an external type is declared by an adapter package). |
 | `IGetAppTypeCandidatesQCommand` (`AppPath`) | The names that "Add a type..." suggests: the public types of the assemblies of the catalog packages that the App references, without the ones of its `"Types"`. |
 | `IRemoveAppTypeCommand` (`AppPath`, `Entry`) | Removes an entry of the `"Types"` of an App. Fix "RemoveTypesEntry". |
-| `IExcludeAppPackageCommand` (`AppPath`, `Entry`, `Requirers`) | Excludes a package (`"*, Assembly"`) or a single type: an entry of the `"ExcludedTypes"`, with the `Requirers` (the types that require it) in the same edit. Fix "Exclude". |
+| `IExcludeAppPackageCommand` (`AppPath`, `Entry`, `Requirers`) | Excludes a package (`"*, Assembly"`) or a single type: an entry of the `"ExcludedTypes"`, with the `Requirers` (the types that require it) in the same edit. A head that nothing else brings is refused: it is removed, never excluded. Fix "Exclude". |
 | `IGetExclusionImpactQCommand` (`AppPath`, `Entry`) | What an exclusion takes out of the set before doing it (`IExclusionImpact`: the assemblies and the configurable types that leave it, the requirements it breaks, and when `HasRequirers`, the `Requirers` to exclude with it so that nothing breaks). |
 | `IIncludeAgainCommand` (`AppPath`, `Entry`) | Removes an entry of the `"ExcludedTypes"`. Fix "RemoveExclusion". |
 | `IGetAppPackageCandidatesQCommand` (`AppPath`) | The packages that can be added to an App, ranked (`IAppPackageCandidate`: the packages of a configurable singleton or real object, then the ones whose requirements are in the set, partly, the others). |

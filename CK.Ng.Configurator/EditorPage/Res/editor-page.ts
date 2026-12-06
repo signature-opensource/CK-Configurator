@@ -207,7 +207,7 @@ function isOnValue( n: EditorNode ): boolean {
 }
 
 /** The fixes of the problems of the set of an App: applied by the App package commands (the path of the problem designates the App). */
-const appFixes = ['AddPackage', 'MakeReference', 'OptimizeOut', 'RemoveTypesEntry', 'RemoveExclusion', 'Exclude', 'SyncEngines'];
+const appFixes = ['AddPackage', 'MakeReference', 'OptimizeOut', 'RemoveReference', 'RemoveTypesEntry', 'RemoveExclusion', 'Exclude', 'SyncEngines'];
 
 /** The polling of the state while the builders check the configuration. */
 const checkPollingMs = 2000;
@@ -1383,6 +1383,7 @@ export class EditorPage {
             case 'AddPackage': return this.addPackageAsync( p.path, arg );
             case 'MakeReference': return this.addPackageAsync( p.path, arg );
             case 'OptimizeOut': return this.removePackageAsync( p.path, arg );
+            case 'RemoveReference': return this.removePackageAsync( p.path, arg );
             case 'RemoveTypesEntry': return this.removeTypeAsync( p.path, arg );
             case 'RemoveExclusion': return this.includeAgainAsync( p.path, arg );
             case 'Exclude': return this.excludeAsync( p.path, arg );
