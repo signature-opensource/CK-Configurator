@@ -18,7 +18,7 @@ import {
     AddAppCommand, AddAppContextCommand, AddAppPackageCommand, AddAppTypeCommand, SyncBuilderEnginesCommand, GetAppTypeCandidatesQCommand, AddPropertyCommand, CKliStacks, CKliWorld, CreateCKliSolutionCommand, CreateSolutionCommand,
     GetCKliStacksQCommand, GetCKliWorldQCommand, RemoveAppCommand, RemoveAppContextCommand, AppPackageCandidate, AppPackageImpact, CatalogSource,
     CatalogSourcePicker, CheckSolutionCommand, CloseSolutionCommand, ConfigurableTypeInfo, CreateDeploymentCommand, EditorApp,
-    EditorBroughtPackage, EditorDocument, EditorNode, EditorProblem, EditorState, ExcludeAppPackageCommand, ExclusionImpact, GetExclusionImpactQCommand, GetAppPackageCandidatesQCommand,
+    EditorBroughtPackage, EditorDocument, EditorNode, EditorProblem, EditorState, ExcludeAppPackageCommand, ExclusionImpact, GetExclusionImpactQCommand, GetAppPackageCandidatesQCommand, GetLevelItemsQCommand, EditorLevelItem,
     GetAppPackageImpactQCommand, GetEditorStateQCommand, HttpCrisEndpoint, IncludeAgainCommand, LockPropertyCommand, MakeSecretCommand,
     MarkdownComponent, ModelForm, OpenSolutionCommand, PickFolderCommand, RedoCommand, ReloadCommand, RemoveAppPackageCommand,
     RemoveAppTypeCommand, RemoveLockEntryCommand, RemovePropertyCommand, RevertPropertyCommand, SaveCommand, SetCatalogSourceCommand, SetValueCommand, UndoCommand,
@@ -187,6 +187,8 @@ export interface LevelItem {
     readonly state: 'On' | 'Off' | 'Excluded';
     /** Where the state comes from: written on the level, a "Defaults" above it, or the type (opt-out: on, opt-in: off). */
     readonly source: 'Here' | 'Defaults' | 'Type';
+    /** The property of the level above that gives the state, when the source is 'Defaults'. */
+    readonly from?: string | null;
     /** The state without what the level writes (a "Defaults" above, or the type). */
     readonly inheritedOn: boolean;
     /** The entry of the "ExcludedTypes" that excludes it (null when its package is cut by another exclusion). */
@@ -194,18 +196,6 @@ export interface LevelItem {
 }
 
 /** The configurable kinds that a level edits. */
-const levelTypeKinds: Record<LevelKind, string> = {
-    Features: 'PartyFeature',
-    ClientFeatures: 'PartyClientFeature',
-    Options: 'PartyFeatureOption',
-    ClientOptions: 'PartyClientFeatureOption'
-};
-
-/** Whether a property turns its configurable type on: a section, or any value but false. */
-function isOnValue( n: EditorNode ): boolean {
-    return n.kind === 'Object' || n.value !== 'false';
-}
-
 /** The fixes of the problems of the set of an App: applied by the App package commands (the path of the problem designates the App). */
 const appFixes = ['AddPackage', 'MakeReference', 'OptimizeOut', 'RemoveReference', 'RemoveTypesEntry', 'RemoveExclusion', 'Exclude', 'SyncEngines'];
 
@@ -553,46 +543,36 @@ export class EditorPage {
     } );
 
     /**
-     * The items of the modal of a level (M2): the configurable types of its kind that are in the set of the App (all of
-     * them when the set is not computed) or excluded from it, with their state.
+     * The items of the modal of a level (M2, S18): the configurable types of its kind that are in the set of the App (all
+     * of them when the set is not computed) or excluded from it, with their state. The backend computes them
+     * (IGetLevelItemsQCommand): what a level inherits is found as the run time finds it (its "Defaults" above, the central
+     * "Defaults:App"); they are read again when the modal opens and when the state changes.
      */
-    readonly levelItems = computed<ReadonlyArray<LevelItem>>( () => {
-        const d = this.levelDialog();
-        if( !d ) return [];
-        const kind = levelTypeKinds[d.kind];
-        const app = this.levelApp();
-        const inSet = app?.isComputed ? new Set( app.configurableTypes ) : undefined;
-        const excluded = new Map( ( app?.excludedConfigurableTypes ?? [] ).map( e => [e.typeName, e] ) );
-        const nodes = this.#nodesByPath();
-        const items: LevelItem[] = [];
-        for( const t of this.source.types() ) {
-            if( t.kind !== kind || (d.ownerTypeName && !t.optionOwners.includes( d.ownerTypeName )) ) continue;
-            const x = excluded.get( t.typeName );
-            if( inSet && !inSet.has( t.typeName ) && !x ) continue;
-            const inherited = d.kind === 'Features' || d.kind === 'ClientFeatures' ? this.#fromDefaults( d.path, t.name ) : undefined;
-            const inheritedOn = inherited ? isOnValue( inherited ) : t.optOut;
-            if( x ) {
-                items.push( { type: t, state: 'Excluded', source: 'Type', inheritedOn, excludedBy: x.entry ?? null } );
-                continue;
-            }
-            const own = nodes.get( `${d.path}:${t.name}`.toLowerCase() );
-            const on = own ? isOnValue( own ) : inheritedOn;
-            items.push( { type: t, state: on ? 'On' : 'Off', source: own ? 'Here' : inherited ? 'Defaults' : 'Type', inheritedOn } );
-        }
-        return items.sort( ( a, b ) => (a.state === 'Excluded' ? 1 : 0) - (b.state === 'Excluded' ? 1 : 0) || a.type.name.localeCompare( b.type.name ) );
-    } );
+    readonly levelItems = signal<ReadonlyArray<LevelItem>>( [] );
+    #levelRequest = 0;
 
-    /** The nearest "Defaults" above a level that writes a key (the "Defaults" of the App, of "Tenants", of a tenant...). */
-    #fromDefaults( levelPath: string, name: string ): EditorNode | undefined {
-        const nodes = this.#nodesByPath();
-        const segments = levelPath.split( ':' );
-        for( let i = segments.length - 1; i > 0; --i ) {
-            const defaults = `${segments.slice( 0, i ).join( ':' )}:Defaults`;
-            if( defaults.toLowerCase() === levelPath.toLowerCase() ) continue;
-            const n = nodes.get( `${defaults}:${name}`.toLowerCase() );
-            if( n ) return n;
+    async #loadLevelItemsAsync( d: LevelDialog ): Promise<void> {
+        const request = ++this.#levelRequest;
+        const c = new GetLevelItemsQCommand();
+        c.path = d.path;
+        c.kind = d.kind;
+        c.ownerTypeName = d.ownerTypeName;
+        c.deployment = this.view() ?? undefined;
+        let items: EditorLevelItem[];
+        try {
+            items = await this.#cris.sendOrThrowAsync( c ) as EditorLevelItem[];
+        } catch( e ) {
+            if( request === this.#levelRequest ) this.error.set( String( e ) );
+            return;
         }
-        return undefined;
+        // Only the answer of the last request is taken (the state may have changed meanwhile).
+        if( request !== this.#levelRequest ) return;
+        const types = new Map( this.source.types().map( t => [t.typeName, t] ) );
+        this.levelItems.set( items.flatMap( i => {
+            const type = types.get( i.typeName );
+            return type ? [{ type, state: i.state as LevelItem['state'], source: i.source as LevelItem['source'], from: i.from ?? null,
+                             inheritedOn: i.inheritedOn, excludedBy: i.excludedBy ?? null }] : [];
+        } ) );
     }
 
     /** What the modal of a level edits at a property, undefined when it is not a level. */
@@ -656,6 +636,16 @@ export class EditorPage {
         effect( () => {
             const n = this.selected();
             untracked( () => this.valueText.set( n?.value ?? '' ) );
+        } );
+        // The items of the modal of a level follow the state (S18).
+        effect( () => {
+            const d = this.levelDialog();
+            this.state();
+            if( !d ) {
+                untracked( () => this.levelItems.set( [] ) );
+                return;
+            }
+            untracked( () => void this.#loadLevelItemsAsync( d ) );
         } );
         // While the builders check the saved configuration, the state is polled.
         effect( () => {

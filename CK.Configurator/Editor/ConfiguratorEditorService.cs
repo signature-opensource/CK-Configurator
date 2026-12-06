@@ -1332,6 +1332,40 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         }
     }
 
+    /// <summary>
+    /// Gets the items of the modal of a level (S18): the configurable types of its kind in the set of its App (all of
+    /// them when the set is not computed) or excluded from it, with their state there and where it comes from. What the
+    /// level inherits is found in its levels (<see cref="EditorLevels"/>: its "Defaults" above, the central
+    /// "Defaults:App"), as the run time finds it.
+    /// </summary>
+    /// <param name="view">The view: null for the central configuration, or the name of a deployment (its merged configuration).</param>
+    /// <param name="path">The path of the level (a party, a "Defaults", a client, a feature).</param>
+    /// <param name="levelKind">"Features", "ClientFeatures", "Options" or "ClientOptions".</param>
+    /// <param name="ownerTypeName">For the options of a feature, the full name of the type of the feature.</param>
+    /// <returns>The items.</returns>
+    public async Task<IReadOnlyList<EditorLevelItem>> GetLevelItemsAsync( string? view, string path, string levelKind, string? ownerTypeName )
+    {
+        await _lock.WaitAsync().ConfigureAwait( false );
+        try
+        {
+            CheckOpened();
+            var typeKind = EditorLevelItems.TypeKindOf( levelKind )
+                           ?? Throw.CKException<string>( $"Invalid level kind '{levelKind}': \"Features\", \"ClientFeatures\", \"Options\" or \"ClientOptions\" is expected." );
+            var d = FindDocument( view ) ?? Throw.CKException<Document>( $"The deployment '{view}' doesn't exist." );
+            var centralTree = EditorTree.Parse( GetCentral().Text );
+            var (opened, world, version) = GetCatalog( centralTree );
+            var catalog = opened ?? Throw.CKException<Catalog.Catalog>( "The catalog of the solution is not opened: the items of a level are its types." );
+            var (nodes, _) = CreateView( d, centralTree, catalog, world, version );
+            var set = _appSets.For( d.Name ).Where( s => path.Equals( s.AppPath, _comparison ) || path.StartsWith( s.AppPath + ":", _comparison ) )
+                                            .MaxBy( s => s.AppPath.Length );
+            return EditorLevelItems.Compute( nodes, catalog, set, path, typeKind, ownerTypeName );
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
     // The set of the App of a path (the App or a property in it) and the catalog: the central one, or the one of a
     // deployment.
     (EditorAppSet Set, Catalog.Catalog Catalog) GetAppSet( string path, string? deployment = null )

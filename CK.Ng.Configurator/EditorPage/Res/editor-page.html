@@ -571,6 +571,7 @@
                                         }
                                     } @else {
                                         <span class="sub">{{ ('CK.Configurator.Editor.Level.Source.' + i.source) | translate }}</span>
+                                        @if ( i.from ) { <code class="sub">{{ shortPath( i.from ) }}</code> }
                                     }
                                 </div>
                             } @empty {

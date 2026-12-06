@@ -129,8 +129,10 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
 - **The modal of a level** ("Edit features..." on a party, a remote, a `"Defaults"` of parties or a client; "Edit
   options..." on a feature or a client feature; also in the contextual menu): the configurable types of its kind in
   the set of the App (every type of the catalog when the set is not computed) and the excluded ones. Each is on, off
-  or excluded, with where its state comes from: written here, a `"Defaults"` above, or the type (an opt-out one is on,
-  an opt-in one off). Checking or unchecking writes `true` or `false` where the level differs from what it inherits,
+  or excluded, with where its state comes from: written here, a `"Defaults"` above (the property that gives it), or the
+  type (an opt-out one is on, an opt-in one off). The backend computes them (`IGetLevelItemsQCommand`), as the run time
+  finds what a level inherits (the central `"Defaults:App"` too, and the options of a feature in a `"Defaults"`); they
+  are read again when the state changes. Checking or unchecking writes `true` or `false` where the level differs from what it inherits,
   and removes what it writes otherwise (its declaration or its section). An excluded type is greyed, with the entry
   of the `"ExcludedTypes"` that excludes it and "Include again" (an opt-out one is flagged in orange), or "cut" when
   another exclusion cuts its package.

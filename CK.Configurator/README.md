@@ -190,7 +190,10 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
   `Defaults` above it, the central `Defaults:App`; not in a `Defaults` section: the defaults are partial). The names of
   the options of its owner are reserved keys. What only code checks (the model's `Validate`) is the builders'.
   [`EditorDefaults`](Editor/EditorDefaults.cs) gives the values that the absent keys of a modeled section take from a
-  `Defaults` level (key by key, as the reader of the models), for the forms. `SetValueAsync` with `createPath` writes a
+  `Defaults` level (key by key, as the reader of the models), for the forms. `GetLevelItemsAsync`
+  ([`EditorLevelItems`](Editor/EditorLevelItems.cs)) gives the items of the modal of a level: the configurable types of
+  its kind in the set of the App or excluded from it, with their state and where it comes from (written there, the
+  nearest of its levels, `EditorLevels`: a `Defaults` above, the central `Defaults:App`; or the type). `SetValueAsync` with `createPath` writes a
   key with the missing objects of its path (a section that is `true` becomes an object).
 - **Once saved, the Builders check the configuration** ([`SolutionCheckRunner`](Editor/SolutionCheckRunner.cs)): the
   Builder of each of the `"AppContexts"` (`{RootPath}/{Name}.Builder`) is restored, built without running it

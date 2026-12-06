@@ -791,6 +791,69 @@ public interface IEditorExcludedType : IPoco
 }
 
 /// <summary>
+/// Gets the items of the modal of a level (S18): the configurable types of its kind (the features of a party, the options
+/// of a feature, the same for a client) in the set of its App (all of them when the set is not computed) or excluded
+/// from it, with their state there and where it comes from. What the level inherits is found as the run time finds it:
+/// its "Defaults" above, the central "Defaults:App". The items are by name, the excluded ones last.
+/// </summary>
+public interface IGetLevelItemsQCommand : ICommand<IList<IEditorLevelItem>>, ICommandEditorView
+{
+    /// <summary>
+    /// Gets or sets the path of the level (a party, a "Defaults", a client, a feature).
+    /// </summary>
+    string Path { get; set; }
+
+    /// <summary>
+    /// Gets or sets what the level edits: "Features", "ClientFeatures", "Options" or "ClientOptions".
+    /// </summary>
+    string Kind { get; set; }
+
+    /// <summary>
+    /// Gets or sets, for the options of a feature, the full name of the type of the feature.
+    /// </summary>
+    string? OwnerTypeName { get; set; }
+}
+
+/// <summary>
+/// An item of the modal of a level: a configurable type and its state there.
+/// </summary>
+public interface IEditorLevelItem : IPoco
+{
+    /// <summary>
+    /// Gets or sets the full name of the type.
+    /// </summary>
+    string TypeName { get; set; }
+
+    /// <summary>
+    /// Gets or sets "On", "Off" or "Excluded" (the exclusions of the App take it out of its set).
+    /// </summary>
+    string State { get; set; }
+
+    /// <summary>
+    /// Gets or sets where the state comes from: "Here" (written on the level), "Defaults" (a level above:
+    /// <see cref="From"/>) or "Type" (opt-out: on, opt-in: off).
+    /// </summary>
+    string Source { get; set; }
+
+    /// <summary>
+    /// Gets or sets the path of the property of the level above that gives the state, when <see cref="Source"/> is "Defaults".
+    /// </summary>
+    string? From { get; set; }
+
+    /// <summary>
+    /// Gets or sets the state without what the level writes (a level above, or the type): a toggle to it removes what
+    /// the level writes.
+    /// </summary>
+    bool InheritedOn { get; set; }
+
+    /// <summary>
+    /// Gets or sets the entry of the "ExcludedTypes" that excludes it, null when its package is cut by another exclusion
+    /// (or it is not excluded).
+    /// </summary>
+    string? ExcludedBy { get; set; }
+}
+
+/// <summary>
 /// Gets the packages of the catalog that can be added to an App, ranked (C5): the packages of a configurable singleton or
 /// real object, then the ones whose requirements (their dependencies that are Model packages of the catalog) are in the
 /// set, partly, the others. In a rank, the packages that the App references come first.

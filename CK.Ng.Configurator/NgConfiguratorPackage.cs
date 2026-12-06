@@ -52,6 +52,7 @@ namespace CK.Ng.Configurator;
 [RegisterTypeScriptType( typeof( IIncludeAgainCommand ) )]
 [RegisterTypeScriptType( typeof( IGetAppPackageCandidatesQCommand ) )]
 [RegisterTypeScriptType( typeof( IGetAppPackageImpactQCommand ) )]
+[RegisterTypeScriptType( typeof( IGetLevelItemsQCommand ) )]
 [RegisterTypeScriptType( typeof( ISetCatalogSourceCommand ) )]
 [RegisterTypeScriptType( typeof( IUndoCommand ) )]
 [RegisterTypeScriptType( typeof( IRedoCommand ) )]

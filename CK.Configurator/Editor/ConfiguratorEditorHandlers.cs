@@ -327,6 +327,24 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
         => ToState( pocos, await editor.MakeSecretAsync( monitor, command.Deployment, command.Path, command.Name, command.IsOptional, command.Overwrite, command.KeepAsDevDefault ).ConfigureAwait( false ) );
 
     /// <summary>
+    /// Gets the items of the modal of a level.
+    /// </summary>
+    [CommandHandler]
+    public async Task<IList<IEditorLevelItem>> HandleAsync( IGetLevelItemsQCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+    {
+        var items = await editor.GetLevelItemsAsync( command.Deployment, command.Path, command.Kind, command.OwnerTypeName ).ConfigureAwait( false );
+        return items.Select( i => pocos.Create<IEditorLevelItem>( p =>
+        {
+            p.TypeName = i.TypeName;
+            p.State = i.State;
+            p.Source = i.Source;
+            p.From = i.From;
+            p.InheritedOn = i.InheritedOn;
+            p.ExcludedBy = i.ExcludedBy;
+        } ) ).ToList();
+    }
+
+    /// <summary>
     /// Gets the ranked candidates of an App.
     /// </summary>
     [CommandHandler]
