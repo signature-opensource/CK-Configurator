@@ -131,6 +131,29 @@ public class EditorAppSetsTests
     }
 
     [Test]
+    public void a_package_that_an_exclusion_cuts_is_cut_by_it()
+    {
+        // The head brings Y, that brings X: excluding Y cuts X, and adding X can't bring it back.
+        static PackageDependency On( string id ) => new( id, "[1.0.0, )" );
+        var catalog = CatalogModel.Create( TestHelper.Monitor, null!,
+        [
+            Package( "CK.Head", "Sample.Head", "Head", On( "CK.Y" ) ),
+            Package( "CK.Y", "Sample.Y", "Y", On( "CK.X" ) ),
+            Package( "CK.X", "Sample.X", "X" )
+        ] ).ShouldNotBeNull();
+        var set = Set( ["A.App"],
+                       heads: ["CK.Head"],
+                       references: ["CK.Head", "CK.Y", "CK.X"],
+                       broughtBy: new Dictionary<string, IReadOnlyList<string>> { ["CK.Y"] = ["CK.Head"], ["CK.X"] = ["CK.Head"] },
+                       excludedPackages: ["CK.Y"] );
+        EditorAppSets.CutBy( set, catalog, catalog.Packages.Single( p => p.PackageId == "CK.X" ) ).ShouldBeEmpty( "No computed set: nothing is known." );
+        set.Result = new AppSetResult { Models = ["CK.Head", "CK.Y", "CK.X"], Kept = ["CK.Head"], Cut = ["CK.Y", "CK.X"] };
+        EditorAppSets.CutBy( set, catalog, catalog.Packages.Single( p => p.PackageId == "CK.X" ) ).ShouldBe( ["*, CK.Y"] );
+        EditorAppSets.CutBy( set, catalog, catalog.Packages.Single( p => p.PackageId == "CK.Y" ) ).ShouldBeEmpty( "Excluded itself: Add includes it again." );
+        EditorAppSets.CutBy( set, catalog, catalog.Packages.Single( p => p.PackageId == "CK.Head" ) ).ShouldBeEmpty( "In the set." );
+    }
+
+    [Test]
     public void the_configurable_types_of_a_set_and_the_excluded_ones()
     {
         var set = Set( ["A.App"],
@@ -441,6 +464,9 @@ public class EditorAppSetsTests
         // The candidates: the packages out of the set; the impact of one before adding it.
         var candidates = await editor.GetAppPackageCandidatesAsync( app );
         candidates.ShouldNotContain( c => c.PackageId == "CK.AppIdentity.TransportLayer" || c.PackageId == "CK.AppIdentity.HttpEndpoint" );
+        // The fixture's packages reference their dependencies directly: an exclusion cuts nothing but itself here (CutBy is
+        // tested with a fake catalog).
+        candidates.ShouldAllBe( c => c.CutBy.Count == 0 );
         // A local project of the App is not a candidate: its PackageReference would duplicate it.
         opened.Catalog.Packages.Single( p => p.PackageId == "CK.IO.DynamicConfiguration" ).Assemblies.ShouldContain( a => a.Role == CK.Configurator.Catalog.AssemblyRole.Model );
         candidates.ShouldNotContain( c => c.PackageId == "CK.IO.DynamicConfiguration" );

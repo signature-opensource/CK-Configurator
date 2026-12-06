@@ -829,6 +829,12 @@ public interface IAppPackageCandidate : IPoco
     /// Gets its requirements that are not in the set of the App.
     /// </summary>
     IList<string> MissingRequirements { get; }
+
+    /// <summary>
+    /// Gets the exclusions ("*, Assembly") that cut it from the set: it can't be added (include them again, or exclude
+    /// their types instead). Empty when it is not cut.
+    /// </summary>
+    IList<string> CutBy { get; }
 }
 
 /// <summary>

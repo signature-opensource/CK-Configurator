@@ -589,6 +589,9 @@
                                     @if ( c.isReferenced ) {
                                         <nz-tag nzColor="green">{{ 'CK.Configurator.Editor.App.Referenced' | translate }}</nz-tag>
                                     }
+                                    @if ( c.cutBy.length > 0 ) {
+                                        <nz-tag nzColor="orange">{{ 'CK.Configurator.Editor.App.CutBy' | translate: { by: c.cutBy.join( ', ' ) } }}</nz-tag>
+                                    }
                                     @if ( c.configurableTypes.length > 0 ) {
                                         <span class="sub">{{ c.configurableTypes.join( ', ' ) }}</span>
                                     }
@@ -605,6 +608,9 @@
                                 }
                                 @if ( c.missingRequirements.length > 0 ) {
                                     <span>{{ 'CK.Configurator.Editor.App.Missing' | translate: { packages: c.missingRequirements.join( ', ' ) } }}</span>
+                                }
+                                @if ( c.cutBy.length > 0 ) {
+                                    <nz-alert nzType="warning" nzShowIcon [nzMessage]="'CK.Configurator.Editor.App.CutByHelp' | translate: { package: c.packageId, by: c.cutBy.join( ', ' ) }" />
                                 }
                                 @if ( impactLoading() ) {
                                     <span class="sub">{{ 'CK.Configurator.Editor.App.Computing' | translate }}</span>
@@ -642,7 +648,7 @@
                 </ng-container>
                 <ng-template #addFooter>
                     <button nz-button (click)="addDialog.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
-                    <button nz-button nzType="primary" (click)="addSelectedPackageAsync()" [disabled]="busy() || !selectedCandidate()">{{ 'CK.Configurator.Editor.Add' | translate }}</button>
+                    <button nz-button nzType="primary" (click)="addSelectedPackageAsync()" [disabled]="busy() || !selectedCandidate() || selectedCandidate()!.cutBy.length > 0">{{ 'CK.Configurator.Editor.Add' | translate }}</button>
                 </ng-template>
             </nz-modal>
 

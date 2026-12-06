@@ -155,6 +155,8 @@
     "CK.Configurator.Editor.App.Rank.PartlySatisfied": "requirements partly met",
     "CK.Configurator.Editor.App.Rank.Other": "requirements missing",
     "CK.Configurator.Editor.App.Referenced": "referenced",
+    "CK.Configurator.Editor.App.CutBy": "cut by {{by}}",
+    "CK.Configurator.Editor.App.CutByHelp": "{{package}} is cut by the exclusion of {{by}}: only what it excludes brings it, adding it can't bring it back. Include it again, or exclude its types instead of the package.",
     "CK.Configurator.Editor.App.NoCandidate": "No package to add.",
     "CK.Configurator.Editor.App.Missing": "Requires (not in the set): {{packages}}",
     "CK.Configurator.Editor.App.Computing": "Computing what it brings...",

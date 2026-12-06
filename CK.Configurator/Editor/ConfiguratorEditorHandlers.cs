@@ -331,6 +331,7 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
             p.IsReferenced = c.IsReferenced;
             p.ConfigurableTypes.AddRange( c.ConfigurableTypes );
             p.MissingRequirements.AddRange( c.MissingRequirements );
+            p.CutBy.AddRange( c.CutBy );
         } ) ).ToList();
     }
 

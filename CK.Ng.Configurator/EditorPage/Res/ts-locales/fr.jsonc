@@ -155,6 +155,8 @@
     "CK.Configurator.Editor.App.Rank.PartlySatisfied": "prérequis en partie satisfaits",
     "CK.Configurator.Editor.App.Rank.Other": "prérequis manquants",
     "CK.Configurator.Editor.App.Referenced": "référencé",
+    "CK.Configurator.Editor.App.CutBy": "coupé par {{by}}",
+    "CK.Configurator.Editor.App.CutByHelp": "{{package}} est coupé par l'exclusion de {{by}} : seul ce qu'elle exclut l'apporte, l'ajouter ne peut pas le ramener. Réincluez-la, ou excluez ses types plutôt que le package.",
     "CK.Configurator.Editor.App.NoCandidate": "Aucun package à ajouter.",
     "CK.Configurator.Editor.App.Missing": "Requiert (hors de l'ensemble) : {{packages}}",
     "CK.Configurator.Editor.App.Computing": "Calcul de ce qu’il apporte...",

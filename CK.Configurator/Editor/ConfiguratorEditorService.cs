@@ -765,7 +765,8 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// <c>PackageReference</c> (at the version of the catalog) is added and the heads that it brings are optimized out
     /// (their <c>PackageReference</c> is removed: it brings them). Its exclusions leave the <c>"ExcludedTypes"</c> and
     /// its entries the <c>"Types"</c> (a package written there: <see cref="EditorProblemData.MakeReferenceFix"/>). One
-    /// edit of the central configuration and of the App project.
+    /// edit of the central configuration and of the App project. A package that an exclusion cuts (and that is not excluded
+    /// itself) is refused: adding it can't bring it back (<see cref="EditorAppCandidate.CutBy"/>).
     /// </summary>
     /// <param name="monitor">The monitor.</param>
     /// <param name="view">The view of the returned state.</param>
@@ -780,6 +781,11 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             var assemblies = package.Assemblies.Select( a => a.Name ).ToList();
             var excluded = set.ExcludedPackages.Where( e => assemblies.Contains( e, StringComparer.OrdinalIgnoreCase ) ).ToList();
             var written = set.WrittenPackages.Where( w => assemblies.Contains( w, StringComparer.OrdinalIgnoreCase ) ).ToList();
+            var cutBy = EditorAppSets.CutBy( set, catalog, package );
+            if( cutBy.Count > 0 )
+            {
+                Throw.CKException( $"'{package.PackageId}' is cut by the exclusion of {EditorAppSets.Names( cutBy )}: only what it excludes brings it. Include it again, or exclude its types instead of the package." );
+            }
             if( excluded.Count == 0 && written.Count == 0 && !package.Assemblies.Any( a => a.Role == Catalog.AssemblyRole.Model ) )
             {
                 Throw.CKException( $"The package '{package.PackageId}' has no Model assembly: it brings no type to an App." );
@@ -1187,7 +1193,8 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                                                     rank,
                                                     set.References.Contains( p.PackageId, StringComparer.OrdinalIgnoreCase ),
                                                     types.Where( t => t.Configurable != null ).Select( t => t.Configurable!.Name ).Distinct().Order( StringComparer.Ordinal ).ToList(),
-                                                    missing ) );
+                                                    missing,
+                                                    EditorAppSets.CutBy( set, catalog, p ) ) );
             }
             string[] ranks = ["Aspect", "Satisfied", "PartlySatisfied", "Other"];
             return result.OrderBy( c => Array.IndexOf( ranks, c.Rank ) )
@@ -1967,13 +1974,18 @@ public sealed record EditorSnapshot( string? Folder,
 /// <param name="IsReferenced">Whether the App references it (a head brings it, or it is one): no <c>PackageReference</c> to add.</param>
 /// <param name="ConfigurableTypes">The names of its configurable types.</param>
 /// <param name="MissingRequirements">Its requirements that are not in the set of the App.</param>
+/// <param name="CutBy">
+/// The exclusions (<c>"*, Assembly"</c>) that cut it from the set: it can't be added (include them again, or exclude their
+/// types instead). Empty when it is not cut.
+/// </param>
 public sealed record EditorAppCandidate( string PackageId,
                                          string Version,
                                          string? Description,
                                          string Rank,
                                          bool IsReferenced,
                                          IReadOnlyList<string> ConfigurableTypes,
-                                         IReadOnlyList<string> MissingRequirements );
+                                         IReadOnlyList<string> MissingRequirements,
+                                         IReadOnlyList<string> CutBy );
 
 /// <summary>
 /// What an exclusion takes out of the set of an App (<see cref="ConfiguratorEditorService.GetExclusionImpactAsync"/>).

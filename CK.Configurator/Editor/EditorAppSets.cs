@@ -602,6 +602,34 @@ sealed class EditorAppSets
         "Singleton", "PartyFeature", "PartyFeatureOption", "ClientFeature", "ClientFeatureOption"
     };
 
+    /// <summary>
+    /// Gets the exclusions that cut a package from the set of an App: the excluded packages (<c>"*, Assembly"</c> entries)
+    /// that bring it, when its Model assemblies are cut and none of them is excluded itself. Adding it can't bring it back:
+    /// the roots of the engine are the head assemblies of the bin, and an excluded package that references it keeps it
+    /// out whatever the App project references.
+    /// </summary>
+    /// <param name="set">The set of the App.</param>
+    /// <param name="catalog">The catalog.</param>
+    /// <param name="package">The package.</param>
+    /// <returns>The <c>"*, Assembly"</c> entries that cut it, empty when it is not cut (or excluded itself).</returns>
+    internal static IReadOnlyList<string> CutBy( EditorAppSet set, Catalog.Catalog catalog, Catalog.PackageAnalysis package )
+    {
+        if( set.Result == null ) return [];
+        var models = package.Assemblies.Where( a => a.Role == Catalog.AssemblyRole.Model ).Select( a => a.Name ).ToList();
+        if( models.Count == 0
+            || !models.All( m => set.Result.Cut.Contains( m, StringComparer.OrdinalIgnoreCase ) )
+            || models.Any( m => set.ExcludedPackages.Contains( m, StringComparer.OrdinalIgnoreCase ) ) )
+        {
+            return [];
+        }
+        var dependencies = CatalogDependencies( catalog );
+        var packageOfAssembly = PackageOfAssembly( catalog );
+        return set.ExcludedPackages.Where( e => CloseReferences( [packageOfAssembly.GetValueOrDefault( e ) ?? e], dependencies )
+                                                    .Contains( package.PackageId, StringComparer.OrdinalIgnoreCase ) )
+                                   .Select( e => $"*, {e}" )
+                                   .ToList();
+    }
+
     // The catalog package of each assembly.
     internal static Dictionary<string, string> PackageOfAssembly( Catalog.Catalog catalog )
     {
