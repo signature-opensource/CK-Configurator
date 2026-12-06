@@ -126,7 +126,9 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
   requirements it breaks and the types that require what it excludes, found round after round until nothing breaks,
   `MaxRequirerRounds` at most; none when a round fails). The state of a view carries
   the sets (`EditorSnapshot.Apps`), with the configurable types of each one (`EditorAppSet.ConfigurableTypes`) and the
-  excluded ones (`EditorAppSet.ExcludedConfigurableTypes`: by a single type entry, an excluded package, or cut).
+  excluded ones (`EditorAppSet.ExcludedConfigurableTypes`: by a single type entry, an excluded package, or cut). A single
+  type entry excludes every type that is it (the engine's Liskov rule): the worker tells these types
+  (`AppSetResult.ExcludedModelTypes`), the editor doesn't match the names.
 - **The structure of the solution** is created and changed by the commands of
   [`ConfiguratorEditorService.Solution.cs`](Editor/ConfiguratorEditorService.Solution.cs). They write the files at
   once, so they need a solution without unsaved edits; then the solution is read again (the undo history restarts)

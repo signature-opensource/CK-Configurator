@@ -173,9 +173,32 @@ public sealed class AppSetResult
     public IReadOnlyList<string> UnmatchedExcludedTypes { get => field ?? []; init; }
 
     /// <summary>
+    /// Gets the types of the kept assemblies that the excluded single types exclude, with the entry that excludes each one.
+    /// An excluded type excludes every type that is it (its specializations, the implementations of an interface, the
+    /// constructed types of a generic definition): the engine's rule, that only the worker can apply.
+    /// </summary>
+    public IReadOnlyList<ExcludedModelType> ExcludedModelTypes { get => field ?? []; init; }
+
+    /// <summary>
     /// Gets the requirements that an exclusion breaks: a type of the set that requires an excluded type.
     /// </summary>
     public IReadOnlyList<BrokenRequirement> BrokenRequirements { get => field ?? []; init; }
+}
+
+/// <summary>
+/// A type of a kept assembly that an excluded single type excludes.
+/// </summary>
+public sealed class ExcludedModelType
+{
+    /// <summary>
+    /// Gets the full name of the type.
+    /// </summary>
+    public required string Type { get; init; }
+
+    /// <summary>
+    /// Gets the entry of the "ExcludedTypes" that excludes it (as written).
+    /// </summary>
+    public required string ExcludedBy { get; init; }
 }
 
 /// <summary>

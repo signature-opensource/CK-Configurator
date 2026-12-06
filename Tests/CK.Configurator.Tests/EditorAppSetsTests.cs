@@ -218,13 +218,40 @@ public class EditorAppSetsTests
                        references: ["CK.Audit", "CK.Mail", "CK.Twice", "CK.Zone"],
                        excludedPackages: ["CK.Zone"],
                        excludedTypes: ["Sample.Audit, CK.Audit", "Sample.Audit, CK.Audit"] );
-        set.Result = new AppSetResult { Models = ["CK.Audit", "CK.Mail", "CK.Twice", "CK.Zone"], Kept = ["CK.Audit", "CK.Mail"], Cut = ["CK.Twice", "CK.Zone"] };
+        set.Result = new AppSetResult
+        {
+            Models = ["CK.Audit", "CK.Mail", "CK.Twice", "CK.Zone"],
+            Kept = ["CK.Audit", "CK.Mail"],
+            Cut = ["CK.Twice", "CK.Zone"],
+            ExcludedModelTypes = [new ExcludedModelType { Type = "Sample.Audit", ExcludedBy = "Sample.Audit, CK.Audit" }]
+        };
         set.ComputeTypes( _catalog );
         set.ConfigurableTypes.ShouldBe( ["Sample.Mail"] );
         // A single type, an excluded package, a package cut by another exclusion (no entry); Far is not referenced.
         set.ExcludedConfigurableTypes.ShouldBe( [new EditorExcludedType( "Sample.Audit", "Sample.Audit, CK.Audit" ),
                                                  new EditorExcludedType( "Sample.Zone", "*, CK.Zone" ),
                                                  new EditorExcludedType( "Sample.Twice", null )], ignoreOrder: true );
+    }
+
+    [Test]
+    public void a_type_that_an_excluded_base_type_excludes_is_excluded_by_its_entry()
+    {
+        // The worker applies the engine's rule (Liskov): Sample.Audit implements Sample.IAuditing that the App excludes.
+        var set = Set( ["A.App"],
+                       heads: ["CK.Audit", "CK.Mail"],
+                       references: ["CK.Audit", "CK.Mail"],
+                       excludedTypes: ["Sample.IAuditing, CK.Audit"] );
+        set.Result = new AppSetResult
+        {
+            Models = ["CK.Audit", "CK.Mail"],
+            Kept = ["CK.Audit", "CK.Mail"],
+            ExcludedModelTypes = [new ExcludedModelType { Type = "Sample.Audit", ExcludedBy = "Sample.IAuditing, CK.Audit" }]
+        };
+        set.ComputeTypes( _catalog );
+        set.ConfigurableTypes.ShouldBe( ["Sample.Mail"] );
+        set.ExcludedConfigurableTypes.ShouldBe( [new EditorExcludedType( "Sample.Audit", "Sample.IAuditing, CK.Audit" )] );
+        // The impact of an exclusion: the types of the result that remain.
+        EditorAppSets.ConfigurableTypesOf( _catalog, set.Result ).ShouldBe( ["Sample.Mail"] );
     }
 
     [Test]

@@ -60,7 +60,12 @@ public class EditorLevelItemsTests
         var set = new EditorAppSet( _app, "$A", "A.App.csproj", ["A.App"], ["CK.Levels"], [], ["CK.Levels"],
                                     new System.Collections.Generic.Dictionary<string, System.Collections.Generic.IReadOnlyList<string>>(),
                                     [], [], ["Sample.Zone, CK.Levels"] );
-        set.Result = new AppSetResult { Models = ["CK.Levels"], Kept = ["CK.Levels"] };
+        set.Result = new AppSetResult
+        {
+            Models = ["CK.Levels"],
+            Kept = ["CK.Levels"],
+            ExcludedModelTypes = [new ExcludedModelType { Type = "Sample.Zone", ExcludedBy = "Sample.Zone, CK.Levels" }]
+        };
         set.ComputeTypes( _catalog );
         return set;
     }

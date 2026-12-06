@@ -180,8 +180,8 @@ public sealed class EditorAppSet
 
     internal string Key { get; }
 
-    // The configurable types of the catalog in the set, and the excluded ones: by a single type entry (its full name), by
-    // an excluded package, or cut by an exclusion (no entry of their own).
+    // The configurable types of the catalog in the set, and the excluded ones: by a single type entry (the worker tells
+    // the types that it excludes, Liskov), by an excluded package, or cut by an exclusion (no entry of their own).
     internal void ComputeTypes( Catalog.Catalog catalog )
     {
         var packageOfAssembly = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
@@ -195,7 +195,7 @@ public sealed class EditorAppSet
         var cut = new HashSet<string>( Result.Cut, StringComparer.OrdinalIgnoreCase );
         var excludedPackages = new HashSet<string>( ExcludedPackages, StringComparer.OrdinalIgnoreCase );
         var excludedTypes = new Dictionary<string, string>( StringComparer.Ordinal );
-        foreach( var e in ExcludedTypes ) excludedTypes.TryAdd( e.Split( ',' )[0].Trim(), e );
+        foreach( var e in Result.ExcludedModelTypes ) excludedTypes.TryAdd( e.Type, e.ExcludedBy );
         var inSet = new List<string>();
         var excluded = new List<EditorExcludedType>();
         foreach( var a in catalog.Packages.SelectMany( p => p.Assemblies ) )
@@ -537,16 +537,16 @@ sealed class EditorAppSets
     }
 
     /// <summary>
-    /// Gets the configurable types of a set: the ones of its kept assemblies that no single type entry excludes.
+    /// Gets the configurable types of a set: the ones of its kept assemblies that no single type entry excludes (the
+    /// worker tells them: <see cref="AppSetResult.ExcludedModelTypes"/>).
     /// </summary>
     /// <param name="catalog">The catalog.</param>
-    /// <param name="kept">The kept assemblies.</param>
-    /// <param name="excludedTypes">The single type entries of the "ExcludedTypes" (their names as written).</param>
+    /// <param name="result">The set computed by the worker.</param>
     /// <returns>The full names of the types.</returns>
-    public static IReadOnlyList<string> ConfigurableTypesOf( Catalog.Catalog catalog, IEnumerable<string> kept, IEnumerable<string> excludedTypes )
+    public static IReadOnlyList<string> ConfigurableTypesOf( Catalog.Catalog catalog, AppSetResult result )
     {
-        var keptSet = new HashSet<string>( kept, StringComparer.OrdinalIgnoreCase );
-        var excluded = new HashSet<string>( excludedTypes.Select( e => e.Split( ',' )[0].Trim() ), StringComparer.Ordinal );
+        var keptSet = new HashSet<string>( result.Kept, StringComparer.OrdinalIgnoreCase );
+        var excluded = new HashSet<string>( result.ExcludedModelTypes.Select( e => e.Type ), StringComparer.Ordinal );
         return catalog.Packages.SelectMany( p => p.Assemblies )
                                .Where( a => keptSet.Contains( a.Name ) )
                                .SelectMany( a => a.Types )

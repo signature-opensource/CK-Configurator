@@ -146,13 +146,18 @@ static class WorkerServer
             else unmatchedTypes.Add( n );
         }
         var matched = new HashSet<string>();
+        var excludedModelTypes = new List<ExcludedModelType>();
         var kept = new List<ICachedType>();
         foreach( var a in selection.Kept )
         {
             foreach( var t in TypeAnalyzer.GetModelTypes( a, result.TypeCache ) )
             {
                 var excluder = FindExcluder( t.Type );
-                if( excluder != null ) matched.Add( excluder );
+                if( excluder != null )
+                {
+                    matched.Add( excluder );
+                    excludedModelTypes.Add( new ExcludedModelType { Type = t.Type.FullName!, ExcludedBy = excluder } );
+                }
                 else kept.Add( t );
             }
         }
@@ -178,6 +183,7 @@ static class WorkerServer
             Cut = Names( selection.Cut ),
             UnmatchedExclusions = selection.UnmatchedExclusions,
             UnmatchedExcludedTypes = unmatchedTypes.Order( StringComparer.Ordinal ).ToList(),
+            ExcludedModelTypes = excludedModelTypes,
             BrokenRequirements = broken
         };
 

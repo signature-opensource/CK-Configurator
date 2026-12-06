@@ -227,6 +227,17 @@ public class CatalogTests
         excluded.Cut.ShouldBe( ["CK.AspNet"] );
         excluded.UnmatchedExclusions.ShouldBe( ["CK.Nope"] );
         excluded.UnmatchedExcludedTypes.ShouldBe( ["No.Such, Nowhere"] );
+        excluded.ExcludedModelTypes.ShouldContain( x => x.Type == "CK.AppIdentity.HttpEndpointFeatureDriver"
+                                                        && x.ExcludedBy == "CK.AppIdentity.HttpEndpointFeatureDriver, CK.AppIdentity.HttpEndpoint" );
+        // An excluded type excludes what is it (Liskov): a generic definition excludes the specializations of its constructed types.
+        var byBase = (await server.GetAppSetAsync( TestHelper.Monitor, new AppSetRequest
+        {
+            References = references,
+            ExcludedTypes = ["CK.AppIdentity.ApplicationIdentityStaticFeatureDriver`1, CK.AppIdentity"]
+        } )).ShouldNotBeNull();
+        byBase.UnmatchedExcludedTypes.ShouldBeEmpty();
+        byBase.ExcludedModelTypes.ShouldContain( x => x.Type == "CK.AppIdentity.HttpEndpointFeatureDriver"
+                                                      && x.ExcludedBy == "CK.AppIdentity.ApplicationIdentityStaticFeatureDriver`1, CK.AppIdentity" );
         // An exclusion that removes what a kept type requires: CrisChannelFeatureDriver has [AlsoRegisterType<ICrisCallResult, ...>].
         var broken = (await server.GetAppSetAsync( TestHelper.Monitor, new AppSetRequest
         {

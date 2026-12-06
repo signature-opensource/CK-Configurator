@@ -1141,8 +1141,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             if( result == null ) return new EditorExclusionImpact( normalized, [], [], [error!], null );
             var after = new HashSet<string>( result.Kept, StringComparer.OrdinalIgnoreCase );
             var leaving = (set.Result?.Kept ?? []).Where( k => !after.Contains( k ) ).ToList();
-            var excludedTypes = set.ExcludedTypes.Append( normalized ).ToList();
-            var typesAfter = new HashSet<string>( EditorAppSets.ConfigurableTypesOf( catalog, result.Kept, excludedTypes ), StringComparer.Ordinal );
+            var typesAfter = new HashSet<string>( EditorAppSets.ConfigurableTypesOf( catalog, result ), StringComparer.Ordinal );
             var leavingTypes = set.ConfigurableTypes.Where( t => !typesAfter.Contains( t ) ).ToList();
             var known = new HashSet<string>( (set.Result?.BrokenRequirements ?? []).Select( b => $"{b.Type}>{b.Target}" ), StringComparer.Ordinal );
             var broken = result.BrokenRequirements.Where( b => !known.Contains( $"{b.Type}>{b.Target}" ) ).ToList();
