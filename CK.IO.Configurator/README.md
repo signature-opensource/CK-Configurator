@@ -54,7 +54,7 @@ the `Fix` that the editor offers: "WriteHere" for an inherited value per deploym
 problem as their `AppPath`) and
 the status of that check (`CheckStatus`, `CheckIsStale`), the values that the absent keys of the modeled sections take
 from a `Defaults` level (`IEditorDefaultedValue`: path, value, the property that gives it), and the sets of the Apps of
-the central configuration once the catalog is opened (`IEditorApp`: its project file, local code, references, written
+the view once the catalog is opened (in the view of a deployment, with the packages that it adds) (`IEditorApp`: its project file, local code, references, written
 packages and exclusions, the kept (`IEditorKeptAssembly`: with its package and the heads that bring it, or the local code), cut and unreached Model assemblies that the worker of the catalog computes, the
 configurable types of the set and the excluded ones with the entry that excludes them, `IEditorExcludedType`).
 
@@ -70,7 +70,7 @@ configurable types of the set and the excluded ones with the entry that excludes
 | `IUnlockPropertyCommand` (`Path`) | Removes the literal pattern of a `"$LOCK"` that names the property. |
 | `IRemoveLockEntryCommand` (`ObjectPath`, `Pattern`) | Removes an entry of the `"$LOCK"` of an object, even one that names no property. |
 | `IMakeSecretCommand` (`Path`, `Name`, `IsOptional`, `Overwrite`, `KeepAsDevDefault`) | Makes a value a secret: its handle in the configuration; in the central one, the value moves to `#Dev/Secrets.json`, or stays as the development default of the handle (`"$DEV_DEFAULT"`). |
-| `IAddAppPackageCommand` (`AppPath`, `PackageId`) | Adds a package to an App: the packages of an App are the references of its App project. Nothing is written there when the App references it already; otherwise its `PackageReference`, and the heads that it brings are optimized out. Its exclusions and its entries in the `"Types"` are removed. A package that an exclusion cuts (not excluded itself) is refused: adding it can't bring it back. Fixes "AddPackage" and "MakeReference". |
+| `IAddAppPackageCommand` (`AppPath`, `PackageId`) | Adds a package to an App: the packages of an App are the references of its App project. Nothing is written there when the App references it already; otherwise its `PackageReference`, and the heads that it brings are optimized out. Its exclusions and its entries in the `"Types"` are removed. A package that an exclusion cuts (not excluded itself) is refused: adding it can't bring it back. In the view of a deployment, the package is added to the deployment (`"Deployment:Apps:$Name:Packages"`), never to the App project. Fixes "AddPackage" and "MakeReference". |
 | `IRemoveAppPackageCommand` (`AppPath`, `PackageId`, `Bringers`) | Removes a head of an App: the `PackageReference` of its App project. With `Bringers`, the heads that bring the package ("Remove what brings it": all package heads, no local project), in one edit. The exclusions of a removed head that nothing else brought go with it. Fixes "OptimizeOut" and "RemoveReference". |
 | `IAddAppTypeCommand` (`AppPath`, `TypeName`) | Adds a single type to the `"Types"` of an App: its assembly qualified name only (a package is refused: "Add a package..."; the kind of an external type is declared by an adapter package). |
 | `IGetAppTypeCandidatesQCommand` (`AppPath`) | The names that "Add a type..." suggests: the public types of the assemblies of the catalog packages that the App references, without the ones of its `"Types"`. |

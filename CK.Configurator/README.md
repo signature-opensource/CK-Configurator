@@ -100,7 +100,12 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
   type of the set that requires an excluded type (an error, fix `EditorProblemData.ExcludeFix`). Every view reports the
   sections of the configurable types (singletons, party and client features, their options) whose type is not in the
   set of their App: cut by an exclusion, or not referenced (warnings), with the fix `EditorProblemData.AddPackageFix`
-  (the package is the `FixArgument`) for the latter.
+  (the package is the `FixArgument`) for the latter. A deployment view has its own sets (`EditorAppSets.For`), the ones
+  that the deployment build computes: from the merged configuration of the deployment (its bases included) and with
+  the packages that it adds (`"Deployment": { "Apps": { "$Name": { "Packages": [...] } } }`,
+  `EditorAppSet.DeploymentPackages`). There, the fix `EditorProblemData.AddPackageFix` adds the package to the
+  deployment, never to the App project (`AddAppPackageAsync` with the view: its version is a `//ck-package` line of the
+  script that builds the assets).
 - **The packages of an App** are edited in the App project and in the central configuration, with the catalog:
   `AddAppPackageAsync` (nothing is written in the App project when the App references the package already; otherwise
   its `PackageReference` at the version of the catalog, and the heads that it brings are optimized out; its exclusions

@@ -292,6 +292,74 @@ public class EditorAppSetsTests
         Should.Throw<CKException>( () => ConfiguratorEditorService.RemovedHeads( set, "CK.Zone", bringers: true ) );
     }
 
+    [Test]
+    public void a_deployment_adds_its_packages_to_the_set_of_an_App()
+    {
+        var root = Path.Combine( TestHelper.TestProjectFolder, "bin", "AppSets", "DeploymentRead" );
+        if( Directory.Exists( root ) ) Directory.Delete( root, recursive: true );
+        Directory.CreateDirectory( root );
+        var file = Path.Combine( root, "ckonf.json" );
+        var centralText = """
+            {
+              "AppContexts": { "Front": { "App": { "ExcludedTypes": [ "*, CK.Zone" ] } } }
+            }
+            """;
+        var central = CentralConfiguration.Parse( TestHelper.Monitor, file, centralText ).ShouldNotBeNull();
+        var folder = central.AllApps.ShouldHaveSingleItem().AppProjectFolder.ToString();
+        Directory.CreateDirectory( folder );
+        File.WriteAllText( Path.Combine( folder, Path.GetFileName( folder ) + ".csproj" ), """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <ItemGroup>
+                <PackageReference Include="CK.Far" Version="1.0.0" />
+              </ItemGroup>
+            </Project>
+            """ );
+        var catalog = CatalogModel.Create( TestHelper.Monitor, null!,
+        [
+            Package( "CK.Mail", "Sample.Mail", "Mail", new PackageDependency( "CK.Far", "1.0.0" ) ),
+            Package( "CK.Audit", "Sample.Audit", "Audit", new PackageDependency( "CK.Mail", "1.0.0" ) ),
+            Package( "CK.Zone", "Sample.Zone", "Zone" ),
+            Package( "CK.Far", "Sample.Far", "Far" )
+        ] ).ShouldNotBeNull();
+        var dependencies = EditorAppSets.CatalogDependencies( catalog );
+        Func<string, string?> readText = p => File.Exists( p ) ? File.ReadAllText( p ) : null;
+
+        // A base adds CK.Audit; the deployment over it inherits it (a comment, a "$BASE" and other keys are ignored).
+        var staging = """
+            {
+              // The packages of the Apps.
+              "Deployment": { "Apps": { "$Front": { "Packages": [ "CK.Audit" ] } } }
+            }
+            """;
+        var production = """{ "$BASE": "#Staging", "AppContexts": { "Front": { "App": { "ExcludedTypes": [] } } } }""";
+        var (configuration, settings) = EditorAppSets.ReadDeployment( TestHelper.Monitor, file, centralText, [staging, production] ).ShouldNotBeNull();
+        var app = configuration.AllApps.ShouldHaveSingleItem();
+        settings.GetPackages( app.Name ).ShouldBe( ["CK.Audit"] );
+        var set = EditorAppSets.Read( app, dependencies, readText, settings.GetPackages( app.Name ) );
+        // The paths are the solution's: the same App path and App project as the central set.
+        var centralSet = EditorAppSets.Read( central.AllApps.First(), dependencies, readText );
+        set.AppPath.ShouldBe( centralSet.AppPath );
+        set.ProjectFile.ShouldBe( centralSet.ProjectFile );
+        centralSet.DeploymentPackages.ShouldBeEmpty();
+        centralSet.References.ShouldBe( ["CK.Far"] );
+        centralSet.ExcludedPackages.ShouldBe( ["CK.Zone"] );
+        // The added package and its closure are references; the merged "ExcludedTypes" is the deployment's.
+        set.DeploymentPackages.ShouldBe( ["CK.Audit"] );
+        set.Heads.ShouldBe( ["CK.Far"] );
+        set.References.ShouldBe( ["CK.Audit", "CK.Far", "CK.Mail"] );
+        set.BroughtBy["CK.Mail"].ShouldBe( ["CK.Audit"] );
+        set.ExcludedPackages.ShouldBeEmpty();
+        set.Key.ShouldNotBe( centralSet.Key );
+
+        // An array replaces the inherited one (a JSON Merge Patch).
+        var replaced = """{ "$BASE": "#Staging", "Deployment": { "Apps": { "$Front": { "Packages": [ "CK.Zone" ] } } } }""";
+        EditorAppSets.ReadDeployment( TestHelper.Monitor, file, centralText, [staging, replaced] ).ShouldNotBeNull()
+                     .Settings.GetPackages( "$Front" ).ShouldBe( ["CK.Zone"] );
+        // An invalid layer (while it is edited) gives no sets.
+        EditorAppSets.ReadDeployment( TestHelper.Monitor, file, centralText, ["{ \"Deployment\": "] ).ShouldBeNull();
+        EditorAppSets.ReadDeployment( TestHelper.Monitor, file, centralText, ["""{ "Deployment": 3 }"""] ).ShouldBeNull();
+    }
+
     [TestCase( " Sample.Mail ,  CK.Mail ", "Sample.Mail, CK.Mail" )]
     [TestCase( "Sample.Outer+Inner, CK.Mail", "Sample.Outer+Inner, CK.Mail" )]
     [TestCase( "*, CK.Mail", null )]
@@ -388,6 +456,78 @@ public class EditorAppSetsTests
 
         // The set is cached by what it depends on: the same configuration doesn't ask the worker again.
         (await editor.GetStateAsync()).Problems.Count.ShouldBe( s.Problems.Count );
+        await editor.CloseAsync();
+    }
+
+    [Test]
+    public async Task a_deployment_view_has_the_packages_that_the_deployment_adds_Async()
+    {
+        var stack = ConfiguratorCommandsTests.CreateStack();
+        await using var catalogs = new ConfiguratorCatalogService( new ConfiguratorConfiguration
+        {
+            CacheRoot = Path.Combine( TestHelper.TestProjectFolder, "bin", "Cache" ),
+            AnalyzerProject = "CK.Configurator.Catalog.Worker/CK.Configurator.Catalog.Worker.csproj"
+        } );
+        (await catalogs.OpenAsync( TestHelper.Monitor, stack, "2026.11.22-0.uc.0.ci.0" )).ShouldNotBeNull();
+
+        var root = Path.Combine( TestHelper.TestProjectFolder, "bin", "AppSets", "Deployment" );
+        if( Directory.Exists( root ) ) Directory.Delete( root, recursive: true );
+        Directory.CreateDirectory( root );
+        File.WriteAllText( Path.Combine( root, "ckonf.json" ), $$"""
+            {
+              "$configurator": { "World": {{System.Text.Json.JsonSerializer.Serialize( stack )}}, "Version": "2026.11.22-0.uc.0.ci.0" },
+              "AppContexts": { "Front": { "App": {} } }
+            }
+            """ );
+        var folder = Path.Combine( root, "Front.App" );
+        Directory.CreateDirectory( folder );
+        var projectFile = Path.Combine( folder, "Front.App.csproj" );
+        var projectText = """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <ItemGroup>
+                <PackageReference Include="CK.AppIdentity.TransportLayer" Version="1.0.0" />
+              </ItemGroup>
+            </Project>
+            """;
+        File.WriteAllText( projectFile, projectText );
+        // The "Globalization" singleton (CK.Globalization.Abstractions) is configured by both deployments: "#Production" adds
+        // its package, "#Test" doesn't.
+        const string section = """ "AppContexts": { "Front": { "App": { "Globalization": {} } } } """;
+        Directory.CreateDirectory( Path.Combine( root, "Deployment", "#Production" ) );
+        File.WriteAllText( Path.Combine( root, "Deployment", "#Production", "ckonf.json" ),
+                           $$"""{ "Deployment": { "Apps": { "$Front": { "Packages": [ "CK.Globalization.Abstractions" ] } } }, {{section}} }""" );
+        Directory.CreateDirectory( Path.Combine( root, "Deployment", "#Test" ) );
+        var testFile = Path.Combine( root, "Deployment", "#Test", "ckonf.json" );
+        File.WriteAllText( testFile, $$"""{ {{section}} }""" );
+
+        var editor = new ConfiguratorEditorService( catalogs );
+        var s = await editor.OpenAsync( TestHelper.Monitor, root );
+        const string path = "AppContexts:Front:App:Globalization";
+        s.Apps.ShouldHaveSingleItem().References.ShouldNotContain( "CK.Globalization.Abstractions" );
+
+        s = await editor.GetStateAsync( "#Production" );
+        foreach( var p in s.Problems ) TestHelper.Monitor.Info( $"#Production: {p.Severity} {p.Path}: {p.Message} [{p.Fix} {p.FixArgument}]" );
+        var production = s.Apps.ShouldHaveSingleItem();
+        production.DeploymentPackages.ShouldBe( ["CK.Globalization.Abstractions"] );
+        production.Result.ShouldNotBeNull().Kept.ShouldContain( "CK.Globalization.Abstractions" );
+        s.Problems.ShouldNotContain( p => p.Path == path );
+
+        // In "#Test", the section is not in the set: the fix adds the package to the deployment, not to the App project.
+        s = await editor.GetStateAsync( "#Test" );
+        foreach( var p in s.Problems ) TestHelper.Monitor.Info( $"#Test: {p.Severity} {p.Path}: {p.Message} [{p.Fix} {p.FixArgument}]" );
+        var problem = s.Problems.Where( p => p.Path == path && p.Fix == EditorProblemData.AddPackageFix ).ShouldHaveSingleItem();
+        problem.FixArgument.ShouldBe( "CK.Globalization.Abstractions" );
+        s = await editor.AddAppPackageAsync( TestHelper.Monitor, "#Test", problem.Path, problem.FixArgument! );
+        s.View.ShouldBe( "#Test" );
+        s.Problems.ShouldNotContain( p => p.Path == path );
+        s.Apps.ShouldHaveSingleItem().DeploymentPackages.ShouldBe( ["CK.Globalization.Abstractions"] );
+        s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
+        File.ReadAllText( projectFile ).ShouldBe( projectText );
+        System.Text.Json.Nodes.JsonNode.Parse( File.ReadAllText( testFile ) )!["Deployment"]!["Apps"]!["$Front"]!["Packages"]!
+              .AsArray().Select( n => (string?)n ).ShouldBe( ["CK.Globalization.Abstractions"] );
+        // The central view is unchanged.
+        s = await editor.GetStateAsync( null );
+        s.Apps.ShouldHaveSingleItem().References.ShouldNotContain( "CK.Globalization.Abstractions" );
         await editor.CloseAsync();
     }
 

@@ -767,6 +767,11 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// its entries the <c>"Types"</c> (a package written there: <see cref="EditorProblemData.MakeReferenceFix"/>). One
     /// edit of the central configuration and of the App project. A package that an exclusion cuts (and that is not excluded
     /// itself) is refused: adding it can't bring it back (<see cref="EditorAppCandidate.CutBy"/>).
+    /// <para>
+    /// In the view of a deployment, the package is added to the deployment, never to the App project: to its
+    /// <c>"Deployment": { "Apps": { "$Name": { "Packages": [...] } } }</c>, in one edit of its document (when it has no
+    /// array of its own, the array is written with the packages that it inherits: an array replaces the inherited one).
+    /// </para>
     /// </summary>
     /// <param name="monitor">The monitor.</param>
     /// <param name="view">The view of the returned state.</param>
@@ -777,6 +782,11 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     {
         return RunAsync( view, () =>
         {
+            if( FindDocument( view ) is { Name: not null } deployment )
+            {
+                AddDeploymentPackage( monitor, deployment, path, packageId );
+                return view;
+            }
             var (set, package, catalog) = GetAppPackage( path, packageId );
             var assemblies = package.Assemblies.Select( a => a.Name ).ToList();
             var excluded = set.ExcludedPackages.Where( e => assemblies.Contains( e, StringComparer.OrdinalIgnoreCase ) ).ToList();
@@ -810,6 +820,39 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             }
             return view;
         } );
+    }
+
+    // Adds a package to an App in a deployment ("Deployment:Apps:$Name:Packages"): nothing when its set has it already.
+    void AddDeploymentPackage( IActivityMonitor monitor, Document deployment, string path, string packageId )
+    {
+        var (set, package, catalog) = GetAppPackage( path, packageId, deployment.Name );
+        var cutBy = EditorAppSets.CutBy( set, catalog, package );
+        if( cutBy.Count > 0 )
+        {
+            Throw.CKException( $"'{package.PackageId}' is cut by the exclusion of {EditorAppSets.Names( cutBy )}: only what it excludes brings it. Include it again, or exclude its types instead of the package." );
+        }
+        if( set.References.Contains( package.PackageId, StringComparer.OrdinalIgnoreCase ) )
+        {
+            monitor.Info( $"The App '{set.AppName}' already has the package '{package.PackageId}' in the deployment '{deployment.Name}'." );
+            return;
+        }
+        if( !package.Assemblies.Any( a => a.Role == Catalog.AssemblyRole.Model ) )
+        {
+            Throw.CKException( $"The package '{package.PackageId}' has no Model assembly: it brings no type to an App." );
+        }
+        var arrayPath = $"{CentralDeployment.SettingsKey}:Apps:{set.AppName}:Packages";
+        var json = System.Text.Json.JsonSerializer.Serialize( package.PackageId );
+        var newText = Apply( monitor, deployment.Text, e =>
+        {
+            var own = e.Code.FindJsonProperty( arrayPath, _comparison );
+            if( own?.Value is JsonArraySpan ) return e.AddJsonArrayItem( arrayPath, json, _comparison );
+            if( own != null ) Throw.CKException( $"'{arrayPath}' of the deployment '{deployment.Name}' is not an array." );
+            var all = set.DeploymentPackages.Select( p => System.Text.Json.JsonSerializer.Serialize( p ) ).Append( json );
+            return WriteInOverlay( e, arrayPath, $"[ {string.Join( ", ", all )} ]" );
+        } );
+        _undo.Add( new UndoEntry( [(deployment.Name, deployment.Text)], deployment.Name ) );
+        _redo.Clear();
+        deployment.Text = newText;
     }
 
     /// <summary>
@@ -1291,21 +1334,22 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         }
     }
 
-    // The set of the App of a path (the App or a property in it) and the catalog.
-    (EditorAppSet Set, Catalog.Catalog Catalog) GetAppSet( string path )
+    // The set of the App of a path (the App or a property in it) and the catalog: the central one, or the one of a
+    // deployment.
+    (EditorAppSet Set, Catalog.Catalog Catalog) GetAppSet( string path, string? deployment = null )
     {
         CheckOpened();
         var catalog = GetCatalog( EditorTree.Parse( GetCentral().Text ) ).Catalog
                       ?? Throw.CKException<Catalog.Catalog>( "The catalog of the solution is not opened: the packages of an App are edited with it." );
-        var set = _appSets.Current.Where( s => path.Equals( s.AppPath, _comparison ) || path.StartsWith( s.AppPath + ":", _comparison ) )
+        var set = _appSets.For( deployment ).Where( s => path.Equals( s.AppPath, _comparison ) || path.StartsWith( s.AppPath + ":", _comparison ) )
                                   .MaxBy( s => s.AppPath.Length )
                   ?? Throw.CKException<EditorAppSet>( $"'{path}' is not in an App." );
         return (set, catalog);
     }
 
-    (EditorAppSet Set, Catalog.PackageAnalysis Package, Catalog.Catalog Catalog) GetAppPackage( string path, string packageId )
+    (EditorAppSet Set, Catalog.PackageAnalysis Package, Catalog.Catalog Catalog) GetAppPackage( string path, string packageId, string? deployment = null )
     {
-        var (set, catalog) = GetAppSet( path );
+        var (set, catalog) = GetAppSet( path, deployment );
         var package = FindPackage( catalog, packageId )
                       ?? Throw.CKException<Catalog.PackageAnalysis>( $"The package '{packageId}' is not in the catalog." );
         return (set, package, catalog);
@@ -1698,7 +1742,14 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         var central = GetCentral();
         var (_, world, version) = GetCatalog( EditorTree.Parse( central.Text ) );
         var opened = world != null && version != null ? _catalogs.TryGetOpened( world, version ) : null;
-        return _appSets.UpdateAsync( _appSetsMonitor, central.FilePath, central.Text, opened, ReadProjectText );
+        // The layers of each deployment (a deployment whose "$BASE" chain is invalid has no sets: its checker says why).
+        var deployments = new List<(string, IReadOnlyList<string>)>();
+        foreach( var d in _documents )
+        {
+            if( d.Name == null || GetBases( d, null ) is not { } bases ) continue;
+            deployments.Add( (d.Name, bases.Select( b => b.Base.Text ).Append( d.Text ).ToList()) );
+        }
+        return _appSets.UpdateAsync( _appSetsMonitor, central.FilePath, central.Text, opened, ReadProjectText, deployments );
     }
 
     // A project file: the text of its document when a command loaded it, otherwise the file.
@@ -1778,7 +1829,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                                    problems )
         {
             DefaultedValues = defaulted,
-            Apps = _appSets.Current
+            Apps = _appSets.For( current.Name )
         };
     }
 
@@ -1816,7 +1867,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                 var roles = typed.ToDictionary( n => n.Path, StringComparer.OrdinalIgnoreCase );
                 nodes = nodes.Select( n => roles.TryGetValue( n.Path, out var t ) ? n with { Role = t.Role, TypeName = t.TypeName } : n ).ToList();
                 problems.AddRange( p );
-                EditorAppSets.Check( _appSets.Current, nodes.Where( n => n.Origin != EditorTree.RemovedOrigin ).ToList(), catalog, isCentral: false, problems );
+                EditorAppSets.Check( _appSets.For( d.Name ), nodes.Where( n => n.Origin != EditorTree.RemovedOrigin ).ToList(), catalog, isCentral: false, problems );
             }
             DeploymentChecker.Check( GetCentral().Text,
                                      bases.Select( b => new DeploymentChecker.Layer( b.Base.Name!, b.Base.Text ) ).ToList(),

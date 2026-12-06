@@ -34,7 +34,8 @@ public sealed class EditorAppSet
                            IReadOnlyList<string> writtenPackages,
                            IReadOnlyList<string> excludedPackages,
                            IReadOnlyList<string> excludedTypes,
-                           IReadOnlyList<string>? writtenTypes = null )
+                           IReadOnlyList<string>? writtenTypes = null,
+                           IReadOnlyList<string>? deploymentPackages = null )
     {
         AppPath = appPath;
         AppName = appName;
@@ -48,7 +49,8 @@ public sealed class EditorAppSet
         ExcludedPackages = excludedPackages;
         ExcludedTypes = excludedTypes;
         WrittenTypes = writtenTypes ?? [];
-        Key = string.Join( '|', [appPath, projectFile,
+        DeploymentPackages = deploymentPackages ?? [];
+        Key =string.Join( '|', [appPath, projectFile,
                                  string.Join( ',', references ),
                                  string.Join( ',', excludedPackages ), string.Join( ',', excludedTypes )] );
     }
@@ -84,8 +86,15 @@ public sealed class EditorAppSet
     public IReadOnlyList<string> LocalHeads { get; }
 
     /// <summary>
-    /// Gets the catalog packages that the App references (its project and its local projects) and their dependencies
-    /// that are catalog packages.
+    /// Gets the packages that a deployment adds to the App (<c>"Deployment": { "Apps": { "$Name": { "Packages": [...] } } }</c>
+    /// of its merged configuration, its bases included): empty in the central view. The deployment build adds them to the
+    /// App (a wrapper of its App project): they are in its set.
+    /// </summary>
+    public IReadOnlyList<string> DeploymentPackages { get; }
+
+    /// <summary>
+    /// Gets the catalog packages that the App references (its project, its local projects and, in a deployment view, the
+    /// <see cref="DeploymentPackages"/>) and their dependencies that are catalog packages.
     /// </summary>
     public IReadOnlyList<string> References { get; }
 
@@ -237,11 +246,21 @@ sealed class EditorAppSets
 
     readonly Dictionary<string, (AppSetResult? Result, string? Error)> _cache = new( StringComparer.Ordinal );
     IReadOnlyList<EditorAppSet> _current = [];
+    IReadOnlyDictionary<string, IReadOnlyList<EditorAppSet>> _deployments = new Dictionary<string, IReadOnlyList<EditorAppSet>>();
 
     /// <summary>
-    /// Gets the sets of the Apps of the last update.
+    /// Gets the sets of the Apps of the last update (the central view).
     /// </summary>
     public IReadOnlyList<EditorAppSet> Current => _current;
+
+    /// <summary>
+    /// Gets the sets of the Apps of a view: the central ones (null), or the ones of a deployment (with the packages that
+    /// it adds). Empty for a deployment whose merged configuration is invalid (its checker says why).
+    /// </summary>
+    /// <param name="deployment">The name of the deployment, null for the central view.</param>
+    /// <returns>The sets.</returns>
+    public IReadOnlyList<EditorAppSet> For( string? deployment )
+        => deployment == null ? _current : _deployments.GetValueOrDefault( deployment ) ?? [];
 
     /// <summary>
     /// Clears the sets (the solution is closed).
@@ -250,6 +269,7 @@ sealed class EditorAppSets
     {
         _cache.Clear();
         _current = [];
+        _deployments = new Dictionary<string, IReadOnlyList<EditorAppSet>>();
     }
 
     /// <summary>
@@ -260,32 +280,81 @@ sealed class EditorAppSets
     /// <param name="centralText">The text of the central configuration.</param>
     /// <param name="opened">The opened catalog of the solution, null when it is not opened.</param>
     /// <param name="readText">Reads a file (a project), null when it doesn't exist.</param>
+    /// <param name="deployments">
+    /// The deployments: their name and their layers (the texts of their bases, the farthest first, then their own).
+    /// </param>
     /// <returns>The awaitable.</returns>
     public async Task UpdateAsync( IActivityMonitor monitor,
                                    string centralFile,
                                    string centralText,
                                    ConfiguratorCatalogService.OpenedCatalog? opened,
-                                   Func<string, string?> readText )
+                                   Func<string, string?> readText,
+                                   IReadOnlyList<(string Name, IReadOnlyList<string> Layers)> deployments )
     {
-        if( opened == null )
-        {
-            _current = [];
-            return;
-        }
-        var catalog = opened.Catalog;
+        _current = [];
+        _deployments = new Dictionary<string, IReadOnlyList<EditorAppSet>>();
+        if( opened == null ) return;
         // The central configuration may be invalid while it is edited: the checker reports it.
         var silent = new ActivityMonitor( ActivityMonitorOptions.SkipAutoConfiguration );
         var central = CentralConfiguration.Parse( silent, centralFile, centralText );
-        if( central == null )
+        if( central == null ) return;
+        var catalogPackages = CatalogDependencies( catalog: opened.Catalog );
+        _current = await ComputeSetsAsync( monitor, opened, central, _ => [], catalogPackages, readText ).ConfigureAwait( false );
+        // The sets of a deployment: its merged configuration (its "Types" and "ExcludedTypes" too) and the packages that
+        // it adds (a set that doesn't change is cached).
+        var result = new Dictionary<string, IReadOnlyList<EditorAppSet>>( StringComparer.OrdinalIgnoreCase );
+        foreach( var (name, layers) in deployments )
         {
-            _current = [];
-            return;
+            var merged = ReadDeployment( silent, centralFile, centralText, layers );
+            if( merged == null ) continue;
+            var (configuration, settings) = merged.Value;
+            result[name] = await ComputeSetsAsync( monitor, opened, configuration, settings.GetPackages, catalogPackages, readText ).ConfigureAwait( false );
         }
-        var catalogPackages = CatalogDependencies( catalog );
-        var sets = new List<EditorAppSet>();
-        foreach( var app in central.AllApps )
+        _deployments = result;
+    }
+
+    // The merged configuration of a deployment and its settings, null when it is invalid (while it is edited: its
+    // checker reports it). The configuration is the solution's file: its paths are the ones of the solution.
+    internal static (CentralConfiguration Configuration, CentralDeploymentSettings Settings)? ReadDeployment( IActivityMonitor monitor,
+                                                                                                         string centralFile,
+                                                                                                         string centralText,
+                                                                                                         IReadOnlyList<string> layers )
+    {
+        try
         {
-            var set = Read( app, catalogPackages, readText );
+            var options = new System.Text.Json.Nodes.JsonNodeOptions { PropertyNameCaseInsensitive = true };
+            var documentOptions = new System.Text.Json.JsonDocumentOptions { CommentHandling = System.Text.Json.JsonCommentHandling.Skip, AllowTrailingCommas = true };
+            System.Text.Json.Nodes.JsonNode? merged = System.Text.Json.Nodes.JsonNode.Parse( centralText, options, documentOptions );
+            foreach( var layer in layers )
+            {
+                if( System.Text.Json.Nodes.JsonNode.Parse( layer, options, documentOptions ) is not System.Text.Json.Nodes.JsonObject overlay ) return null;
+                overlay.Remove( CentralDeployment.BaseKey );
+                merged = CentralDeployment.MergePatch( merged, overlay );
+            }
+            if( merged is not System.Text.Json.Nodes.JsonObject root ) return null;
+            var configuration = CentralConfiguration.Parse( monitor, centralFile, root.ToJsonString() );
+            if( configuration == null ) return null;
+            var settings = CentralDeploymentSettings.Read( monitor, root[CentralDeployment.SettingsKey], configuration, "the deployment" );
+            return settings == null ? null : (configuration, settings);
+        }
+        catch( System.Text.Json.JsonException )
+        {
+            return null;
+        }
+    }
+
+    async Task<IReadOnlyList<EditorAppSet>> ComputeSetsAsync( IActivityMonitor monitor,
+                                                              ConfiguratorCatalogService.OpenedCatalog opened,
+                                                              CentralConfiguration configuration,
+                                                              Func<string, IReadOnlyList<string>> deploymentPackages,
+                                                              IReadOnlyDictionary<string, IReadOnlyList<string>> catalogPackages,
+                                                              Func<string, string?> readText )
+    {
+        var catalog = opened.Catalog;
+        var sets = new List<EditorAppSet>();
+        foreach( var app in configuration.AllApps )
+        {
+            var set = Read( app, catalogPackages, readText, deploymentPackages( app.Name ) );
             if( _cache.TryGetValue( set.Key, out var cached ) )
             {
                 (set.Result, set.Error) = cached;
@@ -306,7 +375,7 @@ sealed class EditorAppSets
             set.ComputeTypes( catalog );
             sets.Add( set );
         }
-        _current = sets;
+        return sets;
     }
 
     /// <summary>
@@ -347,8 +416,14 @@ sealed class EditorAppSets
     // The heads of an App are the references of its App project: its PackageReferences and its local projects
     // (ProjectReference). Its references are what its bin holds: the catalog packages of its PackageReferences and of its
     // local projects (followed) and their dependencies, as NuGet restores them (the engine sees the bin).
-    internal static EditorAppSet Read( CentralApp app, IReadOnlyDictionary<string, IReadOnlyList<string>> catalogPackages, Func<string, string?> readText )
+    // In a deployment view, the packages that the deployment adds are references too (the deployment build references
+    // them with the App project, in a wrapper project): they bring their closure.
+    internal static EditorAppSet Read( CentralApp app,
+                                       IReadOnlyDictionary<string, IReadOnlyList<string>> catalogPackages,
+                                       Func<string, string?> readText,
+                                       IReadOnlyList<string>? deploymentPackages = null )
     {
+        deploymentPackages ??= [];
         var projectFile = FindProjectFile( app.AppProjectFolder, readText );
         var localProjects = new List<string>();
         var heads = new List<string>();
@@ -382,6 +457,14 @@ sealed class EditorAppSets
                 }
                 references.UnionWith( localReferences );
                 foreach( var p in CloseReferences( localReferences, catalogPackages ) ) AddBringer( p, head );
+            }
+        }
+        references.UnionWith( deploymentPackages );
+        foreach( var d in deploymentPackages )
+        {
+            foreach( var p in CloseReferences( [d], catalogPackages ) )
+            {
+                if( !p.Equals( d, StringComparison.OrdinalIgnoreCase ) ) AddBringer( p, d );
             }
         }
         var writtenPackages = new List<string>();
@@ -419,7 +502,8 @@ sealed class EditorAppSets
                                  writtenPackages,
                                  excludedPackages,
                                  excludedTypes,
-                                 writtenTypes );
+                                 writtenTypes,
+                                 deploymentPackages );
 
         void AddBringer( string package, string head )
         {
@@ -645,10 +729,13 @@ sealed class EditorAppSets
     /// Checks the sets of the Apps: their packages and exclusions in the central view, the sections of their
     /// configurable types in every view.
     /// </summary>
-    /// <param name="sets">The sets of the Apps.</param>
+    /// <param name="sets">The sets of the Apps of the view (<see cref="For"/>).</param>
     /// <param name="nodes">The typed nodes of the view.</param>
     /// <param name="catalog">The catalog.</param>
-    /// <param name="isCentral">Whether the view is the central configuration (where "Types" is written).</param>
+    /// <param name="isCentral">
+    /// Whether the view is the central configuration (where "Types" is written), otherwise a deployment (a missing package
+    /// is added to it).
+    /// </param>
     /// <param name="problems">Collects the problems.</param>
     public static void Check( IReadOnlyList<EditorAppSet> sets,
                               IReadOnlyList<EditorNodeData> nodes,
@@ -661,7 +748,7 @@ sealed class EditorAppSets
         foreach( var set in sets )
         {
             if( isCentral ) CheckPackages( set, nodes, catalog, packageOfAssembly, problems );
-            if( set.Result != null ) CheckSections( set, set.Result, nodes, catalog, packageOfAssembly, problems );
+            if( set.Result != null ) CheckSections( set, set.Result, nodes, catalog, packageOfAssembly, isCentral, problems );
         }
     }
 
@@ -760,6 +847,7 @@ sealed class EditorAppSets
                                IReadOnlyList<EditorNodeData> nodes,
                                Catalog.Catalog catalog,
                                Dictionary<string, string> packageOfAssembly,
+                               bool isCentral,
                                List<EditorProblemData> problems )
     {
         var prefix = set.AppPath + ":";
@@ -789,10 +877,17 @@ sealed class EditorAppSets
                 problems.Add( new EditorProblemData( n.Path, "Warning",
                                                      $"'{n.TypeName}' is not in the set of the App '{set.AppName}': its package '{a}' is cut by an exclusion." ) );
             }
-            else
+            else if( isCentral )
             {
                 problems.Add( new EditorProblemData( n.Path, "Warning",
                                                      $"'{n.TypeName}' is not in the set of the App '{set.AppName}': the App doesn't reference its package '{packageId}'.",
+                                                     Fix: EditorProblemData.AddPackageFix, FixArgument: packageId ) );
+            }
+            else
+            {
+                // In a deployment view, the fix adds the package to the deployment ("Deployment:Apps:$Name:Packages").
+                problems.Add( new EditorProblemData( n.Path, "Warning",
+                                                     $"'{n.TypeName}' is not in the set of the App '{set.AppName}': neither the App nor the deployment references its package '{packageId}' (the deployment can add it; its version is a '//ck-package' line of the script that builds the assets).",
                                                      Fix: EditorProblemData.AddPackageFix, FixArgument: packageId ) );
             }
         }

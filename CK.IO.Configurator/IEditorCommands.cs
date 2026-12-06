@@ -245,7 +245,8 @@ public interface ICommandAppPath : ICommandPart
 /// written in the App project when the App references it already (a head brings it, or it is one); otherwise its
 /// <c>PackageReference</c> (at the version of the catalog) is added and the heads that it brings are optimized out. Its
 /// exclusions leave the <c>"ExcludedTypes"</c> and its entries the <c>"Types"</c>. One edit of the two documents (one
-/// undo).
+/// undo). In the view of a deployment, the package is added to the deployment instead (its
+/// <c>"Deployment:Apps:$Name:Packages"</c>), never to the App project.
 /// </summary>
 public interface IAddAppPackageCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
 {
