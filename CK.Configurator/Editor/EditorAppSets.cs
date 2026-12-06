@@ -569,6 +569,27 @@ sealed class EditorAppSets
     }
 
     /// <summary>
+    /// Gets the opt-out configurable types of Model assemblies, that come on with them unless the configuration turns them
+    /// off ("Name (Kind)"): whatever their kind (party features and options, client feature options, optional resource
+    /// groups...); a singleton or a real object has no activation (never opt-out).
+    /// </summary>
+    /// <param name="catalog">The catalog.</param>
+    /// <param name="assemblies">The assembly names.</param>
+    /// <returns>The types, ordered.</returns>
+    public static IReadOnlyList<string> OptOutTypes( Catalog.Catalog catalog, IEnumerable<string> assemblies )
+    {
+        var names = new HashSet<string>( assemblies, StringComparer.OrdinalIgnoreCase );
+        return catalog.Packages.SelectMany( p => p.Assemblies )
+                               .Where( a => names.Contains( a.Name ) )
+                               .SelectMany( a => a.Types )
+                               .Where( t => t.Configurable is { OptOut: true } )
+                               .Select( t => $"{t.Configurable!.Name} ({t.Configurable.Kind})" )
+                               .Distinct()
+                               .Order( StringComparer.Ordinal )
+                               .ToList();
+    }
+
+    /// <summary>
     /// Gets the names of the other Apps whose set has a package: one of its assemblies is kept (its references when the
     /// set is not computed).
     /// </summary>

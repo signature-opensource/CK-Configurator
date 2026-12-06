@@ -169,7 +169,7 @@
     "CK.Configurator.Editor.App.Leaving": "{{count}} package(s) quittent l'ensemble :",
     "CK.Configurator.Editor.App.NothingLeaves": "Aucun package ne quitte l'ensemble.",
     "CK.Configurator.Editor.App.NewPackages": "{{count}} package(s) entrent dans l'ensemble :",
-    "CK.Configurator.Editor.App.OptOut": "Actifs par défaut dans chaque partie : {{names}}",
+    "CK.Configurator.Editor.App.OptOut": "Actifs par défaut : {{names}}",
     "CK.Configurator.Editor.App.SelectCandidate": "Sélectionnez un package pour voir ce qu’il apporte.",
     "CK.Configurator.Editor.Level.Edit.Features": "Modifier les fonctionnalités...",
     "CK.Configurator.Editor.Level.Edit.ClientFeatures": "Modifier les fonctionnalités...",

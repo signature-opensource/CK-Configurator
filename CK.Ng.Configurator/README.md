@@ -115,7 +115,7 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   (`IEditorState.Apps`). "Add a package..." is a dialog: the ranked candidates (`IGetAppPackageCandidatesQCommand`,
   filtered by a package or a configurable type name) and, for the selected one, what it brings
   (`IGetAppPackageImpactQCommand`: its `PackageReference` or nothing, the heads optimized out, the packages that enter
-  the set, the opt-out party components that come on, the opt-in configurable types that it makes available to declare,
+  the set, the opt-out configurable types that come on, the opt-in configurable types that it makes available to declare,
   the other Apps that already have it, the new problems). The fixes of the set of an App ("Add the
   package", "Make it a reference", "Optimize out", "Remove from the Types", "Remove the exclusion", "Exclude as well", and on an AppContext
   "Synchronize the engines of the Builder")

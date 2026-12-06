@@ -197,6 +197,31 @@ public class EditorAppSetsTests
     public void the_impact_of_an_addition_tells_what_it_makes_available_and_the_other_Apps_that_have_it()
     {
         EditorAppSets.OptInTypes( _catalog, ["CK.Mail", "CK.Zone", "Not.In.Catalog"] ).ShouldBe( ["Mail (PartyFeature)", "Zone (PartyFeature)"] );
+        // What comes on: every opt-out configurable type, whatever its kind (not only the party components).
+        static TypeAnalysis Type( string fullName, string kind, string name, bool optOut )
+            => new() { FullName = fullName, CSharpName = fullName, Configurable = new CK.Configurator.Catalog.ConfigurableType( kind, name, optOut, null ) };
+        var withOptOut = CatalogModel.Create( TestHelper.Monitor, null!,
+        [
+            new PackageAnalysis
+            {
+                PackageId = "CK.Mixed",
+                Version = "1.0.0",
+                Assemblies =
+                [
+                    new AssemblyAnalysis
+                    {
+                        Name = "CK.Mixed",
+                        Role = AssemblyRole.Model,
+                        Types = [Type( "Sample.Feature", "PartyFeature", "Feature", true ),
+                                 Type( "Sample.Resources", "OptionalResourceGroup", "Resources", true ),
+                                 Type( "Sample.OptIn", "PartyFeatureOption", "OptIn", false ),
+                                 Type( "Sample.Singleton", "ConfigurableSingleton", "Singleton", false )]
+                    }
+                ]
+            }
+        ] ).ShouldNotBeNull();
+        EditorAppSets.OptOutTypes( withOptOut, ["CK.Mixed"] ).ShouldBe( ["Feature (PartyFeature)", "Resources (OptionalResourceGroup)"] );
+        EditorAppSets.OptOutTypes( _catalog, ["CK.Mail"] ).ShouldBeEmpty();
         var a = Set( ["A.App"], heads: ["CK.Mail"], references: ["CK.Mail"] );
         a.Result = new AppSetResult { Models = ["CK.Mail"], Kept = ["CK.Mail"] };
         // B is not computed: its references say it.

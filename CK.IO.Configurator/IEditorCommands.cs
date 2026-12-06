@@ -898,7 +898,8 @@ public interface IAppPackageImpact : IPoco
     IList<string> LeavingPackages { get; }
 
     /// <summary>
-    /// Gets the opt-out party components that come on with them (in every party of the App).
+    /// Gets the opt-out configurable types that come on with them ("Name (Kind)": party features and options, client
+    /// feature options, optional resource groups... whatever their kind).
     /// </summary>
     IList<string> OptOutComponents { get; }
 

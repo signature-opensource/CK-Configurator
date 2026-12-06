@@ -1311,13 +1311,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             var after = new HashSet<string>( result.Kept, StringComparer.OrdinalIgnoreCase );
             var added = result.Kept.Where( k => !before.Contains( k ) ).ToList();
             var leaving = (set.Result?.Kept ?? []).Where( k => !after.Contains( k ) ).ToList();
-            var optOut = added.SelectMany( a => catalog.Packages.SelectMany( p => p.Assemblies ).Where( x => x.Name.Equals( a, StringComparison.OrdinalIgnoreCase ) ) )
-                              .SelectMany( a => a.Types )
-                              .Where( t => t.Configurable is { OptOut: true } c && c.Kind is "PartyFeature" or "PartyFeatureOption" or "PartyClientFeatureOption" )
-                              .Select( t => t.Configurable!.Name )
-                              .Distinct()
-                              .Order( StringComparer.Ordinal )
-                              .ToList();
+            var optOut = EditorAppSets.OptOutTypes( catalog, added );
             var known = new HashSet<string>( (set.Result?.BrokenRequirements ?? []).Select( b => $"{b.Type}>{b.Target}" ), StringComparer.Ordinal );
             var problems = result.BrokenRequirements.Where( b => !known.Contains( $"{b.Type}>{b.Target}" ) )
                                  .Select( b => $"'{b.Type}' requires '{b.Target}' ({b.Relation}) that '{b.ExcludedBy}' excludes." )
@@ -2095,7 +2089,9 @@ public sealed record EditorExclusionImpact( string Entry,
 /// <param name="OptimizedOut">The heads that it brings: their <c>PackageReference</c> is removed from the App project.</param>
 /// <param name="NewPackages">The Model assemblies that enter the set of the App.</param>
 /// <param name="LeavingPackages">The Model assemblies that leave the set of the App (a removed head).</param>
-/// <param name="OptOutComponents">The opt-out party components that come on with the new ones (in every party of the App).</param>
+/// <param name="OptOutComponents">
+/// The opt-out configurable types that come on with the new assemblies ("Name (Kind)", <see cref="EditorAppSets.OptOutTypes"/>).
+/// </param>
 /// <param name="Problems">The new problems (a requirement that an exclusion breaks), or why the set is not computed.</param>
 /// <param name="OptInTypes">
 /// The opt-in configurable types of the new assemblies, available to declare ("Name (Kind)": the features, the options, the
