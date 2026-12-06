@@ -427,7 +427,8 @@ static class SolutionFiles
     #region The engines of a Builder
     /// <summary>
     /// Gets the engines that packages require: the <c>[RequiredEngine]</c> of the Model assemblies of their closure, and
-    /// the ones that these engines require (an engine is the package named after its assembly).
+    /// the ones that these engines require, with the packages they bring (an engine is the package named after its
+    /// assembly): CK.SqlServer.Setup.Runtime brings CK.Setupable.Runtime that requires CK.Setupable.Engine.
     /// </summary>
     /// <param name="catalog">The catalog.</param>
     /// <param name="packages">The packages (their closure in the catalog is considered).</param>
@@ -435,9 +436,10 @@ static class SolutionFiles
     public static IReadOnlySet<string> RequiredEngines( Catalog.Catalog catalog, IEnumerable<string> packages )
     {
         var byId = catalog.Packages.ToDictionary( p => p.PackageId, StringComparer.OrdinalIgnoreCase );
+        var dependencies = EditorAppSets.CatalogDependencies( catalog );
         var required = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
         var todo = new Queue<string>();
-        foreach( var id in EditorAppSets.CloseReferences( packages, EditorAppSets.CatalogDependencies( catalog ) ) )
+        foreach( var id in EditorAppSets.CloseReferences( packages, dependencies ) )
         {
             foreach( var a in byId[id].Assemblies.Where( a => a.Role is Catalog.AssemblyRole.Model or Catalog.AssemblyRole.ModelDefiner ) )
             {
@@ -446,9 +448,12 @@ static class SolutionFiles
         }
         while( todo.TryDequeue( out var e ) )
         {
-            if( !required.Add( e ) || !byId.TryGetValue( e, out var engine ) ) continue;
-            // An engine can require other engines.
-            foreach( var r in engine.Assemblies.SelectMany( a => a.RequiredEngines ) ) todo.Enqueue( r.Name );
+            if( !required.Add( e ) || !byId.ContainsKey( e ) ) continue;
+            // An engine, and what it brings, can require other engines.
+            foreach( var p in EditorAppSets.CloseReferences( [e], dependencies ) )
+            {
+                foreach( var r in byId[p].Assemblies.SelectMany( a => a.RequiredEngines ) ) todo.Enqueue( r.Name );
+            }
         }
         return required;
     }

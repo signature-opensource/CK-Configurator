@@ -33,6 +33,8 @@ public class SolutionTests
     // - CK.AppIdentity requires CK.AppIdentity.Engine (that depends on CK.Engine, brought by CK.AppBuilder).
     // - CK.Sample.Model (that depends on CK.AppIdentity) requires CK.Sample.Engine (that depends on CK.AppIdentity.Engine).
     // - CK.Other.Model requires CK.Other.Runtime, an engine that requires CK.Other.Engine (no dependency between them).
+    // - CK.Db.Model requires CK.Db.Runtime, an engine that requires CK.Db.Engine (that depends on it) and depends on
+    //   CK.Setupable.Runtime, an engine that requires CK.Setupable.Engine (the chain of CK.SqlServer.Setup.Model).
     // Its profile has CK.AppBuilder and CK.AppHost (they are not packages of the catalog) and one feed (an empty folder).
     static CatalogModel CreateCatalog( string feed )
     {
@@ -46,7 +48,12 @@ public class SolutionTests
             Package( "CK.Sample.Engine", AssemblyRole.Engine, null, "CK.AppIdentity.Engine" ),
             Package( "CK.Other.Runtime", AssemblyRole.Engine, ["CK.Other.Engine"] ),
             Package( "CK.Other.Engine", AssemblyRole.Engine ),
-            Package( "CK.AppHost", AssemblyRole.Basic )
+            Package( "CK.AppHost", AssemblyRole.Basic ),
+            Package( "CK.Db.Model", AssemblyRole.Model, ["CK.Db.Runtime"] ),
+            Package( "CK.Db.Runtime", AssemblyRole.Engine, ["CK.Db.Engine"], "CK.Setupable.Runtime" ),
+            Package( "CK.Setupable.Runtime", AssemblyRole.Engine, ["CK.Setupable.Engine"] ),
+            Package( "CK.Db.Engine", AssemblyRole.Engine, null, "CK.Db.Runtime" ),
+            Package( "CK.Setupable.Engine", AssemblyRole.Engine, null, "CK.Setupable.Runtime" )
         ];
         var produced = packages.Select( p => $"\"{p.PackageId}@1.0.0\"" ).Append( "\"CK.AppBuilder@9.0.0\"" );
         var profile = PublishedProfile.Parse( Encoding.UTF8.GetBytes( $$"""
@@ -79,6 +86,21 @@ public class SolutionTests
         SolutionFiles.MissingEngines( catalog, [SolutionFiles.AppBuilderPackage, "CK.Sample.Engine", "CK.Other.Engine"], ["CK.Sample.Model", "CK.Other.Model"] )
                      .ShouldBe( ["CK.Other.Runtime"] );
         SolutionFiles.MissingEngines( catalog, [SolutionFiles.AppBuilderPackage, "CK.Other.Engine"], [] ).ShouldBeEmpty();
+    }
+
+    [Test]
+    public void the_engines_required_by_what_an_engine_brings_are_required()
+    {
+        var catalog = CreateCatalog( TestHelper.TestProjectFolder );
+        SolutionFiles.RequiredEngines( catalog, ["CK.Db.Model"] )
+                     .Order( StringComparer.Ordinal ).ToList()
+                     .ShouldBe( ["CK.Db.Engine", "CK.Db.Runtime", "CK.Setupable.Engine"],
+                                "CK.Db.Runtime brings CK.Setupable.Runtime: what it requires is required." );
+        // CK.Db.Engine brings CK.Db.Runtime, not CK.Setupable.Engine.
+        SolutionFiles.MissingEngines( catalog, [SolutionFiles.AppBuilderPackage], ["CK.Db.Model"] ).ShouldBe( ["CK.Db.Engine", "CK.Setupable.Engine"] );
+        var (added, removed) = SolutionFiles.EngineChanges( catalog, [SolutionFiles.AppBuilderPackage, "CK.Db.Engine", "CK.Setupable.Engine"], ["CK.Db.Model"] );
+        added.ShouldBeEmpty();
+        removed.ShouldBeEmpty( "The synchronization never removes a required engine." );
     }
 
     [Test]
