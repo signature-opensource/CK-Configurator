@@ -1894,7 +1894,6 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             Apps = _appSets.For( current.Name ),
             AppContexts = CreateAppContexts( centralTree, central ),
             Parties = parties?.Parties ?? [],
-            DerivedValues = parties?.Derived ?? [],
             Files = (_secrets is { IsEdited: true } ? _projects.Prepend( _secrets ) : _projects)
                     .Select( d => new EditorFileData( d.Name!,
                                                       d.FilePath,
@@ -2122,12 +2121,6 @@ public sealed record EditorSnapshot( string? Folder,
     /// Gets the parties of the Apps of the view (<see cref="EditorParties"/>): their party name and their full name.
     /// </summary>
     public IReadOnlyList<EditorPartyData> Parties { get; init; } = [];
-
-    /// <summary>
-    /// Gets the keys of the view whose value is derived from the configuration (the names of the party of an App): shown,
-    /// never edited.
-    /// </summary>
-    public IReadOnlyList<EditorDerivedValueData> DerivedValues { get; init; } = [];
 }
 
 /// <summary>

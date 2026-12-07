@@ -193,6 +193,25 @@ function projectPrefix( domain: string, globalDomainPrefix: string | undefined )
     return relative ? relative.replace( /\//g, '.' ) + '.' : '';
 }
 
+/** An entry of the "AppIdentity" of an App (a client, a remote, a tenant) and its keys (its features). */
+export interface IdentityEntry {
+    name: string;
+    path: string;
+    keys: ReadonlyArray<{ name: string, path: string }>;
+}
+
+/** The selected "AppIdentity" of an App: the party of the App, its clients, its remotes and its tenants. */
+export interface SelectedIdentity {
+    path: string;
+    party: EditorParty;
+    clients: ReadonlyArray<IdentityEntry>;
+    remotes: ReadonlyArray<IdentityEntry>;
+    tenants: ReadonlyArray<IdentityEntry>;
+}
+
+/** The keys of the "AppIdentity" of an App that its form doesn't show: its names, and the entries that its header lists. */
+const identityHiddenKeys = ['FullName', 'DomainName', 'PartyName', 'EnvironmentName', 'Remotes', 'Tenants'];
+
 export interface RenameDialog {
     /** The path of the renamed AppContext or App (an AppContext for its single App named after it), empty for the domain. */
     readonly path: string;
@@ -407,6 +426,10 @@ export class EditorPage {
     readonly closeConfirm = signal( false );
     /** The "Rename" dialog (shown when not null) and what the rename changes (null while it is computed). */
     readonly renameDialog = signal<RenameDialog | null>( null );
+    /** The "Names..." dialog of the "AppIdentity" of an App (shown when not null): the parts of its full name. */
+    readonly namesDialog = signal<{ identity: SelectedIdentity, fullName: string } | null>( null );
+    /** The "Add a client..." dialog of the "AppIdentity" of an App (shown when not null). */
+    readonly addClientDialog = signal<{ identityPath: string, name: string } | null>( null );
     readonly renameImpact = signal<RenameImpact | null>( null );
     #renameQuery = 0;
     #renameTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1836,10 +1859,136 @@ export class EditorPage {
         if( !this.error() ) this.structureDialog.set( null );
     }
 
-    /** The party of an App of the view (its full name, derived or written). */
-    partyOf( appPath: string ): EditorParty | undefined {
-        const p = appPath.toLowerCase();
-        return this.state()?.parties.find( x => x.appPath.toLowerCase() === p );
+    /**
+     * The selected "AppIdentity" of an App (N1): its header shows the full name of the party of the App (its names behind
+     * "Names..."), its clients, its remotes and its tenants. An "AppIdentity" that is true is one too.
+     */
+    readonly selectedIdentity = computed<SelectedIdentity | undefined>( () => {
+        const path = this.selectedPath();
+        const s = this.state();
+        if( !path || !s ) return undefined;
+        const lower = path.toLowerCase();
+        const party = s.parties.find( p => (p.appPath + ':AppIdentity').toLowerCase() === lower );
+        if( !party ) return undefined;
+        return {
+            path,
+            party,
+            clients: this.#identityEntries( path + ':Local:PartyClient' ),
+            remotes: this.#identityEntries( path + ':Remotes' ),
+            tenants: this.#identityEntries( path + ':Tenants' )
+        };
+    } );
+
+    /** The keys that the form of the selected "AppIdentity" of an App doesn't show. */
+    readonly identityHidden = computed( () => {
+        const i = this.selectedIdentity();
+        return i ? identityHiddenKeys.map( k => i.path + ':' + k ) : [];
+    } );
+
+    /** The entries of a dictionary of an "AppIdentity" (its "Defaults" entry is not one) and their keys. */
+    #identityEntries( path: string ): IdentityEntry[] {
+        const nodes = this.#nodesByPath();
+        const childrenOf = ( p: string ) => {
+            const prefix = p.toLowerCase() + ':';
+            const children: { name: string, path: string }[] = [];
+            for( const [k, n] of nodes ) {
+                if( k.startsWith( prefix ) && k.indexOf( ':', prefix.length ) < 0 ) children.push( { name: n.name, path: n.path } );
+            }
+            return children;
+        };
+        return childrenOf( path ).filter( e => e.name.toLowerCase() !== 'defaults' )
+                                 .map( e => ( { ...e, keys: childrenOf( e.path ) } ) );
+    }
+
+    /** Opens the "Names..." dialog of the selected "AppIdentity" of an App. */
+    startNames( identity: SelectedIdentity ): void {
+        this.namesDialog.set( { identity, fullName: this.#stringValue( identity.path + ':FullName' ) ?? '' } );
+    }
+
+    /** Whether the full name of an App is written (no domain, or a fleet: the pattern of its party name). */
+    isFullNameEditable( party: EditorParty ): boolean {
+        return !party.domain || party.isFleet;
+    }
+
+    /** Where the domain of the party of an App comes from: the key of its explanation and its parameters. */
+    domainSource( party: EditorParty ): { key: string, segments?: string } {
+        if( !party.domain ) return { key: 'CK.Configurator.Editor.Names.DomainNone' };
+        if( this.view()?.includes( '/' ) ) return { key: 'CK.Configurator.Editor.Names.DomainFromDeployment' };
+        const segments = this.#segmentsOf( party.appPath );
+        if( !segments ) return { key: 'CK.Configurator.Editor.Names.DomainFromSolution' };
+        return { key: this.domainInfo() ? 'CK.Configurator.Editor.Names.DomainFromSolutionAndSegments' : 'CK.Configurator.Editor.Names.DomainFromSegments', segments };
+    }
+
+    /** Whether the party of an App is the name of its AppContext: its single App ("App" without a "Name"). */
+    isSingleApp( appPath: string ): boolean {
+        return /:app$/i.test( appPath ) && !this.hasProperty( appPath + ':Name' );
+    }
+
+    /** Where the environment of the view comes from: the key of its explanation. */
+    environmentSource(): string {
+        return this.isDeploymentView() ? 'CK.Configurator.Editor.Names.EnvironmentFromDeployment'
+             : this.hasProperty( 'Environment' ) ? 'CK.Configurator.Editor.Names.EnvironmentFromSolution'
+             : 'CK.Configurator.Editor.Names.EnvironmentDefault';
+    }
+
+    /** The segments of the name of an App ("Customers" for "Customers.$Acme"), with '/' between them. */
+    #segmentsOf( appPath: string ): string | undefined {
+        const iApps = appPath.toLowerCase().indexOf( ':apps:' );
+        const name = iApps >= 0 ? appPath.substring( iApps + 6 ) : this.#stringValue( appPath + ':Name' ) ?? '';
+        const parts = name.split( '.' );
+        return parts.length > 1 ? parts.slice( 0, -1 ).join( '/' ) : undefined;
+    }
+
+    /** The "Rename..." of the party of the "Names..." dialog: the App, or the AppContext of a single App. */
+    renamePartyFromNames(): void {
+        const d = this.namesDialog();
+        if( !d ) return;
+        this.namesDialog.set( null );
+        this.startRename( d.identity.party.appPath );
+    }
+
+    /** The "Rename the domain..." of the "Names..." dialog. */
+    renameDomainFromNames(): void {
+        this.namesDialog.set( null );
+        this.startRenameDomain();
+    }
+
+    /** Writes the full name of the "Names..." dialog (no domain, a fleet); an empty one removes it. */
+    async applyFullNameAsync(): Promise<void> {
+        const d = this.namesDialog();
+        if( !d ) return;
+        const path = d.identity.path + ':FullName';
+        const fullName = d.fullName.trim();
+        if( fullName ) {
+            await this.writeKeyAsync( { path, json: JSON.stringify( fullName ) } );
+        } else if( this.hasProperty( path ) ) {
+            await this.removeAsync( path );
+        }
+        if( !this.error() ) this.namesDialog.set( null );
+    }
+
+    /** Opens the "Add a client..." dialog of the selected "AppIdentity" of an App. */
+    startAddClient( identityPath: string ): void {
+        this.addClientDialog.set( { identityPath, name: '' } );
+    }
+
+    /** The name of the client of the "Add a client..." dialog is free and valid. */
+    readonly addClientValid = computed( () => {
+        const d = this.addClientDialog();
+        const name = d?.name.trim();
+        return !!name && !name.includes( ':' ) && !this.hasProperty( `${d!.identityPath}:Local:PartyClient:${name}` );
+    } );
+
+    /** Adds the client of the "Add a client..." dialog ("AppIdentity:Local:PartyClient:{Name}": {}) and selects it. */
+    async confirmAddClientAsync(): Promise<void> {
+        const d = this.addClientDialog();
+        if( !d || !this.addClientValid() ) return;
+        const path = `${d.identityPath}:Local:PartyClient:${d.name.trim()}`;
+        await this.writeKeyAsync( { path, json: '{}' } );
+        if( !this.error() ) {
+            this.addClientDialog.set( null );
+            this.select( path );
+        }
     }
 
     /** The App of a property of the tree when it is the App itself (its contextual menu removes it). */

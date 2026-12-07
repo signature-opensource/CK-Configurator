@@ -135,6 +135,8 @@
         // The packages of an App.
         .ck-editor-app { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
         .ck-editor-app-entry { display: flex; gap: 8px; align-items: baseline; padding-left: 16px; a { cursor: pointer; } }
+        // The full name of the party of an App ("AppIdentity") and its names.
+        .ck-editor-party { display: flex; gap: 8px; align-items: baseline; }
         .ck-editor-app-set { font-size: 12px; }
         .ck-editor-app-cut { text-decoration: line-through; }
         .ck-editor-app-brought code { opacity: 0.55; }
@@ -227,6 +229,16 @@
     .ck-editor-rename-change { display: flex; gap: 8px; align-items: baseline; overflow-wrap: anywhere; }
     .ck-editor-rename-kind { flex: 0 0 140px; opacity: 0.7; }
     .ck-editor-rename-domain { display: grid; grid-template-columns: auto 1fr; gap: 6px 8px; align-items: center; }
+}
+
+// The "Names..." dialog of the "AppIdentity" of an App: rendered in the overlay.
+.ck-editor-names {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    .ck-editor-label { margin-top: 8px; font-weight: 600; }
+    .ck-editor-party { display: flex; gap: 8px; align-items: baseline; }
+    .sub { opacity: 0.7; }
 }
 
 // The dialogs of the solution (New solution, Add an AppContext or an App, Remove): rendered in the overlay.

@@ -43,16 +43,10 @@ public class EditorPartiesTests
         var editor = CreateEditor();
         var s = await editor.OpenAsync( TestHelper.Monitor, CreateSolution( "derived", _central ) );
 
-        s.Parties.ShouldBe( [new EditorPartyData( "AppContexts:Front:App", "$Front", "Sample/$Front/#Dev", true ),
-                             new EditorPartyData( "AppContexts:Shops:Apps:Customers.$Acme", "$Acme", "Sample/Customers/$Acme/#Dev", true ),
+        s.Parties.ShouldBe( [new EditorPartyData( "AppContexts:Front:App", "$Front", "Sample", "#Dev", "Sample/$Front/#Dev", true, false ),
+                             new EditorPartyData( "AppContexts:Shops:Apps:Customers.$Acme", "$Acme", "Sample/Customers", "#Dev", "Sample/Customers/$Acme/#Dev", true, false ),
                              // A fleet writes its FullName: the pattern of its party name.
-                             new EditorPartyData( "AppContexts:Shops:Apps:$Trolley", "$Trolley", "Sample/$Trolley-{Index}/#Dev", false )] );
-
-        // The derived keys are shown, never edited (the FullName of a fleet is its choice).
-        s.DerivedValues.ShouldContain( new EditorDerivedValueData( "AppContexts:Front:App:AppIdentity:FullName", "\"Sample/$Front/#Dev\"" ) );
-        s.DerivedValues.ShouldContain( new EditorDerivedValueData( "AppContexts:Shops:Apps:Customers.$Acme:AppIdentity:DomainName", "\"Sample/Customers\"" ) );
-        s.DerivedValues.ShouldContain( new EditorDerivedValueData( "AppContexts:Shops:Apps:$Trolley:AppIdentity:PartyName", "\"$Trolley\"" ) );
-        s.DerivedValues.ShouldNotContain( v => v.Path == "AppContexts:Shops:Apps:$Trolley:AppIdentity:FullName" );
+                             new EditorPartyData( "AppContexts:Shops:Apps:$Trolley", "$Trolley", "Sample", "#Dev", "Sample/$Trolley-{Index}/#Dev", false, true )] );
 
         // Written, the same FullName is useless; a PartyName is refused by the run time once the FullName is known.
         var fullName = s.Problems.Single( p => p.Path == "AppContexts:Front:App:AppIdentity:FullName" );
@@ -98,9 +92,8 @@ public class EditorPartiesTests
             }
             """ ) );
         // The written FullName gives the domain.
-        s.Parties.ShouldBe( [new EditorPartyData( "AppContexts:Front:App", "$Front", "Elsewhere/$Front/#Dev", false ),
-                             new EditorPartyData( "AppContexts:Back:App", "$Back", null, false )] );
-        s.DerivedValues.ShouldBeEmpty();
+        s.Parties.ShouldBe( [new EditorPartyData( "AppContexts:Front:App", "$Front", null, "#Dev", "Elsewhere/$Front/#Dev", false, false ),
+                             new EditorPartyData( "AppContexts:Back:App", "$Back", null, "#Dev", null, false, false )] );
         s.Problems.ShouldNotContain( p => p.Path.Contains( ":AppIdentity:" ) );
     }
 }

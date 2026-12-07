@@ -133,14 +133,6 @@
                                 <ng-container *ngTemplateOutlet="projectPaths; context: { file: p.appProject, exists: p.appExists, folderItem: 'App', fileItem: 'AppProject', path: p.path }" />
                                 <span class="ck-editor-label">{{ 'CK.Configurator.Editor.App.HostFolder' | translate }}</span>
                                 <ng-container *ngTemplateOutlet="projectPaths; context: { file: p.hostProject, exists: p.hostExists, folderItem: 'Host', fileItem: 'HostProject', path: p.path }" />
-                                @if ( partyOf( p.path ); as party ) {
-                                    <!-- The party of the App: its full name is derived from its name, the domain and the environment. -->
-                                    <span class="ck-editor-label">{{ 'CK.Configurator.Editor.App.Party' | translate }}</span>
-                                    <div class="ck-editor-party">
-                                        <code>{{ party.fullName ?? party.party }}</code>
-                                        <span class="sub">{{ (party.isDerived ? 'CK.Configurator.Editor.App.FullNameDerived' : party.fullName ? 'CK.Configurator.Editor.App.FullNameWritten' : 'CK.Configurator.Editor.App.NoDomain') | translate }}</span>
-                                    </div>
-                                }
                                 @if ( !isDeploymentView() && p.path === n.path ) {
                                     <div><button nz-button nzSize="small" (click)="startRename( p.path )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Rename.Button' | translate }}</button></div>
                                 }
@@ -152,6 +144,34 @@
                                     <div><button nz-button nzSize="small" (click)="startRename( c.path )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Rename.Button' | translate }}</button></div>
                                 }
                             }
+                            @if ( selectedIdentity(); as id ) {
+                                <!-- The "AppIdentity" of an App: the full name of its party (its names behind "Names..."), its
+                                     clients, its remotes and its tenants (their names select them). -->
+                                <span class="ck-editor-label">{{ 'CK.Configurator.Editor.Identity.FullName' | translate }}</span>
+                                <div class="ck-editor-party">
+                                    <code>{{ id.party.fullName ?? id.party.party }}</code>
+                                    <button nz-button nzSize="small" (click)="startNames( id )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Identity.Names' | translate }}</button>
+                                </div>
+                                <span class="sub">{{ (id.party.isDerived ? 'CK.Configurator.Editor.Identity.FullNameDerived' : id.party.fullName ? 'CK.Configurator.Editor.Identity.FullNameWritten' : 'CK.Configurator.Editor.Identity.NoDomain') | translate }}</span>
+                                <ng-container *ngTemplateOutlet="identityEntries; context: { title: 'Clients', entries: id.clients }" />
+                                @if ( !isDeploymentView() ) {
+                                    <div><button nz-button nzSize="small" (click)="startAddClient( id.path )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Identity.AddClient' | translate }}</button></div>
+                                }
+                                <ng-container *ngTemplateOutlet="identityEntries; context: { title: 'Remotes', entries: id.remotes }" />
+                                <ng-container *ngTemplateOutlet="identityEntries; context: { title: 'Tenants', entries: id.tenants }" />
+                            }
+                            <!-- The entries of a dictionary of an "AppIdentity" (clients, remotes, tenants): their names and their keys. -->
+                            <ng-template #identityEntries let-title="title" let-entries="entries">
+                                <span class="ck-editor-label">{{ ('CK.Configurator.Editor.Identity.' + title) | translate }}</span>
+                                @for ( e of entries; track e.path ) {
+                                    <div class="ck-editor-app-entry">
+                                        <a (click)="select( e.path )"><b>{{ e.name }}</b></a>
+                                        @for ( k of e.keys; track k.path ) { <a class="sub" (click)="select( k.path )">{{ k.name }}</a> }
+                                    </div>
+                                } @empty {
+                                    <span class="sub ck-editor-app-entry">{{ 'CK.Configurator.Editor.Identity.None' | translate }}</span>
+                                }
+                            </ng-template>
                             <!-- A project: its folder and its file, opened by the operating system (the file manager, the IDE). -->
                             <ng-template #projectPaths let-file="file" let-exists="exists" let-folderItem="folderItem" let-fileItem="fileItem" let-path="path">
                                 @if ( exists ) {
@@ -350,7 +370,7 @@
                                 <pre class="ck-editor-comment">{{ n.comment }}</pre>
                             }
                             @if ( selectedSchema(); as schema ) {
-                                <ck-model-form [schema]="schema" [path]="n.path" [nodes]="s.nodes" [defaulted]="s.defaultedValues" [derived]="s.derivedValues"
+                                <ck-model-form [schema]="schema" [path]="n.path" [nodes]="s.nodes" [defaulted]="s.defaultedValues" [hidden]="identityHidden()"
                                                [deploymentView]="isDeploymentView()" [disabled]="busy()"
                                                (write)="writeKeyAsync( $event )" (reset)="resetKeyAsync( $event )"
                                                (makeSecret)="startSecret( $event )" (selectPath)="select( $event )" />
@@ -950,6 +970,78 @@
         <ng-template #removeStructureFooter>
             <button nz-button (click)="removeStructure.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
             <button nz-button nzType="primary" nzDanger (click)="removeStructureAsync()" [disabled]="busy()">{{ 'CK.Configurator.Editor.Destroy.Confirm' | translate }}</button>
+        </ng-template>
+    </nz-modal>
+
+    <!-- "Names..." of the "AppIdentity" of an App: the parts of the full name of its party, where they come from and how to
+         change them (N3). -->
+    <nz-modal [nzVisible]="!!namesDialog()" nzWidth="640px" [nzTitle]="'CK.Configurator.Editor.Names.Title' | translate: { name: namesDialog()?.identity?.party?.party }"
+              (nzOnCancel)="namesDialog.set( null )" [nzFooter]="namesFooter">
+        <ng-container *nzModalContent>
+            @if ( namesDialog(); as d ) {
+                @let party = d.identity.party;
+                <div class="ck-editor-names">
+                    <span class="ck-editor-label">{{ 'CK.Configurator.Editor.Names.Domain' | translate }}</span>
+                    <div class="ck-editor-party">
+                        @if ( party.domain ) { <code>{{ party.domain }}</code> }
+                        @if ( !isDeploymentView() && domainInfo() && party.domain ) {
+                            <button nz-button nzSize="small" (click)="renameDomainFromNames()" [disabled]="busy()">{{ 'CK.Configurator.Editor.Names.RenameDomain' | translate }}</button>
+                        }
+                    </div>
+                    @let ds = domainSource( party );
+                    <span class="sub">{{ ds.key | translate: { segments: ds.segments } }}</span>
+
+                    <span class="ck-editor-label">{{ 'CK.Configurator.Editor.Names.Party' | translate }}</span>
+                    <div class="ck-editor-party">
+                        <code>{{ party.party }}</code>
+                        @if ( !isDeploymentView() ) {
+                            <button nz-button nzSize="small" (click)="renamePartyFromNames()" [disabled]="busy()">{{ 'CK.Configurator.Editor.Rename.Button' | translate }}</button>
+                        }
+                    </div>
+                    <span class="sub">{{ (isSingleApp( party.appPath ) ? 'CK.Configurator.Editor.Names.PartyFromAppContext' : 'CK.Configurator.Editor.Names.PartyFromApp') | translate }}</span>
+
+                    <span class="ck-editor-label">{{ 'CK.Configurator.Editor.Names.Environment' | translate }}</span>
+                    <div class="ck-editor-party"><code>{{ party.environment }}</code></div>
+                    <span class="sub">{{ environmentSource() | translate }}</span>
+
+                    <span class="ck-editor-label">{{ 'CK.Configurator.Editor.Identity.FullName' | translate }}</span>
+                    @if ( isFullNameEditable( party ) ) {
+                        <input nz-input [(ngModel)]="d.fullName" [placeholder]="party.isFleet && party.isDerived ? (party.fullName ?? '') : ''" (keyup.enter)="applyFullNameAsync()" />
+                        <span class="sub">{{ (party.isFleet ? 'CK.Configurator.Editor.Names.FullNameFleet' : 'CK.Configurator.Editor.Names.FullNameNoDomain') | translate }}</span>
+                    } @else {
+                        <div class="ck-editor-party"><code>{{ party.fullName }}</code></div>
+                        <span class="sub">{{ 'CK.Configurator.Editor.Identity.FullNameDerived' | translate }}</span>
+                    }
+                </div>
+            }
+        </ng-container>
+        <ng-template #namesFooter>
+            @if ( namesDialog(); as d ) {
+                @if ( isFullNameEditable( d.identity.party ) ) {
+                    <button nz-button (click)="namesDialog.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
+                    <button nz-button nzType="primary" (click)="applyFullNameAsync()" [disabled]="busy()">{{ 'CK.Configurator.Editor.Apply' | translate }}</button>
+                } @else {
+                    <button nz-button nzType="primary" (click)="namesDialog.set( null )">{{ 'CK.Configurator.Editor.Close' | translate }}</button>
+                }
+            }
+        </ng-template>
+    </nz-modal>
+
+    <!-- "Add a client..." of the "AppIdentity" of an App: "Local:PartyClient:{Name}" (N4). -->
+    <nz-modal [nzVisible]="!!addClientDialog()" [nzTitle]="'CK.Configurator.Editor.Identity.AddClientTitle' | translate"
+              (nzOnCancel)="addClientDialog.set( null )" [nzFooter]="addClientFooter">
+        <ng-container *nzModalContent>
+            @if ( addClientDialog(); as d ) {
+                <div class="ck-editor-structure">
+                    <input nz-input [ngModel]="d.name" (ngModelChange)="addClientDialog.set( { identityPath: d.identityPath, name: $event } )"
+                           [placeholder]="'CK.Configurator.Editor.Identity.ClientName' | translate" (keyup.enter)="confirmAddClientAsync()" />
+                    <span class="sub">{{ 'CK.Configurator.Editor.Identity.ClientNameInfo' | translate }}</span>
+                </div>
+            }
+        </ng-container>
+        <ng-template #addClientFooter>
+            <button nz-button (click)="addClientDialog.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
+            <button nz-button nzType="primary" (click)="confirmAddClientAsync()" [disabled]="busy() || !addClientValid()">{{ 'CK.Configurator.Editor.Identity.AddClientConfirm' | translate }}</button>
         </ng-template>
     </nz-modal>
 

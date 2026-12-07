@@ -29,14 +29,11 @@ static class EditorParties
     static readonly string[] _fleetKeys = ["InstanceCount", "Instances", "MaxInstanceCount"];
 
     /// <summary>
-    /// The parties of the Apps of a view, the derived values of their "AppIdentity" and the problems of the ones written.
+    /// The parties of the Apps of a view and the problems of their "AppIdentity" names that are written.
     /// </summary>
     /// <param name="Parties">The party of each App.</param>
-    /// <param name="Derived">The values of the keys that are derived (shown, never edited).</param>
-    /// <param name="Problems">The derived keys that are written.</param>
-    public sealed record Result( IReadOnlyList<EditorPartyData> Parties,
-                                 IReadOnlyList<EditorDerivedValueData> Derived,
-                                 IReadOnlyList<EditorProblemData> Problems );
+    /// <param name="Problems">The derived names that are written.</param>
+    public sealed record Result( IReadOnlyList<EditorPartyData> Parties, IReadOnlyList<EditorProblemData> Problems );
 
     /// <summary>
     /// Computes the parties of the Apps of a view.
@@ -44,7 +41,7 @@ static class EditorParties
     /// <param name="central">The central configuration (its Apps).</param>
     /// <param name="view">The deployment of the view, null for the central configuration.</param>
     /// <param name="nodes">The properties of the view.</param>
-    /// <returns>The parties, the derived values and the problems.</returns>
+    /// <returns>The parties and the problems.</returns>
     public static Result Compute( CentralConfiguration central, string? view, IReadOnlyList<EditorNodeData> nodes )
     {
         var byPath = new Dictionary<string, EditorNodeData>( StringComparer.OrdinalIgnoreCase );
@@ -54,7 +51,6 @@ static class EditorParties
         }
         var (domain, environment) = DomainAndEnvironment( central, view, byPath );
         var parties = new List<EditorPartyData>();
-        var derived = new List<EditorDerivedValueData>();
         var problems = new List<EditorProblemData>();
         foreach( var app in central.AllApps )
         {
@@ -70,17 +66,17 @@ static class EditorParties
             var writtenFullName = ReadString( byPath, $"{identity}:FullName" );
             if( appDomain == null )
             {
-                parties.Add( new EditorPartyData( appPath, party, writtenFullName, false ) );
+                parties.Add( new EditorPartyData( appPath, party, null, environment, writtenFullName, false, isFleet ) );
                 continue;
             }
             var fullName = $"{appDomain}/{(isFleet ? $"{party}-{{Name}}" : party)}/{environment}";
             if( isFleet && writtenFullName != null )
             {
-                parties.Add( new EditorPartyData( appPath, party, writtenFullName, false ) );
+                parties.Add( new EditorPartyData( appPath, party, appDomain, environment, writtenFullName, false, isFleet ) );
             }
             else
             {
-                parties.Add( new EditorPartyData( appPath, party, fullName, true ) );
+                parties.Add( new EditorPartyData( appPath, party, appDomain, environment, fullName, true, isFleet ) );
                 if( !isFleet )
                 {
                     Derive( "FullName", fullName, writtenFullName != null && writtenFullName.Equals( fullName, _comparison )
@@ -95,17 +91,17 @@ static class EditorParties
             Derive( "DomainName", appDomain, $"\"AppIdentity:DomainName\" {cantBeWritten}", warnWhenSame: false );
             Derive( "EnvironmentName", environment, $"\"AppIdentity:EnvironmentName\" {cantBeWritten}", warnWhenSame: false );
 
+            // A derived name that is written is a problem (its fix removes it).
             void Derive( string key, string value, string message, bool warnWhenSame )
             {
                 var path = $"{identity}:{key}";
-                derived.Add( new EditorDerivedValueData( path, JsonSerializer.Serialize( value ) ) );
                 if( !byPath.TryGetValue( path, out var n ) ) return;
                 var written = ReadString( byPath, path );
                 var same = warnWhenSame && written != null && written.Equals( value, _comparison );
                 problems.Add( new EditorProblemData( n.Path, same ? "Warning" : "Error", message, Fix: EditorProblemData.RemoveFix ) );
             }
         }
-        return new Result( parties, derived, problems );
+        return new Result( parties, problems );
     }
 
     // The domain and the environment of the view: a deployment's path gives its environment, and its domain when it has
@@ -142,13 +138,15 @@ static class EditorParties
 /// </summary>
 /// <param name="AppPath">The path of the App ("AppContexts:Front:App").</param>
 /// <param name="Party">Its party name ("$Front").</param>
+/// <param name="Domain">Its domain: the "Domain" of the view and the segments of its name; null without a domain.</param>
+/// <param name="Environment">The environment of the view ("#Dev", "#Production").</param>
 /// <param name="FullName">Its full name, null when it has no domain and doesn't write it.</param>
 /// <param name="IsDerived">Whether the full name is derived (otherwise, it is written: no domain, a fleet).</param>
-public sealed record EditorPartyData( string AppPath, string Party, string? FullName, bool IsDerived );
-
-/// <summary>
-/// A key whose value is derived from the configuration (<see cref="EditorParties"/>): it is shown, never edited.
-/// </summary>
-/// <param name="Path">The path of the key.</param>
-/// <param name="Value">The JSON text of its value.</param>
-public sealed record EditorDerivedValueData( string Path, string Value );
+/// <param name="IsFleet">Whether the App is a fleet: its written full name chooses the pattern of its party name.</param>
+public sealed record EditorPartyData( string AppPath,
+                                      string Party,
+                                      string? Domain,
+                                      string Environment,
+                                      string? FullName,
+                                      bool IsDerived,
+                                      bool IsFleet );

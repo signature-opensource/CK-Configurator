@@ -45,16 +45,11 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
                 {
                     party.AppPath = p.AppPath;
                     party.Party = p.Party;
+                    party.Domain = p.Domain;
+                    party.Environment = p.Environment;
                     party.FullName = p.FullName;
                     party.IsDerived = p.IsDerived;
-                } ) );
-            }
-            foreach( var v in s.DerivedValues )
-            {
-                state.DerivedValues.Add( pocos.Create<IEditorDerivedValue>( dv =>
-                {
-                    dv.Path = v.Path;
-                    dv.Value = v.Value;
+                    party.IsFleet = p.IsFleet;
                 } ) );
             }
             foreach( var f in s.Files )

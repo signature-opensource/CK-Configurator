@@ -9,7 +9,7 @@ import { NzSelectModule } from 'ng-zorro-antd/select';
 import { NzSwitchModule } from 'ng-zorro-antd/switch';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
-import { EditorDefaultedValue, EditorDerivedValue, EditorNode, JsonSchema, ModelProperty, ModelSchema } from '@local/ck-gen';
+import { EditorDefaultedValue, EditorNode, JsonSchema, ModelProperty, ModelSchema } from '@local/ck-gen';
 
 /** A value written by the form: the path of the key and its JSON text (missing objects of the path are created). */
 export interface ModelFormWrite {
@@ -47,8 +47,8 @@ export class ModelForm {
     readonly nodes = input.required<ReadonlyArray<EditorNode>>();
     /** The values that the absent keys take from a "Defaults" level. */
     readonly defaulted = input<ReadonlyArray<EditorDefaultedValue>>( [] );
-    /** The keys whose value is derived from the configuration: shown, never edited. */
-    readonly derived = input<ReadonlyArray<EditorDerivedValue>>( [] );
+    /** The paths of the keys that the form doesn't show (the page edits them elsewhere). */
+    readonly hidden = input<ReadonlyArray<string>>( [] );
     /** Whether the view is a deployment (an edit is written in its overlay; "Reset" reverts to the inherited value). */
     readonly deploymentView = input( false );
     readonly disabled = input( false );
@@ -73,15 +73,7 @@ export class ModelForm {
         return m;
     } );
 
-    readonly #derivedByPath = computed( () => {
-        const m = new Map<string, string>();
-        for( const d of this.derived() ) {
-            let text = d.value;
-            try { const v = JSON.parse( d.value ); if( typeof v === 'string' ) text = v; } catch { }
-            m.set( d.path.toLowerCase(), text );
-        }
-        return m;
-    } );
+    readonly #hidden = computed( () => new Set( this.hidden().map( p => p.toLowerCase() ) ) );
 
     readonly #defaultedByPath = computed( () => {
         const m = new Map<string, EditorDefaultedValue>();
@@ -100,9 +92,9 @@ export class ModelForm {
         return n && n.origin !== 'Removed' && n.kind !== 'Absent' ? n : undefined;
     }
 
-    /** The derived value of a key (its text), undefined when the key is not derived. */
-    derivedValue( path: string ): string | undefined {
-        return this.#derivedByPath().get( path.toLowerCase() );
+    /** Whether a key is not shown (the paths are case insensitive). */
+    isHidden( path: string ): boolean {
+        return this.#hidden().has( path.toLowerCase() );
     }
 
     defaultedValue( path: string ): EditorDefaultedValue | undefined {

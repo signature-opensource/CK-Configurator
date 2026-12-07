@@ -817,14 +817,6 @@ public interface IEditorState : IPoco
     /// path).
     /// </summary>
     IList<IEditorParty> Parties { get; }
-
-    /// <summary>
-    /// Gets the keys of the view whose value is derived from the configuration: the <c>"AppIdentity"</c> keys that name
-    /// the party of an App (<c>"FullName"</c>, <c>"PartyName"</c>, <c>"DomainName"</c>, <c>"EnvironmentName"</c>), unless
-    /// it has no domain (a written <c>"FullName"</c> gives it) or it is a fleet (its <c>"FullName"</c> chooses the
-    /// pattern of its party name). They are shown, never edited: written, they are problems whose fix removes them.
-    /// </summary>
-    IList<IEditorDerivedValue> DerivedValues { get; }
 }
 
 /// <summary>
@@ -1423,6 +1415,18 @@ public interface IEditorParty : IPoco
     string Party { get; set; }
 
     /// <summary>
+    /// Gets or sets its domain: the <c>"Domain"</c> of the view (a deployment's path can give it) and the segments of its
+    /// name ("Customers.$Acme"); null without a domain.
+    /// </summary>
+    string? Domain { get; set; }
+
+    /// <summary>
+    /// Gets or sets the environment of the view: the <c>"Environment"</c> of the central configuration ("#Dev" by
+    /// default), or the last part of the path of a deployment.
+    /// </summary>
+    string Environment { get; set; }
+
+    /// <summary>
     /// Gets or sets its full name ("Sample/$Front/#Dev"), null when it has no domain and doesn't write it.
     /// </summary>
     string? FullName { get; set; }
@@ -1431,22 +1435,12 @@ public interface IEditorParty : IPoco
     /// Gets or sets whether the full name is derived (otherwise it is written: no domain, a fleet).
     /// </summary>
     bool IsDerived { get; set; }
-}
-
-/// <summary>
-/// A key whose value is derived from the configuration (<see cref="IEditorState.DerivedValues"/>).
-/// </summary>
-public interface IEditorDerivedValue : IPoco
-{
-    /// <summary>
-    /// Gets or sets the path of the key.
-    /// </summary>
-    string Path { get; set; }
 
     /// <summary>
-    /// Gets or sets the JSON text of its value.
+    /// Gets or sets whether the App is a fleet ("InstanceCount", "Instances" or "MaxInstanceCount"): its written
+    /// <c>"AppIdentity:FullName"</c> chooses the pattern of its party name ("$Trolley-{Name}" by default).
     /// </summary>
-    string Value { get; set; }
+    bool IsFleet { get; set; }
 }
 
 /// <summary>
