@@ -1,4 +1,4 @@
-import { Component, createEnvironmentInjector, EnvironmentInjector, inject, Injectable, signal } from '@angular/core';
+import { Component, inject, Injectable, signal } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { NZ_MODAL_DATA, NzModalRef, NzModalService } from 'ng-zorro-antd/modal';
 import { FolderMarkPredicate, markedWhenMatched } from './folder-mark';
@@ -43,8 +43,7 @@ class FolderPickerDialog {
  */
 @Injectable( { providedIn: 'root' } )
 export class FolderPicker {
-    // NzModalModule provides NzModalService on the component that imports it, not at the root: this root service has its own.
-    readonly #modal = createEnvironmentInjector( [NzModalService], inject( EnvironmentInjector ) ).get( NzModalService );
+    readonly #modal = inject( NzModalService );
     readonly #translate = inject( TranslateService );
 
     /**

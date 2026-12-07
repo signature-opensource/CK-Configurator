@@ -2,6 +2,7 @@ using CK.Core;
 using CK.IO.LocalFileSystem;
 using CK.Ng.Cris.AspNet;
 using CK.Ng.Zorro;
+using CK.TS.Angular;
 using CK.TypeScript;
 
 namespace CK.Ng.LocalFileSystemBrowser;
@@ -13,6 +14,10 @@ namespace CK.Ng.LocalFileSystemBrowser;
 /// </summary>
 [TypeScriptPackage]
 [Requires<CrisAspNetPackage, ZorroPackage>]
+// The FolderPicker (a root service) opens its dialog with the NzModalService: NzModalModule provides it only on the
+// component that imports it, so it is provided at the root.
+[NgProviderImport( "NzModalService", From = "ng-zorro-antd/modal" )]
+[NgProvider( "NzModalService" )]
 [TypeScriptFile( "folder-mark.ts", "MarkedFolderInfo", "FolderMarkPredicate", "markedWhenMatched" )]
 [TypeScriptFile( "folder-picker.ts", "FolderPicker", "FolderPickerOptions" )]
 [RegisterTypeScriptType( typeof( IGetFoldersQCommand ) )]
