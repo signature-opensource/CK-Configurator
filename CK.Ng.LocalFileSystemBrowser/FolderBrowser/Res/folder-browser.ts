@@ -1,9 +1,10 @@
-import { Component, computed, inject, input, model, OnInit, output, signal } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, model, OnInit, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { faArrowUp, faCircleCheck, faFolder, faFolderPlus, faHouse } from '@fortawesome/free-solid-svg-icons';
 import { TranslatePipe } from '@ngx-translate/core';
 import { NzButtonModule } from 'ng-zorro-antd/button';
+import { NzCheckboxModule } from 'ng-zorro-antd/checkbox';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzSelectModule } from 'ng-zorro-antd/select';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
@@ -13,11 +14,12 @@ import { FolderMarkPredicate, markedWhenMatched } from '../folder-mark';
 /**
  * The browser of the folders of the machine of the backend: the current folder (a path that can be typed), its parent,
  * the home folder and the roots, its subfolders (a click enters one), the marks of the folders whose files match the
- * marker patterns and, when allowCreate is true, the creation of a folder in the current one.
+ * marker patterns, the hidden folders (dimmed; "Show hidden folders" starts unchecked when ignoreHiddenFolders is true)
+ * and, when allowCreate is true, the creation of a folder in the current one.
  */
 @Component( {
     selector: 'ck-folder-browser',
-    imports: [FormsModule, FontAwesomeModule, TranslatePipe, NzButtonModule, NzInputModule, NzSelectModule, NzTooltipModule],
+    imports: [FormsModule, FontAwesomeModule, TranslatePipe, NzButtonModule, NzCheckboxModule, NzInputModule, NzSelectModule, NzTooltipModule],
     templateUrl: './folder-browser.html'
 } )
 export class FolderBrowser implements OnInit {
@@ -31,6 +33,10 @@ export class FolderBrowser implements OnInit {
     readonly isMarked = input<FolderMarkPredicate>( markedWhenMatched );
     /** Whether a folder can be created in the current one. */
     readonly allowCreate = input( false );
+    /** Whether a folder whose name starts with a dot is hidden (a folder with the hidden or system attribute always is). */
+    readonly dottedNamesAreHidden = input( false );
+    /** Whether the hidden folders are ignored at first: the initial state of "Show hidden folders" (unchecked when true). */
+    readonly ignoreHiddenFolders = input( false );
     /** A double click on a folder: it is chosen. */
     readonly chosen = output<string>();
 
@@ -41,6 +47,8 @@ export class FolderBrowser implements OnInit {
     readonly pathText = signal( '' );
     /** The name of the folder to create (null when the input is hidden). */
     readonly newName = signal<string | null>( null );
+    /** "Show hidden folders". */
+    readonly showHidden = linkedSignal( () => !this.ignoreHiddenFolders() );
 
     readonly currentIsMarked = computed( () => {
         const l = this.listing();
@@ -66,6 +74,8 @@ export class FolderBrowser implements OnInit {
         const c = new GetFoldersQCommand();
         c.folder = folder?.trim() || undefined;
         c.markerPatterns.push( ...this.markerPatterns() );
+        c.dottedNamesAreHidden = this.dottedNamesAreHidden();
+        c.ignoreHiddenFolders = !this.showHidden();
         this.loading.set( true );
         this.error.set( null );
         try {
@@ -80,6 +90,12 @@ export class FolderBrowser implements OnInit {
         } finally {
             this.loading.set( false );
         }
+    }
+
+    /** Shows or hides the hidden folders: the current folder is listed again. */
+    async showHiddenAsync( show: boolean ): Promise<void> {
+        this.showHidden.set( show );
+        await this.navigateAsync( this.listing()?.folder ?? this.folder() );
     }
 
     /** Creates a folder in the current one and enters it. */

@@ -1010,7 +1010,9 @@ export class EditorPage {
             title: this.#translate.instant( 'CK.Configurator.Editor.BrowseTitle' ),
             folder: this.folder().trim() || null,
             markerPatterns: solutionMarkers,
-            allowCreate: true
+            allowCreate: true,
+            dottedNamesAreHidden: true,
+            ignoreHiddenFolders: true
         } );
         if( folder ) {
             this.folder.set( folder );
@@ -1024,7 +1026,9 @@ export class EditorPage {
             title: this.#translate.instant( 'CK.Configurator.Editor.Structure.SolutionFolder' ),
             folder: this.newSolution()?.folder.trim() || null,
             markerPatterns: solutionMarkers,
-            allowCreate: true
+            allowCreate: true,
+            dottedNamesAreHidden: true,
+            ignoreHiddenFolders: true
         } );
         if( folder ) this.updateNewSolution( { folder } );
     }

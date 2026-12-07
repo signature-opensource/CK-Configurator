@@ -33,10 +33,17 @@
         cursor: pointer;
         &:hover { background: rgba(24, 144, 255, 0.08); }
     }
+    .ck-folder-browser-hidden { opacity: 0.55; }
     .ck-folder-browser-icon { color: #faad14; }
     .ck-folder-browser-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .ck-folder-browser-mark { color: #52c41a; }
     .ck-folder-browser-empty { padding: 2px 8px; opacity: 0.6; font-style: italic; }
+    .ck-folder-browser-foot {
+        display: flex;
+        gap: 16px;
+        align-items: center;
+        min-height: 24px;
+    }
     .ck-folder-browser-create {
         display: flex;
         gap: 6px;

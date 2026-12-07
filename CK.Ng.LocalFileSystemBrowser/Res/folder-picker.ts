@@ -16,6 +16,10 @@ export interface FolderPickerOptions {
     readonly isMarked?: FolderMarkPredicate;
     /** Whether a folder can be created. */
     readonly allowCreate?: boolean;
+    /** Whether a folder whose name starts with a dot is hidden (a folder with the hidden or system attribute always is). */
+    readonly dottedNamesAreHidden?: boolean;
+    /** Whether the hidden folders are ignored at first ("Show hidden folders" starts unchecked). */
+    readonly ignoreHiddenFolders?: boolean;
 }
 
 /** The content of the dialog: a FolderBrowser; a double click on a folder chooses it. */
@@ -23,7 +27,8 @@ export interface FolderPickerOptions {
     selector: 'ck-folder-picker-dialog',
     imports: [FolderBrowser],
     template: `<ck-folder-browser [(folder)]="folder" [markerPatterns]="options.markerPatterns ?? []" [isMarked]="options.isMarked ?? markedWhenMatched"
-                                  [allowCreate]="!!options.allowCreate" (chosen)="ref.close( $event )" />`
+                                  [allowCreate]="!!options.allowCreate" [dottedNamesAreHidden]="!!options.dottedNamesAreHidden"
+                                  [ignoreHiddenFolders]="!!options.ignoreHiddenFolders" (chosen)="ref.close( $event )" />`
 } )
 class FolderPickerDialog {
     readonly options = inject<FolderPickerOptions>( NZ_MODAL_DATA );

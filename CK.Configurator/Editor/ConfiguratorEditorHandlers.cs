@@ -151,6 +151,18 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     }
 
     /// <summary>
+    /// Checks the folder of an <see cref="IOpenSolutionCommand"/> (<see cref="ConfiguratorEditorService.CheckSolutionFolder"/>):
+    /// a folder that is not a solution is a validation error, its message is shown as is.
+    /// </summary>
+    /// <param name="c">The message collector.</param>
+    /// <param name="command">The command.</param>
+    [CommandHandlingValidator]
+    public void Validate( UserMessageCollector c, IOpenSolutionCommand command )
+    {
+        if( ConfiguratorEditorService.CheckSolutionFolder( command.Folder ) is string error ) c.Error( error, "Configurator.Editor.NotASolution" );
+    }
+
+    /// <summary>
     /// Opens a solution.
     /// </summary>
     [CommandHandler]

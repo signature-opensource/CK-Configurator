@@ -5,8 +5,8 @@ using System.Collections.Generic;
 namespace CK.IO.LocalFileSystem;
 
 /// <summary>
-/// Lists a folder of the machine of the backend: its subfolders (the hidden, system and unreadable ones are skipped), its
-/// parent and the roots of the file system. The folders whose files match <see cref="MarkerPatterns"/> carry the matched
+/// Lists a folder of the machine of the backend: its subfolders (the unreadable ones are skipped, the hidden ones when
+/// <see cref="IgnoreHiddenFolders"/> is true), its parent and the roots of the file system. The folders whose files match <see cref="MarkerPatterns"/> carry the matched
 /// names: a client marks them (the folders of a solution, for instance).
 /// </summary>
 public interface IGetFoldersQCommand : ICommand<IFolderListing>, ICommandLocalCallerOnly
@@ -21,6 +21,17 @@ public interface IGetFoldersQCommand : ICommand<IFolderListing>, ICommandLocalCa
     /// ("*.slnx"), matched against the files of the folder only (not of its subfolders).
     /// </summary>
     IList<string> MarkerPatterns { get; }
+
+    /// <summary>
+    /// Gets or sets whether a folder whose name starts with a dot is hidden. A folder with the hidden or the system
+    /// attribute always is.
+    /// </summary>
+    bool DottedNamesAreHidden { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the hidden folders are skipped. By default, they are listed (see <see cref="ILocalFolder.IsHidden"/>).
+    /// </summary>
+    bool IgnoreHiddenFolders { get; set; }
 }
 
 /// <summary>
@@ -42,6 +53,11 @@ public interface ILocalFolder : IPoco
     /// Gets the names of the files of the folder that match a <see cref="IGetFoldersQCommand.MarkerPatterns"/>, sorted.
     /// </summary>
     IList<string> Matches { get; }
+
+    /// <summary>
+    /// Gets or sets whether the folder is hidden (see <see cref="IGetFoldersQCommand.DottedNamesAreHidden"/>).
+    /// </summary>
+    bool IsHidden { get; set; }
 }
 
 /// <summary>

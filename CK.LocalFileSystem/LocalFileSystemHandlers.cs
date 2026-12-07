@@ -49,7 +49,10 @@ public sealed class LocalFileSystemHandlers : ISingletonAutoService
     [CommandHandler]
     public IFolderListing Handle( IGetFoldersQCommand command, PocoDirectory pocos )
     {
-        var l = LocalFolders.List( command.Folder, command.MarkerPatterns.AsReadOnly() );
+        var l = LocalFolders.List( command.Folder,
+                                   command.MarkerPatterns.AsReadOnly(),
+                                   command.DottedNamesAreHidden,
+                                   command.IgnoreHiddenFolders );
         return pocos.Create<IFolderListing>( r =>
         {
             r.Folder = l.Folder;
@@ -62,6 +65,7 @@ public sealed class LocalFileSystemHandlers : ISingletonAutoService
                     e.Name = f.Name;
                     e.Path = f.Path;
                     e.Matches.AddRange( f.Matches );
+                    e.IsHidden = f.IsHidden;
                 } ) );
             }
             r.Roots.AddRange( l.Roots );

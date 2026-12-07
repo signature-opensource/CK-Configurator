@@ -155,6 +155,10 @@ public class ConfiguratorEditorServiceTests
         var empty = Path.Combine( TestHelper.TestProjectFolder, "bin", "Editor", "empty" );
         Directory.CreateDirectory( empty );
         (await Should.ThrowAsync<CKException>( () => editor.OpenAsync( TestHelper.Monitor, empty ) )).Message.ShouldContain( "has no 'ckonf.json'" );
+        // The handling validator of IOpenSolutionCommand: a validation error, not an execution one.
+        ConfiguratorEditorService.CheckSolutionFolder( empty ).ShouldNotBeNull().ShouldContain( "has no 'ckonf.json'" );
+        ConfiguratorEditorService.CheckSolutionFolder( Path.Combine( empty, "Missing" ) ).ShouldNotBeNull().ShouldContain( "doesn't exist" );
+        ConfiguratorEditorService.CheckSolutionFolder( " " ).ShouldBe( "The folder of the solution is required." );
         var invalid = CreateSolution( "invalid", "{ \"a\": 1, " );
         (await Should.ThrowAsync<CKException>( () => editor.OpenAsync( TestHelper.Monitor, invalid ) )).Message.ShouldContain( "is not a valid JSON(C) document" );
 

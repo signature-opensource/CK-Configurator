@@ -17,7 +17,9 @@ const folder = await inject( FolderPicker ).pickFolderAsync( {
     title: 'Choose the folder of a solution',
     folder: current,
     markerPatterns: ['ckonf.json', '*.slnx'],
-    allowCreate: true
+    allowCreate: true,
+    dottedNamesAreHidden: true,
+    ignoreHiddenFolders: true
 } );
 ```
 
@@ -28,19 +30,22 @@ const folder = await inject( FolderPicker ).pickFolderAsync( {
 | `markerPatterns` | The file names (with `*` and `?`) that mark a folder. |
 | `isMarked` | What decides the mark of a folder (by default, `markedWhenMatched`: a file matches a marker pattern). |
 | `allowCreate` | Whether a folder can be created in the current one. |
+| `dottedNamesAreHidden` | Whether a folder whose name starts with a dot is hidden (a folder with the hidden or system attribute always is). |
+| `ignoreHiddenFolders` | Whether the hidden folders are ignored at first: "Show hidden folders" starts unchecked. |
 
 A double click on a folder chooses it; "Select this folder" chooses the current one.
 
 ## The component
 
 `FolderBrowser` (`ck-folder-browser`) is the browser itself: the current folder (a path that can be typed), its parent,
-the home folder and the roots (the drives), its subfolders (a click enters one), the marks and, when `allowCreate` is
-true, the creation of a folder in the current one (which is then entered).
+the home folder and the roots (the drives), its subfolders (a click enters one), the marks, "Show hidden folders" (the
+hidden folders that are shown are dimmed) and, when `allowCreate` is true, the creation of a folder in the current one
+(which is then entered).
 
 | Member | |
 |---|---|
 | `folder` | A model: the current folder (null starts at the home folder). |
-| `markerPatterns`, `isMarked`, `allowCreate` | The inputs (see the options of the dialog). |
+| `markerPatterns`, `isMarked`, `allowCreate`, `dottedNamesAreHidden`, `ignoreHiddenFolders` | The inputs (see the options of the dialog). |
 | `chosen` | An output: the folder that is double clicked. |
 
 A mark is a `FolderMarkPredicate`: it receives a `MarkedFolderInfo` (the `path` and `name` of a folder and its files that

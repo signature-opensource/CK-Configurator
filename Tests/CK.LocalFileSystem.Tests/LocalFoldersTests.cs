@@ -30,6 +30,7 @@ public class LocalFoldersTests
         Directory.CreateDirectory( Path.Combine( root, "Empty" ) );
         var hidden = Directory.CreateDirectory( Path.Combine( root, "Hidden" ) );
         hidden.Attributes |= FileAttributes.Hidden;
+        Directory.CreateDirectory( Path.Combine( root, ".dotted" ) );
         File.WriteAllText( Path.Combine( root, "root.slnx" ), "<Solution />" );
         return root;
     }
@@ -43,13 +44,18 @@ public class LocalFoldersTests
         l.Folder.ShouldBe( root );
         l.Parent.ShouldBe( Path.GetDirectoryName( root ) );
         l.Matches.ShouldBe( ["root.slnx"] );
-        l.Folders.Select( f => f.Name ).ShouldBe( ["deep", "Empty", "OnlySlnx", "Solution"] );
+        l.Folders.Select( f => f.Name ).ShouldBe( [".dotted", "deep", "Empty", "Hidden", "OnlySlnx", "Solution"] );
+        l.Folders.Where( f => f.IsHidden ).Select( f => f.Name ).ShouldBe( ["Hidden"] );
         l.Folders.Single( f => f.Name == "Solution" ).Matches.ShouldBe( ["ckonf.json", "Solution.slnx"] );
         l.Folders.Single( f => f.Name == "OnlySlnx" ).Matches.ShouldBe( ["A.slnx"] );
         l.Folders.Single( f => f.Name == "deep" ).Matches.ShouldBeEmpty();
         l.Folders.Single( f => f.Name == "Solution" ).Path.ShouldBe( Path.Combine( root, "Solution" ) );
         l.Roots.ShouldNotBeEmpty();
         l.Home.ShouldBe( Environment.GetFolderPath( Environment.SpecialFolder.UserProfile ) );
+        // A dotted name can be hidden, and the hidden folders can be ignored.
+        LocalFolders.List( root, [], dottedNamesAreHidden: true ).Folders.Where( f => f.IsHidden ).Select( f => f.Name ).ShouldBe( [".dotted", "Hidden"] );
+        LocalFolders.List( root, [], ignoreHiddenFolders: true ).Folders.Select( f => f.Name ).ShouldBe( [".dotted", "deep", "Empty", "OnlySlnx", "Solution"] );
+        LocalFolders.List( root, [], dottedNamesAreHidden: true, ignoreHiddenFolders: true ).Folders.Select( f => f.Name ).ShouldBe( ["deep", "Empty", "OnlySlnx", "Solution"] );
         // Without pattern, nothing matches.
         LocalFolders.List( root, [] ).Folders.ShouldAllBe( f => f.Matches.Count == 0 );
         // The home folder by default.

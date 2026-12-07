@@ -6,12 +6,14 @@ using System.Linq;
 namespace CK.LocalFileSystem;
 
 /// <summary>
-/// A folder of a <see cref="LocalFolderListing"/>: its name, its full path and its files that match a marker pattern.
+/// A folder of a <see cref="LocalFolderListing"/>: its name, its full path, its files that match a marker pattern and
+/// whether it is hidden.
 /// </summary>
 /// <param name="Name">The name of the folder.</param>
 /// <param name="Path">Its full path.</param>
 /// <param name="Matches">The names of its files that match a marker pattern, sorted.</param>
-public sealed record LocalFolderEntry( string Name, string Path, IReadOnlyList<string> Matches );
+/// <param name="IsHidden">Whether the folder is hidden (see <see cref="LocalFolders.List"/>).</param>
+public sealed record LocalFolderEntry( string Name, string Path, IReadOnlyList<string> Matches, bool IsHidden );
 
 /// <summary>
 /// The content of a folder: its full path, its files that match a marker pattern, its parent, its subfolders, the roots
@@ -20,7 +22,7 @@ public sealed record LocalFolderEntry( string Name, string Path, IReadOnlyList<s
 /// <param name="Folder">The full path of the listed folder.</param>
 /// <param name="Matches">Its files that match a marker pattern, sorted.</param>
 /// <param name="Parent">Its parent, null for a root.</param>
-/// <param name="Folders">Its subfolders (neither hidden, nor system, nor unreadable), sorted by name.</param>
+/// <param name="Folders">Its subfolders (not the unreadable ones, nor the hidden ones when they are ignored), sorted by name.</param>
 /// <param name="Roots">The roots of the file system: the ready drives on Windows, "/" elsewhere.</param>
 /// <param name="Home">The home folder of the user.</param>
 public sealed record LocalFolderListing( string Folder,
@@ -42,7 +44,7 @@ public static class LocalFolders
 
     static readonly EnumerationOptions _folderOptions = new()
     {
-        AttributesToSkip = FileAttributes.Hidden | FileAttributes.System,
+        AttributesToSkip = 0,
         IgnoreInaccessible = true
     };
 
@@ -98,18 +100,35 @@ public static class LocalFolders
     /// </summary>
     /// <param name="folder">The folder, null or empty for the home folder.</param>
     /// <param name="markerPatterns">The file name patterns that mark a folder.</param>
+    /// <param name="dottedNamesAreHidden">
+    /// Whether a folder whose name starts with a dot is hidden. A folder with the hidden or the system attribute always is
+    /// (on Unix, .NET gives the hidden attribute to a dotted name).
+    /// </param>
+    /// <param name="ignoreHiddenFolders">Whether the hidden folders are skipped.</param>
     /// <returns>The listing.</returns>
-    public static LocalFolderListing List( string? folder, IReadOnlyList<string> markerPatterns )
+    public static LocalFolderListing List( string? folder,
+                                           IReadOnlyList<string> markerPatterns,
+                                           bool dottedNamesAreHidden = false,
+                                           bool ignoreHiddenFolders = false )
     {
         var home = Home;
         var info = new DirectoryInfo( string.IsNullOrEmpty( folder ) ? home : folder );
         var full = Path.TrimEndingDirectorySeparator( info.FullName );
         var folders = info.EnumerateDirectories( "*", _folderOptions )
-                          .Select( d => new LocalFolderEntry( d.Name, Path.TrimEndingDirectorySeparator( d.FullName ), Matches( d, markerPatterns ) ) )
+                          .Select( d => (Info: d, IsHidden: IsHidden( d, dottedNamesAreHidden )) )
+                          .Where( d => !(ignoreHiddenFolders && d.IsHidden) )
+                          .Select( d => new LocalFolderEntry( d.Info.Name,
+                                                              Path.TrimEndingDirectorySeparator( d.Info.FullName ),
+                                                              Matches( d.Info, markerPatterns ),
+                                                              d.IsHidden ) )
                           .OrderBy( f => f.Name, StringComparer.OrdinalIgnoreCase )
                           .ToList();
         return new LocalFolderListing( full, Matches( info, markerPatterns ), info.Parent?.FullName, folders, Roots(), home );
     }
+
+    static bool IsHidden( DirectoryInfo d, bool dottedNamesAreHidden )
+        => (d.Attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0
+           || (dottedNamesAreHidden && d.Name.StartsWith( '.' ));
 
     /// <summary>
     /// Gets the roots of the file system: the ready drives on Windows, "/" elsewhere.

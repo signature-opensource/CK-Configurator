@@ -30,4 +30,6 @@ local: such a proxy must forward them (the "ForwardedHeaders" option of the HTTP
   `LocalFileSystem.InvalidNewFolder`): a folder to list is a full path of an existing folder; a marker pattern is a file
   name with `*` and `?` only (no separator, no `..`); a new folder is a single name, not a reserved one (`CON`,
   `NUL`, `COM1`...), that doesn't exist in an existing parent.
-- `LocalFolders.List` lists a folder (`LocalFolderListing`); `LocalFolders.CreateFolder` creates one.
+- `LocalFolders.List` lists a folder (`LocalFolderListing`): its `dottedNamesAreHidden` and `ignoreHiddenFolders`
+  parameters are the flags of the command (on Unix, .NET already gives the hidden attribute to a dotted name).
+  `LocalFolders.CreateFolder` creates a folder.

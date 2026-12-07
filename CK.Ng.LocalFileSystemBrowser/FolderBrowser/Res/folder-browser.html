@@ -35,7 +35,7 @@
 
     <div class="ck-folder-browser-list" [class.ck-folder-browser-loading]="loading()">
         @for ( f of listing()?.folders ?? []; track f.path ) {
-            <div class="ck-folder-browser-item" (click)="navigateAsync( f.path )" (dblclick)="chosen.emit( f.path )">
+            <div class="ck-folder-browser-item" [class.ck-folder-browser-hidden]="f.isHidden" (click)="navigateAsync( f.path )" (dblclick)="chosen.emit( f.path )">
                 <fa-icon class="ck-folder-browser-icon" [icon]="icons.folder" />
                 <span class="ck-folder-browser-name">{{ f.name }}</span>
                 @if ( marked( f ) ) {
@@ -49,6 +49,10 @@
         }
     </div>
 
+    <div class="ck-folder-browser-foot">
+        <label nz-checkbox [ngModel]="showHidden()" (ngModelChange)="showHiddenAsync( $event )" [nzDisabled]="loading()">
+            {{ 'CK.LocalFileSystem.Browser.ShowHidden' | translate }}
+        </label>
     @if ( allowCreate() && listing() ) {
         <div class="ck-folder-browser-create">
             @if ( newName() === null ) {
@@ -63,4 +67,5 @@
             }
         </div>
     }
+    </div>
 </div>

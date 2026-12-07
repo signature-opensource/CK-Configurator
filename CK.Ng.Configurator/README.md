@@ -61,7 +61,9 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
 
 - **Opening:** the folder of the solution is typed (the last one is remembered in the browser) or chosen with "Browse"
   (`FolderPicker.pickFolderAsync`, the same dialog in a browser and in a desktop window): the folders that hold a
-  `ckonf.json` or a `*.slnx` are marked, a folder can be created, and the chosen one is opened.
+  `ckonf.json` or a `*.slnx` are marked, the hidden folders (and the names that start with a dot) are not shown unless
+  "Show hidden folders" is checked, a folder can be created, and the chosen one is opened. A folder that is not a
+  solution (it has no `ckonf.json`) is refused with this message.
 - **The catalog of the document** (its `"$configurator"`) is opened with `CatalogSource.openSourceAsync`: it types and
   checks the document. Without one, the opened catalog of the picker can be used for the document
   (`ISetCatalogSourceCommand`: written in the document); an opened catalog that is not the one of the document is a

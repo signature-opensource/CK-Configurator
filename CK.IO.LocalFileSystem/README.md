@@ -15,11 +15,13 @@ from the machine of the backend (see [the rule](../CK.LocalFileSystem/README.md#
 
 | Command | Result |
 |---|---|
-| `IGetFoldersQCommand` (`Folder`, `MarkerPatterns`) | `IFolderListing`: the listed folder, its parent, its subfolders, the roots of the file system and the home folder. |
+| `IGetFoldersQCommand` (`Folder`, `MarkerPatterns`, `DottedNamesAreHidden`, `IgnoreHiddenFolders`) | `IFolderListing`: the listed folder, its parent, its subfolders, the roots of the file system and the home folder. |
 | `ICreateFolderCommand` (`Parent`, `Name`) | `string`: the full path of the new folder. |
 
 `IGetFoldersQCommand.Folder` is a full path, or null (or empty) for the home folder of the user of the backend. The
-hidden, system and unreadable subfolders are skipped.
+unreadable subfolders are skipped. A subfolder with the hidden or the system attribute is hidden, and so is a name that
+starts with a dot when `IGetFoldersQCommand.DottedNamesAreHidden` is true. The hidden subfolders are listed (their
+`ILocalFolder.IsHidden` is true) unless `IGetFoldersQCommand.IgnoreHiddenFolders` is true.
 
 `IGetFoldersQCommand.MarkerPatterns` are the file names that mark a folder: a name (`ckonf.json`) or a pattern with
 `*` and `?` (`*.slnx`), at most 32 of them, matched against the files of a folder only (not of its subfolders). The
@@ -31,7 +33,7 @@ that match: a client marks these folders (the folders of a solution, for instanc
 | `Folder` | The listed folder (its full path). |
 | `Matches` | The names of its files that match a marker pattern. |
 | `Parent` | Its parent, null for a root. |
-| `Folders` | Its subfolders (`ILocalFolder`: `Name`, `Path`, `Matches`), sorted by name. |
+| `Folders` | Its subfolders (`ILocalFolder`: `Name`, `Path`, `Matches`, `IsHidden`), sorted by name. |
 | `Roots` | The roots of the file system: the ready drives on Windows, `/` elsewhere. |
 | `Home` | The home folder of the user of the backend. |
 

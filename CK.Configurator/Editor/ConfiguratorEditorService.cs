@@ -96,6 +96,23 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     }
 
     /// <summary>
+    /// Checks the folder of a solution to open: an existing folder with a "ckonf.json".
+    /// </summary>
+    /// <param name="folder">The folder.</param>
+    /// <returns>Null when the folder can be opened, else the error.</returns>
+    public static string? CheckSolutionFolder( string? folder )
+    {
+        if( string.IsNullOrWhiteSpace( folder ) ) return "The folder of the solution is required.";
+        var full = Path.GetFullPath( folder );
+        if( !Directory.Exists( full ) ) return $"The folder '{full}' doesn't exist.";
+        if( !File.Exists( Path.Combine( full, FileName ) ) )
+        {
+            return $"The folder '{full}' has no '{FileName}': it is not the root of a solution with a central configuration.";
+        }
+        return null;
+    }
+
+    /// <summary>
     /// Opens a solution: its "ckonf.json" and the overlays of its deployments (an opened solution is closed).
     /// </summary>
     /// <param name="monitor">The monitor.</param>
@@ -106,12 +123,9 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         return RunAsync( null, () =>
         {
             Throw.CheckNotNullOrWhiteSpaceArgument( folder );
+            if( CheckSolutionFolder( folder ) is string error ) Throw.CKException( error );
             var full = Path.GetFullPath( folder );
             var file = Path.Combine( full, FileName );
-            if( !File.Exists( file ) )
-            {
-                Throw.CKException( $"The folder '{full}' has no '{FileName}': it is not the root of a solution with a central configuration." );
-            }
             Load( full );
             monitor.Info( $"Opened '{file}' ({_documents.Count - 1} deployment(s))." );
             return null;
