@@ -8,7 +8,7 @@
     <PackageReference Include="CK.Cris.Executor.Engine" Version="3.0.0-0.uc.6" />
     <!-- The packages of the test profiles (FixturePackages): their versions are the ones of the profiles. -->
     <PackageReference Include="CK.AppIdentity.PartyClient" Version="4.0.0-0.uc.6" />
-    <PackageReference Include="CK.AppIdentity.TransportLayer" Version="4.0.0-0.uc.6.ci.163" />
+    <PackageReference Include="CK.AppIdentity.TransportLayer" Version="4.0.0-0.uc.6.ci.164" />
     <PackageReference Include="CK.AppIdentity.HttpEndpoint" Version="25.0.0-0.uc.6" />
     <PackageReference Include="CK.IO.DynamicConfiguration" Version="3.0.0-0.uc.6" />
     <PackageReference Include="CK.Globalization.Abstractions" Version="4.0.0-0.uc.6" />
