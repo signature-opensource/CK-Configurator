@@ -1,0 +1,14 @@
+{
+    "CK.LocalFileSystem.Browser.Parent": "Dossier parent",
+    "CK.LocalFileSystem.Browser.Home": "Dossier personnel",
+    "CK.LocalFileSystem.Browser.Roots": "Lecteur",
+    "CK.LocalFileSystem.Browser.Path": "Un dossier",
+    "CK.LocalFileSystem.Browser.Go": "Aller",
+    "CK.LocalFileSystem.Browser.NoSubfolder": "Aucun sous-dossier.",
+    "CK.LocalFileSystem.Browser.NewFolder": "Nouveau dossier...",
+    "CK.LocalFileSystem.Browser.NewFolderName": "Le nom du nouveau dossier",
+    "CK.LocalFileSystem.Browser.Create": "Créer",
+    "CK.LocalFileSystem.Browser.Cancel": "Annuler",
+    "CK.LocalFileSystem.Browser.Title": "Choisir un dossier",
+    "CK.LocalFileSystem.Browser.Select": "Choisir ce dossier"
+}

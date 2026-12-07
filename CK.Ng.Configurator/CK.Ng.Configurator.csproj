@@ -10,7 +10,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\CK.IO.Configurator\CK.IO.Configurator.csproj" />
-    <!-- The folder dialog of a desktop window (IPickFolderCommand): the editor page offers it when it is handled. -->
-    <PackageReference Include="CK.IO.AppHost.Desktop" Version="0.0.1-0.uc.1" />
+    <!-- The folder dialog of the editor page (its commands are handled by CK.LocalFileSystem, that the App references). -->
+    <ProjectReference Include="..\CK.Ng.LocalFileSystemBrowser\CK.Ng.LocalFileSystemBrowser.csproj" />
   </ItemGroup>
 </Project>

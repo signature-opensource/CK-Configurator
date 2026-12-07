@@ -2,7 +2,7 @@ import { Component, computed, DestroyRef, effect, inject, signal, untracked } fr
 import { FormsModule } from '@angular/forms';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { faBars } from '@fortawesome/free-solid-svg-icons';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { NzAlertModule } from 'ng-zorro-antd/alert';
 import { NzBadgeModule } from 'ng-zorro-antd/badge';
 import { NzButtonModule } from 'ng-zorro-antd/button';
@@ -23,7 +23,7 @@ import {
     Breadcrumb, BreadcrumbItem, CatalogSourcePicker, CheckSolutionCommand, CloseSolutionCommand, ConfigurableTypeInfo, CreateDeploymentCommand, EditorApp,
     EditorDocument, EditorNode, EditorProblem, EditorState, ExcludeAppPackageCommand, ExclusionImpact, GetExclusionImpactQCommand, GetAppPackageCandidatesQCommand, GetLevelItemsQCommand, EditorLevelItem,
     GetAppPackageImpactQCommand, GetEditorStateQCommand, HttpCrisEndpoint, IncludeAgainCommand, LockPropertyCommand, MakeSecretCommand,
-    MarkdownComponent, ModelForm, OpenSolutionCommand, PickFolderCommand, RedoCommand, ReloadCommand, RemoveAppPackageCommand,
+    MarkdownComponent, ModelForm, OpenSolutionCommand, FolderPicker, RedoCommand, ReloadCommand, RemoveAppPackageCommand,
     RemoveAppTypeCommand, RemoveLockEntryCommand, RemovePropertyCommand, RevertPropertyCommand, SaveCommand, SetCatalogSourceCommand, SetValueCommand, UndoCommand,
     UnlockPropertyCommand
 } from '@local/ck-gen';
@@ -200,6 +200,9 @@ export interface LevelItem {
 /** The fixes of the problems of the set of an App: applied by the App package commands (the path of the problem designates the App). */
 const appFixes = ['AddPackage', 'MakeReference', 'OptimizeOut', 'RemoveReference', 'RemoveTypesEntry', 'RemoveExclusion', 'Exclude', 'SyncEngines'];
 
+/** The files that mark the folder of a solution in the folder browser: its central configuration or its solution file. */
+const solutionMarkers = ['ckonf.json', '*.slnx'];
+
 /** The polling of the state while the builders check the configuration. */
 const checkPollingMs = 2000;
 
@@ -254,12 +257,12 @@ function readPanes(): PanesState | undefined {
 export class EditorPage {
     readonly #cris = inject( HttpCrisEndpoint );
     readonly #contextMenu = inject( NzContextMenuService );
+    readonly #folderPicker = inject( FolderPicker );
+    readonly #translate = inject( TranslateService );
     readonly source = inject( CatalogSource );
 
     /** The folder input. */
     readonly folder = signal( readLastFolder() );
-    /** Whether the folder dialog of the desktop is available (it is hidden once it failed). */
-    readonly canPickFolder = signal( true );
     /** The state of the document (null when no document is opened). */
     readonly state = signal<EditorState | undefined>( undefined );
     /** True while a command runs. */
@@ -1001,19 +1004,29 @@ export class EditorPage {
         await this.runAsync( new GetEditorStateQCommand() );
     }
 
+    /** Chooses the folder of a solution with the folder browser (the folders of a solution are marked), then opens it. */
     async pickFolderAsync(): Promise<void> {
-        const c = new PickFolderCommand();
-        c.folder = this.folder();
-        try {
-            const folder = await this.#cris.sendOrThrowAsync( c );
-            if( folder ) {
-                this.folder.set( folder );
-                await this.openAsync();
-            }
-        } catch {
-            // Not a desktop window: the folder is typed.
-            this.canPickFolder.set( false );
+        const folder = await this.#folderPicker.pickFolderAsync( {
+            title: this.#translate.instant( 'CK.Configurator.Editor.BrowseTitle' ),
+            folder: this.folder().trim() || null,
+            markerPatterns: solutionMarkers,
+            allowCreate: true
+        } );
+        if( folder ) {
+            this.folder.set( folder );
+            await this.openAsync();
         }
+    }
+
+    /** Chooses (or creates) the folder of a new solution with the folder browser. */
+    async pickNewSolutionFolderAsync(): Promise<void> {
+        const folder = await this.#folderPicker.pickFolderAsync( {
+            title: this.#translate.instant( 'CK.Configurator.Editor.Structure.SolutionFolder' ),
+            folder: this.newSolution()?.folder.trim() || null,
+            markerPatterns: solutionMarkers,
+            allowCreate: true
+        } );
+        if( folder ) this.updateNewSolution( { folder } );
     }
 
     async openAsync(): Promise<void> {

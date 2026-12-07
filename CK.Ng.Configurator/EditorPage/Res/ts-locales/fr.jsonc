@@ -1,6 +1,7 @@
 {
     "CK.Configurator.Editor.Folder": "Le dossier d'une solution (son ckonf.json)",
     "CK.Configurator.Editor.Browse": "Parcourir...",
+    "CK.Configurator.Editor.BrowseTitle": "Choisir le dossier d'une solution",
     "CK.Configurator.Editor.Open": "Ouvrir",
     "CK.Configurator.Editor.Undo": "Annuler",
     "CK.Configurator.Editor.Redo": "Rétablir",

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="CK.Ng.Cris.AspNet" Version="4.0.0-0.uc.1" />
+    <PackageReference Include="CK.Ng.Zorro" Version="4.0.0-0.uc.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The commands only: the App that uses the browser references CK.LocalFileSystem (their handlers). -->
+    <ProjectReference Include="..\CK.IO.LocalFileSystem\CK.IO.LocalFileSystem.csproj" />
+  </ItemGroup>
+</Project>

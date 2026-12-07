@@ -2,9 +2,7 @@
     <div class="ck-editor-open">
         <input nz-input class="ck-editor-folder" [placeholder]="'CK.Configurator.Editor.Folder' | translate"
                [ngModel]="folder()" (ngModelChange)="folder.set( $event )" (keyup.enter)="openAsync()" />
-        @if ( canPickFolder() ) {
-            <button nz-button (click)="pickFolderAsync()" [disabled]="busy()">{{ 'CK.Configurator.Editor.Browse' | translate }}</button>
-        }
+        <button nz-button (click)="pickFolderAsync()" [disabled]="busy()">{{ 'CK.Configurator.Editor.Browse' | translate }}</button>
         <button nz-button nzType="primary" (click)="openAsync()" [disabled]="busy() || !folder().trim()">{{ 'CK.Configurator.Editor.Open' | translate }}</button>
         <button nz-button (click)="startNewSolution()" [disabled]="busy()">{{ 'CK.Configurator.Editor.Structure.NewSolution' | translate }}</button>
         @if ( isOpened() ) {
@@ -859,7 +857,10 @@
                         }
                     } @else {
                         <span>{{ 'CK.Configurator.Editor.Structure.SolutionFolder' | translate }}</span>
-                        <input nz-input [ngModel]="d.folder" (ngModelChange)="updateNewSolution( { folder: $event } )" />
+                        <div class="ck-editor-add">
+                            <input nz-input [ngModel]="d.folder" (ngModelChange)="updateNewSolution( { folder: $event } )" />
+                            <button nz-button (click)="pickNewSolutionFolderAsync()">{{ 'CK.Configurator.Editor.Browse' | translate }}</button>
+                        </div>
                     }
                     <span>{{ 'CK.Configurator.Editor.Structure.Domain' | translate }}</span>
                     <input nz-input [ngModel]="d.domain" (ngModelChange)="updateNewSolution( { domain: $event } )" />

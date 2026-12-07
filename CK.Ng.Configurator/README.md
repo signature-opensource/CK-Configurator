@@ -1,9 +1,10 @@
 # CK.Ng.Configurator
 
 The Angular side of the configurator: the TypeScript package `NgConfiguratorPackage` (it requires the Cris endpoint of
-CK.Ng.Cris.AspNet, the ng-zorro components of CK.Ng.Zorro and the Markdown component of CK.Ng.Markdown, and registers the commands of
-[CK.IO.Configurator](../CK.IO.Configurator/README.md) and the folder dialog of CK.IO.AppHost.Desktop): the opened
-catalog of the application, its picker, the catalog page and the editor page.
+CK.Ng.Cris.AspNet, the ng-zorro components of CK.Ng.Zorro, the Markdown component of CK.Ng.Markdown and the folder
+browser of [CK.Ng.LocalFileSystemBrowser](../CK.Ng.LocalFileSystemBrowser/README.md), and registers the commands of
+[CK.IO.Configurator](../CK.IO.Configurator/README.md)): the opened catalog of the application, its picker, the catalog
+page and the editor page.
 
 ## The opened catalog: `CatalogSource` and its picker
 
@@ -58,8 +59,9 @@ pages: "CK.Configurator.CatalogPage", "CK.Configurator.EditorPage"), default and
 solution and its deployments, held by the backend: every action is an editor command that returns the whole state of
 a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md#the-editor)).
 
-- **Opening:** the folder of the solution is typed (the last one is remembered in the browser) or chosen with the
-  folder dialog of a desktop window ("Browse...", `IPickFolderCommand`: hidden when the command fails, in a browser).
+- **Opening:** the folder of the solution is typed (the last one is remembered in the browser) or chosen with "Browse"
+  (`FolderPicker.pickFolderAsync`, the same dialog in a browser and in a desktop window): the folders that hold a
+  `ckonf.json` or a `*.slnx` are marked, a folder can be created, and the chosen one is opened.
 - **The catalog of the document** (its `"$configurator"`) is opened with `CatalogSource.openSourceAsync`: it types and
   checks the document. Without one, the opened catalog of the picker can be used for the document
   (`ISetCatalogSourceCommand`: written in the document); an opened catalog that is not the one of the document is a
@@ -142,7 +144,7 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
 - **The structure of the solution:** "New solution..." (by "Open") creates the solution "In a CKli stack" (offered when
   CKli is available: the stack, the folder of the repository in its World, its URL whose last part is its name, a name
   that the World has is refused, and the confirmation that a remote repository is created) or in an "Independent
-  folder" (a new or empty folder), with the domain and the optional global domain prefix, and the catalog to use. "Add an AppContext..." (in the views bar, and on the
+  folder" (a new or empty folder, typed or chosen with "Browse"), with the domain and the optional global domain prefix, and the catalog to use. "Add an AppContext..." (in the views bar, and on the
   `"AppContexts"` node), "Add an App..." and "Remove" (the contextual menu of an AppContext or an App) are dialogs:
   a name and the packages of the first App (CK.AppIdentity preselected), or a confirmation. They need the edits
   saved first.
