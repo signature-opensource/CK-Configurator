@@ -810,16 +810,16 @@ public class EditorAppSetsTests
         var text = """
             <Project>
               <ItemGroup>
-                <!-- <PackageReference Include="CK.Mail" Version="0.1.0" /> -->
                 <PackageReference Include="CK.Audit">
                   <Version>1.0.0</Version>
                 </PackageReference>
+                <!-- <PackageReference Include="CK.Mail" Version="0.1.0" /> -->
               </ItemGroup>
             </Project>
             """.ReplaceLineEndings( "\n" );
         ProjectFileEditor.HasPackageReference( text, "CK.Mail" ).ShouldBeFalse();
         ProjectFileEditor.RemovePackageReference( text, "CK.Mail" ).ShouldBeNull();
-        // The comment keeps the ItemGroup.
+        // The comment keeps the ItemGroup (it follows the removed element: the comments right above an element go with it).
         ProjectFileEditor.RemovePackageReference( text, "CK.Audit" ).ShouldBe( """
             <Project>
               <ItemGroup>
@@ -827,6 +827,6 @@ public class EditorAppSetsTests
               </ItemGroup>
             </Project>
             """.ReplaceLineEndings( "\n" ) );
-        ProjectFileEditor.AddPackageReference( text, "CK.Zone", "3.0.0" ).ShouldContain( "</PackageReference>\n    <PackageReference Include=\"CK.Zone\" Version=\"3.0.0\" />\n  </ItemGroup>" );
+        ProjectFileEditor.AddPackageReference( text, "CK.Zone", "3.0.0" ).ShouldContain( "</PackageReference>\n    <PackageReference Include=\"CK.Zone\" Version=\"3.0.0\" />\n    <!--" );
     }
 }

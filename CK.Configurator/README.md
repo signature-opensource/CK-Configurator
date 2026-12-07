@@ -115,8 +115,10 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
   the public types of the assemblies of the App's catalog packages with the worker), `RemoveAppTypeAsync` (an entry of the `"Types"`), `ExcludeAppPackageAsync` (a package or a single type in
   `"ExcludedTypes"`, with the types that require it when they are given) and `IncludeAgainAsync`. Their path is the App or a property in it (the path of a problem). The App project becomes a document of the solution (undo, save, change on
   disk), listed in the files of the state (`EditorSnapshot.Files`: not a view, every project loaded since the solution
-  was opened or reloaded); [`ProjectFileEditor`](Editor/ProjectFileEditor.cs) edits its `PackageReference`s as text (the whitespace and
-  the comments are kept, an `ItemGroup` left empty is removed). One command is one edit of the two documents. A package
+  was opened or reloaded); [`ProjectFileEditor`](Editor/ProjectFileEditor.cs) edits its `PackageReference`s with the XML language of
+  [CK.Xml.Transform](https://github.com/signature-opensource/CK-Transform/blob/stable/CK.Xml.Transform/README.md), like
+  the `ProjectReference`s and the `.slnx` entries (the whitespace and the comments are kept, an `ItemGroup` or a `.slnx`
+  folder left empty is removed). One command is one edit of the two documents. A package
   is its identifier, never the name of one of its assemblies (an unknown identifier is an error). `GetAppPackageCandidatesAsync` ranks the packages
   that can be added (`EditorAppCandidate`: the ones of a configurable singleton or real object, then by their
   requirements, the first Model packages of the catalog that its dependencies reach through the packages without

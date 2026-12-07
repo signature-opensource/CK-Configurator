@@ -1,11 +1,12 @@
 using CK.Packaging.Abstractions;
+using CK.Transform.Core;
+using CK.Xml.Transform;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Security;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 
 namespace CK.Configurator;
 
@@ -276,18 +277,15 @@ static class SolutionFiles
         => System.IO.Path.GetRelativePath( fromFolder, projectFile ).Replace( '/', '\\' );
 
     #region The .slnx
-    static readonly Regex _comment = new( "<!--.*?-->", RegexOptions.Singleline | RegexOptions.CultureInvariant );
-    static readonly Regex _folder = new( """<Folder\b[^>]*?\bName\s*=\s*"(?<n>[^"]*)"[^>]*?(?:/>|>(?<c>.*?)</Folder\s*>)""", RegexOptions.Singleline | RegexOptions.CultureInvariant );
-    static readonly Regex _project = Item( "Project" );
-    static readonly Regex _file = Item( "File" );
-    static readonly Regex _solutionClose = new( """</Solution\s*>""", RegexOptions.CultureInvariant );
-
-    // An item of a .slnx with its path ("Project", "File").
-    static Regex Item( string element ) => new( $$$"""<{{{element}}}\b[^>]*?\bPath\s*=\s*"(?<p>[^"]*)"[^>]*?(?:/>|>.*?</{{{element}}}\s*>)""", RegexOptions.Singleline | RegexOptions.CultureInvariant );
-
-    static string Mask( string text ) => _comment.Replace( text, m => new string( ' ', m.Length ) );
+    // The .slnx is edited with the XML language of CK.Transform (the comments and the layout are kept).
 
     static string SlnxPath( string path ) => path.Replace( '\\', '/' );
+
+    static bool SameSlnxPath( string? a, string b ) => a != null && SlnxPath( a ).Equals( SlnxPath( b ), StringComparison.OrdinalIgnoreCase );
+
+    // The items of a .slnx with their path ("Project", "File"), in the solution or in its folders.
+    static IEnumerable<XmlElementSpan> SlnxItems( SourceCode code, string element )
+        => XmlFile.Root( code, "Solution" ).Descendants.Where( e => e.HasName( element ) && e.GetAttribute( "Path" ) != null );
 
     /// <summary>
     /// Gets the paths of the projects of a <c>.slnx</c> ('/' separated).
@@ -295,7 +293,7 @@ static class SolutionFiles
     /// <param name="text">The text of the <c>.slnx</c>.</param>
     /// <returns>The paths.</returns>
     public static IReadOnlyList<string> GetSlnxProjects( string text )
-        => _project.Matches( Mask( text ) ).Select( m => SlnxPath( m.Groups["p"].Value ) ).ToList();
+        => SlnxItems( XmlFile.Parse( text, "Solution" ), "Project" ).Select( e => SlnxPath( e.GetAttribute( "Path" )! ) ).ToList();
 
     /// <summary>
     /// Gets the name of the folder of the <c>.slnx</c> that holds a project ("/Front/"), null when it is at the root.
@@ -305,15 +303,9 @@ static class SolutionFiles
     /// <returns>The folder name or null.</returns>
     public static string? FindSlnxFolder( string text, string path )
     {
-        var masked = Mask( text );
-        foreach( Match f in _folder.Matches( masked ) )
-        {
-            if( _project.Matches( f.Groups["c"].Value ).Any( p => SlnxPath( p.Groups["p"].Value ).Equals( SlnxPath( path ), StringComparison.OrdinalIgnoreCase ) ) )
-            {
-                return f.Groups["n"].Value;
-            }
-        }
-        return null;
+        var project = SlnxItems( XmlFile.Parse( text, "Solution" ), "Project" ).FirstOrDefault( e => SameSlnxPath( e.GetAttribute( "Path" ), path ) );
+        var folder = project?.ParentElement;
+        return folder != null && folder.HasName( "Folder" ) ? folder.GetAttribute( "Name" ) : null;
     }
 
     /// <summary>
@@ -324,7 +316,7 @@ static class SolutionFiles
     /// <param name="folder">The folder ("/Front/"), null for the root.</param>
     /// <param name="paths">The paths of the projects, relative to the solution.</param>
     /// <returns>The new text.</returns>
-    public static string AddSlnxProjects( string text, string? folder, IEnumerable<string> paths ) => AddSlnxItems( text, folder, paths, "Project", _project );
+    public static string AddSlnxProjects( string text, string? folder, IEnumerable<string> paths ) => AddSlnxItems( text, folder, paths, "Project" );
 
     /// <summary>
     /// Adds files to a <c>.slnx</c>, as <see cref="AddSlnxProjects(string, string?, IEnumerable{string})"/> does for projects.
@@ -333,44 +325,29 @@ static class SolutionFiles
     /// <param name="folder">The folder ("/Solution Items/"), null for the root.</param>
     /// <param name="paths">The paths of the files, relative to the solution.</param>
     /// <returns>The new text.</returns>
-    public static string AddSlnxFiles( string text, string? folder, IEnumerable<string> paths ) => AddSlnxItems( text, folder, paths, "File", _file );
+    public static string AddSlnxFiles( string text, string? folder, IEnumerable<string> paths ) => AddSlnxItems( text, folder, paths, "File" );
 
-    static string AddSlnxItems( string text, string? folder, IEnumerable<string> paths, string element, Regex item )
+    static string AddSlnxItems( string text, string? folder, IEnumerable<string> paths, string element )
     {
-        var existing = item.Matches( Mask( text ) ).Select( m => SlnxPath( m.Groups["p"].Value ) ).ToList();
-        var added = paths.Select( SlnxPath ).Where( p => !existing.Contains( p, StringComparer.OrdinalIgnoreCase ) ).ToList();
+        var code = XmlFile.Parse( text, "Solution" );
+        var existing = SlnxItems( code, element ).Select( e => e.GetAttribute( "Path" ) ).ToList();
+        var added = paths.Select( SlnxPath ).Distinct( StringComparer.OrdinalIgnoreCase ).Where( p => !existing.Any( e => SameSlnxPath( e, p ) ) ).ToList();
         if( added.Count == 0 ) return text;
-        var nl = NewLine( text );
-        var masked = Mask( text );
-        if( folder != null )
+        return XmlFile.Edit( code, editor =>
         {
-            var f = _folder.Matches( masked ).FirstOrDefault( m => m.Groups["n"].Value.Equals( folder, StringComparison.OrdinalIgnoreCase ) );
-            if( f != null && f.Groups["c"].Success )
+            var parent = XmlFile.Root( code, "Solution" );
+            if( folder != null )
             {
-                // Before its </Folder>, at the indentation of the folder plus two spaces.
-                int close = f.Index + f.Length - "</Folder>".Length;
-                while( close > 0 && text[close] != '<' ) --close;
-                var indent = Indentation( text, f.Index ) + "  ";
-                int lineStart = LineStart( text, close );
-                var block = string.Concat( added.Select( p => $"{indent}<{element} Path=\"{X( p )}\" />{nl}" ) );
-                if( text.AsSpan( lineStart, close - lineStart ).IsWhiteSpace() ) return text.Insert( lineStart, block );
-                return text.Insert( close, nl + block );
+                parent = parent.ElementsNamed( "Folder" ).FirstOrDefault( f => folder.Equals( f.GetAttribute( "Name" ), StringComparison.OrdinalIgnoreCase ) )
+                         ?? editor.AddXmlElement( parent, $"<Folder Name={XmlEncoding.QuoteAttributeValue( folder )} />" );
             }
-            var group = $"  <Folder Name=\"{X( folder )}\">{nl}"
-                        + string.Concat( added.Select( p => $"    <{element} Path=\"{X( p )}\" />{nl}" ) )
-                        + $"  </Folder>{nl}";
-            return InsertBeforeSolutionClose( text, masked, group );
-        }
-        return InsertBeforeSolutionClose( text, masked, string.Concat( added.Select( p => $"  <{element} Path=\"{X( p )}\" />{nl}" ) ) );
-    }
-
-    static string InsertBeforeSolutionClose( string text, string masked, string block )
-    {
-        var close = _solutionClose.Matches( masked ).LastOrDefault()
-                    ?? throw new InvalidOperationException( "The solution file has no </Solution>." );
-        int lineStart = LineStart( text, close.Index );
-        if( text.AsSpan( lineStart, close.Index - lineStart ).IsWhiteSpace() ) return text.Insert( lineStart, block );
-        return text.Insert( close.Index, NewLine( text ) + block );
+            foreach( var p in added )
+            {
+                if( parent == null ) return false;
+                parent = editor.AddXmlElement( parent, $"<{element} Path={XmlEncoding.QuoteAttributeValue( p )} />" )?.ParentElement;
+            }
+            return parent != null;
+        } );
     }
 
     /// <summary>
@@ -381,46 +358,19 @@ static class SolutionFiles
     /// <returns>The new text.</returns>
     public static string RemoveSlnxProjects( string text, IEnumerable<string> paths )
     {
-        var removed = new HashSet<string>( paths.Select( SlnxPath ), StringComparer.OrdinalIgnoreCase );
-        // From the end: the indices before a removal are kept.
-        foreach( var m in _project.Matches( Mask( text ) ).Reverse() )
+        var code = XmlFile.Parse( text, "Solution" );
+        var removed = SlnxItems( code, "Project" ).Where( e => paths.Any( p => SameSlnxPath( e.GetAttribute( "Path" ), p ) ) ).ToList();
+        if( removed.Count == 0 ) return text;
+        return XmlFile.Edit( code, editor =>
         {
-            if( removed.Contains( SlnxPath( m.Groups["p"].Value ) ) ) text = RemoveSpan( text, m.Index, m.Index + m.Length );
-        }
-        foreach( var f in _folder.Matches( Mask( text ) ).Reverse() )
-        {
-            if( f.Groups["c"].Success && string.IsNullOrWhiteSpace( f.Groups["c"].Value ) ) text = RemoveSpan( text, f.Index, f.Index + f.Length );
-        }
-        return text;
-    }
-
-    static string NewLine( string text )
-    {
-        int i = text.IndexOf( '\n' );
-        return i < 0 ? Environment.NewLine : (i > 0 && text[i - 1] == '\r' ? "\r\n" : "\n");
-    }
-
-    static int LineStart( string text, int index ) => index == 0 ? 0 : text.LastIndexOf( '\n', index - 1 ) + 1;
-
-    static string Indentation( string text, int index )
-    {
-        int start = LineStart( text, index );
-        var before = text.AsSpan( start, index - start );
-        return before.IsWhiteSpace() ? before.ToString() : "";
-    }
-
-    // Removes [start, end[: with its whole lines when only whitespace surrounds it on them.
-    static string RemoveSpan( string text, int start, int end )
-    {
-        int lineStart = LineStart( text, start );
-        int lineEnd = text.IndexOf( '\n', end );
-        lineEnd = lineEnd < 0 ? text.Length : lineEnd + 1;
-        if( text.AsSpan( lineStart, start - lineStart ).IsWhiteSpace() && text.AsSpan( end, lineEnd - end ).IsWhiteSpace() )
-        {
-            start = lineStart;
-            end = lineEnd;
-        }
-        return text.Remove( start, end - start );
+            // The folders that hold the removed projects are found again by their name after the removals.
+            var folders = removed.Select( e => e.ParentElement! ).Where( f => f.HasName( "Folder" ) ).Select( f => f.GetAttribute( "Name" ) ).ToList();
+            editor.RemoveXmlElements( removed );
+            editor.RemoveXmlElements( XmlFile.Root( code, "Solution" ).ElementsNamed( "Folder" )
+                                                                       .Where( f => folders.Contains( f.GetAttribute( "Name" ) ) && XmlFile.IsEmpty( f ) )
+                                                                       .ToList() );
+            return true;
+        } );
     }
     #endregion
 

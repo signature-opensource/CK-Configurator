@@ -4,7 +4,9 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- The editor edits the JSON(C) document with the JSON language of CK.Transform (the comments and the layout are kept). -->
-    <PackageReference Include="CK.TypeScript.Transform" Version="4.0.0-0.uc.1.ci.8" />
+    <PackageReference Include="CK.TypeScript.Transform" Version="4.0.0-0.uc.1.ci.10" />
+    <!-- The project files and the .slnx are edited with the XML language of CK.Transform. -->
+    <PackageReference Include="CK.Xml.Transform" Version="4.0.0-0.uc.1.ci.10" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\CK.IO.Configurator\CK.IO.Configurator.csproj" />
