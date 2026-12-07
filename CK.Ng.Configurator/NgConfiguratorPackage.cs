@@ -71,6 +71,8 @@ namespace CK.Ng.Configurator;
 [RegisterTypeScriptType( typeof( IOpenSolutionItemCommand ) )]
 [RegisterTypeScriptType( typeof( IGetRenameImpactQCommand ) )]
 [RegisterTypeScriptType( typeof( IRenameCommand ) )]
+[RegisterTypeScriptType( typeof( IGetDomainRenameImpactQCommand ) )]
+[RegisterTypeScriptType( typeof( IRenameDomainCommand ) )]
 public class NgConfiguratorPackage : TypeScriptPackage
 {
 }

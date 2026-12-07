@@ -152,6 +152,10 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   party). "Also rename the folder" when the "RootPath" is named after the AppContext (checked by default). When a party
   is renamed, a warning says that its identity changes. The single App of an AppContext, named after it, opens the
   dialog of its AppContext. Once renamed (`IRenameCommand`), the renamed item is selected.
+- **The domain** (the home: the domain and the prefix that it gives to the project names) has its own "Rename..."
+  (central view): the domain and its "GlobalDomainPrefix" (empty for none), the resulting project prefix, then what
+  the rename changes (`IGetDomainRenameImpactQCommand`): a warning when the full names of the parties change, and the
+  moves of the projects of the Apps when their prefix changes (`IRenameDomainCommand`).
 - **The packages of an AppContext** (central view, the AppContext selected): one row per package that one of its Apps
   references, one column per App (the head icon: "head"; the transitive icon, grayed: "Transitive (brought by ...)" in
   its tooltip; excluded or cut; or empty); the heads (in any App) first, then the transitive ones. An empty cell has "Add to $X...": the "Add a package..."

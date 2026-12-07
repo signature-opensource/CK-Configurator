@@ -179,6 +179,12 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
     that name a renamed party (`"$Front"`). The single App of an AppContext, named after it, is renamed with it (its
     party too). Like a removal, it commits the changes first; a move that fails (a file held by a process) reverts the
     moves done. `GetRenameImpactAsync` computes the same plan without doing it: the dialog shows it.
+  - `RenameDomainAsync` renames the domain of the solution: its `"Domain"` and `"GlobalDomainPrefix"` (removed when
+    there is none). When the prefix of the projects of the Apps (`RelativeDomain`) changes, their `.App` and `.Host`
+    projects move with their references, as `RenameAsync` moves the projects of an App; the AppContexts and their
+    Builders don't move. The full name of every party changes with the domain (`EditorRenameImpact.FullNameChanges`)
+    and their development state (`#Dev/Store/#Dev/{domain}`) is left as is. A deployment folder whose domain would be
+    the new one is an error. `GetDomainRenameImpactAsync` computes the plan without doing it.
   - `OpenItemAsync` opens an item of the solution with the operating system (the shell on Windows, `open` or
     `xdg-open` elsewhere): only the items that it resolves itself (the folder of the solution, the file of the view,
     the folders and the project files of the Builders, Apps and Hosts), never a path sent by the client.

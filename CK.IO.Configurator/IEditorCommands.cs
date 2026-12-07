@@ -596,7 +596,41 @@ public interface ICommandRename : ICommandPart
 }
 
 /// <summary>
-/// What a rename changes (<see cref="IGetRenameImpactQCommand"/>).
+/// Gets what renaming the domain of the solution changes (<see cref="IRenameDomainCommand"/>), without changing anything.
+/// </summary>
+public interface IGetDomainRenameImpactQCommand : ICommand<IRenameImpact>, ICommandDomainRename
+{
+}
+
+/// <summary>
+/// Renames the domain of the solution: its "Domain" and "GlobalDomainPrefix" in the central configuration and, when the
+/// prefix of the projects of the Apps changes, their projects and their references (as <see cref="IRenameCommand"/> moves
+/// the projects of an App). The full name of every party changes with the domain. The documents must be saved. A commit
+/// point is made first when the repository is dirty: git is the undo.
+/// </summary>
+public interface IRenameDomainCommand : ICommand<IEditorState>, ICommandDomainRename
+{
+}
+
+/// <summary>
+/// The new domain of the solution (<see cref="IGetDomainRenameImpactQCommand"/>, <see cref="IRenameDomainCommand"/>).
+/// </summary>
+public interface ICommandDomainRename : ICommandPart
+{
+    /// <summary>
+    /// Gets or sets the new "Domain": '/' separated names (letters, digits, '_' and '-'), "Acme/Europe/Paris".
+    /// </summary>
+    string Domain { get; set; }
+
+    /// <summary>
+    /// Gets or sets the new "GlobalDomainPrefix": the <see cref="Domain"/> or its first names ("Acme/Europe"), that the
+    /// names of the projects of the Apps leave out. Null for none.
+    /// </summary>
+    string? GlobalDomainPrefix { get; set; }
+}
+
+/// <summary>
+/// What a rename changes (<see cref="IGetRenameImpactQCommand"/>, <see cref="IGetDomainRenameImpactQCommand"/>).
 /// </summary>
 public interface IRenameImpact : IPoco
 {
@@ -624,6 +658,11 @@ public interface IRenameImpact : IPoco
     /// Gets or sets the new name of the <see cref="Party"/> ("$Shop").
     /// </summary>
     string? NewParty { get; set; }
+
+    /// <summary>
+    /// Gets or sets the number of parties whose full name changes (a rename of the domain): their identity changes.
+    /// </summary>
+    int FullNameChanges { get; set; }
 
     /// <summary>
     /// Gets the changes, in the order they are made.

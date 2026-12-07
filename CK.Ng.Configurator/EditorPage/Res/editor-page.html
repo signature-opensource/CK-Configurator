@@ -405,6 +405,17 @@
                                     <a class="ck-editor-os-open" (click)="openItemAsync( 'Folder' )" [title]="'CK.Configurator.Editor.OpenFolder' | translate">{{ s.folder }}</a>
                                     (<a class="ck-editor-os-open" (click)="openItemAsync( 'ViewFile' )" [title]="'CK.Configurator.Editor.OpenFile' | translate">{{ viewFile() }}</a>)
                                 </span>
+                                @if ( domainInfo(); as di ) {
+                                    <!-- The domain of the solution: the prefix of the names of the projects of the Apps, and the full names of the parties. -->
+                                    <div class="ck-editor-domain">
+                                        <span>{{ 'CK.Configurator.Editor.Home.Domain' | translate }}</span>
+                                        <code>{{ di.domain }}</code>
+                                        <span class="sub">{{ (di.projects ? 'CK.Configurator.Editor.Home.Projects' : 'CK.Configurator.Editor.Home.NoProjectPrefix') | translate: { prefix: di.projects } }}</span>
+                                        @if ( !isDeploymentView() ) {
+                                            <button nz-button nzSize="small" (click)="startRenameDomain()" [disabled]="busy()">{{ 'CK.Configurator.Editor.Rename.Button' | translate }}</button>
+                                        }
+                                    </div>
+                                }
                                 <div class="ck-editor-views">
                                     <span>{{ 'CK.Configurator.Editor.View' | translate }}</span>
                                     <nz-select class="ck-editor-view-select" [ngModel]="view() ?? ''" (ngModelChange)="selectViewAsync( $event || null )" [nzDisabled]="busy()">
@@ -862,14 +873,25 @@
 
     <!-- The rename of an AppContext or of an App: what it changes is computed as the name is typed (git is the undo). -->
     <nz-modal [nzVisible]="!!renameDialog()" nzWidth="760px"
-              [nzTitle]="(renameDialog()?.kind === 'App' ? 'CK.Configurator.Editor.Rename.AppTitle' : 'CK.Configurator.Editor.Rename.AppContextTitle') | translate: { name: renameDialog()?.name }"
+              [nzTitle]="('CK.Configurator.Editor.Rename.' + (renameDialog()?.kind ?? 'App') + 'Title') | translate: { name: renameDialog()?.name }"
               (nzOnCancel)="cancelRename()" [nzFooter]="renameFooter">
         <ng-container *nzModalContent>
             @if ( renameDialog(); as d ) {
                 <div class="ck-editor-structure ck-editor-rename">
-                    <nz-input-wrapper [nzAddonBefore]="d.kind === 'App' ? (d.prefix || '$') : undefined" [nzAddonAfter]="d.suffix">
-                        <input nz-input [ngModel]="d.newName" (ngModelChange)="onRenameInput( $event )" (keydown.enter)="confirmRenameAsync()" />
-                    </nz-input-wrapper>
+                    @if ( d.kind === 'Domain' ) {
+                        <div class="ck-editor-rename-domain">
+                            <span>{{ 'CK.Configurator.Editor.Rename.Domain' | translate }}</span>
+                            <input nz-input [ngModel]="d.newName" (ngModelChange)="onRenameInput( $event )" (keydown.enter)="confirmRenameAsync()" />
+                            <span>{{ 'CK.Configurator.Editor.Rename.GlobalDomainPrefix' | translate }}</span>
+                            <input nz-input [ngModel]="d.newPrefix" [placeholder]="'CK.Configurator.Editor.Rename.NoPrefix' | translate"
+                                   (ngModelChange)="onRenamePrefixInput( $event )" (keydown.enter)="confirmRenameAsync()" />
+                        </div>
+                        <span class="sub">{{ (renameProjectPrefix( d ) ? 'CK.Configurator.Editor.Home.Projects' : 'CK.Configurator.Editor.Home.NoProjectPrefix') | translate: { prefix: renameProjectPrefix( d ) } }}</span>
+                    } @else {
+                        <nz-input-wrapper [nzAddonBefore]="d.kind === 'App' ? (d.prefix || '$') : undefined" [nzAddonAfter]="d.suffix">
+                            <input nz-input [ngModel]="d.newName" (ngModelChange)="onRenameInput( $event )" (keydown.enter)="confirmRenameAsync()" />
+                        </nz-input-wrapper>
+                    }
                     @if ( d.prefix ) { <span class="sub">{{ 'CK.Configurator.Editor.Rename.Prefix' | translate: { prefix: d.prefix } }}</span> }
                     @if ( d.withApp ) { <span class="sub">{{ 'CK.Configurator.Editor.Rename.WithApp' | translate: { name: d.name } }}</span> }
                     @if ( renameImpact(); as i ) {
@@ -878,6 +900,9 @@
                         } @else {
                             @if ( i.canRenameFolder ) {
                                 <label nz-checkbox [ngModel]="d.renameFolder" (ngModelChange)="onRenameFolder( $event )">{{ 'CK.Configurator.Editor.Rename.Folder' | translate: { name: d.name } }}</label>
+                            }
+                            @if ( i.fullNameChanges > 0 ) {
+                                <nz-alert nzType="warning" [nzMessage]="'CK.Configurator.Editor.Rename.FullNames' | translate: { count: i.fullNameChanges }" />
                             }
                             @if ( i.party ) {
                                 <nz-alert nzType="warning" [nzMessage]="'CK.Configurator.Editor.Rename.Party' | translate: { party: i.party, newParty: i.newParty }" />

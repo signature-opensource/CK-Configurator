@@ -398,6 +398,45 @@ public class SolutionTests
             s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
             s = await editor.RemoveAppContextAsync( TestHelper.Monitor, "Office" );
 
+            // Renaming the domain: its "Domain" and "GlobalDomainPrefix". When the prefix of the projects changes (the
+            // domain without the global prefix), the projects of the Apps move as an App rename moves them.
+            (await editor.GetDomainRenameImpactAsync( TestHelper.Monitor, "Acme/Shop", "Acme/Shop" )).Error.ShouldBe( "The domain and its prefix are the current ones." );
+            (await editor.GetDomainRenameImpactAsync( TestHelper.Monitor, "acme/Shop", "acme/Shop" )).Error.ShouldBe( "A change of case is not a rename." );
+            (await editor.GetDomainRenameImpactAsync( TestHelper.Monitor, "Acme/Shop.Web", null )).Error.ShouldNotBeNull();
+            (await editor.GetDomainRenameImpactAsync( TestHelper.Monitor, "Acme/Store", "Acme/Shop" )).Error.ShouldNotBeNull();
+            // A deployment under a domain path must not spell the new domain.
+            var deployments = Path.Combine( folder, "Deployment" );
+            Directory.CreateDirectory( Path.Combine( deployments, "Acme", "Store", "#Production" ) );
+            (await editor.GetDomainRenameImpactAsync( TestHelper.Monitor, "Acme/Store", "Acme" )).Error
+                .ShouldBe( "The deployment 'Acme/Store/#Production' spells the domain 'Acme/Store': move or rename it first." );
+            Directory.Delete( deployments, recursive: true );
+            impact = await editor.GetDomainRenameImpactAsync( TestHelper.Monitor, "Acme/Store", "Acme" );
+            impact.Error.ShouldBeNull();
+            impact.FullNameChanges.ShouldBe( 1 );
+            impact.Changes.ShouldContain( c => c.Kind == "Move" && c.From == Path.Combine( folder, "Store", "Front.App" ) && c.To == Path.Combine( folder, "Store", "Store.Front.App" ) );
+            impact.Changes.ShouldContain( c => c.Kind == "Entry" && c.From == "ckonf.json" && c.To == "GlobalDomainPrefix: \"Acme/Shop\" → \"Acme\"" );
+            s = await editor.RenameDomainAsync( TestHelper.Monitor, "Acme/Store", "Acme" );
+            Log( s );
+            GitLog( folder ).ShouldContain( "Before renaming the domain to 'Acme/Store' (the configurator)." );
+            central = ReadJson( folder );
+            central.GetProperty( "Domain" ).GetString().ShouldBe( "Acme/Store" );
+            central.GetProperty( "GlobalDomainPrefix" ).GetString().ShouldBe( "Acme" );
+            Directory.Exists( Path.Combine( folder, "Store", "Front.App" ) ).ShouldBeFalse();
+            File.Exists( Path.Combine( folder, "Store", "Store.Front.App", "Store.Front.App.csproj" ) ).ShouldBeTrue();
+            File.ReadAllText( Path.Combine( folder, "Store", "Store.Front.Host", "Store.Front.Host.csproj" ) ).ShouldContain( "<ProjectReference Include=\"..\\Store.Front.App\\Store.Front.App.csproj\" />" );
+            File.ReadAllText( Path.Combine( folder, "Store", "Store.Builder", "Store.Builder.csproj" ) ).ShouldContain( "<ProjectReference Include=\"..\\Store.Front.App\\Store.Front.App.csproj\" />" );
+            File.ReadAllText( Path.Combine( folder, "Store", "Store.Front.Host", "Properties", "launchSettings.json" ) ).ShouldContain( "\"Store.Front.Host\": {" );
+            SolutionFiles.FindSlnxFolder( File.ReadAllText( Path.Combine( folder, "Shop.slnx" ) ), "Store/Store.Front.App/Store.Front.App.csproj" ).ShouldBe( "/Store/" );
+            // The same prefix of the projects: nothing moves. Without a "GlobalDomainPrefix", the key is removed.
+            impact = await editor.GetDomainRenameImpactAsync( TestHelper.Monitor, "Corp/Store", "Corp" );
+            impact.Error.ShouldBeNull();
+            impact.Changes.ShouldNotContain( c => c.Kind == "Move" );
+            s = await editor.RenameDomainAsync( TestHelper.Monitor, "Acme/Shop", null );
+            Log( s );
+            ReadJson( folder ).TryGetProperty( "GlobalDomainPrefix", out _ ).ShouldBeFalse();
+            File.Exists( Path.Combine( folder, "Store", "Acme.Shop.Front.Host", "Acme.Shop.Front.Host.csproj" ) ).ShouldBeTrue();
+            s.AppContexts.Single().Apps.Single().HostProject.ShouldBe( Path.Combine( folder, "Store", "Acme.Shop.Front.Host", "Acme.Shop.Front.Host.csproj" ) );
+
             // Removing the AppContext: its folder, its entries in the .slnx and in the central configuration.
             s = await editor.RemoveAppContextAsync( TestHelper.Monitor, "Store" );
             Log( s );

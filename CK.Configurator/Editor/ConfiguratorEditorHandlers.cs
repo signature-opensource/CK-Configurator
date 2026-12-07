@@ -301,8 +301,17 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     /// </summary>
     [CommandHandler]
     public async Task<IRenameImpact> HandleAsync( IActivityMonitor monitor, IGetRenameImpactQCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => ToImpact( pocos, await editor.GetRenameImpactAsync( monitor, command.Path, command.NewName, command.RenameFolder ).ConfigureAwait( false ) );
+
+    /// <summary>
+    /// Gets what a rename of the domain changes.
+    /// </summary>
+    [CommandHandler]
+    public async Task<IRenameImpact> HandleAsync( IActivityMonitor monitor, IGetDomainRenameImpactQCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => ToImpact( pocos, await editor.GetDomainRenameImpactAsync( monitor, command.Domain, command.GlobalDomainPrefix ).ConfigureAwait( false ) );
+
+    static IRenameImpact ToImpact( PocoDirectory pocos, EditorRenameImpact i )
     {
-        var i = await editor.GetRenameImpactAsync( monitor, command.Path, command.NewName, command.RenameFolder ).ConfigureAwait( false );
         return pocos.Create<IRenameImpact>( r =>
         {
             r.Error = i.Error;
@@ -310,6 +319,7 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
             r.CanRenameFolder = i.CanRenameFolder;
             r.Party = i.Party;
             r.NewParty = i.NewParty;
+            r.FullNameChanges = i.FullNameChanges;
             foreach( var c in i.Changes )
             {
                 r.Changes.Add( pocos.Create<IRenameChange>( p =>
@@ -328,6 +338,13 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     [CommandHandler]
     public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IRenameCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
         => ToState( pocos, await editor.RenameAsync( monitor, command.Path, command.NewName, command.RenameFolder ).ConfigureAwait( false ) );
+
+    /// <summary>
+    /// Renames the domain of the solution.
+    /// </summary>
+    [CommandHandler]
+    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IRenameDomainCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => ToState( pocos, await editor.RenameDomainAsync( monitor, command.Domain, command.GlobalDomainPrefix ).ConfigureAwait( false ) );
 
     /// <summary>
     /// Gets the state.

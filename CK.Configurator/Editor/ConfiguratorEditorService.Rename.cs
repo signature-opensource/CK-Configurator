@@ -107,7 +107,7 @@ public sealed partial class ConfiguratorEditorService
         {
             CheckOpened();
             var plan = PlanRename( monitor, path, newName, renameFolder );
-            return new EditorRenameImpact( plan.Error, plan.NewPath, plan.CanRenameFolder, plan.Party, plan.NewParty, plan.Changes );
+            return ToImpact( plan );
         }
         finally
         {
@@ -133,27 +133,76 @@ public sealed partial class ConfiguratorEditorService
         return RunAsync( null, () =>
         {
             CheckStructuralEdit( catalogRequired: false );
-            var plan = PlanRename( monitor, path, newName, renameFolder );
-            if( plan.Error != null ) Throw.CKException( plan.Error );
-            CommitPoint( $"Before renaming '{path}' to '{newName}' (the configurator)." );
-            // A running check of the Builders holds files of the projects.
-            _check.Stop();
-            Move( monitor, plan.Moves );
-            foreach( var d in plan.Deletes )
-            {
-                if( Directory.Exists( d ) ) DeleteFolders( monitor, new NormalizedPath( d ) );
-                else if( File.Exists( d ) ) File.Delete( d );
-            }
-            foreach( var (file, text) in plan.Writes )
-            {
-                File.WriteAllText( file, text );
-                monitor.Trace( $"Written '{file}'." );
-            }
-            foreach( var (d, text) in plan.Documents ) WriteCentral( monitor, d, text, reload: false );
-            Load( _folder! );
-            StartCheck();
+            Execute( monitor, PlanRename( monitor, path, newName, renameFolder ), $"Before renaming '{path}' to '{newName}' (the configurator)." );
             return null;
         } );
+    }
+
+    /// <summary>
+    /// Gets what renaming the domain of the solution changes, without changing anything.
+    /// </summary>
+    /// <param name="monitor">The monitor.</param>
+    /// <param name="domain">The new "Domain".</param>
+    /// <param name="globalDomainPrefix">The new "GlobalDomainPrefix", null for none.</param>
+    /// <returns>The impact.</returns>
+    public async Task<EditorRenameImpact> GetDomainRenameImpactAsync( IActivityMonitor monitor, string domain, string? globalDomainPrefix )
+    {
+        await _lock.WaitAsync().ConfigureAwait( false );
+        try
+        {
+            CheckOpened();
+            return ToImpact( PlanDomainRename( monitor, domain, globalDomainPrefix ) );
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Renames the domain of the solution: its "Domain" and "GlobalDomainPrefix" in the central configuration and, when the
+    /// prefix of the projects of the Apps changes, their projects and their references (as <see cref="RenameAsync"/> moves
+    /// the projects of an App). The full name of every party changes with the domain; their development state is left as
+    /// is. The documents must be saved; a commit point is made first when the repository is dirty (git is the undo).
+    /// </summary>
+    /// <param name="monitor">The monitor.</param>
+    /// <param name="domain">The new "Domain".</param>
+    /// <param name="globalDomainPrefix">The new "GlobalDomainPrefix", null for none.</param>
+    /// <returns>The state of the central view.</returns>
+    public Task<EditorSnapshot> RenameDomainAsync( IActivityMonitor monitor, string domain, string? globalDomainPrefix )
+    {
+        return RunAsync( null, () =>
+        {
+            CheckStructuralEdit( catalogRequired: false );
+            Execute( monitor, PlanDomainRename( monitor, domain, globalDomainPrefix ), $"Before renaming the domain to '{domain}' (the configurator)." );
+            return null;
+        } );
+    }
+
+    static EditorRenameImpact ToImpact( RenamePlan plan )
+        => new EditorRenameImpact( plan.Error, plan.NewPath, plan.CanRenameFolder, plan.Party, plan.NewParty, plan.FullNameChanges, plan.Changes );
+
+    // Does a rename: the moves, the deletes, the writes, then the documents.
+    void Execute( IActivityMonitor monitor, RenamePlan plan, string commitMessage )
+    {
+        if( plan.Error != null ) Throw.CKException( plan.Error );
+        CommitPoint( commitMessage );
+        // A running check of the Builders holds files of the projects.
+        _check.Stop();
+        Move( monitor, plan.Moves );
+        foreach( var d in plan.Deletes )
+        {
+            if( Directory.Exists( d ) ) DeleteFolders( monitor, new NormalizedPath( d ) );
+            else if( File.Exists( d ) ) File.Delete( d );
+        }
+        foreach( var (file, text) in plan.Writes )
+        {
+            File.WriteAllText( file, text );
+            monitor.Trace( $"Written '{file}'." );
+        }
+        foreach( var (d, text) in plan.Documents ) WriteCentral( monitor, d, text, reload: false );
+        Load( _folder! );
+        StartCheck();
     }
 
     // Moves the folders and the files in order. On a failure, the moves done are reverted.
@@ -212,6 +261,7 @@ public sealed partial class ConfiguratorEditorService
         public bool CanRenameFolder;
         public string? Party;
         public string? NewParty;
+        public int FullNameChanges;
         public readonly List<EditorRenameChange> Changes = new();
         // The folders and the files to move, in order (a path is the one at the time of its move).
         public readonly List<(string From, string To)> Moves = new();
@@ -295,132 +345,20 @@ public sealed partial class ConfiguratorEditorService
         // Where a path of the AppContext folder is once it is renamed.
         string Relocate( string p ) => moveFolder && IsInFolder( p, folder ) ? Path.Combine( newFolder, Path.GetRelativePath( folder, p ) ) : p;
 
-        // The projects: their file (before) and their file (after).
-        var projects = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
-        void MoveProject( string oldFile, string newProjectFolder )
-        {
-            var oldFolder = Path.GetDirectoryName( oldFile )!;
-            var newFile = Path.Combine( newProjectFolder, Path.GetFileName( newProjectFolder ) + ".csproj" );
-            if( Directory.Exists( newProjectFolder ) && !newProjectFolder.Equals( Relocate( oldFolder ), StringComparison.OrdinalIgnoreCase ) )
-            {
-                plan.Error ??= $"The folder '{newProjectFolder}' already exists.";
-                return;
-            }
-            projects.Add( oldFile, newFile );
-            plan.Moves.Add( (Relocate( oldFolder ), newProjectFolder) );
-            plan.Changes.Add( new EditorRenameChange( "Move", oldFolder, newProjectFolder ) );
-            if( File.Exists( oldFile ) )
-            {
-                plan.Moves.Add( (Path.Combine( newProjectFolder, Path.GetFileName( oldFile ) ), newFile) );
-                plan.Changes.Add( new EditorRenameChange( "Move", Path.GetFileName( oldFile ), Path.GetFileName( newFile ) ) );
-            }
-            var obj = Path.Combine( oldFolder, "obj" );
-            if( Directory.Exists( obj ) )
-            {
-                plan.Deletes.Add( Path.Combine( newProjectFolder, "obj" ) );
-                plan.Changes.Add( new EditorRenameChange( "Delete", obj, null ) );
-            }
-        }
-        if( contextRenamed && Directory.Exists( appContext.BuilderFolder ) )
-        {
-            MoveProject( BuilderFile( appContext ), Path.Combine( newFolder, $"{newName}.Builder" ) );
-        }
-        string? oldHostName = null;
-        string? newHostName = null;
+        // The projects: the Builder and the projects of the renamed App (named after the party without its '$').
+        var apps = new List<(CentralApp, string, string)>();
         if( renamedApp != null )
         {
-            // The projects are named after the party without its '$' (CentralApp.ProjectName).
             var bare = plan.NewParty!.Replace( "$", "" );
-            var newProjectName = central.RelativeDomain is string d ? $"{d}.{bare}" : bare;
-            foreach( var (key, suffix) in new[] { ("AppProject", ".App"), ("HostProject", ".Host") } )
-            {
-                var projectFolder = Full( suffix == ".App" ? renamedApp.AppProjectFolder : renamedApp.HostProjectFolder );
-                if( renamedApp.Configuration[key] != null )
-                {
-                    plan.Changes.Add( new EditorRenameChange( "Kept", projectFolder, $"\"{key}\"" ) );
-                    continue;
-                }
-                if( !Directory.Exists( projectFolder ) ) continue;
-                var newProjectFolder = Path.Combine( newFolder, newProjectName + suffix );
-                if( suffix == ".Host" )
-                {
-                    oldHostName = Path.GetFileName( projectFolder );
-                    newHostName = Path.GetFileName( newProjectFolder );
-                }
-                MoveProject( ProjectFile( new NormalizedPath( projectFolder ) ), newProjectFolder );
-            }
+            apps.Add( (renamedApp, central.RelativeDomain is string d ? $"{d}.{bare}" : bare, newFolder) );
         }
+        PlanProjects( monitor,
+                      plan,
+                      Relocate,
+                      contextRenamed && Directory.Exists( appContext.BuilderFolder ) ? (BuilderFile( appContext ), Path.Combine( newFolder, $"{newName}.Builder" )) : null,
+                      apps,
+                      contextRenamed ? ($"/{appContext.Name}/", $"/{newName}/") : null );
         if( plan.Error != null ) return plan;
-
-        // The references: the .slnx, the ProjectReferences of the projects of the solution, the launch profile of a host.
-        string NewProjectFile( string file ) => projects.TryGetValue( file, out var n ) ? n : Relocate( file );
-        var slnx = FindSolutionFile();
-        var solutionProjects = new List<string>();
-        if( slnx != null )
-        {
-            var text = File.ReadAllText( slnx );
-            solutionProjects.AddRange( SolutionFiles.GetSlnxProjects( text ).Select( p => Path.GetFullPath( Path.Combine( _folder!, p ) ) ) );
-            var moved = solutionProjects.Where( p => !NewProjectFile( p ).Equals( p, StringComparison.OrdinalIgnoreCase ) ).ToList();
-            if( moved.Count > 0 )
-            {
-                var folders = moved.Select( p => SolutionFiles.FindSlnxFolder( text, Path.GetRelativePath( _folder!, p ) ) ).ToList();
-                var newText = SolutionFiles.RemoveSlnxProjects( text, moved.Select( p => Path.GetRelativePath( _folder!, p ) ) );
-                foreach( var g in moved.Zip( folders ).GroupBy( m => m.Second, StringComparer.OrdinalIgnoreCase ) )
-                {
-                    var slnxFolder = g.Key;
-                    if( contextRenamed && slnxFolder != null && slnxFolder.Equals( $"/{appContext.Name}/", StringComparison.OrdinalIgnoreCase ) )
-                    {
-                        slnxFolder = $"/{newName}/";
-                    }
-                    newText = SolutionFiles.AddSlnxProjects( newText, slnxFolder, g.Select( m => Path.GetRelativePath( _folder!, NewProjectFile( m.First ) ) ) );
-                }
-                plan.Writes.Add( (slnx, newText) );
-                plan.Changes.Add( new EditorRenameChange( "References", slnx, null ) );
-            }
-        }
-        foreach( var project in solutionProjects.Union( projects.Keys, StringComparer.OrdinalIgnoreCase ) )
-        {
-            if( !File.Exists( project ) ) continue;
-            var text = File.ReadAllText( project );
-            var updated = text;
-            var oldProjectFolder = Path.GetDirectoryName( project )!;
-            var newProjectFolder = Path.GetDirectoryName( NewProjectFile( project ) )!;
-            foreach( var include in ProjectFileEditor.GetProjectReferences( text ) )
-            {
-                var target = Path.GetFullPath( Path.Combine( oldProjectFolder, include.Replace( '\\', Path.DirectorySeparatorChar ) ) );
-                var newInclude = SolutionFiles.RelativeProjectPath( newProjectFolder, NewProjectFile( target ) );
-                if( !newInclude.Equals( include.Replace( '/', '\\' ), StringComparison.OrdinalIgnoreCase ) )
-                {
-                    updated = ProjectFileEditor.ReplaceProjectReference( updated, include, newInclude ) ?? updated;
-                }
-            }
-            if( updated != text )
-            {
-                plan.Writes.Add( (NewProjectFile( project ), updated) );
-                plan.Changes.Add( new EditorRenameChange( "References", project, null ) );
-            }
-        }
-        if( oldHostName != null && newHostName != null && renamedApp != null )
-        {
-            var settings = Path.Combine( Full( renamedApp.HostProjectFolder ), "Properties", "launchSettings.json" );
-            if( File.Exists( settings ) )
-            {
-                var text = File.ReadAllText( settings );
-                if( EditorTree.Parse( text ).Find( $"profiles:{oldHostName}" ) != null )
-                {
-                    plan.Writes.Add( (Path.Combine( Path.GetDirectoryName( NewProjectFile( ProjectFile( renamedApp.HostProjectFolder ) ) )!, "Properties", "launchSettings.json" ),
-                                      Apply( monitor, text, e => e.RenameJsonProperty( ["profiles", oldHostName], newHostName, _comparison ) )) );
-                    plan.Changes.Add( new EditorRenameChange( "References", settings, null ) );
-                }
-            }
-            // The party manifest of the host ("#Dev/Parties"): written again by the build of the Builder.
-            var manifest = Path.Combine( _folder!, "#Dev", "Parties", oldHostName + ".json" );
-            if( File.Exists( manifest ) )
-            {
-                plan.Deletes.Add( manifest );
-                plan.Changes.Add( new EditorRenameChange( "Delete", manifest, null ) );
-            }
-        }
         // The development state of the party (its keys, what it knows of the others) is not renamed.
         if( renamedApp != null && central.Domain != null )
         {
@@ -500,6 +438,219 @@ public sealed partial class ConfiguratorEditorService
         }
     }
 
+    // The moves of projects (a Builder, the App and Host projects of Apps, in their AppContext folder once moved) and the
+    // updates of their references: the .slnx (a renamed folder of the .slnx follows), the ProjectReferences of the
+    // projects of the solution, the launch profiles of the hosts. The party manifests of the renamed hosts are deleted.
+    void PlanProjects( IActivityMonitor monitor,
+                       RenamePlan plan,
+                       Func<string, string> relocate,
+                       (string OldFile, string NewFolder)? builder,
+                       IReadOnlyList<(CentralApp App, string NewProjectName, string ContextFolder)> apps,
+                       (string Old, string New)? slnxFolder )
+    {
+        // The projects: their file (before) and their file (after).
+        var projects = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
+        void MoveProject( string oldFile, string newProjectFolder )
+        {
+            var oldFolder = Path.GetDirectoryName( oldFile )!;
+            var newFile = Path.Combine( newProjectFolder, Path.GetFileName( newProjectFolder ) + ".csproj" );
+            if( Directory.Exists( newProjectFolder ) && !newProjectFolder.Equals( relocate( oldFolder ), StringComparison.OrdinalIgnoreCase ) )
+            {
+                plan.Error ??= $"The folder '{newProjectFolder}' already exists.";
+                return;
+            }
+            projects.Add( oldFile, newFile );
+            plan.Moves.Add( (relocate( oldFolder ), newProjectFolder) );
+            plan.Changes.Add( new EditorRenameChange( "Move", oldFolder, newProjectFolder ) );
+            if( File.Exists( oldFile ) )
+            {
+                plan.Moves.Add( (Path.Combine( newProjectFolder, Path.GetFileName( oldFile ) ), newFile) );
+                plan.Changes.Add( new EditorRenameChange( "Move", Path.GetFileName( oldFile ), Path.GetFileName( newFile ) ) );
+            }
+            var obj = Path.Combine( oldFolder, "obj" );
+            if( Directory.Exists( obj ) )
+            {
+                plan.Deletes.Add( Path.Combine( newProjectFolder, "obj" ) );
+                plan.Changes.Add( new EditorRenameChange( "Delete", obj, null ) );
+            }
+        }
+        if( builder is { } b ) MoveProject( b.OldFile, b.NewFolder );
+        // The renamed hosts: their App, their project name before and after.
+        var hosts = new List<(CentralApp App, string OldName, string NewName)>();
+        foreach( var (app, newProjectName, contextFolder) in apps )
+        {
+            foreach( var (key, suffix) in new[] { ("AppProject", ".App"), ("HostProject", ".Host") } )
+            {
+                var projectFolder = Full( suffix == ".App" ? app.AppProjectFolder : app.HostProjectFolder );
+                if( app.Configuration[key] != null )
+                {
+                    plan.Changes.Add( new EditorRenameChange( "Kept", projectFolder, $"\"{key}\"" ) );
+                    continue;
+                }
+                if( !Directory.Exists( projectFolder ) ) continue;
+                var newProjectFolder = Path.Combine( contextFolder, newProjectName + suffix );
+                if( newProjectFolder.Equals( relocate( projectFolder ), StringComparison.OrdinalIgnoreCase ) ) continue;
+                if( suffix == ".Host" ) hosts.Add( (app, Path.GetFileName( projectFolder ), Path.GetFileName( newProjectFolder )) );
+                MoveProject( ProjectFile( new NormalizedPath( projectFolder ) ), newProjectFolder );
+            }
+        }
+        if( plan.Error != null ) return;
+
+        // The references: the .slnx, the ProjectReferences of the projects of the solution, the launch profile of a host.
+        string NewProjectFile( string file ) => projects.TryGetValue( file, out var n ) ? n : relocate( file );
+        var slnx = FindSolutionFile();
+        var solutionProjects = new List<string>();
+        if( slnx != null )
+        {
+            var text = File.ReadAllText( slnx );
+            solutionProjects.AddRange( SolutionFiles.GetSlnxProjects( text ).Select( p => Path.GetFullPath( Path.Combine( _folder!, p ) ) ) );
+            var moved = solutionProjects.Where( p => !NewProjectFile( p ).Equals( p, StringComparison.OrdinalIgnoreCase ) ).ToList();
+            if( moved.Count > 0 )
+            {
+                var folders = moved.Select( p => SolutionFiles.FindSlnxFolder( text, Path.GetRelativePath( _folder!, p ) ) ).ToList();
+                var newText = SolutionFiles.RemoveSlnxProjects( text, moved.Select( p => Path.GetRelativePath( _folder!, p ) ) );
+                foreach( var g in moved.Zip( folders ).GroupBy( m => m.Second, StringComparer.OrdinalIgnoreCase ) )
+                {
+                    var folder = g.Key;
+                    if( slnxFolder is { } f && folder != null && folder.Equals( f.Old, StringComparison.OrdinalIgnoreCase ) ) folder = f.New;
+                    newText = SolutionFiles.AddSlnxProjects( newText, folder, g.Select( m => Path.GetRelativePath( _folder!, NewProjectFile( m.First ) ) ) );
+                }
+                plan.Writes.Add( (slnx, newText) );
+                plan.Changes.Add( new EditorRenameChange( "References", slnx, null ) );
+            }
+        }
+        foreach( var project in solutionProjects.Union( projects.Keys, StringComparer.OrdinalIgnoreCase ) )
+        {
+            if( !File.Exists( project ) ) continue;
+            var text = File.ReadAllText( project );
+            var updated = text;
+            var oldProjectFolder = Path.GetDirectoryName( project )!;
+            var newProjectFolder = Path.GetDirectoryName( NewProjectFile( project ) )!;
+            foreach( var include in ProjectFileEditor.GetProjectReferences( text ) )
+            {
+                var target = Path.GetFullPath( Path.Combine( oldProjectFolder, include.Replace( '\\', Path.DirectorySeparatorChar ) ) );
+                var newInclude = SolutionFiles.RelativeProjectPath( newProjectFolder, NewProjectFile( target ) );
+                if( !newInclude.Equals( include.Replace( '/', '\\' ), StringComparison.OrdinalIgnoreCase ) )
+                {
+                    updated = ProjectFileEditor.ReplaceProjectReference( updated, include, newInclude ) ?? updated;
+                }
+            }
+            if( updated != text )
+            {
+                plan.Writes.Add( (NewProjectFile( project ), updated) );
+                plan.Changes.Add( new EditorRenameChange( "References", project, null ) );
+            }
+        }
+        foreach( var (app, oldHostName, newHostName) in hosts )
+        {
+            var settings = Path.Combine( Full( app.HostProjectFolder ), "Properties", "launchSettings.json" );
+            if( File.Exists( settings ) )
+            {
+                var text = File.ReadAllText( settings );
+                if( EditorTree.Parse( text ).Find( $"profiles:{oldHostName}" ) != null )
+                {
+                    plan.Writes.Add( (Path.Combine( Path.GetDirectoryName( NewProjectFile( ProjectFile( app.HostProjectFolder ) ) )!, "Properties", "launchSettings.json" ),
+                                      Apply( monitor, text, e => e.RenameJsonProperty( ["profiles", oldHostName], newHostName, _comparison ) )) );
+                    plan.Changes.Add( new EditorRenameChange( "References", settings, null ) );
+                }
+            }
+            // The party manifest of the host ("#Dev/Parties"): written again by the build of the Builder.
+            var manifest = Path.Combine( _folder!, "#Dev", "Parties", oldHostName + ".json" );
+            if( File.Exists( manifest ) )
+            {
+                plan.Deletes.Add( manifest );
+                plan.Changes.Add( new EditorRenameChange( "Delete", manifest, null ) );
+            }
+        }
+    }
+
+    RenamePlan PlanDomainRename( IActivityMonitor monitor, string domain, string? globalDomainPrefix )
+    {
+        var plan = new RenamePlan();
+        if( AllDocuments.Any( d => d.IsDirty ) ) return plan.Fail( "The solution has unsaved edits: save them first." );
+        var central = TryParseCentral( GetCentral().Text, out var parseError );
+        if( central == null ) return plan.Fail( $"The central configuration is invalid: {parseError}" );
+        domain = (domain ?? "").Trim().Trim( '/' );
+        var prefix = string.IsNullOrWhiteSpace( globalDomainPrefix ) ? null : globalDomainPrefix.Trim().Trim( '/' );
+        if( !IsValidDomain( domain ) )
+        {
+            return plan.Fail( $"Invalid domain '{domain}': '/' separated names (letters, digits, '_' and '-'), \"Acme/Europe/Paris\"." );
+        }
+        if( prefix != null
+            && !domain.Equals( prefix, StringComparison.OrdinalIgnoreCase )
+            && !domain.StartsWith( prefix + '/', StringComparison.OrdinalIgnoreCase ) )
+        {
+            return plan.Fail( $"Invalid prefix '{prefix}': the domain '{domain}' or one of its first names is expected." );
+        }
+        var oldDomain = central.Domain;
+        var oldPrefix = central.Configuration[CentralConfiguration.GlobalDomainPrefixKey];
+        bool domainChanged = !domain.Equals( oldDomain, StringComparison.Ordinal );
+        bool prefixChanged = !string.Equals( prefix, oldPrefix, StringComparison.Ordinal );
+        if( !domainChanged && !prefixChanged ) return plan.Fail( "The domain and its prefix are the current ones." );
+        if( (domainChanged && domain.Equals( oldDomain, StringComparison.OrdinalIgnoreCase ))
+            || (prefixChanged && string.Equals( prefix, oldPrefix, StringComparison.OrdinalIgnoreCase )) )
+        {
+            return plan.Fail( "A change of case is not a rename." );
+        }
+        if( domainChanged )
+        {
+            // A deployment under a domain path that spells the new domain would be an error.
+            foreach( var f in CentralDeployment.DiscoverFolders( new NormalizedPath( _folder! ), oldDomain ) )
+            {
+                if( f.Error == null && CentralDeployment.ValidateName( f.Name, domain, out _, out _ ) != null )
+                {
+                    return plan.Fail( $"The deployment '{f.Name}' spells the domain '{domain}': move or rename it first." );
+                }
+            }
+            plan.FullNameChanges = central.AllApps.Count();
+        }
+
+        // The projects of the Apps are named after the domain without its prefix.
+        var relative = prefix == null ? domain : domain.Length == prefix.Length ? "" : domain[(prefix.Length + 1)..];
+        var projectPrefix = relative.Length > 0 ? relative.Replace( '/', '.' ) : null;
+        var apps = new List<(CentralApp, string, string)>();
+        if( !string.Equals( projectPrefix, central.RelativeDomain, StringComparison.Ordinal ) )
+        {
+            foreach( var app in central.AllApps )
+            {
+                var bare = app.Name.Replace( "$", "" );
+                apps.Add( (app, projectPrefix != null ? $"{projectPrefix}.{bare}" : bare, Full( app.AppContext.Folder )) );
+            }
+        }
+        PlanProjects( monitor, plan, p => p, null, apps, null );
+        if( plan.Error != null ) return plan;
+        // The development state of the parties (their keys, what they know of the others) is not renamed.
+        if( domainChanged && oldDomain != null )
+        {
+            var store = Path.Combine( [_folder!, "#Dev", "Store", "#Dev", .. oldDomain.Split( '/' )] );
+            if( Directory.Exists( store ) ) plan.Changes.Add( new EditorRenameChange( "Left", store, null ) );
+        }
+
+        // The central configuration.
+        var c = GetCentral();
+        var document = Path.GetRelativePath( _folder!, c.FilePath ).Replace( Path.DirectorySeparatorChar, '/' );
+        var text = c.Text;
+        if( domainChanged )
+        {
+            text = Apply( monitor, text, e => e.EnsureJsonValue( CentralConfiguration.DomainKey, JsonSerializer.Serialize( domain ), _comparison ) );
+            plan.Changes.Add( new EditorRenameChange( "Entry", document, $"{CentralConfiguration.DomainKey}: \"{oldDomain}\" → \"{domain}\"" ) );
+        }
+        if( prefixChanged )
+        {
+            text = prefix == null
+                    ? Apply( monitor, text, e => e.RemoveJsonProperty( CentralConfiguration.GlobalDomainPrefixKey, _comparison ) )
+                    : Apply( monitor, text, e => e.EnsureJsonValue( CentralConfiguration.GlobalDomainPrefixKey, JsonSerializer.Serialize( prefix ), _comparison ) );
+            plan.Changes.Add( new EditorRenameChange( "Entry", document, $"{CentralConfiguration.GlobalDomainPrefixKey}: {Quote( oldPrefix )} → {Quote( prefix )}" ) );
+        }
+        plan.Documents.Add( (c, text) );
+        return plan;
+
+        static string Quote( string? s ) => s == null ? "(none)" : $"\"{s}\"";
+
+        // As the central configuration reads it: '/' separated names (no '.': the projects map '/' to '.').
+        static bool IsValidDomain( string s ) => s.Split( '/' ).All( p => p.Length > 0 && p.All( c => char.IsAsciiLetterOrDigit( c ) || c == '_' || c == '-' ) );
+    }
+
     static bool IsInFolder( string path, string folder )
     {
         var rel = Path.GetRelativePath( folder, path );
@@ -515,12 +666,14 @@ public sealed partial class ConfiguratorEditorService
 /// <param name="CanRenameFolder">Whether the "RootPath" folder is named after the AppContext.</param>
 /// <param name="Party">The party whose name changes, null when none.</param>
 /// <param name="NewParty">The new name of the party.</param>
+/// <param name="FullNameChanges">The number of parties whose full name changes (a rename of the domain).</param>
 /// <param name="Changes">The changes, in order.</param>
 public sealed record EditorRenameImpact( string? Error,
                                          string? NewPath,
                                          bool CanRenameFolder,
                                          string? Party,
                                          string? NewParty,
+                                         int FullNameChanges,
                                          IReadOnlyList<EditorRenameChange> Changes );
 
 /// <summary>

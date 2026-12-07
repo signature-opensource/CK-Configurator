@@ -20,7 +20,7 @@ import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
 import {
     AddAppCommand, AddAppContextCommand, AddAppPackageCommand, AddAppTypeCommand, SyncBuilderEnginesCommand, GetAppTypeCandidatesQCommand, AddPropertyCommand, CKliStacks, CKliWorld, CreateCKliSolutionCommand, CreateSolutionCommand,
-    GetCKliStacksQCommand, GetCKliWorldQCommand, RemoveAppCommand, RemoveAppContextCommand, EditorAppProjects, GetRenameImpactQCommand, OpenSolutionItemCommand, RenameCommand, RenameImpact, AppPackageCandidate, AppPackageImpact, CatalogSource,
+    GetCKliStacksQCommand, GetCKliWorldQCommand, RemoveAppCommand, RemoveAppContextCommand, EditorAppProjects, GetRenameImpactQCommand, GetDomainRenameImpactQCommand, OpenSolutionItemCommand, RenameCommand, RenameDomainCommand, RenameImpact, AppPackageCandidate, AppPackageImpact, CatalogSource,
     Breadcrumb, BreadcrumbItem, CatalogSourcePicker, CheckSolutionCommand, CloseSolutionCommand, ConfigurableTypeInfo, CreateDeploymentCommand, EditorApp,
     EditorDocument, EditorNode, EditorProblem, EditorState, ExcludeAppPackageCommand, ExclusionImpact, GetExclusionImpactQCommand, GetAppPackageCandidatesQCommand, GetLevelItemsQCommand, EditorLevelItem,
     GetAppPackageImpactQCommand, GetEditorStateQCommand, HttpCrisEndpoint, IncludeAgainCommand, LockPropertyCommand, MakeSecretCommand,
@@ -178,10 +178,25 @@ export interface StructureDialog {
 
 /** The confirmation of the removal of an AppContext or of an App ("$Jobs"). */
 /** The "Rename" dialog of an AppContext or of an App. */
+/**
+ * The prefix of the names of the projects of the Apps: the domain without its "GlobalDomainPrefix", '/' mapped to '.'
+ * ("Demo."), empty when the prefix is the whole domain.
+ */
+function projectPrefix( domain: string, globalDomainPrefix: string | undefined ): string {
+    let relative = domain;
+    if( globalDomainPrefix ) {
+        const lower = domain.toLowerCase();
+        const p = globalDomainPrefix.toLowerCase();
+        if( lower === p ) relative = '';
+        else if( lower.startsWith( p + '/' ) ) relative = domain.substring( p.length + 1 );
+    }
+    return relative ? relative.replace( /\//g, '.' ) + '.' : '';
+}
+
 export interface RenameDialog {
-    /** The path of the renamed AppContext or App (an AppContext for its single App named after it). */
+    /** The path of the renamed AppContext or App (an AppContext for its single App named after it), empty for the domain. */
     readonly path: string;
-    readonly kind: 'AppContext' | 'App';
+    readonly kind: 'AppContext' | 'App' | 'Domain';
     /** The current name (the party of an App without its '$'). */
     readonly name: string;
     /** The fixed parts of the project name around the name ("Demo." and ".App", or ".Builder"). */
@@ -191,6 +206,9 @@ export interface RenameDialog {
     readonly withApp: boolean;
     readonly newName: string;
     readonly renameFolder: boolean;
+    /** The domain: its current "GlobalDomainPrefix" and the new one ('' for none). */
+    readonly prefixName?: string;
+    readonly newPrefix?: string;
 }
 
 export interface RemoveStructureDialog {
@@ -710,6 +728,48 @@ export class EditorPage {
         this.renameDialog.set( d );
     }
 
+    /** The domain of the solution, its "GlobalDomainPrefix" and the prefix of the names of the projects of the Apps ("Demo."). */
+    readonly domainInfo = computed( () => {
+        const domain = this.#stringValue( 'Domain' );
+        if( domain == null ) return undefined;
+        const prefix = this.#stringValue( 'GlobalDomainPrefix' );
+        return { domain, prefix, projects: projectPrefix( domain, prefix ) };
+    } );
+
+    #stringValue( path: string ): string | undefined {
+        const v = this.#nodesByPath().get( path.toLowerCase() )?.value;
+        if( v == null ) return undefined;
+        try {
+            const s = JSON.parse( v );
+            return typeof s === 'string' ? s : undefined;
+        } catch {
+            return undefined;
+        }
+    }
+
+    /** Opens the "Rename" dialog of the domain of the solution: its "Domain" and its "GlobalDomainPrefix". */
+    startRenameDomain(): void {
+        const i = this.domainInfo();
+        if( !i ) return;
+        this.renameImpact.set( null );
+        this.renameDialog.set( { path: '', kind: 'Domain', name: i.domain, prefix: '', suffix: '', withApp: false, newName: i.domain, renameFolder: false,
+                                 prefixName: i.prefix ?? '', newPrefix: i.prefix ?? '' } );
+    }
+
+    /** The "GlobalDomainPrefix" of the "Rename" dialog of the domain changed. */
+    onRenamePrefixInput( newPrefix: string ): void {
+        const d = this.renameDialog();
+        if( !d ) return;
+        this.renameDialog.set( { ...d, newPrefix } );
+        clearTimeout( this.#renameTimer );
+        this.#renameTimer = setTimeout( () => this.#updateRenameImpactAsync(), 250 );
+    }
+
+    /** The prefix of the names of the projects of the Apps with the domain of the "Rename" dialog ("Demo."). */
+    renameProjectPrefix( d: RenameDialog ): string {
+        return projectPrefix( d.newName.trim(), d.newPrefix?.trim() || undefined );
+    }
+
     /** The name of the "Rename" dialog changed: what the rename changes is computed again (after a pause in the typing). */
     onRenameInput( newName: string ): void {
         const d = this.renameDialog();
@@ -738,6 +798,22 @@ export class EditorPage {
         if( !d ) return;
         const q = ++this.#renameQuery;
         const newName = d.newName.trim();
+        if( d.kind === 'Domain' ) {
+            if( !newName || (newName === d.name && (d.newPrefix ?? '').trim() === d.prefixName) ) {
+                this.renameImpact.set( null );
+                return;
+            }
+            const dc = new GetDomainRenameImpactQCommand();
+            dc.domain = newName;
+            dc.globalDomainPrefix = d.newPrefix?.trim() || undefined;
+            try {
+                const i = await this.#cris.sendOrThrowAsync( dc ) as RenameImpact;
+                if( q === this.#renameQuery ) this.renameImpact.set( i );
+            } catch( e ) {
+                if( q === this.#renameQuery ) this.error.set( String( e ) );
+            }
+            return;
+        }
         if( !newName || newName === d.name ) {
             this.renameImpact.set( null );
             return;
@@ -759,6 +835,14 @@ export class EditorPage {
         const d = this.renameDialog();
         const i = this.renameImpact();
         if( !d || !i || i.error || this.busy() ) return;
+        if( d.kind === 'Domain' ) {
+            const dc = new RenameDomainCommand();
+            dc.domain = d.newName.trim();
+            dc.globalDomainPrefix = d.newPrefix?.trim() || undefined;
+            await this.runAsync( dc );
+            if( !this.error() ) this.cancelRename();
+            return;
+        }
         const c = new RenameCommand();
         c.path = d.path;
         c.newName = d.newName.trim();
