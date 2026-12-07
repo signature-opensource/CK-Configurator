@@ -5,6 +5,7 @@
   <ItemGroup>
     <PackageReference Include="CK.Ng.Cris.AspNet" Version="4.0.0-0.uc.1" />
     <PackageReference Include="CK.Ng.Zorro" Version="4.0.0-0.uc.1" />
+    <PackageReference Include="CK.Ng.Zorro.Breadcrumb" Version="4.0.0-0.uc.1" />
     <PackageReference Include="CK.Ng.Markdown" Version="4.0.0-0.uc.1" />
   </ItemGroup>
   <ItemGroup>

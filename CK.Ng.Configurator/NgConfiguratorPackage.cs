@@ -17,6 +17,7 @@ namespace CK.Ng.Configurator;
 /// </summary>
 [TypeScriptPackage]
 [Requires<CrisAspNetPackage, ZorroPackage, MarkdownPackage>]
+[Requires<BreadcrumbComponent>]
 [TypeScriptFile( "catalog-source.ts", "CatalogSource" )]
 [TypeScriptFile( "config-schema.ts", "JsonSchema", "SchemaKey", "ModelPropertyKind", "ModelProperty", "ModelSchema", "schemaKeys" )]
 [RegisterTypeScriptType( typeof( IGetWorldsQCommand ) )]

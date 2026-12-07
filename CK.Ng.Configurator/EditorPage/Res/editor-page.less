@@ -38,20 +38,26 @@
         flex-wrap: wrap;
     }
 
-    // The panes take the height of the window below the header: each one scrolls on its own (the tree is long), the
-    // header and the other panes stay visible.
-    .ck-editor-panes {
+    // The toggle of the tree and the path of the selected property.
+    .ck-editor-path {
         display: flex;
-        gap: 16px;
-        align-items: stretch;
-        height: calc(100vh - 250px);
+        gap: 8px;
+        align-items: center;
+        min-height: 28px;
+        .ck-backoffice-breadcrumb { display: flex; flex-wrap: wrap; align-items: center; }
+        .ck-breadcrumb-item { font-size: 13px; }
+    }
+
+    // The panes (a splitter) take the height of the window below the header: each one scrolls on its own (the tree is
+    // long), the header and the other panes stay visible.
+    .ck-editor-panes {
+        height: calc(100vh - 280px);
         min-height: 320px;
-        > div { overflow-y: auto; }
     }
 
     .ck-editor-tree {
-        flex: 3;
-        min-width: 0;
+        min-height: 100%;
+        padding-right: 4px;
         font-family: monospace;
         font-size: 13px;
         .ck-editor-row {
@@ -80,8 +86,7 @@
     }
 
     .ck-editor-detail {
-        flex: 3;
-        min-width: 0;
+        padding: 0 12px;
         display: flex;
         flex-direction: column;
         gap: 6px;
@@ -119,8 +124,7 @@
     }
 
     .ck-editor-side {
-        flex: 2;
-        min-width: 0;
+        padding: 0 4px 0 12px;
         display: flex;
         flex-direction: column;
         gap: 4px;

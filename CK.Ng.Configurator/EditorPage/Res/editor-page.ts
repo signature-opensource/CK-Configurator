@@ -1,5 +1,7 @@
 import { Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
+import { faBars } from '@fortawesome/free-solid-svg-icons';
 import { TranslatePipe } from '@ngx-translate/core';
 import { NzAlertModule } from 'ng-zorro-antd/alert';
 import { NzBadgeModule } from 'ng-zorro-antd/badge';
@@ -11,14 +13,15 @@ import { NzModalModule } from 'ng-zorro-antd/modal';
 import { NzRadioModule } from 'ng-zorro-antd/radio';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzSelectModule } from 'ng-zorro-antd/select';
+import { NzSplitterModule } from 'ng-zorro-antd/splitter';
 import { NzSwitchModule } from 'ng-zorro-antd/switch';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
 import {
     AddAppCommand, AddAppContextCommand, AddAppPackageCommand, AddAppTypeCommand, SyncBuilderEnginesCommand, GetAppTypeCandidatesQCommand, AddPropertyCommand, CKliStacks, CKliWorld, CreateCKliSolutionCommand, CreateSolutionCommand,
     GetCKliStacksQCommand, GetCKliWorldQCommand, RemoveAppCommand, RemoveAppContextCommand, AppPackageCandidate, AppPackageImpact, CatalogSource,
-    CatalogSourcePicker, CheckSolutionCommand, CloseSolutionCommand, ConfigurableTypeInfo, CreateDeploymentCommand, EditorApp,
-    EditorBroughtPackage, EditorDocument, EditorNode, EditorProblem, EditorState, ExcludeAppPackageCommand, ExclusionImpact, GetExclusionImpactQCommand, GetAppPackageCandidatesQCommand, GetLevelItemsQCommand, EditorLevelItem,
+    Breadcrumb, BreadcrumbItem, CatalogSourcePicker, CheckSolutionCommand, CloseSolutionCommand, ConfigurableTypeInfo, CreateDeploymentCommand, EditorApp,
+    EditorDocument, EditorNode, EditorProblem, EditorState, ExcludeAppPackageCommand, ExclusionImpact, GetExclusionImpactQCommand, GetAppPackageCandidatesQCommand, GetLevelItemsQCommand, EditorLevelItem,
     GetAppPackageImpactQCommand, GetEditorStateQCommand, HttpCrisEndpoint, IncludeAgainCommand, LockPropertyCommand, MakeSecretCommand,
     MarkdownComponent, ModelForm, OpenSolutionCommand, PickFolderCommand, RedoCommand, ReloadCommand, RemoveAppPackageCommand,
     RemoveAppTypeCommand, RemoveLockEntryCommand, RemovePropertyCommand, RevertPropertyCommand, SaveCommand, SetCatalogSourceCommand, SetValueCommand, UndoCommand,
@@ -51,6 +54,8 @@ export interface PaletteItem {
 }
 
 const lastFolderKey = 'ck-configurator-editor-folder';
+/** The local storage key of the sizes of the panes (percentages) and of the width of the tree before it was collapsed. */
+const panesKey = 'ck-configurator-editor-panes';
 /** The levels of a lock, the lowest first. */
 const levels = ['Compile', 'Init', 'Run'];
 
@@ -206,6 +211,19 @@ function readLastFolder(): string {
     try { return localStorage.getItem( lastFolderKey ) ?? ''; } catch { return ''; }
 }
 
+/** The sizes of the panes (the tree, the selected property, the side), in percent, and the width of the collapsed tree. */
+interface PanesState {
+    readonly sizes: ReadonlyArray<number>;
+    readonly treeBeforeCollapse: number;
+}
+
+function readPanes(): PanesState | undefined {
+    try {
+        const p = JSON.parse( localStorage.getItem( panesKey ) ?? 'null' ) as PanesState | null;
+        return p && Array.isArray( p.sizes ) && p.sizes.length === 3 && p.sizes.every( v => typeof v === 'number' && v >= 0 ) ? p : undefined;
+    } catch { return undefined; }
+}
+
 /**
  * The editor of the central configuration of a solution: the document is held by the backend, every edit is a command
  * that returns its whole state (see CK.IO.Configurator).
@@ -225,9 +243,12 @@ function readLastFolder(): string {
         NzRadioModule,
         NzInputModule,
         NzSelectModule,
+        NzSplitterModule,
         NzSwitchModule,
         NzTagModule,
         NzTooltipModule,
+        FontAwesomeModule,
+        Breadcrumb,
         CatalogSourcePicker,
         MarkdownComponent,
         ModelForm
@@ -252,6 +273,13 @@ export class EditorPage {
     readonly selectedPath = signal<string | undefined>( undefined );
     /** The collapsed objects (their path). */
     readonly collapsed = signal<ReadonlySet<string>>( new Set() );
+    /** The sizes of the panes before the user resizes them: the selected property takes the rest. */
+    readonly defaultPaneSizes = ['30%', undefined, '25%'] as const;
+    /** The sizes of the panes (percentages), undefined until they are resized; a collapsed tree is "0%". */
+    readonly paneSizes = signal<ReadonlyArray<string> | undefined>( readPanes()?.sizes.map( v => `${v}%` ) );
+    readonly treeCollapsed = computed( () => this.paneSizes()?.[0] === '0%' );
+    #treeBeforeCollapse = readPanes()?.treeBeforeCollapse ?? 30;
+    readonly treeToggleIcon = faBars;
     /** The JSON text of the value being edited. */
     readonly valueText = signal( '' );
     /** The property to add to the selected object. */
@@ -349,6 +377,29 @@ export class EditorPage {
     readonly selected = computed( () => {
         const path = this.selectedPath();
         return path ? this.state()?.nodes.find( n => n.path === path ) : undefined;
+    } );
+
+    /**
+     * The path of the selected property: its ancestors (without "AppContexts", like shortPath) and itself. An item
+     * selects its property; its children are the dropdown of its separator.
+     */
+    readonly breadcrumb = computed<BreadcrumbItem[]>( () => {
+        const n = this.selected();
+        if( !n ) return [];
+        const nodes = (this.state()?.nodes ?? []).filter( x => !isInLock( x ) );
+        const byPath = new Map( nodes.map( x => [x.path, x] ) );
+        const segments = n.path.split( ':' );
+        const items: BreadcrumbItem[] = [];
+        for( let i = 1; i <= segments.length; ++i ) {
+            const path = segments.slice( 0, i ).join( ':' );
+            if( path === 'AppContexts' ) continue;
+            const a = byPath.get( path );
+            if( !a ) continue;
+            const children = nodes.filter( c => c.depth === a.depth + 1 && c.path.startsWith( a.path + ':' ) )
+                                  .map( c => ( { name: this.displayName( c ), onClick: () => this.select( c.path ) } ) );
+            items.push( { name: this.displayName( a ), onClick: () => this.select( a.path ), children: children.length > 0 ? children : undefined } );
+        }
+        return items;
     } );
 
     /** The entries of the "$LOCK" by the path of the object that holds it (an App, a configurable real object...): not rows of the tree. */
@@ -704,6 +755,42 @@ export class EditorPage {
         this.selectedPath.set( path );
     }
 
+    /** The splitter resized the panes (a drag or its collapse arrows): their sizes become percentages. */
+    onPanesResize( px: number[] ): void {
+        const total = px.reduce( ( a, v ) => a + v, 0 );
+        if( total <= 0 || px.length !== 3 ) return;
+        const before = this.#currentPanes();
+        if( px[0] === 0 && before[0] > 0 ) this.#treeBeforeCollapse = before[0];
+        this.paneSizes.set( px.map( v => `${v === 0 ? 0 : v * 100 / total}%` ) );
+    }
+
+    /** Collapses the tree (its width goes to the selected property) or restores it. */
+    toggleTree(): void {
+        const s = this.#currentPanes();
+        if( s[0] > 0 ) {
+            this.#treeBeforeCollapse = s[0];
+            s[1] += s[0];
+            s[0] = 0;
+        } else {
+            const t = Math.max( 5, Math.min( this.#treeBeforeCollapse, s[1] - 10 ) );
+            s[0] = t;
+            s[1] -= t;
+        }
+        this.paneSizes.set( s.map( v => `${v}%` ) );
+        this.savePanes();
+    }
+
+    /** Remembers the sizes of the panes. */
+    savePanes(): void {
+        const p: PanesState = { sizes: this.#currentPanes(), treeBeforeCollapse: this.#treeBeforeCollapse };
+        try { localStorage.setItem( panesKey, JSON.stringify( p ) ); } catch { }
+    }
+
+    /** The sizes of the panes in percent (the default ones until they are resized). */
+    #currentPanes(): number[] {
+        return this.paneSizes()?.map( v => parseFloat( v ) ) ?? [30, 45, 25];
+    }
+
     async #sendAsync<T>( command: any ): Promise<T | undefined> {
         this.busy.set( true );
         this.error.set( null );
@@ -1005,26 +1092,6 @@ export class EditorPage {
         const c = new RemovePropertyCommand();
         c.path = path;
         return this.runAsync( c );
-    }
-
-    /** Whether a package is a head of an App (a PackageReference of its App project). */
-    isHead( a: EditorApp, packageId: string ): boolean {
-        return a.heads.some( h => h.toLowerCase() === packageId.toLowerCase() );
-    }
-
-    /** What brings a package of an App (empty for a head that no other head brings). */
-    broughtBy( a: EditorApp, packageId: string ): string[] {
-        return a.brought.find( b => b.packageId.toLowerCase() === packageId.toLowerCase() )?.broughtBy ?? [];
-    }
-
-    /** The packages that the heads of an App bring, without the heads (grayed in the panel). */
-    broughtOnly( a: EditorApp ): EditorBroughtPackage[] {
-        return a.brought.filter( b => !this.isHead( a, b.packageId ) );
-    }
-
-    /** Whether the heads that bring a package are all package heads: "Remove what brings it" (a local project is not removed). */
-    canRemoveBringers( a: EditorApp, b: EditorBroughtPackage ): boolean {
-        return b.broughtBy.length > 0 && b.broughtBy.every( h => this.isHead( a, h ) );
     }
 
     /** The entries of the "ExcludedTypes" of an App: its packages ("*, Assembly") and its single types. */

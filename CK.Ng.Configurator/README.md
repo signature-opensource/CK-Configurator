@@ -81,9 +81,12 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   one (an App, a real object) has a lock counter (its patterns and levels in a tooltip) and lists its entries
   (pattern, level, "Remove") in the detail pane. An absent value that a literal pattern locks is an "(absent)" row in
   italic at its place (its detail says what its lock means), with Unlock. The paths are shown
-  without their "AppContexts:" prefix; the keys of the document don't change. The three panes take the
-  height of the window and scroll on their own.
-- **The selected property** (centre): its path, its role and its configurable type, its problems, the comment written
+  without their "AppContexts:" prefix; the keys of the document don't change. The three panes are the panels of a
+  splitter (`nz-splitter`): they take the height of the window, scroll on their own and are resized by their bars; the
+  tree collapses (the button before the path, or the arrows of its bar). Their sizes are kept in the local storage.
+- **The path** of the selected property, above the panes (`ck-backoffice-breadcrumb`, CK.Ng.Zorro.Breadcrumb): its
+  ancestors without "AppContexts", each one selects its property; the separator after an item lists its children.
+- **The selected property** (centre): its name, its role and its configurable type, its problems, the comment written
   above it, its value (a switch for a boolean, a text for a string, JSON text otherwise; "Edit as JSON" replaces it by
   any value), the addition of a property to an object, its removal, and the documentation of its type (its summary
   and remarks, in Markdown).
@@ -104,14 +107,13 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   object or of a singleton has the keys of the type that declares it; its documentation lists the keys of its specializations in the catalog, each with its
   package (a key of a specialization is valid only if the AppContext holds it: a warning). Then **the problems** of the document: a click selects the property.
 - **The packages of an App** (central view: the App, its `"Types"` or its `"ExcludedTypes"` selected): its project file,
-  its heads (the references of its App project: "Remove", a dialog that shows what leaves the set; "brought by" when
-  another head brings it; "local" for a local project), then what they bring, grayed ("brought by", "Exclude", and "Remove what brings it" when
-  only package heads bring it: the same dialog, that names the removed heads and says when the App has no package left), "Add a
-  package...", "Add a type..." (a dialog: an assembly qualified name for the `"Types"`, the public types of the
-  assemblies of its packages suggested as it is typed, `IGetAppTypeCandidatesQCommand`), its exclusions ("Include again": a single type at once; a package opens "Add a package" with it selected and its impact, what comes back and the opt-out types that come on, before its "Add" includes it again), "Exclude" (a package `"*, Assembly"` or a type name; every "Exclude"
+  "Add a package...", "Add a type..." (a dialog: an assembly qualified name for the `"Types"`, the public types of the
+  assemblies of its packages suggested as it is typed, `IGetAppTypeCandidatesQCommand`), its computed set (below), its exclusions ("Include again": a single type at once; a package opens "Add a package" with it selected and its impact, what comes back and the opt-out types that come on, before its "Add" includes it again), "Exclude" (a package `"*, Assembly"` or a type name; every "Exclude"
   opens a dialog, `IGetExclusionImpactQCommand`: what leaves the set and the requirements it breaks, then "Exclude it
-  alone" or "Exclude with what requires it"), its computed
-  set (the assemblies kept, each with why: "local", "head", "via" the heads that bring its package, "Exclude" on the ones that are not heads; the cut ones) and its local code
+  alone" or "Exclude with what requires it") and its local code. Its computed
+  set lists the assemblies kept, each with why ("local", "head", "via" the heads that bring its package), "Remove" on a
+  head (the `PackageReference` of its App project: a dialog that shows what leaves the set), "Exclude" on the others,
+  then the cut ones
   (`IEditorState.Apps`). "Add a package..." is a dialog: the ranked candidates (`IGetAppPackageCandidatesQCommand`,
   filtered by a package or a configurable type name) and, for the selected one, what it brings
   (`IGetAppPackageImpactQCommand`: its `PackageReference` or nothing, the heads optimized out, the packages that enter
