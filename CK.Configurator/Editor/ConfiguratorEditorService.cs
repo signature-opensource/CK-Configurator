@@ -1842,13 +1842,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         {
             DefaultedValues = defaulted,
             Apps = _appSets.For( current.Name ),
-            AppContexts = centralTree.Find( "AppContexts" )?.Children?
-                          .Select( c =>
-                          {
-                              var builder = Path.GetFullPath( Path.Combine( _folder, BuilderPath( c ) ) );
-                              return new EditorAppContextData( $"AppContexts:{c.Name}", builder, Directory.Exists( builder ) );
-                          } )
-                          .ToList() ?? [],
+            AppContexts = CreateAppContexts( centralTree ),
             Files = (_secrets is { IsEdited: true } ? _projects.Prepend( _secrets ) : _projects)
                     .Select( d => new EditorFileData( d.Name!,
                                                       d.FilePath,
@@ -1857,6 +1851,27 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                                                       IsChangedOnDisk( d ) ) )
                     .ToList()
         };
+    }
+
+    // The AppContexts of the central configuration: their Builder, and the projects of their Apps when it is valid.
+    IReadOnlyList<EditorAppContextData> CreateAppContexts( EditorTree centralTree )
+    {
+        var central = TryParseCentral( GetCentral().Text, out _ );
+        return centralTree.Find( "AppContexts" )?.Children?
+               .Select( c =>
+               {
+                   var builder = Path.GetFullPath( Path.Combine( _folder!, BuilderPath( c ) ) );
+                   var apps = central?.FindAppContext( c.Name )?.Apps
+                              .Select( a =>
+                              {
+                                  var app = ProjectFile( a.AppProjectFolder );
+                                  var host = ProjectFile( a.HostProjectFolder );
+                                  return new EditorAppProjectsData( DocumentPath( a ), app, File.Exists( app ), host, File.Exists( host ) );
+                              } )
+                              .ToList();
+                   return new EditorAppContextData( $"AppContexts:{c.Name}", builder, Directory.Exists( builder ), apps ?? [] );
+               } )
+               .ToList() ?? [];
     }
 
     // The nodes and the static problems of the view of a document.
@@ -2059,7 +2074,17 @@ public sealed record EditorSnapshot( string? Folder,
 /// <param name="Path">The path of the AppContext ("AppContexts:Front").</param>
 /// <param name="BuilderFolder">The full path of the folder of its Builder.</param>
 /// <param name="BuilderExists">Whether the folder of its Builder exists.</param>
-public sealed record EditorAppContextData( string Path, string BuilderFolder, bool BuilderExists );
+public sealed record EditorAppContextData( string Path, string BuilderFolder, bool BuilderExists, IReadOnlyList<EditorAppProjectsData> Apps );
+
+/// <summary>
+/// The projects of an App (<see cref="EditorAppContextData.Apps"/>).
+/// </summary>
+/// <param name="Path">The path of the App ("AppContexts:Front:App").</param>
+/// <param name="AppProject">The full path of its ".App" project file.</param>
+/// <param name="AppExists">Whether the ".App" project file exists.</param>
+/// <param name="HostProject">The full path of its ".Host" project file.</param>
+/// <param name="HostExists">Whether the ".Host" project file exists.</param>
+public sealed record EditorAppProjectsData( string Path, string AppProject, bool AppExists, string HostProject, bool HostExists );
 
 /// <summary>
 /// A file that the commands edit besides the views: a project (loaded by the first command that edits it) or the

@@ -1,5 +1,6 @@
 using CK.Core;
 using CK.Cris;
+using CK.IO.LocalFileSystem;
 using System.Collections.Generic;
 
 namespace CK.IO.Configurator;
@@ -535,6 +536,126 @@ public interface IRemoveAppContextCommand : ICommand<IEditorState>
 }
 
 /// <summary>
+/// Opens an item of the solution with the operating system: a folder in its file manager, a file with its application
+/// (a ".csproj" in the IDE, a "ckonf.json" in the JSON editor). The backend resolves the path of the item: an arbitrary
+/// path is never opened (a program would run).
+/// </summary>
+public interface IOpenSolutionItemCommand : ICommand, ICommandLocalCallerOnly, ICommandEditorView
+{
+    /// <summary>
+    /// Gets or sets the item: "Folder" (the folder of the solution), "ViewFile" (the file of the view), "Builder" and
+    /// "BuilderProject" (of an AppContext), "App", "AppProject", "Host" and "HostProject" (of an App): a folder or its
+    /// project file.
+    /// </summary>
+    string Item { get; set; }
+
+    /// <summary>
+    /// Gets or sets the path of the AppContext ("AppContexts:Front") or of the App ("AppContexts:Front:App") of the item.
+    /// </summary>
+    string? Path { get; set; }
+}
+
+/// <summary>
+/// Gets what renaming an AppContext or an App changes (<see cref="IRenameCommand"/>), without changing anything.
+/// </summary>
+public interface IGetRenameImpactQCommand : ICommand<IRenameImpact>, ICommandRename
+{
+}
+
+/// <summary>
+/// Renames an AppContext or an App: the folders and the files of its projects, their references (the ".slnx", the
+/// "ProjectReference"s, the launch profile of a host), its entries in the central configuration and in the deployments
+/// and, when the name of a party changes, the references to it ("$Front" values and keys). The documents must be saved. A
+/// commit point is made first when the repository is dirty: git is the undo.
+/// </summary>
+public interface IRenameCommand : ICommand<IEditorState>, ICommandRename
+{
+}
+
+/// <summary>
+/// What is renamed (<see cref="IGetRenameImpactQCommand"/>, <see cref="IRenameCommand"/>).
+/// </summary>
+public interface ICommandRename : ICommandPart
+{
+    /// <summary>
+    /// Gets or sets the path of the AppContext ("AppContexts:Front") or of the App ("AppContexts:Back:Apps:$Jobs").
+    /// The single App of an AppContext, named after it, is renamed with its AppContext.
+    /// </summary>
+    string Path { get; set; }
+
+    /// <summary>
+    /// Gets or sets the new name: letters, digits, '_' and '-' (the party name of an App, without its '$').
+    /// </summary>
+    string NewName { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the "RootPath" folder of an AppContext is renamed too, when it is named after it
+    /// (<see cref="IRenameImpact.CanRenameFolder"/>).
+    /// </summary>
+    bool RenameFolder { get; set; }
+}
+
+/// <summary>
+/// What a rename changes (<see cref="IGetRenameImpactQCommand"/>).
+/// </summary>
+public interface IRenameImpact : IPoco
+{
+    /// <summary>
+    /// Gets or sets why the rename is impossible (an invalid or existing name, a folder that exists), null when it can be done.
+    /// </summary>
+    string? Error { get; set; }
+
+    /// <summary>
+    /// Gets or sets the path of the renamed item once renamed (the editor selects it).
+    /// </summary>
+    string? NewPath { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the "RootPath" folder of the AppContext is named after it (its last folder): it can be renamed with it.
+    /// </summary>
+    bool CanRenameFolder { get; set; }
+
+    /// <summary>
+    /// Gets or sets the party whose name changes ("$Front"), null when no party is renamed: its identity changes.
+    /// </summary>
+    string? Party { get; set; }
+
+    /// <summary>
+    /// Gets or sets the new name of the <see cref="Party"/> ("$Shop").
+    /// </summary>
+    string? NewParty { get; set; }
+
+    /// <summary>
+    /// Gets the changes, in the order they are made.
+    /// </summary>
+    IList<IRenameChange> Changes { get; }
+}
+
+/// <summary>
+/// A change of a rename (<see cref="IRenameImpact.Changes"/>).
+/// </summary>
+public interface IRenameChange : IPoco
+{
+    /// <summary>
+    /// Gets or sets the kind: "Move" (a folder or a file, <see cref="From"/> to <see cref="To"/>), "Entry" (a key of a
+    /// document: <see cref="From"/> is the document, <see cref="To"/> the change), "References" (the file whose references
+    /// are updated), "Delete" (a generated folder or file), "Kept" (a project that doesn't follow the naming convention:
+    /// not moved), "Left" (the development state of the party, not renamed).
+    /// </summary>
+    string Kind { get; set; }
+
+    /// <summary>
+    /// Gets or sets the path (a folder, a file, a document).
+    /// </summary>
+    string From { get; set; }
+
+    /// <summary>
+    /// Gets or sets the new path or the change, when the kind has one.
+    /// </summary>
+    string? To { get; set; }
+}
+
+/// <summary>
 /// The state of a view of the solution, returned by every command of the editor.
 /// </summary>
 public interface IEditorState : IPoco
@@ -659,6 +780,42 @@ public interface IEditorAppContext : IPoco
     /// Gets or sets whether the folder of its Builder exists.
     /// </summary>
     bool BuilderExists { get; set; }
+
+    /// <summary>
+    /// Gets the projects of its Apps (from the central configuration: without the catalog).
+    /// </summary>
+    IList<IEditorAppProjects> Apps { get; }
+}
+
+/// <summary>
+/// The projects of an App (<see cref="IEditorAppContext.Apps"/>): its ".App" and ".Host" project files.
+/// </summary>
+public interface IEditorAppProjects : IPoco
+{
+    /// <summary>
+    /// Gets or sets the path of the App ("AppContexts:Front:App").
+    /// </summary>
+    string Path { get; set; }
+
+    /// <summary>
+    /// Gets or sets the full path of the ".App" project file.
+    /// </summary>
+    string AppProject { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the ".App" project file exists.
+    /// </summary>
+    bool AppExists { get; set; }
+
+    /// <summary>
+    /// Gets or sets the full path of the ".Host" project file.
+    /// </summary>
+    string HostProject { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the ".Host" project file exists.
+    /// </summary>
+    bool HostExists { get; set; }
 }
 
 /// <summary>

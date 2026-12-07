@@ -81,6 +81,27 @@ static class ProjectFileEditor
         return r.Id == null ? null : RemoveElement( text, r );
     }
 
+    /// <summary>
+    /// Changes the path of a <c>ProjectReference</c>: only the value of its <c>Include</c> changes (its other attributes and
+    /// its metadata are kept).
+    /// </summary>
+    /// <param name="text">The text of the project file.</param>
+    /// <param name="include">The current path (relative to the referencing project).</param>
+    /// <param name="newInclude">The new path.</param>
+    /// <returns>The new text, null when the project doesn't reference it.</returns>
+    public static string? ReplaceProjectReference( string text, string include, string newInclude )
+    {
+        foreach( Match m in _projectReference.Matches( Mask( text ) ) )
+        {
+            var attrs = m.Groups["attrs"];
+            var i = _include.Match( attrs.Value );
+            if( !i.Success || !SamePath( i.Groups["v"].Value.Trim(), include ) ) continue;
+            var v = i.Groups["v"];
+            return text.Remove( attrs.Index + v.Index, v.Length ).Insert( attrs.Index + v.Index, SecurityElement.Escape( newInclude ) );
+        }
+        return null;
+    }
+
     static bool SamePath( string a, string b ) => a.Replace( '/', '\\' ).Equals( b.Replace( '/', '\\' ),StringComparison.OrdinalIgnoreCase );
 
     /// <summary>

@@ -5,4 +5,8 @@
   <ItemGroup>
     <PackageReference Include="CK.Cris" Version="3.0.0-0.uc.6" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- ICommandLocalCallerOnly: opening an item of the solution starts a process on the machine of the backend. -->
+    <ProjectReference Include="..\CK.IO.LocalFileSystem\CK.IO.LocalFileSystem.csproj" />
+  </ItemGroup>
 </Project>

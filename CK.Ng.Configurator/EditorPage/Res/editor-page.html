@@ -128,16 +128,36 @@
                         @if ( selected(); as n ) {
                             <!-- No header: the path above the panes names the property (the tree gives its role, the
                                  documentation its type). An App starts with its App project. -->
-                            @if ( selectedApp(); as a ) {
-                                <span class="sub">{{ a.projectFile ?? ('CK.Configurator.Editor.App.NoProject' | translate) }}</span>
+                            @if ( selectedAppProjects(); as p ) {
+                                <span class="ck-editor-label">{{ 'CK.Configurator.Editor.App.Folder' | translate }}</span>
+                                <ng-container *ngTemplateOutlet="projectPaths; context: { file: p.appProject, exists: p.appExists, folderItem: 'App', fileItem: 'AppProject', path: p.path }" />
+                                <span class="ck-editor-label">{{ 'CK.Configurator.Editor.App.HostFolder' | translate }}</span>
+                                <ng-container *ngTemplateOutlet="projectPaths; context: { file: p.hostProject, exists: p.hostExists, folderItem: 'Host', fileItem: 'HostProject', path: p.path }" />
+                                @if ( !isDeploymentView() && p.path === n.path ) {
+                                    <div><button nz-button nzSize="small" (click)="startRename( p.path )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Rename.Button' | translate }}</button></div>
+                                }
                             }
                             @if ( selectedAppContextInfo(); as c ) {
                                 <span class="ck-editor-label">{{ 'CK.Configurator.Editor.AppContext.BuilderFolder' | translate }}</span>
-                                <span>
-                                    {{ c.builderFolder }}
-                                    @if ( !c.builderExists ) { <nz-tag nzColor="orange">{{ 'CK.Configurator.Editor.AppContext.BuilderNotFound' | translate }}</nz-tag> }
-                                </span>
+                                <ng-container *ngTemplateOutlet="projectPaths; context: { file: c.builderFolder + '/' + nameOf( c.builderFolder ) + '.csproj', exists: c.builderExists, folderItem: 'Builder', fileItem: 'BuilderProject', path: c.path }" />
+                                @if ( !isDeploymentView() ) {
+                                    <div><button nz-button nzSize="small" (click)="startRename( c.path )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Rename.Button' | translate }}</button></div>
+                                }
                             }
+                            <!-- A project: its folder and its file, opened by the operating system (the file manager, the IDE). -->
+                            <ng-template #projectPaths let-file="file" let-exists="exists" let-folderItem="folderItem" let-fileItem="fileItem" let-path="path">
+                                @if ( exists ) {
+                                    <span class="ck-editor-paths">
+                                        <a class="ck-editor-os-open" (click)="openItemAsync( folderItem, path )" [title]="'CK.Configurator.Editor.OpenFolder' | translate">{{ folderOf( file ) }}</a>
+                                        (<a class="ck-editor-os-open" (click)="openItemAsync( fileItem, path )" [title]="'CK.Configurator.Editor.OpenFile' | translate">{{ nameOf( file ) }}</a>)
+                                    </span>
+                                } @else {
+                                    <span class="ck-editor-paths">
+                                        {{ folderOf( file ) }} ({{ nameOf( file ) }})
+                                        <nz-tag nzColor="orange">{{ 'CK.Configurator.Editor.AppContext.BuilderNotFound' | translate }}</nz-tag>
+                                    </span>
+                                }
+                            </ng-template>
                             @if ( levelKind( n ); as k ) {
                                 <div><button nz-button nzSize="small" (click)="openLevel( n )" [disabled]="busy()">{{ ('CK.Configurator.Editor.Level.Edit.' + k) | translate }}</button></div>
                             }
@@ -381,7 +401,10 @@
                             <!-- The home: the views, the solution, its structure (shortcuts to its AppContexts, Apps, parties and clients). -->
                             <div class="ck-editor-home">
                                 <span class="ck-editor-label">{{ 'CK.Configurator.Editor.Home.Folder' | translate }}</span>
-                                <span>{{ s.folder }} <span class="sub" [title]="s.filePath">({{ viewFile() }})</span></span>
+                                <span class="ck-editor-paths">
+                                    <a class="ck-editor-os-open" (click)="openItemAsync( 'Folder' )" [title]="'CK.Configurator.Editor.OpenFolder' | translate">{{ s.folder }}</a>
+                                    (<a class="ck-editor-os-open" (click)="openItemAsync( 'ViewFile' )" [title]="'CK.Configurator.Editor.OpenFile' | translate">{{ viewFile() }}</a>)
+                                </span>
                                 <div class="ck-editor-views">
                                     <span>{{ 'CK.Configurator.Editor.View' | translate }}</span>
                                     <nz-select class="ck-editor-view-select" [ngModel]="view() ?? ''" (ngModelChange)="selectViewAsync( $event || null )" [nzDisabled]="busy()">
@@ -490,8 +513,12 @@
                                 <li nz-menu-item (click)="startAddAppContext()">{{ 'CK.Configurator.Editor.Structure.AddAppContext' | translate }}</li>
                             } @else if ( m.role === 'AppContext' ) {
                                 <li nz-menu-item (click)="startAddApp( m.name )">{{ 'CK.Configurator.Editor.Structure.AddApp' | translate }}</li>
+                                <li nz-menu-item (click)="startRename( m.path )">{{ 'CK.Configurator.Editor.Rename.Button' | translate }}</li>
                                 <li nz-menu-item nzDanger (click)="removeStructure.set( { kind: 'AppContext', name: m.name } )">{{ 'CK.Configurator.Editor.Structure.RemoveAppContext' | translate }}</li>
-                            } @else if ( appNodeApp( m ); as a ) {
+                            } @else if ( m.role === 'App' ) {
+                                <li nz-menu-item (click)="startRename( m.path )">{{ 'CK.Configurator.Editor.Rename.Button' | translate }}</li>
+                            }
+                            @if ( appNodeApp( m ); as a ) {
                                 <li nz-menu-item nzDanger (click)="removeStructure.set( { kind: 'App', name: a.appName } )">{{ 'CK.Configurator.Editor.Structure.RemoveApp' | translate }}</li>
                             }
                         }
@@ -830,6 +857,53 @@
             } @else {
                 <button nz-button nzType="primary" (click)="confirmCloseAsync( false )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Close' | translate }}</button>
             }
+        </ng-template>
+    </nz-modal>
+
+    <!-- The rename of an AppContext or of an App: what it changes is computed as the name is typed (git is the undo). -->
+    <nz-modal [nzVisible]="!!renameDialog()" nzWidth="760px"
+              [nzTitle]="(renameDialog()?.kind === 'App' ? 'CK.Configurator.Editor.Rename.AppTitle' : 'CK.Configurator.Editor.Rename.AppContextTitle') | translate: { name: renameDialog()?.name }"
+              (nzOnCancel)="cancelRename()" [nzFooter]="renameFooter">
+        <ng-container *nzModalContent>
+            @if ( renameDialog(); as d ) {
+                <div class="ck-editor-structure ck-editor-rename">
+                    <nz-input-wrapper [nzAddonBefore]="d.kind === 'App' ? (d.prefix || '$') : undefined" [nzAddonAfter]="d.suffix">
+                        <input nz-input [ngModel]="d.newName" (ngModelChange)="onRenameInput( $event )" (keydown.enter)="confirmRenameAsync()" />
+                    </nz-input-wrapper>
+                    @if ( d.prefix ) { <span class="sub">{{ 'CK.Configurator.Editor.Rename.Prefix' | translate: { prefix: d.prefix } }}</span> }
+                    @if ( d.withApp ) { <span class="sub">{{ 'CK.Configurator.Editor.Rename.WithApp' | translate: { name: d.name } }}</span> }
+                    @if ( renameImpact(); as i ) {
+                        @if ( i.error ) {
+                            <nz-alert nzType="error" [nzMessage]="i.error" />
+                        } @else {
+                            @if ( i.canRenameFolder ) {
+                                <label nz-checkbox [ngModel]="d.renameFolder" (ngModelChange)="onRenameFolder( $event )">{{ 'CK.Configurator.Editor.Rename.Folder' | translate: { name: d.name } }}</label>
+                            }
+                            @if ( i.party ) {
+                                <nz-alert nzType="warning" [nzMessage]="'CK.Configurator.Editor.Rename.Party' | translate: { party: i.party, newParty: i.newParty }" />
+                            }
+                            <div class="ck-editor-rename-changes">
+                                @for ( c of i.changes; track $index ) {
+                                    <div class="ck-editor-rename-change">
+                                        <span class="ck-editor-rename-kind">{{ ('CK.Configurator.Editor.Rename.Kind.' + c.kind) | translate }}</span>
+                                        @switch ( c.kind ) {
+                                            @case ( 'Move' ) { <span>{{ relative( c.from ) }} &rarr; {{ relative( c.to! ) }}</span> }
+                                            @case ( 'Entry' ) { <span>{{ c.from }}: {{ c.to }}</span> }
+                                            @case ( 'Kept' ) { <span>{{ relative( c.from ) }} ({{ c.to }})</span> }
+                                            @default { <span>{{ relative( c.from ) }}</span> }
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        }
+                    }
+                    <span class="sub">{{ 'CK.Configurator.Editor.Structure.GitUndo' | translate }}</span>
+                </div>
+            }
+        </ng-container>
+        <ng-template #renameFooter>
+            <button nz-button (click)="cancelRename()">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
+            <button nz-button nzType="primary" (click)="confirmRenameAsync()" [disabled]="busy() || !renameImpact() || !!renameImpact()?.error">{{ 'CK.Configurator.Editor.Rename.Confirm' | translate }}</button>
         </ng-template>
     </nz-modal>
 

@@ -1,4 +1,5 @@
 import { Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { faBars, faHouse, faLink, faThumbtack } from '@fortawesome/free-solid-svg-icons';
@@ -19,7 +20,7 @@ import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
 import {
     AddAppCommand, AddAppContextCommand, AddAppPackageCommand, AddAppTypeCommand, SyncBuilderEnginesCommand, GetAppTypeCandidatesQCommand, AddPropertyCommand, CKliStacks, CKliWorld, CreateCKliSolutionCommand, CreateSolutionCommand,
-    GetCKliStacksQCommand, GetCKliWorldQCommand, RemoveAppCommand, RemoveAppContextCommand, AppPackageCandidate, AppPackageImpact, CatalogSource,
+    GetCKliStacksQCommand, GetCKliWorldQCommand, RemoveAppCommand, RemoveAppContextCommand, EditorAppProjects, GetRenameImpactQCommand, OpenSolutionItemCommand, RenameCommand, RenameImpact, AppPackageCandidate, AppPackageImpact, CatalogSource,
     Breadcrumb, BreadcrumbItem, CatalogSourcePicker, CheckSolutionCommand, CloseSolutionCommand, ConfigurableTypeInfo, CreateDeploymentCommand, EditorApp,
     EditorDocument, EditorNode, EditorProblem, EditorState, ExcludeAppPackageCommand, ExclusionImpact, GetExclusionImpactQCommand, GetAppPackageCandidatesQCommand, GetLevelItemsQCommand, EditorLevelItem,
     GetAppPackageImpactQCommand, GetEditorStateQCommand, HttpCrisEndpoint, IncludeAgainCommand, LockPropertyCommand, MakeSecretCommand,
@@ -176,6 +177,22 @@ export interface StructureDialog {
 }
 
 /** The confirmation of the removal of an AppContext or of an App ("$Jobs"). */
+/** The "Rename" dialog of an AppContext or of an App. */
+export interface RenameDialog {
+    /** The path of the renamed AppContext or App (an AppContext for its single App named after it). */
+    readonly path: string;
+    readonly kind: 'AppContext' | 'App';
+    /** The current name (the party of an App without its '$'). */
+    readonly name: string;
+    /** The fixed parts of the project name around the name ("Demo." and ".App", or ".Builder"). */
+    readonly prefix: string;
+    readonly suffix: string;
+    /** Whether the single App of the AppContext is named after it: its party is renamed with it. */
+    readonly withApp: boolean;
+    readonly newName: string;
+    readonly renameFolder: boolean;
+}
+
 export interface RemoveStructureDialog {
     readonly kind: 'AppContext' | 'App';
     readonly name: string;
@@ -243,6 +260,7 @@ function readPanes(): PanesState | undefined {
     selector: 'ck-editor-page',
     imports: [
         FormsModule,
+        NgTemplateOutlet,
         TranslatePipe,
         NzAlertModule,
         NzBadgeModule,
@@ -361,6 +379,11 @@ export class EditorPage {
     readonly removeStructure = signal<RemoveStructureDialog | null>( null );
     /** The confirmation of the closing of the solution (shown when true). */
     readonly closeConfirm = signal( false );
+    /** The "Rename" dialog (shown when not null) and what the rename changes (null while it is computed). */
+    readonly renameDialog = signal<RenameDialog | null>( null );
+    readonly renameImpact = signal<RenameImpact | null>( null );
+    #renameQuery = 0;
+    #renameTimer: ReturnType<typeof setTimeout> | undefined;
     /** The packages of the catalog that the dialog of an App offers. */
     readonly packageIds = computed( () => this.source.packages().map( p => p.packageId ) );
 
@@ -605,6 +628,147 @@ export class EditorPage {
         return rows.sort( ( x, y ) => (x.hasHead === y.hasHead ? 0 : x.hasHead ? -1 : 1)
                                       || x.packageId.localeCompare( y.packageId ) );
     } );
+
+    /** The projects of the selected App (any view), from the central configuration: the App, its "Types" or its "ExcludedTypes". */
+    readonly selectedAppProjects = computed<EditorAppProjects | undefined>( () => {
+        const p = this.selectedPath()?.toLowerCase();
+        if( !p ) return undefined;
+        for( const c of this.state()?.appContexts ?? [] ) {
+            const a = c.apps.find( a => {
+                const app = a.path.toLowerCase();
+                return p === app || p === app + ':types' || p === app + ':excludedtypes';
+            } );
+            if( a ) return a;
+        }
+        return undefined;
+    } );
+
+    /** The folder of a file. */
+    folderOf( file: string ): string {
+        return file.replace( /[\\/][^\\/]*$/, '' );
+    }
+
+    /** A path relative to the folder of the solution (the path itself when it is outside). */
+    relative( path: string ): string {
+        const f = this.state()?.folder;
+        return f && path.toLowerCase().startsWith( f.toLowerCase() ) && /^[\\/]/.test( path.substring( f.length ) )
+                ? path.substring( f.length + 1 )
+                : path;
+    }
+
+    /** The name of a file or of a folder. */
+    nameOf( path: string ): string {
+        return path.replace( /^.*[\\/]/, '' );
+    }
+
+    /** Opens an item of the solution with the operating system: a folder in its file manager, a file with its application. */
+    async openItemAsync( item: string, path?: string ): Promise<void> {
+        const c = new OpenSolutionItemCommand();
+        c.item = item;
+        c.path = path;
+        c.deployment = this.view() ?? undefined;
+        try {
+            await this.#cris.sendOrThrowAsync( c );
+        } catch( e ) {
+            this.error.set( String( e ) );
+        }
+    }
+
+    /**
+     * Opens the "Rename" dialog of an AppContext or of an App. The single App of an AppContext, named after it, is
+     * renamed with its AppContext.
+     */
+    startRename( path: string ): void {
+        const s = this.state();
+        if( !s ) return;
+        const lower = path.toLowerCase();
+        let ctx = s.appContexts.find( c => c.path.toLowerCase() === lower );
+        let app: EditorAppProjects | undefined;
+        if( !ctx ) {
+            ctx = s.appContexts.find( c => c.apps.some( a => a.path.toLowerCase() === lower ) );
+            app = ctx?.apps.find( a => a.path.toLowerCase() === lower );
+            if( !ctx || !app ) return;
+        }
+        const single = ctx.apps.length === 1 && /:app$/i.test( ctx.apps[0].path ) && !this.hasProperty( ctx.apps[0].path + ':Name' );
+        if( app && single ) app = undefined;
+        const ctxName = ctx.path.substring( ctx.path.indexOf( ':' ) + 1 );
+        let d: RenameDialog;
+        if( !app ) {
+            d = { path: ctx.path, kind: 'AppContext', name: ctxName, prefix: '', suffix: '.Builder', withApp: single, newName: ctxName, renameFolder: true };
+        } else {
+            // The party: the key in "Apps", or the "Name" of the single App.
+            const iApps = app.path.toLowerCase().indexOf( ':apps:' );
+            const nameNode = this.#nodesByPath().get( (app.path + ':Name').toLowerCase() );
+            const party = iApps >= 0 ? app.path.substring( iApps + 6 ) : (nameNode?.value ? JSON.parse( nameNode.value ) as string : '');
+            const bare = party.substring( party.indexOf( '$' ) + 1 );
+            // The prefix of the project name: the domain of the solution ("Demo.").
+            const project = this.nameOf( app.appProject ).replace( /\.App\.csproj$/i, '' );
+            const prefix = project.toLowerCase().endsWith( bare.toLowerCase() ) ? project.substring( 0, project.length - bare.length ) : '';
+            d = { path: app.path, kind: 'App', name: bare, prefix, suffix: '.App', withApp: false, newName: bare, renameFolder: false };
+        }
+        this.renameImpact.set( null );
+        this.renameDialog.set( d );
+    }
+
+    /** The name of the "Rename" dialog changed: what the rename changes is computed again (after a pause in the typing). */
+    onRenameInput( newName: string ): void {
+        const d = this.renameDialog();
+        if( !d ) return;
+        this.renameDialog.set( { ...d, newName } );
+        clearTimeout( this.#renameTimer );
+        this.#renameTimer = setTimeout( () => this.#updateRenameImpactAsync(), 250 );
+    }
+
+    onRenameFolder( renameFolder: boolean ): void {
+        const d = this.renameDialog();
+        if( !d ) return;
+        this.renameDialog.set( { ...d, renameFolder } );
+        this.#updateRenameImpactAsync();
+    }
+
+    cancelRename(): void {
+        clearTimeout( this.#renameTimer );
+        ++this.#renameQuery;
+        this.renameDialog.set( null );
+        this.renameImpact.set( null );
+    }
+
+    async #updateRenameImpactAsync(): Promise<void> {
+        const d = this.renameDialog();
+        if( !d ) return;
+        const q = ++this.#renameQuery;
+        const newName = d.newName.trim();
+        if( !newName || newName === d.name ) {
+            this.renameImpact.set( null );
+            return;
+        }
+        const c = new GetRenameImpactQCommand();
+        c.path = d.path;
+        c.newName = newName;
+        c.renameFolder = d.renameFolder;
+        try {
+            const i = await this.#cris.sendOrThrowAsync( c ) as RenameImpact;
+            if( q === this.#renameQuery ) this.renameImpact.set( i );
+        } catch( e ) {
+            if( q === this.#renameQuery ) this.error.set( String( e ) );
+        }
+    }
+
+    /** Renames the AppContext or the App of the dialog, then selects it. */
+    async confirmRenameAsync(): Promise<void> {
+        const d = this.renameDialog();
+        const i = this.renameImpact();
+        if( !d || !i || i.error || this.busy() ) return;
+        const c = new RenameCommand();
+        c.path = d.path;
+        c.newName = d.newName.trim();
+        c.renameFolder = d.renameFolder;
+        await this.runAsync( c );
+        if( !this.error() ) {
+            this.cancelRename();
+            if( i.newPath ) this.select( i.newPath );
+        }
+    }
 
     /** The selected AppContext (any view): the folder of its Builder. */
     readonly selectedAppContextInfo = computed( () => {

@@ -68,6 +68,9 @@ namespace CK.Ng.Configurator;
 [RegisterTypeScriptType( typeof( IAddAppCommand ) )]
 [RegisterTypeScriptType( typeof( IRemoveAppCommand ) )]
 [RegisterTypeScriptType( typeof( IRemoveAppContextCommand ) )]
+[RegisterTypeScriptType( typeof( IOpenSolutionItemCommand ) )]
+[RegisterTypeScriptType( typeof( IGetRenameImpactQCommand ) )]
+[RegisterTypeScriptType( typeof( IRenameCommand ) )]
 public class NgConfiguratorPackage : TypeScriptPackage
 {
 }

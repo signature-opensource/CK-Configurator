@@ -70,7 +70,8 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   (`ISetCatalogSourceCommand`: written in the document); an opened catalog that is not the one of the document is a
   warning.
 - **The home** (the house of the path, or its view; it is shown when a solution is opened or closed): the folder
-  of the solution (the file of the view relative to it), the view selector and "New deployment", the files edited
+  of the solution (the file of the view relative to it; both are links that the operating system opens:
+  `IOpenSolutionItemCommand`), the view selector and "New deployment", the files edited
   besides the views, the structure of the solution (its AppContexts, Apps, parties and clients, nested as in the
   document; an item selects its property; the roles come from the check of the document by its catalog: without it,
   the structure says so), "Add an AppContext..." (in the central view) and "Close...". Close is confirmed: with unsaved
@@ -101,7 +102,8 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   of the property without "AppContexts" and itself. The home and the view select the home, an item selects its
   property; the separator after an item lists its children.
 - **The selected property** (centre): no header (the path names it, the tree gives its role, its documentation its
-  configurable type); an App starts with its project file. Then its problems, the comment written above it, its value (a switch for a boolean, a text for a string, JSON text otherwise; "Edit as JSON" replaces it by
+  configurable type); an App starts with its "Application folder" and its "Host folder" (each one with its project
+  file, `IEditorAppContext.Apps`; links that the operating system opens, the IDE for a project file). Then its problems, the comment written above it, its value (a switch for a boolean, a text for a string, JSON text otherwise; "Edit as JSON" replaces it by
   any value), the addition of a property to an object, its removal, and the documentation of its type (its summary
   and remarks, in Markdown).
 - **The form of a modeled section** (`ck-model-form`, `ModelFormComponent`: the selected section's type has a
@@ -141,7 +143,15 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   the configurable singletons of the set too: they come with their package (no checkbox), configured by their section
   ("its section" selects it) or their defaults.
 - **An AppContext** (the AppContext selected) starts with the folder of its Builder ("{RootPath}/{Name}.Builder",
-  `IEditorState.AppContexts`; "not found" when it doesn't exist).
+  `IEditorState.AppContexts`; "not found" when it doesn't exist) and its project file, links too.
+- **"Rename..."** (central view: on an AppContext, on an App, and in their contextual menu) opens a dialog: the name
+  with the fixed parts of the project name around it (the prefix that the domain of the solution gives, ".App" or
+  ".Builder", explained under it), then what the rename changes, computed as the name is typed
+  (`IGetRenameImpactQCommand`): why it is impossible, or the moves, the updated references, the entries of the
+  documents, what is deleted (generated), kept (a project of its own path) or left as is (the development state of the
+  party). "Also rename the folder" when the "RootPath" is named after the AppContext (checked by default). When a party
+  is renamed, a warning says that its identity changes. The single App of an AppContext, named after it, opens the
+  dialog of its AppContext. Once renamed (`IRenameCommand`), the renamed item is selected.
 - **The packages of an AppContext** (central view, the AppContext selected): one row per package that one of its Apps
   references, one column per App (the head icon: "head"; the transitive icon, grayed: "Transitive (brought by ...)" in
   its tooltip; excluded or cut; or empty); the heads (in any App) first, then the transitive ones. An empty cell has "Add to $X...": the "Add a package..."

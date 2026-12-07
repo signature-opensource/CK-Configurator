@@ -57,6 +57,17 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
                     ctx.Path = c.Path;
                     ctx.BuilderFolder = c.BuilderFolder;
                     ctx.BuilderExists = c.BuilderExists;
+                    foreach( var a in c.Apps )
+                    {
+                        ctx.Apps.Add( pocos.Create<IEditorAppProjects>( p =>
+                        {
+                            p.Path = a.Path;
+                            p.AppProject = a.AppProject;
+                            p.AppExists = a.AppExists;
+                            p.HostProject = a.HostProject;
+                            p.HostExists = a.HostExists;
+                        } ) );
+                    }
                 } ) );
             }
             foreach( var a in s.Apps )
@@ -277,6 +288,46 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     [CommandHandler]
     public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IRemoveAppContextCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
         => ToState( pocos, await editor.RemoveAppContextAsync( monitor, command.Name ).ConfigureAwait( false ) );
+
+    /// <summary>
+    /// Opens an item of the solution with the operating system.
+    /// </summary>
+    [CommandHandler]
+    public Task HandleAsync( IActivityMonitor monitor, IOpenSolutionItemCommand command, ConfiguratorEditorService editor )
+        => editor.OpenItemAsync( monitor, command.Deployment, command.Item, command.Path );
+
+    /// <summary>
+    /// Gets what a rename changes.
+    /// </summary>
+    [CommandHandler]
+    public async Task<IRenameImpact> HandleAsync( IActivityMonitor monitor, IGetRenameImpactQCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+    {
+        var i = await editor.GetRenameImpactAsync( monitor, command.Path, command.NewName, command.RenameFolder ).ConfigureAwait( false );
+        return pocos.Create<IRenameImpact>( r =>
+        {
+            r.Error = i.Error;
+            r.NewPath = i.NewPath;
+            r.CanRenameFolder = i.CanRenameFolder;
+            r.Party = i.Party;
+            r.NewParty = i.NewParty;
+            foreach( var c in i.Changes )
+            {
+                r.Changes.Add( pocos.Create<IRenameChange>( p =>
+                {
+                    p.Kind = c.Kind;
+                    p.From = c.From;
+                    p.To = c.To;
+                } ) );
+            }
+        } );
+    }
+
+    /// <summary>
+    /// Renames an AppContext or an App.
+    /// </summary>
+    [CommandHandler]
+    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IRenameCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => ToState( pocos, await editor.RenameAsync( monitor, command.Path, command.NewName, command.RenameFolder ).ConfigureAwait( false ) );
 
     /// <summary>
     /// Gets the state.

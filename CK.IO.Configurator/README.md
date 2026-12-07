@@ -60,7 +60,8 @@ the view once the catalog is opened (in the view of a deployment, with the packa
 packages and exclusions, the kept (`IEditorKeptAssembly`: with its package and the heads that bring it, or the local code), cut and unreached Model assemblies that the worker of the catalog computes, the
 configurable types of the set and the excluded ones with the entry that excludes them, `IEditorExcludedType`), and the
 AppContexts of the solution (`IEditorAppContext`: its path and the folder of its Builder, "{RootPath}/{Name}.Builder",
-and whether it exists).
+and whether it exists; the `.App` and `.Host` project files of its Apps, `IEditorAppProjects`, read from the central
+configuration: without the catalog).
 
 | Command | What it does |
 |---|---|
@@ -95,6 +96,9 @@ and whether it exists).
 | `IRemoveAppCommand` (`AppName`) | Removes an App (not the only one of its AppContext) and its projects, after a commit when the solution has changes; the engines that only it required leave the Builder. |
 | `ISyncBuilderEnginesCommand` (`AppContext`) | Synchronizes the engines of the Builder of an AppContext with the packages of its Apps: the smallest set of the required engines, the missing ones added, the others removed. Fix "SyncEngines". |
 | `IRemoveAppContextCommand` (`Name`) | Removes an AppContext, its projects and its entries in the deployments, after a commit when the solution has changes. |
+| `IGetRenameImpactQCommand` (`Path`, `NewName`, `RenameFolder`) | What renaming an AppContext or an App changes, without changing anything (`IRenameImpact`: why it is impossible, its new path, whether its "RootPath" folder is named after it, the party renamed, and the changes in order: `IRenameChange`). |
+| `IRenameCommand` (`Path`, `NewName`, `RenameFolder`) | Renames an AppContext or an App: the folders and the files of its projects, their references (`.slnx`, `ProjectReference`s, the launch profile of a host), its entries in the documents and, when a party is renamed, its keys and values (`"$Front"`). The single App of an AppContext, named after it, is renamed with it. The documents must be saved; a commit first when the solution has changes. |
+| `IOpenSolutionItemCommand` (`Item`, `Path`) | Opens an item of the solution with the operating system: the folder of the solution, the file of the view, the folder or the project file of a Builder, of an App or of a Host. The backend resolves the path (an arbitrary path is never opened); `ICommandLocalCallerOnly`. |
 | `ISetCatalogSourceCommand` (`World`, `Version`) | Writes the `"$configurator"` root key: the catalog that types and checks the documents once it is opened (`IOpenCatalogCommand`). |
 | `IUndoCommand`, `IRedoCommand` | Undo and redo the edits, in any document: the state is the view of the changed one. |
 | `ISaveCommand` (`Overwrite`) | Saves the dirty documents (a file that changed on disk is overwritten only with `Overwrite`), then the builders check the configuration. |

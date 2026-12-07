@@ -91,6 +91,10 @@
         flex-direction: column;
         gap: 6px;
         .ck-editor-label { font-size: 12px; opacity: 0.7; margin-top: 4px; }
+        // A folder or a file that the operating system opens.
+        .ck-editor-os-open { cursor: pointer; }
+        // A long path breaks anywhere: its file follows it on the same line.
+        .ck-editor-paths { overflow-wrap: anywhere; }
         // The home: the views, the solution and its structure (shortcuts to its AppContexts, Apps, parties and clients).
         .ck-editor-home {
             display: flex;
@@ -214,6 +218,13 @@
         a { cursor: pointer; }
     }
     .ck-editor-level-excluded label { opacity: 0.5; }
+}
+
+// The rename of an AppContext or of an App: what it changes (a modal: outside the page).
+.ck-editor-rename {
+    .ck-editor-rename-changes { display: flex; flex-direction: column; gap: 2px; max-height: 40vh; overflow-y: auto; font-size: 12px; }
+    .ck-editor-rename-change { display: flex; gap: 8px; align-items: baseline; overflow-wrap: anywhere; }
+    .ck-editor-rename-kind { flex: 0 0 140px; opacity: 0.7; }
 }
 
 // The dialogs of the solution (New solution, Add an AppContext or an App, Remove): rendered in the overlay.

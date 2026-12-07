@@ -167,6 +167,19 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
     deployments) delete the projects, the `.slnx` entries and the references. They need a git repository and commit
     the changes first when there are any, so that a removal can be undone with git. In a repository of a CKli World (in
     a stack, with the root branch `stable`), this commit is made on a `dev/` (or `fix/`) branch only.
+  - `RenameAsync` renames an AppContext (its Builder, and its "RootPath" folder when it is named after it and holds
+    no other AppContext) or an App (its `.App` and `.Host` projects, named `{RelativeDomain}.{party}`; a project of
+    its own `"AppProject"`/`"HostProject"` is kept): the folders and the project files move, the `.slnx`, the
+    `ProjectReference`s of the projects of the solution and the launch profile of the host follow, the generated `obj`
+    folders and the party manifest of the host (`#Dev/Parties`) are deleted. The documents (the central configuration
+    and the deployments) are edited with the JSON language (`RenameJsonProperty`, `ReplaceJsonStrings`): the key of
+    the AppContext or of the App, its `"RootPath"`, the AppContexts that a deployment deploys, and the keys and values
+    that name a renamed party (`"$Front"`). The single App of an AppContext, named after it, is renamed with it (its
+    party too). Like a removal, it commits the changes first; a move that fails (a file held by a process) reverts the
+    moves done. `GetRenameImpactAsync` computes the same plan without doing it: the dialog shows it.
+  - `OpenItemAsync` opens an item of the solution with the operating system (the shell on Windows, `open` or
+    `xdg-open` elsewhere): only the items that it resolves itself (the folder of the solution, the file of the view,
+    the folders and the project files of the Builders, Apps and Hosts), never a path sent by the client.
 - **The development secrets** (`#Dev/Secrets.json`) are a document of the solution (not a view: their values are never
   shown; in the files of the state once a command changed them): `MakeSecretAsync` moves a value of the central configuration there and writes its handle
   (`{ "$SECRET": "<name>" }`, or `"$SECRET?"`), one edit of the two documents; a secret of the same name with another

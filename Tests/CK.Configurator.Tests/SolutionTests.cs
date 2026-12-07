@@ -235,6 +235,12 @@ public class SolutionTests
             front.Path.ShouldBe( "AppContexts:Front" );
             front.BuilderFolder.ShouldBe( Path.Combine( folder, "Front", "Front.Builder" ) );
             front.BuilderExists.ShouldBeTrue();
+            var frontProjects = front.Apps.ShouldHaveSingleItem();
+            frontProjects.Path.ShouldBe( "AppContexts:Front:App" );
+            frontProjects.AppProject.ShouldBe( Path.Combine( folder, "Front", "Front.App", "Front.App.csproj" ) );
+            frontProjects.AppExists.ShouldBeTrue();
+            frontProjects.HostProject.ShouldBe( Path.Combine( folder, "Front", "Front.Host", "Front.Host.csproj" ) );
+            frontProjects.HostExists.ShouldBeTrue();
 
             // L10': the engines of the Builder follow the packages of the Apps, in the same edit as the App project.
             s = await editor.AddAppPackageAsync( TestHelper.Monitor, null, "AppContexts:Front:App", "CK.Other.Model" );
@@ -288,13 +294,49 @@ public class SolutionTests
             SolutionFiles.FindSlnxFolder( File.ReadAllText( Path.Combine( folder, "Shop.slnx" ) ), "Front/Jobs.App/Jobs.App.csproj" ).ShouldBe( "/Front/" );
             await Should.ThrowAsync<CKException>( () => editor.AddAppAsync( TestHelper.Monitor, "Front", "Jobs", ["CK.AppIdentity"] ) );
 
-            // Removing an App: a commit point first (the repository is dirty), then its projects leave.
-            s = await editor.RemoveAppAsync( TestHelper.Monitor, "$Jobs" );
+            // Renaming an App of "Apps": its projects (folders and files), their references, its key and the values that
+            // name its party. The documents must be saved, the name must be free.
+            s = await editor.SetValueAsync( TestHelper.Monitor, null, "AppContexts:Front:Apps:$Front:Peer", "\"$Jobs\"", createPath: true );
+            (await editor.GetRenameImpactAsync( TestHelper.Monitor, "AppContexts:Front:Apps:$Jobs", "Batch", false )).Error.ShouldContain( "unsaved" );
+            s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
+            (await editor.GetRenameImpactAsync( TestHelper.Monitor, "AppContexts:Front:Apps:$Jobs", "Front", false )).Error.ShouldBe( "The App '$Front' already exists." );
+            (await editor.GetRenameImpactAsync( TestHelper.Monitor, "AppContexts:Front:Apps:$Jobs", "Bad name", false )).Error.ShouldNotBeNull();
+            var impact = await editor.GetRenameImpactAsync( TestHelper.Monitor, "AppContexts:Front:Apps:$Jobs", "Batch", false );
+            impact.Error.ShouldBeNull();
+            impact.NewPath.ShouldBe( "AppContexts:Front:Apps:$Batch" );
+            impact.Party.ShouldBe( "$Jobs" );
+            impact.NewParty.ShouldBe( "$Batch" );
+            impact.CanRenameFolder.ShouldBeFalse();
+            impact.Changes.ShouldContain( c => c.Kind == "Move" && c.From == Path.Combine( folder, "Front", "Jobs.App" ) && c.To == Path.Combine( folder, "Front", "Batch.App" ) );
+            impact.Changes.ShouldContain( c => c.Kind == "Move" && c.From == "Jobs.Host.csproj" && c.To == "Batch.Host.csproj" );
+            impact.Changes.ShouldContain( c => c.Kind == "Entry" && c.From == "ckonf.json" && c.To == "\"$Jobs\" → \"$Batch\" (1)" );
+            Directory.Exists( Path.Combine( folder, "Front", "Jobs.App" ) ).ShouldBeTrue( "The impact changes nothing." );
+            s = await editor.RenameAsync( TestHelper.Monitor, "AppContexts:Front:Apps:$Jobs", "Batch", false );
             Log( s );
-            GitLog( folder ).ShouldContain( "Before removing the App '$Jobs' (the configurator)." );
+            GitLog( folder ).ShouldContain( "Before renaming 'AppContexts:Front:Apps:$Jobs' to 'Batch' (the configurator)." );
             Directory.Exists( Path.Combine( folder, "Front", "Jobs.App" ) ).ShouldBeFalse();
-            Directory.Exists( Path.Combine( folder, "Front", "Jobs.Host" ) ).ShouldBeFalse();
-            File.ReadAllText( builder ).ShouldNotContain( "Jobs.App" );
+            File.Exists( Path.Combine( folder, "Front", "Batch.App", "Batch.App.csproj" ) ).ShouldBeTrue();
+            var batchHost = File.ReadAllText( Path.Combine( folder, "Front", "Batch.Host", "Batch.Host.csproj" ) );
+            batchHost.ShouldContain( "<ProjectReference Include=\"..\\Batch.App\\Batch.App.csproj\" />" );
+            batchHost.ShouldContain( "<ProjectReference Include=\"..\\Front.Builder\\Front.Builder.csproj\" ReferenceOutputAssembly=\"false\" Private=\"false\" />" );
+            File.ReadAllText( builder ).ShouldContain( "<ProjectReference Include=\"..\\Batch.App\\Batch.App.csproj\" />" );
+            File.ReadAllText( Path.Combine( folder, "Front", "Batch.Host", "Properties", "launchSettings.json" ) ).ShouldContain( "\"Batch.Host\": {" );
+            SolutionFiles.FindSlnxFolder( File.ReadAllText( Path.Combine( folder, "Shop.slnx" ) ), "Front/Batch.App/Batch.App.csproj" ).ShouldBe( "/Front/" );
+            var renamed = ReadJson( folder ).GetProperty( "AppContexts" ).GetProperty( "Front" ).GetProperty( "Apps" );
+            renamed.EnumerateObject().Select( a => a.Name ).ShouldBe( ["$Front", "$Batch"] );
+            renamed.GetProperty( "$Batch" ).GetProperty( "Types" )[0].GetString().ShouldBe( "Some.Type, Some.Assembly" );
+            renamed.GetProperty( "$Front" ).GetProperty( "Peer" ).GetString().ShouldBe( "$Batch" );
+            s.AppContexts.Single().Apps.Select( a => a.Path ).ShouldBe( ["AppContexts:Front:Apps:$Front", "AppContexts:Front:Apps:$Batch"] );
+            s = await editor.RemovePropertyAsync( TestHelper.Monitor, null, "AppContexts:Front:Apps:$Front:Peer" );
+            s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
+
+            // Removing an App: a commit point first (the repository is dirty), then its projects leave.
+            s = await editor.RemoveAppAsync( TestHelper.Monitor, "$Batch" );
+            Log( s );
+            GitLog( folder ).ShouldContain( "Before removing the App '$Batch' (the configurator)." );
+            Directory.Exists( Path.Combine( folder, "Front", "Batch.App" ) ).ShouldBeFalse();
+            Directory.Exists( Path.Combine( folder, "Front", "Batch.Host" ) ).ShouldBeFalse();
+            File.ReadAllText( builder ).ShouldNotContain( "Batch.App" );
             // The engine that only $Jobs required leaves; CK.AppIdentity.Engine comes back.
             File.ReadAllText( builder ).ShouldNotContain( "CK.Sample.Engine" );
             File.ReadAllText( builder ).ShouldContain( "<PackageReference Include=\"CK.AppIdentity.Engine\" Version=\"1.0.0\" />" );
@@ -311,15 +353,55 @@ public class SolutionTests
             s.Problems.ShouldNotContain( p => p.Fix == EditorProblemData.SyncEnginesFix );
             s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
             File.ReadAllText( builder ).ShouldNotContain( "CK.Other.Engine" );
-            File.ReadAllText( Path.Combine( folder, "Shop.slnx" ) ).ShouldNotContain( "Jobs" );
+            File.ReadAllText( Path.Combine( folder, "Shop.slnx" ) ).ShouldNotContain( "Batch" );
             ReadJson( folder ).GetProperty( "AppContexts" ).GetProperty( "Front" ).GetProperty( "Apps" ).EnumerateObject().Select( a => a.Name ).ShouldBe( ["$Front"] );
             // The single App of an AppContext is removed with it.
             await Should.ThrowAsync<CKException>( () => editor.RemoveAppAsync( TestHelper.Monitor, "$Front" ) );
 
-            // Removing the AppContext: its folder, its entries in the .slnx and in the central configuration.
-            s = await editor.RemoveAppContextAsync( TestHelper.Monitor, "Front" );
+            // Renaming an AppContext with its folder (its RootPath is its name): its Builder is renamed, the projects of
+            // its Apps move with the folder. Its App is keyed by its party ("Apps"): no party is renamed.
+            impact = await editor.GetRenameImpactAsync( TestHelper.Monitor, "AppContexts:Front", "Store", renameFolder: true );
+            impact.Error.ShouldBeNull();
+            impact.CanRenameFolder.ShouldBeTrue();
+            impact.Party.ShouldBeNull();
+            impact.NewPath.ShouldBe( "AppContexts:Store" );
+            s = await editor.RenameAsync( TestHelper.Monitor, "AppContexts:Front", "Store", renameFolder: true );
             Log( s );
             Directory.Exists( Path.Combine( folder, "Front" ) ).ShouldBeFalse();
+            File.ReadAllText( Path.Combine( folder, "Store", "Store.Builder", "Store.Builder.csproj" ) ).ShouldContain( "<ProjectReference Include=\"..\\Front.App\\Front.App.csproj\" />" );
+            File.ReadAllText( Path.Combine( folder, "Store", "Front.Host", "Front.Host.csproj" ) )
+                .ShouldContain( "<ProjectReference Include=\"..\\Store.Builder\\Store.Builder.csproj\" ReferenceOutputAssembly=\"false\" Private=\"false\" />" );
+            SolutionFiles.FindSlnxFolder( File.ReadAllText( Path.Combine( folder, "Shop.slnx" ) ), "Store/Store.Builder/Store.Builder.csproj" ).ShouldBe( "/Store/" );
+            SolutionFiles.FindSlnxFolder( File.ReadAllText( Path.Combine( folder, "Shop.slnx" ) ), "Store/Front.App/Front.App.csproj" ).ShouldBe( "/Store/" );
+            ReadJson( folder ).GetProperty( "AppContexts" ).GetProperty( "Store" ).GetProperty( "RootPath" ).GetString().ShouldBe( "Store" );
+            s.AppContexts.Single().Path.ShouldBe( "AppContexts:Store" );
+
+            // The single App of an AppContext is named after it: renaming it renames the AppContext and the party.
+            s = await editor.AddAppContextAsync( TestHelper.Monitor, "Back", ["CK.AppIdentity"] );
+            s = await editor.SetValueAsync( TestHelper.Monitor, null, "AppContexts:Store:Apps:$Front:Peer", "\"$Back\"", createPath: true );
+            s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
+            impact = await editor.GetRenameImpactAsync( TestHelper.Monitor, "AppContexts:Back:App", "Office", renameFolder: true );
+            impact.Error.ShouldBeNull();
+            impact.NewPath.ShouldBe( "AppContexts:Office" );
+            impact.Party.ShouldBe( "$Back" );
+            s = await editor.RenameAsync( TestHelper.Monitor, "AppContexts:Back:App", "Office", renameFolder: true );
+            Log( s );
+            Directory.Exists( Path.Combine( folder, "Back" ) ).ShouldBeFalse();
+            foreach( var p in new[] { "Office.Builder", "Office.App", "Office.Host" } )
+            {
+                File.Exists( Path.Combine( folder, "Office", p, p + ".csproj" ) ).ShouldBeTrue( p );
+            }
+            File.ReadAllText( Path.Combine( folder, "Office", "Office.Host", "Office.Host.csproj" ) ).ShouldContain( "<ProjectReference Include=\"..\\Office.App\\Office.App.csproj\" />" );
+            ReadJson( folder ).GetProperty( "AppContexts" ).GetProperty( "Store" ).GetProperty( "Apps" ).GetProperty( "$Front" ).GetProperty( "Peer" ).GetString().ShouldBe( "$Office" );
+            s.AppContexts.Select( c => c.Path ).ShouldBe( ["AppContexts:Store", "AppContexts:Office"] );
+            s = await editor.RemovePropertyAsync( TestHelper.Monitor, null, "AppContexts:Store:Apps:$Front:Peer" );
+            s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
+            s = await editor.RemoveAppContextAsync( TestHelper.Monitor, "Office" );
+
+            // Removing the AppContext: its folder, its entries in the .slnx and in the central configuration.
+            s = await editor.RemoveAppContextAsync( TestHelper.Monitor, "Store" );
+            Log( s );
+            Directory.Exists( Path.Combine( folder, "Store" ) ).ShouldBeFalse();
             File.ReadAllText( Path.Combine( folder, "Shop.slnx" ) ).Replace( "\r\n", "\n" ).ShouldBe( SolutionFiles.Slnx().Replace( "\r\n", "\n" ) );
             ReadJson( folder ).GetProperty( "AppContexts" ).EnumerateObject().ShouldBeEmpty();
         }
