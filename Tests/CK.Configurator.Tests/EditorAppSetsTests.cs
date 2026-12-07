@@ -394,11 +394,11 @@ public class EditorAppSetsTests
         set.WrittenPackages.ShouldBe( ["CK.Mail", "Sample.Shared"] );
         set.ExcludedPackages.ShouldBe( ["CK.Zone"] );
         set.ExcludedTypes.ShouldBe( ["Some.Type, Some.Assembly"] );
-        // Q3: "Remove what brings it" is refused when a local project brings the package (it is excluded instead).
-        ConfiguratorEditorService.RemovedHeads( set, "CK.Mail", bringers: false ).ShouldBe( ["CK.Mail"] );
-        Should.Throw<CKException>( () => ConfiguratorEditorService.RemovedHeads( set, "CK.Far", bringers: true ) )
+        // Only a head can be removed: the error of a brought package says what brings it.
+        ConfiguratorEditorService.FindHead( set, "CK.Mail" ).ShouldBe( "CK.Mail" );
+        Should.Throw<CKException>( () => ConfiguratorEditorService.FindHead( set, "CK.Audit" ) )
               .Message.ShouldContain( "Sample.Shared" );
-        Should.Throw<CKException>( () => ConfiguratorEditorService.RemovedHeads( set, "CK.Zone", bringers: true ) );
+        Should.Throw<CKException>( () => ConfiguratorEditorService.FindHead( set, "CK.Zone" ) );
     }
 
     [Test]
@@ -479,41 +479,6 @@ public class EditorAppSetsTests
     {
         if( expected != null ) ConfiguratorEditorService.CheckTypeEntry( typeName ).ShouldBe( expected );
         else Should.Throw<CKException>( () => ConfiguratorEditorService.CheckTypeEntry( typeName ) );
-    }
-
-    [Test]
-    public void Remove_what_brings_it_removes_every_head_that_brings_the_package()
-    {
-        var root = Path.Combine( TestHelper.TestProjectFolder, "bin", "AppSets", "Bringers" );
-        if( Directory.Exists( root ) ) Directory.Delete( root, recursive: true );
-        Directory.CreateDirectory( root );
-        var central = CentralConfiguration.Parse( TestHelper.Monitor, Path.Combine( root, "ckonf.json" ), """
-            { "AppContexts": { "Front": { "App": {} } } }
-            """ ).ShouldNotBeNull();
-        var app = central.AllApps.ShouldHaveSingleItem();
-        var folder = app.AppProjectFolder.ToString();
-        Directory.CreateDirectory( folder );
-        File.WriteAllText( Path.Combine( folder, Path.GetFileName( folder ) + ".csproj" ), """
-            <Project Sdk="Microsoft.NET.Sdk">
-              <ItemGroup>
-                <PackageReference Include="CK.Mail" Version="1.0.0" />
-                <PackageReference Include="CK.Audit" Version="1.0.0" />
-                <PackageReference Include="CK.Zone" Version="1.0.0" />
-              </ItemGroup>
-            </Project>
-            """ );
-        // CK.Far is brought by CK.Mail and CK.Audit.
-        var catalog = CatalogModel.Create( TestHelper.Monitor, null!,
-        [
-            Package( "CK.Mail", "Sample.Mail", "Mail", new PackageDependency( "CK.Far", "1.0.0" ) ),
-            Package( "CK.Audit", "Sample.Audit", "Audit", new PackageDependency( "CK.Far", "1.0.0" ) ),
-            Package( "CK.Zone", "Sample.Zone", "Zone" ),
-            Package( "CK.Far", "Sample.Far", "Far" )
-        ] ).ShouldNotBeNull();
-        var set = EditorAppSets.Read( app, EditorAppSets.CatalogDependencies( catalog ), p => File.Exists( p ) ? File.ReadAllText( p ) : null );
-        ConfiguratorEditorService.RemovedHeads( set, "CK.Far", bringers: true ).ShouldBe( ["CK.Mail", "CK.Audit"] );
-        // A head that nothing brings.
-        Should.Throw<CKException>( () => ConfiguratorEditorService.RemovedHeads( set, "CK.Zone", bringers: true ) );
     }
 
     [Test]
@@ -779,11 +744,6 @@ public class EditorAppSetsTests
         (await editor.GetExclusionImpactAsync( TestHelper.Monitor, app, "*, CK.AspNet" )).Problems.ShouldBe( ["'*, CK.AspNet' is already excluded."] );
         s = await editor.UndoAsync();
         Value( s, "ExcludedTypes" ).ShouldBe( "[]" );
-
-        // Q3: the catalog of the fixture brings nothing (the selection of the heads is tested with a fake catalog): a head
-        // is not brought, and the preview of a removal names the removed head.
-        await Should.ThrowAsync<CKException>( () => editor.RemoveAppPackageAsync( TestHelper.Monitor, null, app, "CK.AppIdentity.TransportLayer", bringers: true ) );
-        (await editor.GetAppPackageImpactAsync( TestHelper.Monitor, app, "CK.AppIdentity.PartyClient", removal: true )).RemovedHeads.ShouldBe( ["CK.AppIdentity.PartyClient"] );
 
         // Removing a head: the impact tells what leaves; a brought package is not a head.
         impact = await editor.GetAppPackageImpactAsync( TestHelper.Monitor, app, "CK.AppIdentity.HttpEndpoint", removal: true );

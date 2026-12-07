@@ -263,16 +263,9 @@ public interface IAddAppPackageCommand : ICommand<IEditorState>, ICommandEditorV
 public interface IRemoveAppPackageCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
 {
     /// <summary>
-    /// Gets or sets the package identifier: a <c>PackageReference</c> of the App project, or a brought package with
-    /// <see cref="Bringers"/>.
+    /// Gets or sets the package identifier: a <c>PackageReference</c> of the App project.
     /// </summary>
     string PackageId { get; set; }
-
-    /// <summary>
-    /// Gets or sets whether the heads that bring the package are removed instead ("Remove what brings it"): they must
-    /// all be package heads.
-    /// </summary>
-    bool Bringers { get; set; }
 }
 
 /// <summary>
@@ -929,11 +922,6 @@ public interface IGetAppPackageImpactQCommand : ICommand<IAppPackageImpact>, ICo
     /// Gets or sets whether this is the removal of a head (<see cref="IRemoveAppPackageCommand"/>).
     /// </summary>
     bool Removal { get; set; }
-
-    /// <summary>
-    /// Gets or sets whether the removal is the one of the heads that bring the package (<see cref="IRemoveAppPackageCommand.Bringers"/>).
-    /// </summary>
-    bool Bringers { get; set; }
 }
 
 /// <summary>
@@ -987,11 +975,6 @@ public interface IAppPackageImpact : IPoco
     /// Gets the other Apps of the solution whose set already has the package. Empty for a removal.
     /// </summary>
     IList<string> OtherApps { get; }
-
-    /// <summary>
-    /// Gets, for a removal, the heads whose <c>PackageReference</c> is removed: the head, or the heads that bring the package.
-    /// </summary>
-    IList<string> RemovedHeads { get; }
 }
 
 /// <summary>
