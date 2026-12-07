@@ -20,7 +20,7 @@ import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
 import {
     AddAppCommand, AddAppContextCommand, AddAppPackageCommand, AddAppTypeCommand, SyncBuilderEnginesCommand, GetAppTypeCandidatesQCommand, AddPropertyCommand, CKliStacks, CKliWorld, CreateCKliSolutionCommand, CreateSolutionCommand,
-    GetCKliStacksQCommand, GetCKliWorldQCommand, RemoveAppCommand, RemoveAppContextCommand, EditorAppProjects, GetRenameImpactQCommand, GetDomainRenameImpactQCommand, OpenSolutionItemCommand, RenameCommand, RenameDomainCommand, RenameImpact, AppPackageCandidate, AppPackageImpact, CatalogSource,
+    GetCKliStacksQCommand, GetCKliWorldQCommand, RemoveAppCommand, RemoveAppContextCommand, EditorAppProjects, GetRenameImpactQCommand, GetDomainRenameImpactQCommand, GetValueTextQCommand, OpenSolutionItemCommand, RenameCommand, RenameDomainCommand, RenameImpact, AppPackageCandidate, AppPackageImpact, CatalogSource,
     Breadcrumb, BreadcrumbItem, CatalogSourcePicker, CheckSolutionCommand, CloseSolutionCommand, ConfigurableTypeInfo, CreateDeploymentCommand, EditorApp,
     EditorDocument, EditorNode, EditorProblem, EditorState, ExcludeAppPackageCommand, ExclusionImpact, GetExclusionImpactQCommand, GetAppPackageCandidatesQCommand, GetLevelItemsQCommand, EditorLevelItem,
     GetAppPackageImpactQCommand, GetEditorStateQCommand, HttpCrisEndpoint, IncludeAgainCommand, LockPropertyCommand, MakeSecretCommand,
@@ -211,6 +211,10 @@ export interface RenameDialog {
     readonly newPrefix?: string;
 }
 
+/** The roles that "Destroy this..." names (any other property is "Destroy this property..."). */
+const destroyRoles = new Set( ['AppContext', 'RealObject', 'App', 'Singleton', 'Party', 'PartyDefaults', 'PartyFeature',
+                               'PartyFeatureOption', 'Client', 'Remote', 'HostSection', 'ClientFeature', 'ClientFeatureOption'] );
+
 export interface RemoveStructureDialog {
     readonly kind: 'AppContext' | 'App';
     readonly name: string;
@@ -331,9 +335,11 @@ export class EditorPage {
     readonly packageIcons = { head: faThumbtack, transitive: faLink };
     /** The JSON text of the value being edited. */
     readonly valueText = signal( '' );
-    /** The property to add to the selected object. */
-    readonly newName = signal( '' );
-    readonly newValue = signal( 'true' );
+    /** The text that "Edit as JSON" of an object starts from (its source text, null until it is read). */
+    readonly objectText = signal<string | null>( null );
+    /** Whether "Edit as JSON" is opened: the text of a selected object is read then. */
+    readonly jsonOpen = signal( false );
+    #objectTextRequest = 0;
     /** The deployment of the view (null for the central configuration). */
     readonly view = signal<string | null>( null );
     /** The form of a new deployment (shown when not null): its name, its base, whether its values per deployment are written. */
@@ -393,6 +399,8 @@ export class EditorPage {
     } );
     /** The "Add an AppContext" or "Add an App" dialog (shown when not null). */
     readonly structureDialog = signal<StructureDialog | null>( null );
+    /** The confirmation of "Destroy this..." (or "Remove here..." in a deployment) of a property (shown when not null). */
+    readonly destroyConfirm = signal<{ path: string } | null>( null );
     /** The confirmation of a removal of an AppContext or of an App (shown when not null). */
     readonly removeStructure = signal<RemoveStructureDialog | null>( null );
     /** The confirmation of the closing of the solution (shown when true). */
@@ -995,6 +1003,15 @@ export class EditorPage {
             const n = this.selected();
             untracked( () => this.valueText.set( n?.value ?? '' ) );
         } );
+        // "Edit as JSON" of an object: its source text (an object node has no value), read again after each edit.
+        effect( () => {
+            const n = this.selected();
+            const open = this.jsonOpen();
+            untracked( () => {
+                this.objectText.set( null );
+                if( open && n?.kind === 'Object' ) void this.#readObjectTextAsync( n.path );
+            } );
+        } );
         // The items of the modal of a level follow the state (S18).
         effect( () => {
             const d = this.levelDialog();
@@ -1416,7 +1433,6 @@ export class EditorPage {
         c.json = json;
         await this.runAsync( c );
         if( !this.error() ) {
-            this.newName.set( '' );
             this.collapsed.update( s => { const c = new Set( s ); c.delete( objectPath ); return c; } );
         }
     }
@@ -1430,6 +1446,61 @@ export class EditorPage {
         const c = new RemovePropertyCommand();
         c.path = path;
         return this.runAsync( c );
+    }
+
+    async #readObjectTextAsync( path: string ): Promise<void> {
+        const request = ++this.#objectTextRequest;
+        const c = new GetValueTextQCommand();
+        c.path = path;
+        c.deployment = this.view() ?? undefined;
+        try {
+            const text = await this.#cris.sendOrThrowAsync( c ) as string | undefined;
+            if( request !== this.#objectTextRequest ) return;
+            // In a deployment that doesn't write the object yet, its overlay starts with an empty one.
+            const t = text ?? '{}';
+            this.objectText.set( t );
+            this.valueText.set( t );
+        } catch( e ) {
+            if( request === this.#objectTextRequest ) this.error.set( String( e ) );
+        }
+    }
+
+    /** "Edit as JSON" from the contextual menu: selects the property and opens the section. */
+    editAsJson( path: string ): void {
+        this.select( path );
+        this.jsonOpen.set( true );
+    }
+
+    /** The label of the removal of a property: "Destroy this AppContext...", "Destroy this option..." or "Remove here..." in a deployment. */
+    destroyKey( n: EditorNode ): string {
+        if( this.isDeploymentView() ) return 'CK.Configurator.Editor.RemoveHere';
+        return 'CK.Configurator.Editor.Destroy.' + (n.role && destroyRoles.has( n.role ) ? n.role : 'Property');
+    }
+
+    /**
+     * "Destroy this...": the confirmation of the removal. An AppContext or an App of the central configuration is removed
+     * with its projects (the structure confirmation); any other property is removed from the document (Undo restores it).
+     */
+    startDestroy( n: EditorNode ): void {
+        if( !this.isDeploymentView() ) {
+            if( n.role === 'AppContext' ) {
+                this.removeStructure.set( { kind: 'AppContext', name: n.name } );
+                return;
+            }
+            const a = this.appNodeApp( n );
+            if( a ) {
+                this.removeStructure.set( { kind: 'App', name: a.appName } );
+                return;
+            }
+        }
+        this.destroyConfirm.set( { path: n.path } );
+    }
+
+    async confirmDestroyAsync(): Promise<void> {
+        const d = this.destroyConfirm();
+        if( !d ) return;
+        await this.removeAsync( d.path );
+        if( !this.error() ) this.destroyConfirm.set( null );
     }
 
     /** The entries of the "ExcludedTypes" of an App: its packages ("*, Assembly") and its single types. */

@@ -70,6 +70,19 @@ public interface ISetValueCommand : ICommand<IEditorState>, ICommandEditorView
 }
 
 /// <summary>
+/// Gets the source text of the value of a property, comments included, with a zero base indentation: "Edit as JSON" of an
+/// object (an <see cref="IEditorNode"/> of an object has no value). In the view of a deployment, it is the text that its
+/// overlay writes (a <see cref="ISetValueCommand"/> writes there). Null when the document doesn't write the property.
+/// </summary>
+public interface IGetValueTextQCommand : ICommand<string?>, ICommandEditorView
+{
+    /// <summary>
+    /// Gets or sets the path of the property.
+    /// </summary>
+    string Path { get; set; }
+}
+
+/// <summary>
 /// Adds a property at the end of an object, with the indentation of its siblings (an error if it exists). Enabling an
 /// option or a feature is adding its key (<c>true</c> or a section). In the view of a deployment, it is written in its
 /// overlay.

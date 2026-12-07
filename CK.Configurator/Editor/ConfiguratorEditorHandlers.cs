@@ -368,6 +368,13 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
         => ToState( pocos, await editor.SetValueAsync( monitor, command.Deployment, command.Path, command.Json, command.CreatePath ).ConfigureAwait( false ) );
 
     /// <summary>
+    /// Gets the source text of a value ("Edit as JSON" of an object).
+    /// </summary>
+    [CommandHandler]
+    public Task<string?> HandleAsync( IGetValueTextQCommand command, ConfiguratorEditorService editor )
+        => editor.GetValueTextAsync( command.Deployment, command.Path );
+
+    /// <summary>
     /// Adds a property.
     /// </summary>
     [CommandHandler]

@@ -182,6 +182,51 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     }
 
     /// <summary>
+    /// Gets the source text of the value of a property, comments included, with a zero base indentation (what
+    /// <see cref="SetValueAsync"/> expects): "Edit as JSON" of an object. In the view of a deployment, it is the text that
+    /// its overlay writes (an edit is written there).
+    /// </summary>
+    /// <param name="view">The deployment of the view, null for the central configuration.</param>
+    /// <param name="path">The path of the property.</param>
+    /// <returns>The text, null when the document doesn't write the property.</returns>
+    public async Task<string?> GetValueTextAsync( string? view, string path )
+    {
+        await _lock.WaitAsync().ConfigureAwait( false );
+        try
+        {
+            var d = GetDocument( view );
+            var code = new JsonAnalyzer().ParseOrThrow( d.Text );
+            var p = code.FindJsonProperty( path, _comparison );
+            return p != null ? WithZeroBaseIndentation( code.GetJsonValueText( p ) ) : null;
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    // The value text starts on the line of its property: the lines after the first one lose the indentation that they
+    // all share (the one of the property, that its closing brace has).
+    static string WithZeroBaseIndentation( string text )
+    {
+        var lines = text.Replace( "\r\n", "\n" ).Split( '\n' );
+        int common = int.MaxValue;
+        for( int i = 1; i < lines.Length; ++i )
+        {
+            var l = lines[i];
+            int n = 0;
+            while( n < l.Length && (l[n] == ' ' || l[n] == '\t') ) ++n;
+            if( n < l.Length ) common = Math.Min( common, n );
+        }
+        if( common == int.MaxValue || common == 0 ) return string.Join( '\n', lines );
+        for( int i = 1; i < lines.Length; ++i )
+        {
+            lines[i] = lines[i].Length >= common ? lines[i].Substring( common ) : lines[i].TrimStart( ' ', '\t' );
+        }
+        return string.Join( '\n', lines );
+    }
+
+    /// <summary>
     /// Adds a property at the end of an object (an error if the view already has it). In the view of a deployment, it is
     /// written in its overlay.
     /// </summary>

@@ -34,6 +34,7 @@ namespace CK.Ng.Configurator;
 [RegisterTypeScriptType( typeof( IGetEditorStateQCommand ) )]
 [RegisterTypeScriptType( typeof( ICloseSolutionCommand ) )]
 [RegisterTypeScriptType( typeof( ISetValueCommand ) )]
+[RegisterTypeScriptType( typeof( IGetValueTextQCommand ) )]
 [RegisterTypeScriptType( typeof( IAddPropertyCommand ) )]
 [RegisterTypeScriptType( typeof( IRemovePropertyCommand ) )]
 [RegisterTypeScriptType( typeof( IRevertPropertyCommand ) )]

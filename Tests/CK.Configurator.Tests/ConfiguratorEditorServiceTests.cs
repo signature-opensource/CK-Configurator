@@ -78,6 +78,34 @@ public class ConfiguratorEditorServiceTests
     }
 
     [Test]
+    public async Task an_object_is_edited_as_its_source_text_Async()
+    {
+        var editor = CreateEditor();
+        await editor.OpenAsync( TestHelper.Monitor, CreateSolution( "object-text", _central ) );
+        // Its comments included, with a zero base indentation.
+        var text = await editor.GetValueTextAsync( null, _local );
+        text.ShouldBe( """
+            {
+              /* The endpoint. */
+              "HttpEndpoint": { "InProcess": true },
+              "Ports": [ 1, 2 ],
+              "Limit": -1.5,
+              "Nothing": null
+            }
+            """.ReplaceLineEndings( "\n" ) );
+        (await editor.GetValueTextAsync( null, _local + ":Missing" )).ShouldBeNull();
+        (await editor.GetValueTextAsync( null, _local + ":Limit" )).ShouldBe( "-1.5" );
+
+        // Any edit of its content: the text is written back at its place and read again as written.
+        var edited = text!.Replace( "\"Nothing\": null", "\"Added\": 3" );
+        var s = await editor.SetValueAsync( TestHelper.Monitor, null, _local, edited );
+        s.Nodes.ShouldNotContain( n => n.Name == "Nothing" );
+        s.Nodes.Single( n => n.Path == _local + ":Added" ).Value.ShouldBe( "3" );
+        s.Nodes.Single( n => n.Path == _local + ":HttpEndpoint" ).Comment.ShouldBe( "The endpoint." );
+        (await editor.GetValueTextAsync( null, _local )).ShouldBe( edited );
+    }
+
+    [Test]
     public async Task edits_are_undone_and_redone_and_saved_with_the_comments_and_the_BOM_Async()
     {
         var folder = CreateSolution( "edits", _central, bom: true );

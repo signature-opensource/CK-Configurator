@@ -68,6 +68,7 @@ configuration: without the catalog).
 | `IOpenSolutionCommand` (`Folder`) | Opens the `ckonf.json` of the folder and the overlays of its deployments (an opened solution is closed). |
 | `IGetEditorStateQCommand` | Returns the state of a view. |
 | `ISetValueCommand` (`Path`, `Json`, `CreatePath`) | Sets the value of a property; the comments around it are kept. In a deployment, it is written in its overlay. `CreatePath` adds a missing property with the objects of its path (the forms). |
+| `IGetValueTextQCommand` (`Path`) | The source text of a value, comments included, with a zero base indentation: "Edit as JSON" of an object (an object node has no value). In a deployment, the text that its overlay writes; null when the document doesn't write it. |
 | `IAddPropertyCommand` (`ObjectPath`, `Name`, `Json`) | Adds a property at the end of an object, with the indentation of its siblings (enabling an option or a feature). |
 | `IRemovePropertyCommand` (`Path`) | Removes a property with its comma and its comments; in a deployment, an inherited one is removed by a `null`. |
 | `IRevertPropertyCommand` (`Path`) | In a deployment, removes a property from its overlay: it is inherited again. |

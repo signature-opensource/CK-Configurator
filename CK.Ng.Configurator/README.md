@@ -80,11 +80,11 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   errors and warnings and its "new" tag; "New deployment" creates one (its name, the deployment it overlays and "Write its values per
   deployment", checked by default). In the view of a deployment, what it inherits is dimmed (the name of the base it
   comes from), what its overlay writes is marked and what it removes is struck through; the selected property says its
-  origin and offers "Write it here" (inherited) or "Revert to inherited" (written), and "Remove" is "Remove here". An
+  origin and offers "Write it here" (inherited) or "Revert to inherited" (written), and "Destroy this..." is "Remove here...". An
   inherited value per deployment has "Write it here" in the problems too. An undo shows the view of the document it changed.
 - **The contextual menu** of a row of the tree (a right click, or Shift+F10 and the menu key on the selected row): the
-  actions that apply to it: Collapse/Expand, Add a property, Write it here, Revert to inherited, Make it a secret...,
-  Lock (the levels up to the capability of the code) and Unlock, Remove (or Remove here), Copy the path. "Make it a
+  actions that apply to it: Collapse/Expand, Edit as JSON..., Write it here, Revert to inherited, Make it a secret...,
+  Lock (the levels up to the capability of the code) and Unlock, Destroy this... (or Remove here...), Copy the path. "Make it a
   secret..." proposes the last two names of the path as the name of the secret, "Optional", and asks before replacing
   a development secret of the same name.
 - **The tree** (left): the properties in document order, the objects collapsible, the typed ones (an AppContext,
@@ -104,8 +104,12 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
 - **The selected property** (centre): no header (the path names it, the tree gives its role, its documentation its
   configurable type); an App starts with its "Application folder" and its "Host folder" (each one with its project
   file, `IEditorAppContext.Apps`; links that the operating system opens, the IDE for a project file). Then its problems, the comment written above it, its value (a switch for a boolean, a text for a string, JSON text otherwise; "Edit as JSON" replaces it by
-  any value), the addition of a property to an object, its removal, and the documentation of its type (its summary
-  and remarks, in Markdown).
+  any value: for an object, its source text with its comments, read when the section opens, `IGetValueTextQCommand`;
+  in a deployment, the text that its overlay writes), "Destroy this {role}..." ("Destroy this AppContext...", "Destroy
+  this option...", "Destroy this property..." without a role; "Remove here..." in a deployment) that asks for a
+  confirmation (Undo restores the property; an AppContext or an App is destroyed with its projects, see below), and the
+  documentation of its type (its summary and remarks, in Markdown). The properties are added by the form of the model
+  and the palette, or in the JSON text of their object.
 - **The form of a modeled section** (`ck-model-form`, `ModelFormComponent`: the selected section's type has a
   configuration model, its JSON Schema in the catalog): every property of the model, present or not, its editor by
   kind (a switch, a number, a select for an `enum`, tags for a list of strings, a text for a string, a time span, a uuid
@@ -174,7 +178,8 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   CKli is available: the stack, the folder of the repository in its World, its URL whose last part is its name, a name
   that the World has is refused, and the confirmation that a remote repository is created) or in an "Independent
   folder" (a new or empty folder, typed or chosen with "Browse"), with the domain and the optional global domain prefix, and the catalog to use. "Add an AppContext..." (in the home, and on the
-  `"AppContexts"` node), "Add an App..." and "Remove" (the contextual menu of an AppContext or an App) are dialogs:
+  `"AppContexts"` node), "Add an App..." and "Destroy this AppContext..."/"Destroy this App..." (the detail pane and
+  the contextual menu of an AppContext or an App) are dialogs:
   a name and the packages of the first App (CK.AppIdentity preselected), or a confirmation. They need the edits
   saved first.
 - **Undo, Redo, Save**, the "Not saved" tag (the bar above the path); a file that changed on disk offers "Reload" or
