@@ -84,7 +84,7 @@ public sealed class CatalogWorkerServer : IAsyncDisposable
                 return null;
             }
             var id = ++_nextId;
-            var line = WorkerProtocol.Write( new WorkerRequest { Id = id, Closure = request.Closure } );
+            var line = WorkerProtocol.Write( new WorkerRequest { Id = id, Closure = request.Closure, AppSet = request.AppSet, PublicTypes = request.PublicTypes } );
             await _process.StandardInput.WriteLineAsync( line.AsMemory(), cancel ).ConfigureAwait( false );
             await _process.StandardInput.FlushAsync( cancel ).ConfigureAwait( false );
             var answer = await _process.StandardOutput.ReadLineAsync( cancel ).ConfigureAwait( false );
@@ -130,6 +130,32 @@ public sealed class CatalogWorkerServer : IAsyncDisposable
         var r = await SendAsync( monitor, new WorkerRequest { Closure = new ClosureRequest { Roots = roots, Packages = packages } }, cancel )
                         .ConfigureAwait( false );
         return r == null || r.Errors.Count > 0 ? null : r.Closure?.Kept ?? [];
+    }
+
+    /// <summary>
+    /// Computes the set of an App (see <see cref="AppSetRequest"/>).
+    /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
+    /// <param name="request">The request.</param>
+    /// <param name="cancel">Optional cancellation token.</param>
+    /// <returns>The result or null on error.</returns>
+    public async Task<AppSetResult?> GetAppSetAsync( IActivityMonitor monitor, AppSetRequest request, CancellationToken cancel = default )
+    {
+        var r = await SendAsync( monitor, new WorkerRequest { AppSet = request }, cancel ).ConfigureAwait( false );
+        return r == null || r.Errors.Count > 0 ? null : r.AppSet;
+    }
+
+    /// <summary>
+    /// Lists the public types of the assemblies of packages (see <see cref="PublicTypesRequest"/>).
+    /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
+    /// <param name="packages">The package identifiers.</param>
+    /// <param name="cancel">Optional cancellation token.</param>
+    /// <returns>The assembly qualified names or null on error.</returns>
+    public async Task<IReadOnlyList<string>?> GetPublicTypesAsync( IActivityMonitor monitor, IReadOnlyList<string> packages, CancellationToken cancel = default )
+    {
+        var r = await SendAsync( monitor, new WorkerRequest { PublicTypes = new PublicTypesRequest { Packages = packages } }, cancel ).ConfigureAwait( false );
+        return r == null || r.Errors.Count > 0 ? null : r.PublicTypes?.Types ?? [];
     }
 
     void RelayLogs( IActivityMonitor monitor )

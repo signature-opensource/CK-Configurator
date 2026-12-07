@@ -43,15 +43,22 @@ merged configuration, and its edits are written in its overlay. Every command re
 folder and file, whether a document is dirty, can undo or redo, changed on disk, the source of the catalog (the
 `"$configurator"` root key of the central configuration: `CatalogWorld`, `CatalogVersion`), the documents
 (`IEditorDocument`: name, base, file, dirty, new, changed on disk, the counts of the errors and warnings of their view),
+the files that the commands edit besides the views (`IEditorFile`: the loaded App and Builder projects, the development
+secrets once a command changed them; name, file, dirty, new, changed on disk),
 the properties of the view (`IEditorNode`, in document order: path, name, depth, kind, value, comment, the `Role` and
 the `TypeName` that the catalog gives them, their `Origin` in the view of a deployment, their lock: `LockLevel`,
-`LockSource`, `CanUnlock`, the capability of the code: `MaxLevel`, and their secret: `SecretName`, `SecretStatus` in the
+`LockSource`, `CanUnlock`, the capability of the code: `MaxLevel`, and their secret: `SecretName`, `SecretStatus` and `SecretDevDefault` in the
 central view), its problems
 (`IEditorProblem`: the "Static" checks once the catalog is opened, a modeled section checked against its schema included, the "Build" ones of the check by the builders, and
 the `Fix` that the editor offers: "WriteHere" for an inherited value per deployment, its value written by an
-`ISetValueCommand`) and
-the status of that check (`CheckStatus`, `CheckIsStale`), and the values that the absent keys of the modeled sections take
-from a `Defaults` level (`IEditorDefaultedValue`: path, value, the property that gives it).
+`ISetValueCommand`; the fixes of the set of an App, with their `FixArgument`: "AddPackage", "MakeReference",
+"OptimizeOut", "RemoveReference", "RemoveTypesEntry", "RemoveExclusion", "Exclude", applied by the App package commands below with the `Path` of the
+problem as their `AppPath`) and
+the status of that check (`CheckStatus`, `CheckIsStale`), the values that the absent keys of the modeled sections take
+from a `Defaults` level (`IEditorDefaultedValue`: path, value, the property that gives it), and the sets of the Apps of
+the view once the catalog is opened (in the view of a deployment, with the packages that it adds) (`IEditorApp`: its project file, local code, references, written
+packages and exclusions, the kept (`IEditorKeptAssembly`: with its package and the heads that bring it, or the local code), cut and unreached Model assemblies that the worker of the catalog computes, the
+configurable types of the set and the excluded ones with the entry that excludes them, `IEditorExcludedType`).
 
 | Command | What it does |
 |---|---|
@@ -64,8 +71,28 @@ from a `Defaults` level (`IEditorDefaultedValue`: path, value, the property that
 | `ILockPropertyCommand` (`Path`, `Level`) | In the central configuration, locks a property: an entry of the `"$LOCK"` of its App or configurable real object. |
 | `IUnlockPropertyCommand` (`Path`) | Removes the literal pattern of a `"$LOCK"` that names the property. |
 | `IRemoveLockEntryCommand` (`ObjectPath`, `Pattern`) | Removes an entry of the `"$LOCK"` of an object, even one that names no property. |
-| `IMakeSecretCommand` (`Path`, `Name`, `IsOptional`, `Overwrite`) | Makes a value a secret: its handle in the configuration; in the central one, the value moves to `#Dev/Secrets.json`. |
+| `IMakeSecretCommand` (`Path`, `Name`, `IsOptional`, `Overwrite`, `KeepAsDevDefault`) | Makes a value a secret: its handle in the configuration; in the central one, the value moves to `#Dev/Secrets.json`, or stays as the development default of the handle (`"$DEV_DEFAULT"`). |
+| `IAddAppPackageCommand` (`AppPath`, `PackageId`) | Adds a package to an App: the packages of an App are the references of its App project. Nothing is written there when the App references it already; otherwise its `PackageReference`, and the heads that it brings are optimized out. Its exclusions and its entries in the `"Types"` are removed. A package that an exclusion cuts (not excluded itself) is refused: adding it can't bring it back. In the view of a deployment, the package is added to the deployment (`"Deployment:Apps:$Name:Packages"`), never to the App project. Fixes "AddPackage" and "MakeReference". |
+| `IRemoveAppPackageCommand` (`AppPath`, `PackageId`, `Bringers`) | Removes a head of an App: the `PackageReference` of its App project. With `Bringers`, the heads that bring the package ("Remove what brings it": all package heads, no local project), in one edit. The exclusions of a removed head that nothing else brought go with it. Fixes "OptimizeOut" and "RemoveReference". |
+| `IAddAppTypeCommand` (`AppPath`, `TypeName`) | Adds a single type to the `"Types"` of an App: its assembly qualified name only (a package is refused: "Add a package..."; the kind of an external type is declared by an adapter package). |
+| `IGetAppTypeCandidatesQCommand` (`AppPath`) | The names that "Add a type..." suggests: the public types of the assemblies of the catalog packages that the App references, without the ones of its `"Types"`. |
+| `IRemoveAppTypeCommand` (`AppPath`, `Entry`) | Removes an entry of the `"Types"` of an App. Fix "RemoveTypesEntry". |
+| `IExcludeAppPackageCommand` (`AppPath`, `Entry`, `Requirers`) | Excludes a package (`"*, Assembly"`) or a single type: an entry of the `"ExcludedTypes"`, with the `Requirers` (the types that require it) in the same edit. A head that nothing else brings is refused: it is removed, never excluded. Fix "Exclude". |
+| `IGetExclusionImpactQCommand` (`AppPath`, `Entry`) | What an exclusion takes out of the set before doing it (`IExclusionImpact`: the assemblies and the configurable types that leave it, the requirements it breaks, and when `HasRequirers`, the `Requirers` to exclude with it so that nothing breaks). |
+| `IIncludeAgainCommand` (`AppPath`, `Entry`) | Removes an entry of the `"ExcludedTypes"`. Fix "RemoveExclusion". |
+| `IGetLevelItemsQCommand` (`Path`, `Kind`, `OwnerTypeName`, on a view) | The items of the modal of a level (`IEditorLevelItem`): the configurable types of its kind ("Features", "ClientFeatures", "Options", "ClientOptions") in the set of the App or excluded from it, with their `State` ("On", "Off", "Excluded"), their `Source` ("Here", "Defaults" with the property that gives it in `From`, or "Type"), what they inherit (`InheritedOn`) and the exclusion that excludes them. What a level inherits is found as the run time finds it: its "Defaults" above, the central "Defaults:App". |
+| `IGetAppPackageCandidatesQCommand` (`AppPath`) | The packages that can be added to an App, ranked (`IAppPackageCandidate`: the packages of a configurable singleton or real object, then the ones whose requirements are in the set, partly, the others; `CutBy`: the exclusions that cut it, it can't be added). |
+| `IGetAppPackageImpactQCommand` (`AppPath`, `PackageId`, `Removal`, `Bringers`) | What adding a package brings, or what removing a head (or what brings a package) takes away, before doing it (`IAppPackageImpact`: its `PackageReference`, the heads optimized out, the removed heads, the packages that enter or leave the set, the opt-out configurable types that come on (whatever their kind), the new problems; for an addition, the opt-in configurable types available to declare and the other Apps that already have the package). |
 | `ICreateDeploymentCommand` (`Name`, `Base`, `WriteValuesPerDeployment`) | Creates a deployment ("#Staging", "Paris/Shop/#Production"), written at the next save, optionally with the values per deployment that it would inherit. |
+| `ICreateSolutionCommand` (`Folder`, `Domain`, `GlobalDomainPrefix`, `World`, `Version`) | Creates a solution in an empty or new folder (its `.slnx`, `ckonf.json`, `nuget.config` with the feeds of the profile, `global.json`, `Directory.Build.props`, `.gitignore`, a git repository with a first commit) and opens it. The catalog must be opened. |
+| `IGetCKliStacksQCommand` | `ICKliStacks`: the local CKli stacks (`ICKliStackInfo`: URL, private, folder), the version of CKli or why it can't be used (not on the PATH, older than 0.62.0). |
+| `IGetCKliWorldQCommand` (`StackPath`) | `ICKliWorld`: the default World of a stack, the folders that hold its repositories, the names they take and the URL prefix of the stack's owner. |
+| `ICreateCKliSolutionCommand` (`StackPath`, `WorldFolder`, `RepositoryUrl`, `Domain`, `GlobalDomainPrefix`, `World`, `Version`) | Creates a solution as a new repository of a CKli stack and opens it: `ckli repo create` creates the REMOTE repository, adds it to the World and clones it on a `dev/` branch with the common files of the stack; the configurator writes the `ckonf.json` (in the `.slnx`) and commits it. When CKli fails, nothing is written. The catalog must be opened. |
+| `IAddAppContextCommand` (`Name`, `Packages`) | Adds an AppContext with its first App (`"$Name"`): its Builder and the App and Host projects. |
+| `IAddAppCommand` (`AppContext`, `Party`, `Packages`) | Adds an App to an AppContext: its App project (the packages, at least one) and its Host; the Builder references it with the engines it requires. |
+| `IRemoveAppCommand` (`AppName`) | Removes an App (not the only one of its AppContext) and its projects, after a commit when the solution has changes; the engines that only it required leave the Builder. |
+| `ISyncBuilderEnginesCommand` (`AppContext`) | Synchronizes the engines of the Builder of an AppContext with the packages of its Apps: the smallest set of the required engines, the missing ones added, the others removed. Fix "SyncEngines". |
+| `IRemoveAppContextCommand` (`Name`) | Removes an AppContext, its projects and its entries in the deployments, after a commit when the solution has changes. |
 | `ISetCatalogSourceCommand` (`World`, `Version`) | Writes the `"$configurator"` root key: the catalog that types and checks the documents once it is opened (`IOpenCatalogCommand`). |
 | `IUndoCommand`, `IRedoCommand` | Undo and redo the edits, in any document: the state is the view of the changed one. |
 | `ISaveCommand` (`Overwrite`) | Saves the dirty documents (a file that changed on disk is overwritten only with `Overwrite`), then the builders check the configuration. |

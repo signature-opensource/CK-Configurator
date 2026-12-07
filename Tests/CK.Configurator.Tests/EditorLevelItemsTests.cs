@@ -1,0 +1,117 @@
+using CK.Configurator.Catalog;
+using NUnit.Framework;
+using Shouldly;
+using System.Linq;
+using static CK.Testing.MonitorTestHelper;
+using CatalogModel = CK.Configurator.Catalog.Catalog;
+
+namespace CK.Configurator.Tests;
+
+[TestFixture]
+public class EditorLevelItemsTests
+{
+    const string _app = "AppContexts:A:App";
+    const string _local = _app + ":AppIdentity:Local";
+
+    static TypeAnalysis Type( string fullName, string kind, string name, bool optOut, params string[] optionOwners )
+        => new()
+        {
+            FullName = fullName,
+            CSharpName = fullName,
+            Configurable = new ConfigurableType( kind, name, optOut, null ),
+            OptionOwners = optionOwners
+        };
+
+    static readonly CatalogModel _catalog = CatalogModel.Create( TestHelper.Monitor, null!,
+    [
+        new PackageAnalysis
+        {
+            PackageId = "CK.Levels",
+            Version = "1.0.0",
+            Assemblies =
+            [
+                new AssemblyAnalysis
+                {
+                    Name = "CK.Levels",
+                    Role = AssemblyRole.Model,
+                    Types = [Type( "Sample.Mail", "PartyFeature", "Mail", false ),
+                             Type( "Sample.Transport", "PartyFeature", "Transport", true ),
+                             Type( "Sample.Audit", "PartyFeature", "Audit", true ),
+                             Type( "Sample.Zone", "PartyFeature", "Zone", true ),
+                             Type( "Sample.Retry", "PartyFeatureOption", "Retry", true, "Sample.Transport" ),
+                             Type( "Sample.Trace", "PartyFeatureOption", "Trace", false, "Sample.Transport" ),
+                             Type( "Sample.Format", "PartyFeatureOption", "Format", false, "Sample.Mail" )]
+                }
+            ]
+        },
+        new PackageAnalysis
+        {
+            PackageId = "CK.Far",
+            Version = "1.0.0",
+            Assemblies = [new AssemblyAnalysis { Name = "CK.Far", Role = AssemblyRole.Model, Types = [Type( "Sample.Far", "PartyFeature", "Far", true )] }]
+        }
+    ] ).ShouldNotBeNull();
+
+    static EditorNodeData Node( string path, string kind, string? value = null )
+        => new( path, path.Split( ':' ).Last(), path.Count( c => c == ':' ), kind, value, null );
+
+    static EditorAppSet ComputedSet()
+    {
+        var set = new EditorAppSet( _app, "$A", "A.App.csproj", ["A.App"], ["CK.Levels"], [], ["CK.Levels"],
+                                    new System.Collections.Generic.Dictionary<string, System.Collections.Generic.IReadOnlyList<string>>(),
+                                    [], [], ["Sample.Zone, CK.Levels"] );
+        set.Result = new AppSetResult
+        {
+            Models = ["CK.Levels"],
+            Kept = ["CK.Levels"],
+            ExcludedModelTypes = [new ExcludedModelType { Type = "Sample.Zone", ExcludedBy = "Sample.Zone, CK.Levels" }]
+        };
+        set.ComputeTypes( _catalog );
+        return set;
+    }
+
+    [Test]
+    public void the_features_of_a_party_inherit_from_the_central_Defaults_App()
+    {
+        var nodes = new[]
+        {
+            // The central "Defaults:App" is merged under every App: Mail (opt-in) is declared there.
+            Node( "Defaults:App:AppIdentity:Local:Mail", "Boolean", "true" ),
+            // Audit (opt-out) is turned off by the party itself.
+            Node( _local + ":Audit", "Boolean", "false" ),
+        };
+        var items = EditorLevelItems.Compute( nodes, _catalog, ComputedSet(), _local, "PartyFeature", null );
+        // Far is not in the set; Zone is excluded (last).
+        items.Select( i => i.TypeName ).ShouldBe( ["Sample.Audit", "Sample.Mail", "Sample.Transport", "Sample.Zone"] );
+        items[0].ShouldBe( new EditorLevelItem( "Sample.Audit", "Off", "Here", null, true, null ) );
+        items[1].ShouldBe( new EditorLevelItem( "Sample.Mail", "On", "Defaults", "Defaults:App:AppIdentity:Local:Mail", true, null ) );
+        items[2].ShouldBe( new EditorLevelItem( "Sample.Transport", "On", "Type", null, true, null ) );
+        items[3].ShouldBe( new EditorLevelItem( "Sample.Zone", "Excluded", "Type", null, true, "Sample.Zone, CK.Levels" ) );
+        // Without a computed set, every type of the kind is an item.
+        EditorLevelItems.Compute( nodes, _catalog, null, _local, "PartyFeature", null ).Select( i => i.TypeName )
+                        .ShouldBe( ["Sample.Audit", "Sample.Far", "Sample.Mail", "Sample.Transport", "Sample.Zone"] );
+    }
+
+    [Test]
+    public void the_options_of_a_feature_inherit_from_the_Defaults_above_the_party()
+    {
+        var nodes = new[]
+        {
+            Node( _local + ":Transport", "Object" ),
+            // The "Defaults" of the AppIdentity: the options of Transport, key by key.
+            Node( _app + ":AppIdentity:Defaults:Transport:Retry", "Boolean", "false" ),
+            Node( _app + ":AppIdentity:Defaults:Transport:Trace", "Boolean", "true" ),
+        };
+        var items = EditorLevelItems.Compute( nodes, _catalog, ComputedSet(), _local + ":Transport", "PartyFeatureOption", "Sample.Transport" );
+        // Format is an option of Mail.
+        items.ShouldBe( [new EditorLevelItem( "Sample.Retry", "Off", "Defaults", _app + ":AppIdentity:Defaults:Transport:Retry", false, null ),
+                         new EditorLevelItem( "Sample.Trace", "On", "Defaults", _app + ":AppIdentity:Defaults:Transport:Trace", true, null )] );
+        // What the level writes wins; a removed property (a null of a deployment) is not written.
+        var written = nodes.Append( Node( _local + ":Transport:Retry", "Object" ) )
+                           .Append( Node( _local + ":Transport:Trace", "Null", "null" ) with { Origin = EditorTree.RemovedOrigin } )
+                           .ToArray();
+        EditorLevelItems.Compute( written, _catalog, ComputedSet(), _local + ":Transport", "PartyFeatureOption", "Sample.Transport" )
+                        .ShouldBe( [new EditorLevelItem( "Sample.Retry", "On", "Here", null, false, null ),
+                                    new EditorLevelItem( "Sample.Trace", "On", "Defaults", _app + ":AppIdentity:Defaults:Transport:Trace", true, null )] );
+    }
+}

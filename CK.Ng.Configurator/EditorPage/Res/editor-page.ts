@@ -8,16 +8,20 @@ import { NzCheckboxModule } from 'ng-zorro-antd/checkbox';
 import { NzContextMenuService, NzDropdownMenuComponent, NzDropdownModule } from 'ng-zorro-antd/dropdown';
 import { NzMenuModule } from 'ng-zorro-antd/menu';
 import { NzModalModule } from 'ng-zorro-antd/modal';
+import { NzRadioModule } from 'ng-zorro-antd/radio';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzSelectModule } from 'ng-zorro-antd/select';
 import { NzSwitchModule } from 'ng-zorro-antd/switch';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
 import {
-    AddPropertyCommand, CatalogSource, CatalogSourcePicker, CheckSolutionCommand, CloseSolutionCommand, ConfigurableTypeInfo,
-    CreateDeploymentCommand, EditorDocument, EditorNode, EditorProblem, EditorState, GetEditorStateQCommand, HttpCrisEndpoint,
-    LockPropertyCommand, MakeSecretCommand, MarkdownComponent, ModelForm, OpenSolutionCommand, PickFolderCommand, RedoCommand, ReloadCommand,
-    RemoveLockEntryCommand, RemovePropertyCommand, RevertPropertyCommand, SaveCommand, SetCatalogSourceCommand, SetValueCommand, UndoCommand,
+    AddAppCommand, AddAppContextCommand, AddAppPackageCommand, AddAppTypeCommand, SyncBuilderEnginesCommand, GetAppTypeCandidatesQCommand, AddPropertyCommand, CKliStacks, CKliWorld, CreateCKliSolutionCommand, CreateSolutionCommand,
+    GetCKliStacksQCommand, GetCKliWorldQCommand, RemoveAppCommand, RemoveAppContextCommand, AppPackageCandidate, AppPackageImpact, CatalogSource,
+    CatalogSourcePicker, CheckSolutionCommand, CloseSolutionCommand, ConfigurableTypeInfo, CreateDeploymentCommand, EditorApp,
+    EditorBroughtPackage, EditorDocument, EditorNode, EditorProblem, EditorState, ExcludeAppPackageCommand, ExclusionImpact, GetExclusionImpactQCommand, GetAppPackageCandidatesQCommand, GetLevelItemsQCommand, EditorLevelItem,
+    GetAppPackageImpactQCommand, GetEditorStateQCommand, HttpCrisEndpoint, IncludeAgainCommand, LockPropertyCommand, MakeSecretCommand,
+    MarkdownComponent, ModelForm, OpenSolutionCommand, PickFolderCommand, RedoCommand, ReloadCommand, RemoveAppPackageCommand,
+    RemoveAppTypeCommand, RemoveLockEntryCommand, RemovePropertyCommand, RevertPropertyCommand, SaveCommand, SetCatalogSourceCommand, SetValueCommand, UndoCommand,
     UnlockPropertyCommand
 } from '@local/ck-gen';
 
@@ -50,14 +54,151 @@ const lastFolderKey = 'ck-configurator-editor-folder';
 /** The levels of a lock, the lowest first. */
 const levels = ['Compile', 'Init', 'Run'];
 
-/** The "Make it a secret" dialog: the property, the name of the secret, optional, whether an existing one is replaced. */
+/**
+ * The "Make it a secret" dialog: the property, the name of the secret, optional, whether the value stays as the
+ * development default of the handle (central view), whether an existing one is replaced.
+ */
 export interface SecretDialog {
     readonly path: string;
     readonly name: string;
     readonly optional: boolean;
+    /** The value stays as the development default of the handle ("$DEV_DEFAULT"): a known, risk-free value only. */
+    readonly devDefault: boolean;
     /** True once the backend said that a development secret of this name has another value. */
     readonly askOverwrite: boolean;
 }
+/** The "Add a package" dialog of an App. */
+export interface AddPackageDialog {
+    readonly appPath: string;
+    readonly appName: string;
+}
+
+/**
+ * The "Remove a head" dialog of an App: what leaves its set. With bringers, the package is a brought one and the heads
+ * that bring it are removed (Q3, "Remove what brings it").
+ */
+export interface RemovePackageDialog {
+    readonly appPath: string;
+    readonly appName: string;
+    readonly packageId: string;
+    readonly bringers: boolean;
+    /** The number of heads of the App: when they are all removed, the App has no package left. */
+    readonly headCount: number;
+}
+
+/** The state of a package in an App of an AppContext (Q5): excluded and cut first, then head, brought, or absent. */
+export type AppContextCellState = 'excluded' | 'cut' | 'head' | 'brought' | 'none';
+
+/** A cell of the packages of an AppContext: a package in one of its Apps. */
+export interface AppContextCell {
+    readonly app: EditorApp;
+    readonly state: AppContextCellState;
+    /** The heads that bring it (state 'brought'). */
+    readonly by: ReadonlyArray<string>;
+}
+
+/** A row of the packages of an AppContext: a package that one of its Apps references, and its state in each App. */
+export interface AppContextPackageRow {
+    readonly packageId: string;
+    readonly cells: ReadonlyArray<AppContextCell>;
+    /** Whether every App of the AppContext has it (head or brought). */
+    readonly inEvery: boolean;
+}
+
+/** The "Add a type" dialog of an App (Q6): an assembly qualified name for its "Types". */
+export interface AddTypeDialog {
+    readonly appPath: string;
+    readonly appName: string;
+    readonly typeName: string;
+}
+
+/** The "Exclude" dialog of an App (Q2): an entry of its "ExcludedTypes", previewed before it is written. */
+export interface ExcludeDialog {
+    readonly appPath: string;
+    readonly appName: string;
+    readonly entry: string;
+}
+
+/** The "New solution" dialog: its folder, its domain and the prefix of the domain that the names of the projects leave out. */
+export interface NewSolutionDialog {
+    /** "ckli": a new repository of a CKli stack; "folder": an independent folder. */
+    readonly mode: 'ckli' | 'folder';
+    /** The folder of an independent solution. */
+    readonly folder: string;
+    readonly domain: string;
+    readonly globalDomainPrefix: string;
+    /** In a CKli stack: the folder of the stack. */
+    readonly stackPath: string | null;
+    /** In a CKli stack: the folder of the repository in the World, relative to the stack folder ("" for the stack folder). */
+    readonly worldFolder: string;
+    /** In a CKli stack: the URL of the repository to create (its last part is its name). */
+    readonly repositoryUrl: string;
+    /** In a CKli stack: the creation of the remote repository is confirmed. */
+    readonly confirmed: boolean;
+}
+
+/**
+ * The name of a repository: the last part of its URL (without ".git"), empty when the URL is invalid or names an owner
+ * only ("https://github.com/Owner/"): the owner, then the name.
+ */
+export function repositoryName( url: string ): string {
+    try {
+        const parts = new URL( url.trim() ).pathname.split( '/' ).filter( p => p.length > 0 );
+        if( parts.length < 2 ) return '';
+        const last = decodeURIComponent( parts[parts.length - 1] );
+        return last.toLowerCase().endsWith( '.git' ) ? last.slice( 0, -4 ) : last;
+    } catch {
+        return '';
+    }
+}
+
+/** The "Add an AppContext" (its first App is "$Name") or "Add an App" dialog: the name and the packages of the App. */
+export interface StructureDialog {
+    readonly kind: 'AppContext' | 'App';
+    /** The AppContext of a new App. */
+    readonly appContext?: string;
+    /** The name of the AppContext, or the party of the App. */
+    readonly name: string;
+    readonly packages: ReadonlyArray<string>;
+}
+
+/** The confirmation of the removal of an AppContext or of an App ("$Jobs"). */
+export interface RemoveStructureDialog {
+    readonly kind: 'AppContext' | 'App';
+    readonly name: string;
+}
+
+/** The package preselected in the packages of a new App. */
+const defaultAppPackage = 'CK.AppIdentity';
+
+/** What the modal of a level edits: the party features of a party, the client features of a client, the options of a feature. */
+export type LevelKind = 'Features' | 'ClientFeatures' | 'Options' | 'ClientOptions';
+
+/** The modal of a level (M1-M3): its path, what it edits, the type of the owner of the options. */
+export interface LevelDialog {
+    readonly path: string;
+    readonly kind: LevelKind;
+    readonly ownerTypeName?: string;
+}
+
+/** An item of the modal of a level: a configurable type and its state on the level. */
+export interface LevelItem {
+    readonly type: ConfigurableTypeInfo;
+    readonly state: 'On' | 'Off' | 'Excluded';
+    /** Where the state comes from: written on the level, a "Defaults" above it, or the type (opt-out: on, opt-in: off). */
+    readonly source: 'Here' | 'Defaults' | 'Type';
+    /** The property of the level above that gives the state, when the source is 'Defaults'. */
+    readonly from?: string | null;
+    /** The state without what the level writes (a "Defaults" above, or the type). */
+    readonly inheritedOn: boolean;
+    /** The entry of the "ExcludedTypes" that excludes it (null when its package is cut by another exclusion). */
+    readonly excludedBy?: string | null;
+}
+
+/** The configurable kinds that a level edits. */
+/** The fixes of the problems of the set of an App: applied by the App package commands (the path of the problem designates the App). */
+const appFixes = ['AddPackage', 'MakeReference', 'OptimizeOut', 'RemoveReference', 'RemoveTypesEntry', 'RemoveExclusion', 'Exclude', 'SyncEngines'];
+
 /** The polling of the state while the builders check the configuration. */
 const checkPollingMs = 2000;
 
@@ -81,6 +222,7 @@ function readLastFolder(): string {
         NzDropdownModule,
         NzMenuModule,
         NzModalModule,
+        NzRadioModule,
         NzInputModule,
         NzSelectModule,
         NzSwitchModule,
@@ -124,6 +266,60 @@ export class EditorPage {
     readonly menuNode = signal<EditorNode | undefined>( undefined );
     /** The "Make it a secret" dialog (shown when not null). */
     readonly secretDialog = signal<SecretDialog | null>( null );
+
+    /** The "Add a package" dialog (shown when not null), its ranked candidates, their filter, the selected one and its impact. */
+    readonly addDialog = signal<AddPackageDialog | null>( null );
+    readonly candidates = signal<ReadonlyArray<AppPackageCandidate>>( [] );
+    readonly candidateFilter = signal( '' );
+    readonly selectedCandidate = signal<AppPackageCandidate | null>( null );
+    readonly impact = signal<AppPackageImpact | null>( null );
+    readonly impactLoading = signal( false );
+    /** The "Remove a head" dialog (shown when not null) and its impact. */
+    readonly removeDialog = signal<RemovePackageDialog | null>( null );
+    readonly removeImpact = signal<AppPackageImpact | null>( null );
+    /** The entry of the "Exclude" input of the App panel. */
+    readonly excludeEntry = signal( '' );
+    /** The "Exclude" dialog (shown when not null) and its impact. */
+    readonly excludeDialog = signal<ExcludeDialog | null>( null );
+    /** The "Add a type" dialog (shown when not null), the names it suggests (null while they are listed) and the first matches. */
+    readonly addTypeDialog = signal<AddTypeDialog | null>( null );
+    readonly typeCandidates = signal<string[] | null>( null );
+    readonly typeSuggestions = computed( () => {
+        const d = this.addTypeDialog();
+        const c = this.typeCandidates();
+        if( !d || !c ) return [];
+        const f = d.typeName.trim().toLowerCase();
+        return (f ? c.filter( t => t.toLowerCase().includes( f ) ) : c).slice( 0, 50 );
+    } );
+    readonly exclusionImpact = signal<ExclusionImpact | null>( null );
+    /** The modal of a level (shown when not null). */
+    readonly levelDialog = signal<LevelDialog | null>( null );
+    /** The "New solution" dialog (shown when not null). */
+    readonly newSolution = signal<NewSolutionDialog | null>( null );
+    /** The local CKli stacks (null while they are read), and the World of the stack of the "New solution" dialog. */
+    readonly ckliStacks = signal<CKliStacks | null>( null );
+    readonly ckliWorld = signal<CKliWorld | null>( null );
+    readonly ckliLoading = signal( false );
+    /** The name of the repository of the "New solution" dialog in a CKli stack, and the repository of the World that has it. */
+    readonly ckliName = computed( () => repositoryName( this.newSolution()?.repositoryUrl ?? '' ) );
+    readonly ckliClash = computed( () => {
+        const n = this.ckliName().toLowerCase();
+        return n ? this.ckliWorld()?.repositoryNames.find( r => r.toLowerCase() === n ) ?? null : null;
+    } );
+    /** Whether the "New solution" dialog can create its solution. */
+    readonly canCreateSolution = computed( () => {
+        const d = this.newSolution();
+        if( !d || this.busy() || !this.source.opened() || !d.domain.trim() ) return false;
+        if( d.mode === 'folder' ) return !!d.folder.trim();
+        const w = this.ckliWorld();
+        return !!w && !w.problem && !!this.ckliName() && !this.ckliClash() && d.confirmed;
+    } );
+    /** The "Add an AppContext" or "Add an App" dialog (shown when not null). */
+    readonly structureDialog = signal<StructureDialog | null>( null );
+    /** The confirmation of a removal of an AppContext or of an App (shown when not null). */
+    readonly removeStructure = signal<RemoveStructureDialog | null>( null );
+    /** The packages of the catalog that the dialog of an App offers. */
+    readonly packageIds = computed( () => this.source.packages().map( p => p.packageId ) );
 
     readonly isOpened = computed( () => !!this.state()?.folder );
     readonly documents = computed<ReadonlyArray<EditorDocument>>( () => this.state()?.documents ?? [] );
@@ -253,6 +449,177 @@ export class EditorPage {
                       .sort( ( a, b ) => a.type.name.localeCompare( b.type.name ) );
     } );
 
+    /**
+     * The set of the App of the selected property, in the central view: the App, its "Types" or its "ExcludedTypes" (the
+     * packages are edited there).
+     */
+    readonly selectedApp = computed<EditorApp | undefined>( () => {
+        const path = this.selectedPath();
+        if( !path || this.isDeploymentView() ) return undefined;
+        const p = path.toLowerCase();
+        return this.state()?.apps.find( a => {
+            const app = a.appPath.toLowerCase();
+            return p === app || p === app + ':types' || p === app + ':excludedtypes';
+        } );
+    } );
+
+    /** The selected AppContext (central view, Q5): its path and its Apps. */
+    readonly selectedAppContext = computed( () => {
+        const path = this.selectedPath();
+        if( !path || this.isDeploymentView() || !/^appcontexts:[^:]+$/i.test( path ) ) return undefined;
+        const prefix = path.toLowerCase() + ':';
+        const apps = this.state()?.apps.filter( a => a.appPath.toLowerCase().startsWith( prefix ) ) ?? [];
+        return apps.length > 0 ? { path, apps } : undefined;
+    } );
+
+    /**
+     * The packages of the selected AppContext (Q5): one row per package that one of its Apps references (a head or
+     * brought), its state in each App; the ones in every App first. Nothing is written at the AppContext level.
+     */
+    readonly appContextPackages = computed<ReadonlyArray<AppContextPackageRow>>( () => {
+        const ctx = this.selectedAppContext();
+        if( !ctx ) return [];
+        const ids = new Map<string, string>();
+        for( const a of ctx.apps ) {
+            for( const p of [...a.heads, ...a.brought.map( b => b.packageId )] ) {
+                if( !ids.has( p.toLowerCase() ) ) ids.set( p.toLowerCase(), p );
+            }
+        }
+        const has = ( list: ReadonlyArray<string>, p: string ) => list.some( x => x.toLowerCase() === p.toLowerCase() );
+        const rows = [...ids.values()].map( packageId => {
+            const cells = ctx.apps.map( app => {
+                const brought = app.brought.find( b => b.packageId.toLowerCase() === packageId.toLowerCase() );
+                const state: AppContextCellState = has( app.excludedPackages, packageId ) ? 'excluded'
+                                                    : has( app.cut, packageId ) ? 'cut'
+                                                    : has( app.heads, packageId ) ? 'head'
+                                                    : brought ? 'brought'
+                                                    : 'none';
+                return { app, state, by: brought?.broughtBy ?? [] };
+            } );
+            return { packageId, cells, inEvery: cells.every( c => c.state === 'head' || c.state === 'brought' ) };
+        } );
+        return rows.sort( ( x, y ) => (x.inEvery === y.inEvery ? 0 : x.inEvery ? -1 : 1)
+                                      || x.packageId.localeCompare( y.packageId ) );
+    } );
+
+    /** The properties of the view by their path in lower case (the paths are case insensitive); a removed one is absent. */
+    readonly #nodesByPath = computed( () => {
+        const m = new Map<string, EditorNode>();
+        for( const n of this.state()?.nodes ?? [] ) {
+            if( n.origin !== 'Removed' && n.kind !== 'Absent' ) m.set( n.path.toLowerCase(), n );
+        }
+        return m;
+    } );
+
+    /** Whether the view has a property (case insensitive). */
+    hasProperty( path: string ): boolean {
+        return this.#nodesByPath().has( path.toLowerCase() );
+    }
+
+    /** The App of a path (the App or a property in it). */
+    appOf( path: string ): EditorApp | undefined {
+        const p = path.toLowerCase();
+        let found: EditorApp | undefined;
+        for( const a of this.state()?.apps ?? [] ) {
+            const app = a.appPath.toLowerCase();
+            if( (p === app || p.startsWith( app + ':' )) && (!found || app.length > found.appPath.length) ) found = a;
+        }
+        return found;
+    }
+
+    /** The configurable singletons of the set of the selected App (M4: they come with their package, no checkbox). */
+    readonly selectedAppSingletons = computed( () => {
+        const a = this.selectedApp();
+        if( !a?.isComputed ) return [];
+        const inSet = new Set( a.configurableTypes );
+        return this.source.types().filter( t => t.kind === 'ConfigurableSingleton' && inSet.has( t.typeName ) )
+                                  .sort( ( x, y ) => x.name.localeCompare( y.name ) );
+    } );
+
+    /** The App of the modal of a level. */
+    readonly levelApp = computed( () => {
+        const d = this.levelDialog();
+        return d ? this.appOf( d.path ) : undefined;
+    } );
+
+    /**
+     * The items of the modal of a level (M2, S18): the configurable types of its kind that are in the set of the App (all
+     * of them when the set is not computed) or excluded from it, with their state. The backend computes them
+     * (IGetLevelItemsQCommand): what a level inherits is found as the run time finds it (its "Defaults" above, the central
+     * "Defaults:App"); they are read again when the modal opens and when the state changes.
+     */
+    readonly levelItems = signal<ReadonlyArray<LevelItem>>( [] );
+    #levelRequest = 0;
+
+    async #loadLevelItemsAsync( d: LevelDialog ): Promise<void> {
+        const request = ++this.#levelRequest;
+        const c = new GetLevelItemsQCommand();
+        c.path = d.path;
+        c.kind = d.kind;
+        c.ownerTypeName = d.ownerTypeName;
+        c.deployment = this.view() ?? undefined;
+        let items: EditorLevelItem[];
+        try {
+            items = await this.#cris.sendOrThrowAsync( c ) as EditorLevelItem[];
+        } catch( e ) {
+            if( request === this.#levelRequest ) this.error.set( String( e ) );
+            return;
+        }
+        // Only the answer of the last request is taken (the state may have changed meanwhile).
+        if( request !== this.#levelRequest ) return;
+        const types = new Map( this.source.types().map( t => [t.typeName, t] ) );
+        this.levelItems.set( items.flatMap( i => {
+            const type = types.get( i.typeName );
+            return type ? [{ type, state: i.state as LevelItem['state'], source: i.source as LevelItem['source'], from: i.from ?? null,
+                             inheritedOn: i.inheritedOn, excludedBy: i.excludedBy ?? null }] : [];
+        } ) );
+    }
+
+    /** What the modal of a level edits at a property, undefined when it is not a level. */
+    levelKind( n: EditorNode ): LevelKind | undefined {
+        switch( n.role ) {
+            case 'Party':
+            case 'Remote':
+            case 'PartyDefaults': return 'Features';
+            case 'Client': return 'ClientFeatures';
+            case 'PartyFeature': return n.kind === 'Absent' ? undefined : 'Options';
+            case 'ClientFeature': return n.kind === 'Absent' ? undefined : 'ClientOptions';
+        }
+        return undefined;
+    }
+
+    /** Opens the modal of a level. */
+    openLevel( n: EditorNode ): void {
+        const kind = this.levelKind( n );
+        if( !kind ) return;
+        const ownerTypeName = kind === 'Options' || kind === 'ClientOptions' ? this.typeOf( n )?.typeName : undefined;
+        this.levelDialog.set( { path: n.path, kind, ownerTypeName } );
+    }
+
+    /**
+     * Turns an item of the modal of a level on or off (M3): the level writes what differs from what it inherits (true or
+     * false), and loses what it would write otherwise (its declaration or its section).
+     */
+    toggleItemAsync( item: LevelItem, on: boolean ): Promise<void> {
+        const d = this.levelDialog();
+        if( !d || item.state === 'Excluded' ) return Promise.resolve();
+        const path = `${d.path}:${item.type.name}`;
+        const own = this.#nodesByPath().get( path.toLowerCase() );
+        if( on === item.inheritedOn ) return own ? this.removeAsync( own.path ) : Promise.resolve();
+        const c = new SetValueCommand();
+        c.path = own?.path ?? path;
+        c.json = on ? 'true' : 'false';
+        c.createPath = true;
+        return this.runAsync( c );
+    }
+
+    /** The candidates of the "Add a package" dialog that match its filter (a package or one of its configurable types). */
+    readonly filteredCandidates = computed( () => {
+        const f = this.candidateFilter().trim().toLowerCase();
+        const all = this.candidates();
+        return f ? all.filter( c => c.packageId.toLowerCase().includes( f ) || c.configurableTypes.some( t => t.toLowerCase().includes( f ) ) ) : all;
+    } );
+
     constructor() {
         // The state of the backend (a document may be opened).
         void this.runAsync( new GetEditorStateQCommand() );
@@ -269,6 +636,16 @@ export class EditorPage {
         effect( () => {
             const n = this.selected();
             untracked( () => this.valueText.set( n?.value ?? '' ) );
+        } );
+        // The items of the modal of a level follow the state (S18).
+        effect( () => {
+            const d = this.levelDialog();
+            this.state();
+            if( !d ) {
+                untracked( () => this.levelItems.set( [] ) );
+                return;
+            }
+            untracked( () => void this.#loadLevelItemsAsync( d ) );
         } );
         // While the builders check the saved configuration, the state is polled.
         effect( () => {
@@ -491,7 +868,18 @@ export class EditorPage {
     /** Opens the "Make it a secret" dialog: the name is the last two names of the path ("Google:ClientSecret"). */
     startSecret( n: EditorNode ): void {
         const name = n.path.split( ':' ).slice( -2 ).map( s => s.replace( /[^A-Za-z0-9_-]/g, '_' ) ).join( ':' );
-        this.secretDialog.set( { path: n.path, name, optional: false, askOverwrite: false } );
+        this.secretDialog.set( { path: n.path, name, optional: false, devDefault: false, askOverwrite: false } );
+    }
+
+    /** Changes the "Make it a secret" dialog. */
+    updateSecret( change: Partial<SecretDialog> ): void {
+        const d = this.secretDialog();
+        if( d ) this.secretDialog.set( { ...d, ...change } );
+    }
+
+    /** The "MakeSecret" fix: the dialog with the proposed name, the value kept as the development default. */
+    startSecretFix( p: EditorProblem ): void {
+        this.secretDialog.set( { path: p.path, name: p.fixArgument ?? '', optional: false, devDefault: true, askOverwrite: false } );
     }
 
     async makeSecretAsync( overwrite: boolean ): Promise<void> {
@@ -502,6 +890,7 @@ export class EditorPage {
         c.name = d.name.trim();
         c.isOptional = d.optional;
         c.overwrite = overwrite;
+        c.keepAsDevDefault = d.devDefault && !this.isDeploymentView();
         await this.runAsync( c );
         const e = this.error();
         if( !e ) {
@@ -616,6 +1005,403 @@ export class EditorPage {
         const c = new RemovePropertyCommand();
         c.path = path;
         return this.runAsync( c );
+    }
+
+    /** Whether a package is a head of an App (a PackageReference of its App project). */
+    isHead( a: EditorApp, packageId: string ): boolean {
+        return a.heads.some( h => h.toLowerCase() === packageId.toLowerCase() );
+    }
+
+    /** What brings a package of an App (empty for a head that no other head brings). */
+    broughtBy( a: EditorApp, packageId: string ): string[] {
+        return a.brought.find( b => b.packageId.toLowerCase() === packageId.toLowerCase() )?.broughtBy ?? [];
+    }
+
+    /** The packages that the heads of an App bring, without the heads (grayed in the panel). */
+    broughtOnly( a: EditorApp ): EditorBroughtPackage[] {
+        return a.brought.filter( b => !this.isHead( a, b.packageId ) );
+    }
+
+    /** Whether the heads that bring a package are all package heads: "Remove what brings it" (a local project is not removed). */
+    canRemoveBringers( a: EditorApp, b: EditorBroughtPackage ): boolean {
+        return b.broughtBy.length > 0 && b.broughtBy.every( h => this.isHead( a, h ) );
+    }
+
+    /** The entries of the "ExcludedTypes" of an App: its packages ("*, Assembly") and its single types. */
+    excludedEntries( a: EditorApp ): string[] {
+        return [...a.excludedPackages.map( p => `*, ${p}` ), ...a.excludedTypes];
+    }
+
+    /** Opens the "Add a package" dialog of an App: its ranked candidates. */
+    async startAddPackageAsync( a: EditorApp, preselected?: string ): Promise<boolean> {
+        const c = new GetAppPackageCandidatesQCommand();
+        c.appPath = a.appPath;
+        const candidates = await this.#sendAsync<AppPackageCandidate[]>( c );
+        if( !candidates ) return false;
+        this.candidates.set( candidates );
+        this.candidateFilter.set( preselected ?? '' );
+        this.selectedCandidate.set( null );
+        this.impact.set( null );
+        this.addDialog.set( { appPath: a.appPath, appName: a.appName } );
+        // "Add to $X..." of the packages of an AppContext (Q5): the package is selected, its impact computed.
+        const p = preselected?.toLowerCase();
+        const candidate = p ? candidates.find( x => x.packageId.toLowerCase() === p ) : undefined;
+        if( candidate ) await this.selectCandidateAsync( candidate );
+        return !!candidate;
+    }
+
+    /** Selects a candidate: its impact is computed (a set of the App with it). */
+    async selectCandidateAsync( candidate: AppPackageCandidate ): Promise<void> {
+        const d = this.addDialog();
+        if( !d ) return;
+        this.selectedCandidate.set( candidate );
+        this.impact.set( null );
+        this.impactLoading.set( true );
+        const c = new GetAppPackageImpactQCommand();
+        c.appPath = d.appPath;
+        c.packageId = candidate.packageId;
+        try {
+            const impact = await this.#cris.sendOrThrowAsync( c ) as AppPackageImpact;
+            // Another candidate may have been selected meanwhile.
+            if( this.selectedCandidate() === candidate ) this.impact.set( impact );
+        } catch( e ) {
+            this.error.set( String( e ) );
+        } finally {
+            if( this.selectedCandidate() === candidate ) this.impactLoading.set( false );
+        }
+    }
+
+    /** Adds the selected candidate of the dialog. */
+    async addSelectedPackageAsync(): Promise<void> {
+        const d = this.addDialog();
+        const candidate = this.selectedCandidate();
+        if( !d || !candidate ) return;
+        await this.addPackageAsync( d.appPath, candidate.packageId );
+        if( !this.error() ) this.addDialog.set( null );
+    }
+
+    /**
+     * Adds a package (or the package of a Model assembly) to an App: its PackageReference, unless the App references it
+     * already; the heads that it brings are optimized out.
+     */
+    addPackageAsync( appPath: string, packageId: string ): Promise<void> {
+        const c = new AddAppPackageCommand();
+        c.appPath = appPath;
+        c.packageId = packageId;
+        return this.runAsync( c );
+    }
+
+    /** Opens the "Remove a head" dialog of an App (or "Remove what brings it", bringers): what leaves its set is computed. */
+    async startRemovePackageAsync( a: EditorApp, packageId: string, bringers = false ): Promise<void> {
+        const d = { appPath: a.appPath, appName: a.appName, packageId, bringers, headCount: a.heads.length };
+        this.removeImpact.set( null );
+        this.removeDialog.set( d );
+        const c = new GetAppPackageImpactQCommand();
+        c.appPath = a.appPath;
+        c.packageId = packageId;
+        c.removal = true;
+        c.bringers = bringers;
+        try {
+            const impact = await this.#cris.sendOrThrowAsync( c ) as AppPackageImpact;
+            if( this.removeDialog() === d ) this.removeImpact.set( impact );
+        } catch( e ) {
+            this.error.set( String( e ) );
+        }
+    }
+
+    /** Removes the head of the "Remove a head" dialog. */
+    async removeSelectedPackageAsync(): Promise<void> {
+        const d = this.removeDialog();
+        if( !d ) return;
+        await this.removePackageAsync( d.appPath, d.packageId, d.bringers );
+        if( !this.error() ) this.removeDialog.set( null );
+    }
+
+    /** Removes a head of an App (or the heads that bring a package, bringers): the PackageReference of its App project. */
+    removePackageAsync( appPath: string, packageId: string, bringers = false ): Promise<void> {
+        const c = new RemoveAppPackageCommand();
+        c.appPath = appPath;
+        c.packageId = packageId;
+        c.bringers = bringers;
+        return this.runAsync( c );
+    }
+
+    /** Synchronizes the engines of the Builder of an AppContext with the packages of its Apps (the fix "SyncEngines"). */
+    syncEnginesAsync( appContext: string ): Promise<void> {
+        const c = new SyncBuilderEnginesCommand();
+        c.appContext = appContext;
+        return this.runAsync( c );
+    }
+
+    /** Removes an entry of the "Types" of an App. */
+    removeTypeAsync( appPath: string, entry: string ): Promise<void> {
+        const c = new RemoveAppTypeCommand();
+        c.appPath = appPath;
+        c.entry = entry;
+        return this.runAsync( c );
+    }
+
+    /** Opens the "Add a type" dialog of an App: the public types of the assemblies of its packages are listed. */
+    async startAddTypeAsync( a: EditorApp ): Promise<void> {
+        const d = { appPath: a.appPath, appName: a.appName, typeName: '' };
+        this.typeCandidates.set( null );
+        this.addTypeDialog.set( d );
+        const c = new GetAppTypeCandidatesQCommand();
+        c.appPath = a.appPath;
+        try {
+            const names = await this.#cris.sendOrThrowAsync( c ) as string[];
+            if( this.addTypeDialog()?.appPath === d.appPath ) this.typeCandidates.set( names );
+        } catch( e ) {
+            // The name can still be typed.
+            this.typeCandidates.set( [] );
+            this.error.set( String( e ) );
+        }
+    }
+
+    updateAddType( typeName: string ): void {
+        const d = this.addTypeDialog();
+        if( d ) this.addTypeDialog.set( { ...d, typeName } );
+    }
+
+    /** Adds the type of the "Add a type" dialog to the "Types" of its App. */
+    async addTypeAsync(): Promise<void> {
+        const d = this.addTypeDialog();
+        if( !d || !d.typeName.trim() ) return;
+        const c = new AddAppTypeCommand();
+        c.appPath = d.appPath;
+        c.typeName = d.typeName.trim();
+        await this.runAsync( c );
+        if( !this.error() ) this.addTypeDialog.set( null );
+    }
+
+    /** Opens the "Exclude" dialog of an App: what the exclusion takes out of its set is computed first. */
+    async startExcludeAsync( a: EditorApp, entry: string ): Promise<void> {
+        const d = { appPath: a.appPath, appName: a.appName, entry };
+        this.exclusionImpact.set( null );
+        this.excludeDialog.set( d );
+        const c = new GetExclusionImpactQCommand();
+        c.appPath = a.appPath;
+        c.entry = entry;
+        try {
+            const impact = await this.#cris.sendOrThrowAsync( c ) as ExclusionImpact;
+            if( this.excludeDialog() === d ) this.exclusionImpact.set( impact );
+        } catch( e ) {
+            this.error.set( String( e ) );
+            this.excludeDialog.set( null );
+        }
+    }
+
+    /** Excludes the entry of the "Exclude" dialog, alone or with what requires it (one edit). */
+    async confirmExcludeAsync( withRequirers: boolean ): Promise<void> {
+        const d = this.excludeDialog();
+        const i = this.exclusionImpact();
+        if( !d || !i ) return;
+        const c = new ExcludeAppPackageCommand();
+        c.appPath = d.appPath;
+        c.entry = d.entry;
+        if( withRequirers ) c.requirers.push( ...i.requirers );
+        await this.runAsync( c );
+        if( !this.error() ) {
+            this.excludeDialog.set( null );
+            if( d.entry === this.excludeEntry().trim() ) this.excludeEntry.set( '' );
+        }
+    }
+
+    /** Excludes a package ("*, Assembly") or a single type from an App. */
+    async excludeAsync( appPath: string, entry: string ): Promise<void> {
+        const c = new ExcludeAppPackageCommand();
+        c.appPath = appPath;
+        c.entry = entry;
+        await this.runAsync( c );
+        if( !this.error() && entry === this.excludeEntry().trim() ) this.excludeEntry.set( '' );
+    }
+
+    /**
+     * "Include again" an entry of the "ExcludedTypes" of an App (S19): a single type at once; a package ("*, Assembly")
+     * through the "Add a package" dialog, the package selected and its impact shown first (what comes back, the opt-out
+     * types that come on), its "Add" includes it again. A package that is not a candidate (no Model assembly, out of the
+     * catalog) is included again at once.
+     */
+    async startIncludeAgainAsync( a: EditorApp, entry: string, packageId: string | null | undefined ): Promise<void> {
+        if( packageId && entry.trim().startsWith( '*' ) ) {
+            if( await this.startAddPackageAsync( a, packageId ) ) return;
+            this.addDialog.set( null );
+        }
+        await this.includeAgainAsync( a.appPath, entry );
+    }
+
+    /** The package identifier of an entry of the "ExcludedTypes" of an App, undefined for a single type or an unknown assembly. */
+    excludedPackageId( a: EditorApp, entry: string ): string | undefined {
+        const i = a.excludedPackages.findIndex( p => `*, ${p}` === entry );
+        return i >= 0 ? a.excludedPackageIds[i] ?? undefined : undefined;
+    }
+
+    /** Includes again an entry of the "ExcludedTypes" of an App at once (the fix of an exclusion that matches nothing). */
+    includeAgainAsync( appPath: string, entry: string ): Promise<void> {
+        const c = new IncludeAgainCommand();
+        c.appPath = appPath;
+        c.entry = entry;
+        return this.runAsync( c );
+    }
+
+    /**
+     * Opens the "New solution" dialog: in a CKli stack when CKli is available (the stack of the folder input, otherwise the
+     * first one), otherwise in an independent folder (the folder input).
+     */
+    async startNewSolution(): Promise<void> {
+        const folder = this.folder().trim();
+        this.newSolution.set( { mode: 'folder', folder, domain: '', globalDomainPrefix: '', stackPath: null, worldFolder: '', repositoryUrl: '', confirmed: false } );
+        this.ckliStacks.set( null );
+        this.ckliWorld.set( null );
+        this.ckliLoading.set( true );
+        try {
+            const stacks = await this.#cris.sendOrThrowAsync( new GetCKliStacksQCommand() ) as CKliStacks;
+            this.ckliStacks.set( stacks );
+            if( stacks.problem || stacks.stacks.length === 0 ) return;
+            const f = folder.replace( /\\/g, '/' ).toLowerCase();
+            const stack = stacks.stacks.find( s => f.startsWith( s.path.replace( /\\/g, '/' ).toLowerCase() + '/' ) ) ?? stacks.stacks[0];
+            this.updateNewSolution( { mode: 'ckli' } );
+            await this.selectStackAsync( stack.path );
+        } catch( e ) {
+            this.ckliStacks.set( null );
+        } finally {
+            this.ckliLoading.set( false );
+        }
+    }
+
+    /** Updates the "New solution" dialog. */
+    updateNewSolution( patch: Partial<NewSolutionDialog> ): void {
+        const d = this.newSolution();
+        if( d ) this.newSolution.set( { ...d, ...patch } );
+    }
+
+    /** Selects the stack of the "New solution" dialog: its World is read (its folders, the names of its repositories). */
+    async selectStackAsync( stackPath: string ): Promise<void> {
+        this.updateNewSolution( { stackPath, confirmed: false } );
+        this.ckliWorld.set( null );
+        this.ckliLoading.set( true );
+        try {
+            const c = new GetCKliWorldQCommand();
+            c.stackPath = stackPath;
+            const w = await this.#cris.sendOrThrowAsync( c ) as CKliWorld;
+            if( this.newSolution()?.stackPath !== stackPath ) return;
+            this.ckliWorld.set( w );
+            const d = this.newSolution();
+            // The URL starts with the owner of the Stack repository: the name follows.
+            if( d && w.repositoryUrlPrefix && !repositoryName( d.repositoryUrl ) ) this.updateNewSolution( { repositoryUrl: w.repositoryUrlPrefix } );
+        } finally {
+            this.ckliLoading.set( false );
+        }
+    }
+
+    /** Creates the solution of the dialog with the opened catalog, and opens it. */
+    async createSolutionAsync(): Promise<void> {
+        const d = this.newSolution();
+        const o = this.source.opened();
+        if( !d || !o || !this.canCreateSolution() ) return;
+        let c: CreateSolutionCommand | CreateCKliSolutionCommand;
+        if( d.mode === 'ckli' ) {
+            const k = new CreateCKliSolutionCommand();
+            k.stackPath = d.stackPath!;
+            k.worldFolder = d.worldFolder.trim();
+            k.repositoryUrl = d.repositoryUrl.trim();
+            c = k;
+        } else {
+            const f = new CreateSolutionCommand();
+            f.folder = d.folder.trim();
+            c = f;
+        }
+        c.domain = d.domain.trim();
+        c.globalDomainPrefix = d.globalDomainPrefix.trim() || undefined;
+        c.world = o.world;
+        c.version = o.version;
+        this.view.set( null );
+        this.selectedPath.set( undefined );
+        this.collapsed.set( new Set() );
+        await this.runAsync( c );
+        const folder = this.state()?.folder;
+        if( !this.error() && folder ) {
+            this.newSolution.set( null );
+            this.folder.set( folder );
+            try { localStorage.setItem( lastFolderKey, folder ); } catch { }
+        }
+    }
+
+    /** Opens the "Add an AppContext" dialog (its first App is "$Name"). */
+    startAddAppContext(): void {
+        this.structureDialog.set( { kind: 'AppContext', name: '', packages: this.packageIds().includes( defaultAppPackage ) ? [defaultAppPackage] : [] } );
+    }
+
+    /** Opens the "Add an App" dialog of an AppContext. */
+    startAddApp( appContext: string ): void {
+        this.structureDialog.set( { kind: 'App', appContext, name: '', packages: this.packageIds().includes( defaultAppPackage ) ? [defaultAppPackage] : [] } );
+    }
+
+    /** Updates the dialog of an AppContext or of an App. */
+    updateStructure( change: Partial<StructureDialog> ): void {
+        const d = this.structureDialog();
+        if( d ) this.structureDialog.set( { ...d, ...change } );
+    }
+
+    /** Adds the AppContext or the App of the dialog: its projects are written at once, then its Builder checks the configuration. */
+    async addStructureAsync(): Promise<void> {
+        const d = this.structureDialog();
+        if( !d ) return;
+        if( d.kind === 'AppContext' ) {
+            const c = new AddAppContextCommand();
+            c.name = d.name.trim();
+            c.packages.push( ...d.packages );
+            await this.runAsync( c );
+        } else {
+            const c = new AddAppCommand();
+            c.appContext = d.appContext!;
+            c.party = d.name.trim();
+            c.packages.push( ...d.packages );
+            await this.runAsync( c );
+        }
+        if( !this.error() ) this.structureDialog.set( null );
+    }
+
+    /** The App of a property of the tree when it is the App itself (its contextual menu removes it). */
+    appNodeApp( n: EditorNode ): EditorApp | undefined {
+        return n.role === 'App' ? this.state()?.apps.find( a => a.appPath === n.path ) : undefined;
+    }
+
+    /** Removes the AppContext or the App of the confirmation: their projects are deleted (git is the undo). */
+    async removeStructureAsync(): Promise<void> {
+        const d = this.removeStructure();
+        if( !d ) return;
+        if( d.kind === 'AppContext' ) {
+            const c = new RemoveAppContextCommand();
+            c.name = d.name;
+            await this.runAsync( c );
+        } else {
+            const c = new RemoveAppCommand();
+            c.appName = d.name;
+            await this.runAsync( c );
+        }
+        if( !this.error() ) this.removeStructure.set( null );
+    }
+
+    /** Whether a problem has a fix of the set of an App. */
+    isAppFix( p: EditorProblem ): boolean {
+        return !!p.fix && !!p.fixArgument && appFixes.includes( p.fix );
+    }
+
+    /** Applies the fix of a problem of the set of an App: the path of the problem designates the App. */
+    applyFixAsync( p: EditorProblem ): Promise<void> {
+        const arg = p.fixArgument!;
+        switch( p.fix ) {
+            case 'AddPackage': return this.addPackageAsync( p.path, arg );
+            case 'MakeReference': return this.addPackageAsync( p.path, arg );
+            case 'OptimizeOut': return this.removePackageAsync( p.path, arg );
+            case 'RemoveReference': return this.removePackageAsync( p.path, arg );
+            case 'RemoveTypesEntry': return this.removeTypeAsync( p.path, arg );
+            case 'RemoveExclusion': return this.includeAgainAsync( p.path, arg );
+            case 'Exclude': return this.excludeAsync( p.path, arg );
+            case 'SyncEngines': return this.syncEnginesAsync( arg );
+        }
+        return Promise.resolve();
     }
 
     /**

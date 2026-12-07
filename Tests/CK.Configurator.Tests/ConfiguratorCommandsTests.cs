@@ -20,7 +20,7 @@ public class ConfiguratorCommandsTests
 {
     // A local Stack whose explo/uc CI profile has the packages of FixturePackages (at the versions that this project
     // references); the local feed of the Stack (when it exists) has the ones that are not published yet.
-    static string CreateStack()
+    internal static string CreateStack()
     {
         var stack = Path.Combine( TestHelper.TestProjectFolder, "bin", "Stack" );
         var published = Path.Combine( stack, "Published" );

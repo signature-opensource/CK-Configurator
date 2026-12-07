@@ -1,0 +1,981 @@
+using CK.Configurator.Catalog;
+using CK.Core;
+using CK.Setup;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Xml.Linq;
+
+namespace CK.Configurator;
+
+/// <summary>
+/// The set of an App in the editor: what its central configuration and its App project say, and the set that the worker
+/// of the catalog computes from them (<see cref="AppSetRequest"/>).
+/// <para>
+/// The packages of an App are the references of its App project: its heads (its <c>PackageReference</c>s and the local
+/// projects of its <c>ProjectReference</c>s) and what they bring. Its references are the catalog packages of the
+/// <c>PackageReference</c>s of its App project and of its local projects (followed), and their dependencies that are
+/// catalog packages: what NuGet restores in its bin, that the engine sees. Its local code (the App project and its local
+/// projects) is not in the catalog: it is opaque, what it brings is known by the build only.
+/// </para>
+/// </summary>
+public sealed class EditorAppSet
+{
+    internal EditorAppSet( string appPath,
+                           string appName,
+                           string? projectFile,
+                           IReadOnlyList<string> localProjects,
+                           IReadOnlyList<string> heads,
+                           IReadOnlyList<string> localHeads,
+                           IReadOnlyList<string> references,
+                           IReadOnlyDictionary<string, IReadOnlyList<string>> broughtBy,
+                           IReadOnlyList<string> writtenPackages,
+                           IReadOnlyList<string> excludedPackages,
+                           IReadOnlyList<string> excludedTypes,
+                           IReadOnlyList<string>? writtenTypes = null,
+                           IReadOnlyList<string>? deploymentPackages = null )
+    {
+        AppPath = appPath;
+        AppName = appName;
+        ProjectFile = projectFile;
+        LocalProjects = localProjects;
+        Heads = heads;
+        LocalHeads = localHeads;
+        References = references;
+        BroughtBy = broughtBy;
+        WrittenPackages = writtenPackages;
+        ExcludedPackages = excludedPackages;
+        ExcludedTypes = excludedTypes;
+        WrittenTypes = writtenTypes ?? [];
+        DeploymentPackages = deploymentPackages ?? [];
+        Key =string.Join( '|', [appPath, projectFile,
+                                 string.Join( ',', references ),
+                                 string.Join( ',', excludedPackages ), string.Join( ',', excludedTypes )] );
+    }
+
+    /// <summary>
+    /// Gets the path of the App in the central configuration ("AppContexts:Front:App").
+    /// </summary>
+    public string AppPath { get; }
+
+    /// <summary>
+    /// Gets the name of the App ("$Front").
+    /// </summary>
+    public string AppName { get; }
+
+    /// <summary>
+    /// Gets the project file of the App project, null when it is not found.
+    /// </summary>
+    public string? ProjectFile { get; }
+
+    /// <summary>
+    /// Gets the assembly names of the local code: the App project and the local projects that it references.
+    /// </summary>
+    public IReadOnlyList<string> LocalProjects { get; }
+
+    /// <summary>
+    /// Gets the heads of the App: the <c>PackageReference</c>s of its App project (as written).
+    /// </summary>
+    public IReadOnlyList<string> Heads { get; }
+
+    /// <summary>
+    /// Gets the local heads of the App: the assembly names of the local projects that its App project references.
+    /// </summary>
+    public IReadOnlyList<string> LocalHeads { get; }
+
+    /// <summary>
+    /// Gets the packages that a deployment adds to the App (<c>"Deployment": { "Apps": { "$Name": { "Packages": [...] } } }</c>
+    /// of its merged configuration, its bases included): empty in the central view. The deployment build adds them to the
+    /// App (a wrapper of its App project): they are in its set.
+    /// </summary>
+    public IReadOnlyList<string> DeploymentPackages { get; }
+
+    /// <summary>
+    /// Gets the catalog packages that the App references (its project, its local projects and, in a deployment view, the
+    /// <see cref="DeploymentPackages"/>) and their dependencies that are catalog packages.
+    /// </summary>
+    public IReadOnlyList<string> References { get; }
+
+    /// <summary>
+    /// Gets the catalog packages that a head brings (a package of the closure of another head, or of the references of
+    /// a local head), with the heads that bring them. A head in it is redundant: it can be optimized out.
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> BroughtBy { get; }
+
+    /// <summary>
+    /// Gets the heads that another head brings: their <c>PackageReference</c> can be optimized out (the set is the same).
+    /// </summary>
+    public IEnumerable<string> RedundantHeads => Heads.Where( BroughtBy.ContainsKey );
+
+    /// <summary>
+    /// Finds the head that an excluded package (<c>"*, Assembly"</c>) is when nothing else brings it: excluding it is
+    /// removing its reference while the reference stays (the engine warns too: an excluded root).
+    /// </summary>
+    /// <param name="assembly">The assembly name of the excluded package.</param>
+    /// <param name="packageOfAssembly">The catalog package of an assembly.</param>
+    /// <returns>The head (a package identifier or the assembly name of a local project), null when it is not one.</returns>
+    internal string? FindRootHead( string assembly, IReadOnlyDictionary<string, string> packageOfAssembly )
+    {
+        var local = LocalHeads.FirstOrDefault( h => h.Equals( assembly, StringComparison.OrdinalIgnoreCase ) );
+        if( local != null ) return local;
+        var package = packageOfAssembly.GetValueOrDefault( assembly ) ?? assembly;
+        var head = Heads.FirstOrDefault( h => h.Equals( package, StringComparison.OrdinalIgnoreCase ) );
+        return head == null || BroughtBy.ContainsKey( head ) ? null : head;
+    }
+
+    /// <summary>
+    /// Gets the packages written in the <c>"Types"</c> (the assembly names of the <c>"*, Assembly"</c>): an error, the
+    /// packages of an App are the references of its App project.
+    /// </summary>
+    public IReadOnlyList<string> WrittenPackages { get; }
+
+    /// <summary>
+    /// Gets the single types written in the <c>"Types"</c> (their assembly qualified names).
+    /// </summary>
+    public IReadOnlyList<string> WrittenTypes { get; }
+
+    /// <summary>
+    /// Gets the excluded packages.
+    /// </summary>
+    public IReadOnlyList<string> ExcludedPackages { get; }
+
+    /// <summary>
+    /// Gets the package identifiers of the <see cref="ExcludedPackages"/> (their assembly names), in the same order: null
+    /// for an assembly that no package of the catalog has (empty while the catalog is not opened).
+    /// </summary>
+    public IReadOnlyList<string?> ExcludedPackageIds { get; private set; } = [];
+
+    /// <summary>
+    /// Gets the excluded single types (their names as written).
+    /// </summary>
+    public IReadOnlyList<string> ExcludedTypes { get; }
+
+    /// <summary>
+    /// Gets the set computed by the worker, null when it is not computed (no catalog, or the worker failed).
+    /// </summary>
+    public AppSetResult? Result { get; internal set; }
+
+    /// <summary>
+    /// Gets why the set is not computed, null when it is (or when there is no catalog).
+    /// </summary>
+    public string? Error { get; internal set; }
+
+    /// <summary>
+    /// Gets the full names of the configurable types of the set (empty when it is not computed).
+    /// </summary>
+    public IReadOnlyList<string> ConfigurableTypes { get; private set; } = [];
+
+    /// <summary>
+    /// Gets the configurable types that the exclusions take out of the set (empty when it is not computed).
+    /// </summary>
+    public IReadOnlyList<EditorExcludedType> ExcludedConfigurableTypes { get; private set; } = [];
+
+    /// <summary>
+    /// Gets the Model assemblies of the set with why they are in it: their package and the heads that bring it (empty
+    /// when it is not computed).
+    /// </summary>
+    public IReadOnlyList<EditorKeptAssembly> KeptAssemblies { get; private set; } = [];
+
+    internal string Key { get; }
+
+    // The configurable types of the catalog in the set, and the excluded ones: by a single type entry (the worker tells
+    // the types that it excludes, Liskov), by an excluded package, or cut by an exclusion (no entry of their own).
+    internal void ComputeTypes( Catalog.Catalog catalog )
+    {
+        var packageOfAssembly = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
+        foreach( var p in catalog.Packages )
+        {
+            foreach( var a in p.Assemblies ) packageOfAssembly.TryAdd( a.Name, p.PackageId );
+        }
+        ExcludedPackageIds = ExcludedPackages.Select( e => packageOfAssembly.GetValueOrDefault( e ) ).ToList();
+        if( Result == null ) return;
+        var kept = new HashSet<string>( Result.Kept, StringComparer.OrdinalIgnoreCase );
+        var cut = new HashSet<string>( Result.Cut, StringComparer.OrdinalIgnoreCase );
+        var excludedPackages = new HashSet<string>( ExcludedPackages, StringComparer.OrdinalIgnoreCase );
+        var excludedTypes = new Dictionary<string, string>( StringComparer.Ordinal );
+        foreach( var e in Result.ExcludedModelTypes ) excludedTypes.TryAdd( e.Type, e.ExcludedBy );
+        var inSet = new List<string>();
+        var excluded = new List<EditorExcludedType>();
+        foreach( var a in catalog.Packages.SelectMany( p => p.Assemblies ) )
+        {
+            foreach( var t in a.Types )
+            {
+                if( t.Configurable == null ) continue;
+                if( excludedTypes.TryGetValue( t.FullName, out var entry ) ) excluded.Add( new EditorExcludedType( t.FullName, entry ) );
+                else if( kept.Contains( a.Name ) ) inSet.Add( t.FullName );
+                else if( excludedPackages.Contains( a.Name ) ) excluded.Add( new EditorExcludedType( t.FullName, $"*, {a.Name}" ) );
+                else if( cut.Contains( a.Name ) ) excluded.Add( new EditorExcludedType( t.FullName, null ) );
+            }
+        }
+        ConfigurableTypes = inSet;
+        ExcludedConfigurableTypes = excluded;
+        // Why an assembly is in the set: the local code, a head (its package), or what brings its package.
+        KeptAssemblies = Result.Kept.Select( k =>
+        {
+            if( LocalProjects.Contains( k, StringComparer.OrdinalIgnoreCase ) ) return new EditorKeptAssembly( k, null, false, [] );
+            var package = packageOfAssembly.GetValueOrDefault( k ) ?? k;
+            return new EditorKeptAssembly( k,
+                                           package,
+                                           Heads.Contains( package, StringComparer.OrdinalIgnoreCase ),
+                                           BroughtBy.GetValueOrDefault( package ) ?? [] );
+        } ).ToList();
+    }
+}
+
+/// <summary>
+/// A Model assembly of the set of an App, with why it is in it.
+/// </summary>
+/// <param name="Assembly">The assembly name.</param>
+/// <param name="PackageId">Its package, null when it is the local code of the App.</param>
+/// <param name="IsHead">Whether its package is a head of the App (a <c>PackageReference</c> of its App project).</param>
+/// <param name="BroughtBy">The heads that bring its package (package identifiers, or the assembly names of local projects).</param>
+public sealed record EditorKeptAssembly( string Assembly, string? PackageId, bool IsHead, IReadOnlyList<string> BroughtBy );
+
+/// <summary>
+/// A configurable type that the exclusions of an App take out of its set.
+/// </summary>
+/// <param name="TypeName">The full name of the type.</param>
+/// <param name="Entry">
+/// The entry of the <c>"ExcludedTypes"</c> that excludes it (the type or its package), null when its package is cut by the
+/// exclusion of another one.
+/// </param>
+public sealed record EditorExcludedType( string TypeName, string? Entry );
+
+/// <summary>
+/// The sets of the Apps of the opened solution: read from the central configuration and the App projects, computed by
+/// the worker of the catalog and cached by what they depend on.
+/// </summary>
+sealed class EditorAppSets
+{
+    const StringComparison _comparison = StringComparison.OrdinalIgnoreCase;
+
+    readonly Dictionary<string, (AppSetResult? Result, string? Error)> _cache = new( StringComparer.Ordinal );
+    IReadOnlyList<EditorAppSet> _current = [];
+    IReadOnlyDictionary<string, IReadOnlyList<EditorAppSet>> _deployments = new Dictionary<string, IReadOnlyList<EditorAppSet>>();
+
+    /// <summary>
+    /// Gets the sets of the Apps of the last update (the central view).
+    /// </summary>
+    public IReadOnlyList<EditorAppSet> Current => _current;
+
+    /// <summary>
+    /// Gets the sets of the Apps of a view: the central ones (null), or the ones of a deployment (with the packages that
+    /// it adds). Empty for a deployment whose merged configuration is invalid (its checker says why).
+    /// </summary>
+    /// <param name="deployment">The name of the deployment, null for the central view.</param>
+    /// <returns>The sets.</returns>
+    public IReadOnlyList<EditorAppSet> For( string? deployment )
+        => deployment == null ? _current : _deployments.GetValueOrDefault( deployment ) ?? [];
+
+    /// <summary>
+    /// Clears the sets (the solution is closed).
+    /// </summary>
+    public void Clear()
+    {
+        _cache.Clear();
+        _current = [];
+        _deployments = new Dictionary<string, IReadOnlyList<EditorAppSet>>();
+    }
+
+    /// <summary>
+    /// Reads the Apps of the central configuration and computes their sets (the ones that are not cached).
+    /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
+    /// <param name="centralFile">The file of the central configuration.</param>
+    /// <param name="centralText">The text of the central configuration.</param>
+    /// <param name="opened">The opened catalog of the solution, null when it is not opened.</param>
+    /// <param name="readText">Reads a file (a project), null when it doesn't exist.</param>
+    /// <param name="deployments">
+    /// The deployments: their name and their layers (the texts of their bases, the farthest first, then their own).
+    /// </param>
+    /// <returns>The awaitable.</returns>
+    public async Task UpdateAsync( IActivityMonitor monitor,
+                                   string centralFile,
+                                   string centralText,
+                                   ConfiguratorCatalogService.OpenedCatalog? opened,
+                                   Func<string, string?> readText,
+                                   IReadOnlyList<(string Name, IReadOnlyList<string> Layers)> deployments )
+    {
+        _current = [];
+        _deployments = new Dictionary<string, IReadOnlyList<EditorAppSet>>();
+        if( opened == null ) return;
+        // The central configuration may be invalid while it is edited: the checker reports it.
+        var silent = new ActivityMonitor( ActivityMonitorOptions.SkipAutoConfiguration );
+        var central = CentralConfiguration.Parse( silent, centralFile, centralText );
+        if( central == null ) return;
+        var catalogPackages = CatalogDependencies( catalog: opened.Catalog );
+        _current = await ComputeSetsAsync( monitor, opened, central, _ => [], catalogPackages, readText ).ConfigureAwait( false );
+        // The sets of a deployment: its merged configuration (its "Types" and "ExcludedTypes" too) and the packages that
+        // it adds (a set that doesn't change is cached).
+        var result = new Dictionary<string, IReadOnlyList<EditorAppSet>>( StringComparer.OrdinalIgnoreCase );
+        foreach( var (name, layers) in deployments )
+        {
+            var merged = ReadDeployment( silent, centralFile, centralText, layers );
+            if( merged == null ) continue;
+            var (configuration, settings) = merged.Value;
+            result[name] = await ComputeSetsAsync( monitor, opened, configuration, settings.GetPackages, catalogPackages, readText ).ConfigureAwait( false );
+        }
+        _deployments = result;
+    }
+
+    // The merged configuration of a deployment and its settings, null when it is invalid (while it is edited: its
+    // checker reports it). The configuration is the solution's file: its paths are the ones of the solution.
+    internal static (CentralConfiguration Configuration, CentralDeploymentSettings Settings)? ReadDeployment( IActivityMonitor monitor,
+                                                                                                         string centralFile,
+                                                                                                         string centralText,
+                                                                                                         IReadOnlyList<string> layers )
+    {
+        try
+        {
+            var options = new System.Text.Json.Nodes.JsonNodeOptions { PropertyNameCaseInsensitive = true };
+            var documentOptions = new System.Text.Json.JsonDocumentOptions { CommentHandling = System.Text.Json.JsonCommentHandling.Skip, AllowTrailingCommas = true };
+            System.Text.Json.Nodes.JsonNode? merged = System.Text.Json.Nodes.JsonNode.Parse( centralText, options, documentOptions );
+            foreach( var layer in layers )
+            {
+                if( System.Text.Json.Nodes.JsonNode.Parse( layer, options, documentOptions ) is not System.Text.Json.Nodes.JsonObject overlay ) return null;
+                overlay.Remove( CentralDeployment.BaseKey );
+                merged = CentralDeployment.MergePatch( merged, overlay );
+            }
+            if( merged is not System.Text.Json.Nodes.JsonObject root ) return null;
+            var configuration = CentralConfiguration.Parse( monitor, centralFile, root.ToJsonString() );
+            if( configuration == null ) return null;
+            var settings = CentralDeploymentSettings.Read( monitor, root[CentralDeployment.SettingsKey], configuration, "the deployment" );
+            return settings == null ? null : (configuration, settings);
+        }
+        catch( System.Text.Json.JsonException )
+        {
+            return null;
+        }
+    }
+
+    async Task<IReadOnlyList<EditorAppSet>> ComputeSetsAsync( IActivityMonitor monitor,
+                                                              ConfiguratorCatalogService.OpenedCatalog opened,
+                                                              CentralConfiguration configuration,
+                                                              Func<string, IReadOnlyList<string>> deploymentPackages,
+                                                              IReadOnlyDictionary<string, IReadOnlyList<string>> catalogPackages,
+                                                              Func<string, string?> readText )
+    {
+        var catalog = opened.Catalog;
+        var sets = new List<EditorAppSet>();
+        foreach( var app in configuration.AllApps )
+        {
+            var set = Read( app, catalogPackages, readText, deploymentPackages( app.Name ) );
+            if( _cache.TryGetValue( set.Key, out var cached ) )
+            {
+                (set.Result, set.Error) = cached;
+            }
+            else
+            {
+                using( monitor.OpenInfo( $"Computing the set of the App '{set.AppName}'." ) )
+                {
+                    (set.Result, set.Error) = await ComputeAsync( monitor, opened, new AppSetRequest
+                    {
+                        References = set.References,
+                        ExcludedPackages = set.ExcludedPackages,
+                        ExcludedTypes = set.ExcludedTypes
+                    } ).ConfigureAwait( false );
+                }
+                _cache[set.Key] = (set.Result, set.Error);
+            }
+            set.ComputeTypes( catalog );
+            sets.Add( set );
+        }
+        return sets;
+    }
+
+    /// <summary>
+    /// Computes a set with the worker of the catalog.
+    /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
+    /// <param name="opened">The opened catalog.</param>
+    /// <param name="request">The request.</param>
+    /// <returns>The set, or why it is not computed.</returns>
+    public static async Task<(AppSetResult? Result, string? Error)> ComputeAsync( IActivityMonitor monitor,
+                                                                               ConfiguratorCatalogService.OpenedCatalog opened,
+                                                                               AppSetRequest request )
+    {
+        var server = await opened.GetServerAsync( monitor ).ConfigureAwait( false );
+        if( server == null ) return (null, "The worker of the catalog can't be started (see the logs).");
+        AppSetResult? result;
+        // The first error of the worker says why (a profile that predates the sets of the Apps...).
+        using( monitor.CollectEntries( out var errors, LogLevelFilter.Error ) )
+        {
+            result = await server.GetAppSetAsync( monitor, request ).ConfigureAwait( false );
+            if( result == null && errors.Count > 0 ) return (null, $"The worker failed to compute it: {errors[0].Text}");
+        }
+        return result == null ? (null, "The worker failed to compute it (see the logs).") : (result, null);
+    }
+
+    /// <summary>
+    /// Gets the packages of a catalog and their dependencies that are packages of the catalog.
+    /// </summary>
+    /// <param name="catalog">The catalog.</param>
+    /// <returns>The dependencies by package identifier (case insensitive).</returns>
+    internal static Dictionary<string, IReadOnlyList<string>> CatalogDependencies( Catalog.Catalog catalog )
+    {
+        var result = new Dictionary<string, IReadOnlyList<string>>( StringComparer.OrdinalIgnoreCase );
+        foreach( var p in catalog.Packages ) result[p.PackageId] = p.Dependencies.Select( d => d.PackageId ).ToList();
+        return result;
+    }
+
+    // The heads of an App are the references of its App project: its PackageReferences and its local projects
+    // (ProjectReference). Its references are what its bin holds: the catalog packages of its PackageReferences and of its
+    // local projects (followed) and their dependencies, as NuGet restores them (the engine sees the bin).
+    // In a deployment view, the packages that the deployment adds are references too (the deployment build references
+    // them with the App project, in a wrapper project): they bring their closure.
+    internal static EditorAppSet Read( CentralApp app,
+                                       IReadOnlyDictionary<string, IReadOnlyList<string>> catalogPackages,
+                                       Func<string, string?> readText,
+                                       IReadOnlyList<string>? deploymentPackages = null )
+    {
+        deploymentPackages ??= [];
+        var projectFile = FindProjectFile( app.AppProjectFolder, readText );
+        var localProjects = new List<string>();
+        var heads = new List<string>();
+        var localHeads = new List<string>();
+        var references = new SortedSet<string>( StringComparer.OrdinalIgnoreCase );
+        var broughtBy = new Dictionary<string, List<string>>( StringComparer.OrdinalIgnoreCase );
+        if( projectFile != null && ReadProjectFile( projectFile, readText ) is { } appProject )
+        {
+            localProjects.Add( appProject.AssemblyName );
+            heads.AddRange( appProject.PackageReferences );
+            references.UnionWith( appProject.PackageReferences );
+            foreach( var h in appProject.PackageReferences )
+            {
+                foreach( var p in CloseReferences( [h], catalogPackages ) )
+                {
+                    if( !p.Equals( h, StringComparison.OrdinalIgnoreCase ) ) AddBringer( p, h );
+                }
+            }
+            // Each local head is read with the local projects that it references (what it brings).
+            foreach( var local in appProject.ProjectReferences )
+            {
+                var visited = new HashSet<string>( StringComparer.OrdinalIgnoreCase ) { Path.GetFullPath( projectFile ) };
+                var names = new List<string>();
+                var localReferences = new SortedSet<string>( StringComparer.OrdinalIgnoreCase );
+                ReadLocalProject( local, readText, visited, names, localReferences );
+                var head = names.Count > 0 ? names[0] : Path.GetFileNameWithoutExtension( local );
+                localHeads.Add( head );
+                foreach( var n in names )
+                {
+                    if( !localProjects.Contains( n, StringComparer.OrdinalIgnoreCase ) ) localProjects.Add( n );
+                }
+                references.UnionWith( localReferences );
+                foreach( var p in CloseReferences( localReferences, catalogPackages ) ) AddBringer( p, head );
+            }
+        }
+        references.UnionWith( deploymentPackages );
+        foreach( var d in deploymentPackages )
+        {
+            foreach( var p in CloseReferences( [d], catalogPackages ) )
+            {
+                if( !p.Equals( d, StringComparison.OrdinalIgnoreCase ) ) AddBringer( p, d );
+            }
+        }
+        var writtenPackages = new List<string>();
+        var writtenTypes = new List<string>();
+        foreach( var p in ReadEntries( app.Configuration, "Types" ) )
+        {
+            if( TypeNamePattern.TryGetPackageName( p, out var name, out _ ) )
+            {
+                if( name != null ) writtenPackages.Add( name );
+                else writtenTypes.Add( p );
+            }
+        }
+        var excludedPackages = new List<string>();
+        var excludedTypes = new List<string>();
+        foreach( var e in ReadEntries( app.Configuration, "ExcludedTypes" ) )
+        {
+            if( TypeNamePattern.TryGetPackageName( e, out var name, out _ ) )
+            {
+                if( name != null ) excludedPackages.Add( name );
+                else excludedTypes.Add( e );
+            }
+        }
+        // The path of the App in the document: its section path without the key of the root ("ckonf").
+        var root = app.AppContext.Central.Configuration.Path.ToString();
+        var appPath = app.Configuration.Path.ToString();
+        if( appPath.StartsWith( root + ":", StringComparison.Ordinal ) ) appPath = appPath[(root.Length + 1)..];
+        return new EditorAppSet( appPath,
+                                 app.Name,
+                                 projectFile,
+                                 localProjects,
+                                 heads,
+                                 localHeads,
+                                 CloseReferences( references, catalogPackages ),
+                                 broughtBy.ToDictionary( kv => kv.Key, kv => (IReadOnlyList<string>)kv.Value, StringComparer.OrdinalIgnoreCase ),
+                                 writtenPackages,
+                                 excludedPackages,
+                                 excludedTypes,
+                                 writtenTypes,
+                                 deploymentPackages );
+
+        void AddBringer( string package, string head )
+        {
+            if( !broughtBy.TryGetValue( package, out var list ) ) broughtBy.Add( package, list = [] );
+            if( !list.Contains( head, StringComparer.OrdinalIgnoreCase ) ) list.Add( head );
+        }
+    }
+
+    // The catalog packages of the direct references and their dependencies that are catalog packages (a package outside
+    // the catalog is not followed: its dependencies are unknown).
+    internal static List<string> CloseReferences( IEnumerable<string> direct, IReadOnlyDictionary<string, IReadOnlyList<string>> catalogPackages )
+    {
+        var closed = new SortedSet<string>( StringComparer.OrdinalIgnoreCase );
+        var todo = new Stack<string>( direct.Where( catalogPackages.ContainsKey ) );
+        while( todo.TryPop( out var p ) )
+        {
+            if( !closed.Add( p ) ) continue;
+            foreach( var d in catalogPackages[p] )
+            {
+                if( catalogPackages.ContainsKey( d ) && !closed.Contains( d ) ) todo.Push( d );
+            }
+        }
+        return closed.ToList();
+    }
+
+    /// <summary>
+    /// Gets the configurable types of a set: the ones of its kept assemblies that no single type entry excludes (the
+    /// worker tells them: <see cref="AppSetResult.ExcludedModelTypes"/>).
+    /// </summary>
+    /// <param name="catalog">The catalog.</param>
+    /// <param name="result">The set computed by the worker.</param>
+    /// <returns>The full names of the types.</returns>
+    public static IReadOnlyList<string> ConfigurableTypesOf( Catalog.Catalog catalog, AppSetResult result )
+    {
+        var keptSet = new HashSet<string>( result.Kept, StringComparer.OrdinalIgnoreCase );
+        var excluded = new HashSet<string>( result.ExcludedModelTypes.Select( e => e.Type ), StringComparer.Ordinal );
+        return catalog.Packages.SelectMany( p => p.Assemblies )
+                               .Where( a => keptSet.Contains( a.Name ) )
+                               .SelectMany( a => a.Types )
+                               .Where( t => t.Configurable != null && !excluded.Contains( t.FullName ) )
+                               .Select( t => t.FullName )
+                               .ToList();
+    }
+
+    /// <summary>
+    /// Gets the opt-in configurable types of Model assemblies, available to declare ("Name (Kind)": the features, the
+    /// options, the singletons; a configurable real object belongs to the AppContext).
+    /// </summary>
+    /// <param name="catalog">The catalog.</param>
+    /// <param name="assemblies">The assembly names.</param>
+    /// <returns>The types, ordered.</returns>
+    public static IReadOnlyList<string> OptInTypes( Catalog.Catalog catalog, IEnumerable<string> assemblies )
+    {
+        var names = new HashSet<string>( assemblies, StringComparer.OrdinalIgnoreCase );
+        return catalog.Packages.SelectMany( p => p.Assemblies )
+                               .Where( a => names.Contains( a.Name ) )
+                               .SelectMany( a => a.Types )
+                               .Where( t => t.Configurable is { OptOut: false } c && c.Kind != "ConfigurableRealObject" )
+                               .Select( t => $"{t.Configurable!.Name} ({t.Configurable.Kind})" )
+                               .Distinct()
+                               .Order( StringComparer.Ordinal )
+                               .ToList();
+    }
+
+    /// <summary>
+    /// Gets the opt-out configurable types of Model assemblies, that come on with them unless the configuration turns them
+    /// off ("Name (Kind)"): whatever their kind (party features and options, client feature options, optional resource
+    /// groups...); a singleton or a real object has no activation (never opt-out).
+    /// </summary>
+    /// <param name="catalog">The catalog.</param>
+    /// <param name="assemblies">The assembly names.</param>
+    /// <returns>The types, ordered.</returns>
+    public static IReadOnlyList<string> OptOutTypes( Catalog.Catalog catalog, IEnumerable<string> assemblies )
+    {
+        var names = new HashSet<string>( assemblies, StringComparer.OrdinalIgnoreCase );
+        return catalog.Packages.SelectMany( p => p.Assemblies )
+                               .Where( a => names.Contains( a.Name ) )
+                               .SelectMany( a => a.Types )
+                               .Where( t => t.Configurable is { OptOut: true } )
+                               .Select( t => $"{t.Configurable!.Name} ({t.Configurable.Kind})" )
+                               .Distinct()
+                               .Order( StringComparer.Ordinal )
+                               .ToList();
+    }
+
+    /// <summary>
+    /// Gets the names of the other Apps whose set has a package: one of its assemblies is kept (its references when the
+    /// set is not computed).
+    /// </summary>
+    /// <param name="sets">The sets of the Apps.</param>
+    /// <param name="set">The set of the App that is not considered.</param>
+    /// <param name="package">The package.</param>
+    /// <returns>The names of the Apps.</returns>
+    public static IReadOnlyList<string> OtherAppsWith( IEnumerable<EditorAppSet> sets, EditorAppSet set, Catalog.PackageAnalysis package )
+    {
+        var assemblies = package.Assemblies.Select( a => a.Name ).ToList();
+        return sets.Where( s => s != set
+                                && (s.Result != null
+                                        ? s.Result.Kept.Any( k => assemblies.Contains( k, StringComparer.OrdinalIgnoreCase ) )
+                                        : s.References.Contains( package.PackageId, StringComparer.OrdinalIgnoreCase )) )
+                   .Select( s => s.AppName )
+                   .ToList();
+    }
+
+    // The entries of "Types" or "ExcludedTypes": their names (an object is a problem).
+    static IEnumerable<string> ReadEntries( ImmutableConfigurationSection app, string key )
+    {
+        var s = app.TryGetSection( key );
+        if( s == null ) yield break;
+        foreach( var c in s.GetChildren() )
+        {
+            if( !string.IsNullOrWhiteSpace( c.Value ) ) yield return c.Value.Trim();
+        }
+    }
+
+    // Whether the JSON text of an array has an object item.
+    static bool HasObjectItem( string? json )
+    {
+        if( json == null ) return false;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse( json, new System.Text.Json.JsonDocumentOptions
+            {
+                CommentHandling = System.Text.Json.JsonCommentHandling.Skip,
+                AllowTrailingCommas = true
+            } );
+            return doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Array
+                   && doc.RootElement.EnumerateArray().Any( i => i.ValueKind == System.Text.Json.JsonValueKind.Object );
+        }
+        catch( System.Text.Json.JsonException )
+        {
+            return false;
+        }
+    }
+
+    // The project of a folder: "{Folder}.csproj" or its single project file (as the App builder finds it).
+    static string? FindProjectFile( string folder, Func<string, string?> readText )
+    {
+        folder = Path.GetFullPath( folder );
+        var named = Path.Combine( folder, Path.GetFileName( folder ) + ".csproj" );
+        if( readText( named ) != null ) return named;
+        if( !Directory.Exists( folder ) ) return null;
+        var all = Directory.GetFiles( folder, "*.csproj" );
+        return all.Length == 1 ? all[0] : null;
+    }
+
+    // What a project file says: its assembly name, its PackageReferences and the full paths of its ProjectReferences.
+    sealed record ProjectRead( string AssemblyName, List<string> PackageReferences, List<string> ProjectReferences );
+
+    static ProjectRead? ReadProjectFile( string projectFile, Func<string, string?> readText )
+    {
+        var text = readText( projectFile );
+        if( text == null ) return null;
+        XDocument doc;
+        try
+        {
+            doc = XDocument.Parse( text );
+        }
+        catch( System.Xml.XmlException )
+        {
+            return null;
+        }
+        var assemblyName = doc.Descendants( "AssemblyName" ).Select( e => e.Value.Trim() ).FirstOrDefault( v => v.Length > 0 )
+                           ?? Path.GetFileNameWithoutExtension( projectFile );
+        var packages = new List<string>();
+        foreach( var p in doc.Descendants( "PackageReference" ) )
+        {
+            if( (string?)p.Attribute( "Include" ) is string id && id.Length > 0 && !packages.Contains( id, StringComparer.OrdinalIgnoreCase ) ) packages.Add( id );
+        }
+        var dir = Path.GetDirectoryName( projectFile )!;
+        var projects = new List<string>();
+        foreach( var p in doc.Descendants( "ProjectReference" ) )
+        {
+            if( (string?)p.Attribute( "Include" ) is string path && path.Length > 0 )
+            {
+                projects.Add( Path.GetFullPath( Path.Combine( dir, path.Replace( '\\', Path.DirectorySeparatorChar ) ) ) );
+            }
+        }
+        return new ProjectRead( assemblyName, packages, projects );
+    }
+
+    // Reads the package references of a local project and of the local projects that it references.
+    static void ReadLocalProject( string projectFile,
+                                  Func<string, string?> readText,
+                                  HashSet<string> visited,
+                                  List<string> localProjects,
+                                  SortedSet<string> references )
+    {
+        if( !visited.Add( Path.GetFullPath( projectFile ) ) ) return;
+        if( ReadProjectFile( projectFile, readText ) is not { } project ) return;
+        localProjects.Add( project.AssemblyName );
+        references.UnionWith( project.PackageReferences );
+        foreach( var p in project.ProjectReferences ) ReadLocalProject( p, readText, visited, localProjects, references );
+    }
+
+    /// <summary>
+    /// The roles of the sections of a configurable type that must be in the set of their App.
+    /// </summary>
+    static readonly HashSet<string> _typedRoles = new( StringComparer.Ordinal )
+    {
+        "Singleton", "PartyFeature", "PartyFeatureOption", "ClientFeature", "ClientFeatureOption"
+    };
+
+    /// <summary>
+    /// Gets the Model assemblies in the set of an App: the kept ones of its computed set; without it (the worker failed,
+    /// an old profile), the Model assemblies of its references but the excluded packages (S17: an excluded package is
+    /// not in the set; what an exclusion cuts is unknown without the computed set).
+    /// </summary>
+    /// <param name="set">The set of the App.</param>
+    /// <param name="catalog">The catalog.</param>
+    /// <returns>The assembly names (case insensitive).</returns>
+    internal static HashSet<string> InSet( EditorAppSet set, Catalog.Catalog catalog )
+    {
+        if( set.Result != null ) return new HashSet<string>( set.Result.Kept, StringComparer.OrdinalIgnoreCase );
+        var references = new HashSet<string>( set.References, StringComparer.OrdinalIgnoreCase );
+        var excluded = new HashSet<string>( set.ExcludedPackages, StringComparer.OrdinalIgnoreCase );
+        return new HashSet<string>( catalog.Packages.Where( p => references.Contains( p.PackageId ) )
+                                                    .SelectMany( p => p.Assemblies )
+                                                    .Where( a => a.Role == Catalog.AssemblyRole.Model && !excluded.Contains( a.Name ) )
+                                                    .Select( a => a.Name ),
+                                    StringComparer.OrdinalIgnoreCase );
+    }
+
+    /// <summary>
+    /// Gets the requirements of a package (C4/C5): the first packages of the catalog with a Model assembly that its
+    /// dependencies reach, through the packages without one (an ".Abstractions" package that depends on a Model package);
+    /// a Model package stops the walk (its own requirements are its business), a package outside the catalog is not
+    /// followed (its dependencies are unknown).
+    /// </summary>
+    /// <param name="package">The package.</param>
+    /// <param name="packages">The packages of the catalog by identifier.</param>
+    /// <returns>The identifiers of its requirements, in the order of its dependencies.</returns>
+    internal static IReadOnlyList<string> ModelRequirements( Catalog.PackageAnalysis package, IReadOnlyDictionary<string, Catalog.PackageAnalysis> packages )
+    {
+        var result = new List<string>();
+        var visited = new HashSet<string>( StringComparer.OrdinalIgnoreCase ) { package.PackageId };
+        Walk( package );
+        return result;
+
+        void Walk( Catalog.PackageAnalysis p )
+        {
+            foreach( var d in p.Dependencies )
+            {
+                if( !visited.Add( d.PackageId ) || !packages.TryGetValue( d.PackageId, out var dp ) ) continue;
+                if( dp.Assemblies.Any( a => a.Role == Catalog.AssemblyRole.Model ) ) result.Add( dp.PackageId );
+                else Walk( dp );
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets the exclusions that cut a package from the set of an App: the excluded packages (<c>"*, Assembly"</c> entries)
+    /// that bring it, when its Model assemblies are cut and none of them is excluded itself. Adding it can't bring it back:
+    /// the roots of the engine are the head assemblies of the bin, and an excluded package that references it keeps it
+    /// out whatever the App project references.
+    /// </summary>
+    /// <param name="set">The set of the App.</param>
+    /// <param name="catalog">The catalog.</param>
+    /// <param name="package">The package.</param>
+    /// <returns>The <c>"*, Assembly"</c> entries that cut it, empty when it is not cut (or excluded itself).</returns>
+    internal static IReadOnlyList<string> CutBy( EditorAppSet set, Catalog.Catalog catalog, Catalog.PackageAnalysis package )
+    {
+        if( set.Result == null ) return [];
+        var models = package.Assemblies.Where( a => a.Role == Catalog.AssemblyRole.Model ).Select( a => a.Name ).ToList();
+        if( models.Count == 0
+            || !models.All( m => set.Result.Cut.Contains( m, StringComparer.OrdinalIgnoreCase ) )
+            || models.Any( m => set.ExcludedPackages.Contains( m, StringComparer.OrdinalIgnoreCase ) ) )
+        {
+            return [];
+        }
+        var dependencies = CatalogDependencies( catalog );
+        var packageOfAssembly = PackageOfAssembly( catalog );
+        return set.ExcludedPackages.Where( e => CloseReferences( [packageOfAssembly.GetValueOrDefault( e ) ?? e], dependencies )
+                                                    .Contains( package.PackageId, StringComparer.OrdinalIgnoreCase ) )
+                                   .Select( e => $"*, {e}" )
+                                   .ToList();
+    }
+
+    // The catalog package of each assembly.
+    internal static Dictionary<string, string> PackageOfAssembly( Catalog.Catalog catalog )
+    {
+        var packageOfAssembly = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
+        foreach( var p in catalog.Packages )
+        {
+            foreach( var a in p.Assemblies ) packageOfAssembly.TryAdd( a.Name, p.PackageId );
+        }
+        return packageOfAssembly;
+    }
+
+    /// <summary>
+    /// Checks the sets of the Apps: their packages and exclusions in the central view, the sections of their
+    /// configurable types in every view.
+    /// </summary>
+    /// <param name="sets">The sets of the Apps of the view (<see cref="For"/>).</param>
+    /// <param name="nodes">The typed nodes of the view.</param>
+    /// <param name="catalog">The catalog.</param>
+    /// <param name="isCentral">
+    /// Whether the view is the central configuration (where "Types" is written), otherwise a deployment (a missing package
+    /// is added to it).
+    /// </param>
+    /// <param name="problems">Collects the problems.</param>
+    public static void Check( IReadOnlyList<EditorAppSet> sets,
+                              IReadOnlyList<EditorNodeData> nodes,
+                              Catalog.Catalog catalog,
+                              bool isCentral,
+                              List<EditorProblemData> problems )
+    {
+        if( sets.Count == 0 ) return;
+        var packageOfAssembly = PackageOfAssembly( catalog );
+        foreach( var set in sets )
+        {
+            if( isCentral ) CheckPackages( set, nodes, catalog, packageOfAssembly, problems );
+            if( set.Result != null ) CheckSections( set, set.Result, nodes, catalog, packageOfAssembly, isCentral, problems );
+        }
+    }
+
+    static void CheckPackages( EditorAppSet set,
+                               IReadOnlyList<EditorNodeData> nodes,
+                               Catalog.Catalog catalog,
+                               Dictionary<string, string> packageOfAssembly,
+                               List<EditorProblemData> problems )
+    {
+        var appPath = NodePath( nodes, set.AppPath );
+        var typesPath = NodePath( nodes, $"{set.AppPath}:Types" );
+        var excludedPath = NodePath( nodes, $"{set.AppPath}:ExcludedTypes" );
+        if( set.ProjectFile == null )
+        {
+            problems.Add( new EditorProblemData( appPath, "Info", $"The project of the App '{set.AppName}' is not found: its references are unknown, its set is not computed." ) );
+            return;
+        }
+        // An object in the "Types" (the build refuses it): a type is its name, its kind is never configured.
+        if( HasObjectItem( nodes.FirstOrDefault( n => n.Path.Equals( typesPath, _comparison ) )?.Value ) )
+        {
+            problems.Add( new EditorProblemData( typesPath, "Error", "A type is its assembly qualified name. The kind of an external type is declared by an adapter package ([assembly: AddType( typeof( X ), kind )]), not by the configuration." ) );
+        }
+        // A package in the "Types" (the build refuses it): the packages of an App are the references of its App project.
+        foreach( var p in set.WrittenPackages )
+        {
+            var message = $"'*, {p}' is a package: the packages of an App are the references of its App project, its \"Types\" has single types only.";
+            if( set.LocalProjects.Contains( p, StringComparer.OrdinalIgnoreCase ) )
+            {
+                problems.Add( new EditorProblemData( typesPath, "Error", $"{message} '{p}' is its local code: remove the entry.",
+                                                     Fix: EditorProblemData.RemoveTypesEntryFix, FixArgument: $"*, {p}" ) );
+            }
+            else if( packageOfAssembly.TryGetValue( p, out var packageId ) )
+            {
+                problems.Add( new EditorProblemData( typesPath, "Error", $"{message} Make '{packageId}' a reference of the App project.",
+                                                     Fix: EditorProblemData.MakeReferenceFix, FixArgument: packageId ) );
+            }
+            else
+            {
+                problems.Add( new EditorProblemData( typesPath, "Error", $"{message} No package of the catalog has the assembly '{p}'." ) );
+            }
+        }
+        // A PackageReference that another head brings: optimized out, the set is the same (never silently).
+        foreach( var h in set.RedundantHeads )
+        {
+            problems.Add( new EditorProblemData( appPath, "Info",
+                                                 $"The PackageReference '{h}' of the App project is brought by {Names( set.BroughtBy[h] )}: it can be optimized out (the set is the same; the package then comes at the version that they require).",
+                                                 Fix: EditorProblemData.OptimizeOutFix, FixArgument: h ) );
+        }
+        // An excluded head that nothing else brings (the engine warns too): its reference is removed, never excluded.
+        foreach( var p in set.ExcludedPackages )
+        {
+            var head = set.FindRootHead( p, packageOfAssembly );
+            if( head == null ) continue;
+            if( set.LocalHeads.Contains( head, StringComparer.OrdinalIgnoreCase ) )
+            {
+                problems.Add( new EditorProblemData( excludedPath, "Warning",
+                                                     $"'*, {p}' excludes the local project '{head}' that the App project references: remove its ProjectReference rather than excluding it." ) );
+            }
+            else
+            {
+                problems.Add( new EditorProblemData( excludedPath, "Warning",
+                                                     $"'*, {p}' excludes the PackageReference '{head}' of the App project, that nothing else brings: remove the reference rather than excluding it.",
+                                                     Fix: EditorProblemData.RemoveReferenceFix, FixArgument: head ) );
+            }
+        }
+        if( set.Error != null )
+        {
+            problems.Add( new EditorProblemData( appPath, "Warning", $"The set of the App '{set.AppName}' is not computed: {set.Error}" ) );
+            return;
+        }
+        var r = set.Result;
+        if( r == null ) return;
+        foreach( var p in r.UnmatchedExclusions )
+        {
+            problems.Add( new EditorProblemData( excludedPath, "Warning",
+                                                 $"The excluded package '*, {p}' is not a package of the App: the exclusion matches nothing, remove it.",
+                                                 Fix: EditorProblemData.RemoveExclusionFix, FixArgument: $"*, {p}" ) );
+        }
+        foreach( var t in r.UnmatchedExcludedTypes )
+        {
+            problems.Add( new EditorProblemData( excludedPath, "Warning",
+                                                 $"The excluded type '{t}' excludes no type of the set of the App: remove it.",
+                                                 Fix: EditorProblemData.RemoveExclusionFix, FixArgument: t ) );
+        }
+        foreach( var b in r.BrokenRequirements )
+        {
+            var exclude = catalog.FindType( b.Type ) is { } found ? $"{b.Type}, {found.Assembly.Name}" : null;
+            problems.Add( new EditorProblemData( excludedPath, "Error",
+                                                 $"The type '{b.Type}' of the set requires '{b.Target}' ({b.Relation}) that '{b.ExcludedBy}' excludes: exclude it as well, or include the target again.",
+                                                 Fix: exclude != null ? EditorProblemData.ExcludeFix : null, FixArgument: exclude ) );
+        }
+    }
+
+    static void CheckSections( EditorAppSet set,
+                               AppSetResult r,
+                               IReadOnlyList<EditorNodeData> nodes,
+                               Catalog.Catalog catalog,
+                               Dictionary<string, string> packageOfAssembly,
+                               bool isCentral,
+                               List<EditorProblemData> problems )
+    {
+        var prefix = set.AppPath + ":";
+        var kept = new HashSet<string>( r.Kept, StringComparer.OrdinalIgnoreCase );
+        var cut = new HashSet<string>( r.Cut, StringComparer.OrdinalIgnoreCase );
+        foreach( var n in nodes )
+        {
+            if( n.Role == null || n.TypeName == null || !_typedRoles.Contains( n.Role ) ) continue;
+            if( !n.Path.StartsWith( prefix, _comparison ) || n.Value == "false" ) continue;
+            var assemblies = catalog.FindConfigurable( n.TypeName )
+                                    .Select( c => catalog.FindType( c.Type.FullName )?.Assembly.Name )
+                                    .Where( a => a != null )
+                                    .Select( a => a! )
+                                    .Distinct( StringComparer.OrdinalIgnoreCase )
+                                    .ToList();
+            // Unknown to the catalog (the checker says so), in the set, or brought by the local code (opaque).
+            if( assemblies.Count == 0
+                || assemblies.Any( kept.Contains )
+                || assemblies.Any( a => set.LocalProjects.Contains( a, StringComparer.OrdinalIgnoreCase ) ) )
+            {
+                continue;
+            }
+            var a = assemblies[0];
+            var packageId = packageOfAssembly.GetValueOrDefault( a, a );
+            if( assemblies.Any( cut.Contains ) )
+            {
+                problems.Add( new EditorProblemData( n.Path, "Warning",
+                                                     $"'{n.TypeName}' is not in the set of the App '{set.AppName}': its package '{a}' is cut by an exclusion." ) );
+            }
+            else if( isCentral )
+            {
+                problems.Add( new EditorProblemData( n.Path, "Warning",
+                                                     $"'{n.TypeName}' is not in the set of the App '{set.AppName}': the App doesn't reference its package '{packageId}'.",
+                                                     Fix: EditorProblemData.AddPackageFix, FixArgument: packageId ) );
+            }
+            else
+            {
+                // In a deployment view, the fix adds the package to the deployment ("Deployment:Apps:$Name:Packages").
+                problems.Add( new EditorProblemData( n.Path, "Warning",
+                                                     $"'{n.TypeName}' is not in the set of the App '{set.AppName}': neither the App nor the deployment references its package '{packageId}' (the deployment can add it; its version is a '//ck-package' line of the script that builds the assets).",
+                                                     Fix: EditorProblemData.AddPackageFix, FixArgument: packageId ) );
+            }
+        }
+    }
+
+    // At most 3 quoted names, then how many more.
+    internal static string Names( IReadOnlyList<string> names )
+    {
+        var shown = string.Join( ", ", names.Take( 3 ).Select( n => $"'{n}'" ) );
+        return names.Count > 3 ? $"{shown} and {names.Count - 3} more" : shown;
+    }
+
+    // The path of a node as the document writes it (the configuration paths are case insensitive).
+    static string NodePath( IReadOnlyList<EditorNodeData> nodes, string path )
+        => nodes.FirstOrDefault( n => n.Path.Equals( path, _comparison ) )?.Path ?? path;
+}

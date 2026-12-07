@@ -32,6 +32,7 @@ sealed class SolutionCheckRunner
     int _generation;
     string _status = "None";
     IReadOnlyList<BuilderCheck> _results = [];
+    Task _running = Task.CompletedTask;
 
     /// <summary>
     /// The result of the check of an AppContext by its Builder.
@@ -68,6 +69,18 @@ sealed class SolutionCheckRunner
     }
 
     /// <summary>
+    /// Forgets the check and waits for the end of the running one (its processes are killed): the folders of its
+    /// projects can be deleted.
+    /// </summary>
+    public void Stop()
+    {
+        Task running;
+        lock( _lock ) running = _running;
+        Reset();
+        try { running.Wait( TimeSpan.FromSeconds( 30 ) ); } catch( AggregateException ) { }
+    }
+
+    /// <summary>
     /// Starts the check of the AppContexts of a solution by their Builders (the running one is canceled).
     /// </summary>
     /// <param name="folder">The folder of the solution.</param>
@@ -84,7 +97,11 @@ sealed class SolutionCheckRunner
             _status = builders.Count == 0 ? "Succeeded" : "Running";
             _results = [];
         }
-        if( builders.Count > 0 ) _ = RunAsync( folder, builders, generation, cts.Token );
+        if( builders.Count > 0 )
+        {
+            var running = RunAsync( folder, builders, generation, cts.Token );
+            lock( _lock ) _running = running;
+        }
     }
 
     async Task RunAsync( string folder, IReadOnlyList<(string AppContext, string Builder)> builders, int generation, CancellationToken cancel )
@@ -278,7 +295,13 @@ sealed class SolutionCheckRunner
         }
         catch( OperationCanceledException )
         {
-            try { p.Kill( entireProcessTree: true ); } catch( InvalidOperationException ) { }
+            try
+            {
+                p.Kill( entireProcessTree: true );
+                // Its files are released when it has exited.
+                p.WaitForExit( 10_000 );
+            }
+            catch( InvalidOperationException ) { }
             throw;
         }
         return p.ExitCode;

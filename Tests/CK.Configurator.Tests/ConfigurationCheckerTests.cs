@@ -235,7 +235,12 @@ public class ConfigurationCheckerTests
     [TestCase( """{ "AppContexts": { "B": { "App": { "$LOCK": { "Local:HttpEndpoint:Urls": "Later" } } } } }""", "AppContexts:B:App:$LOCK", "Error", "\"$LOCK\" must be an object" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "$PER_DEPLOYMENT": [ 1 ] } } } }""", "AppContexts:B:App:$PER_DEPLOYMENT", "Error", "\"$PER_DEPLOYMENT\" must be an array of paths" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "Logging": { "$SECRET": "k", "Other": 1 } } } } }""", "AppContexts:B:App:Logging:$SECRET", "Error", "must be the only key of its object" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "Logging": { "$SECRET": "k", "$DEV_DEFAULT": "d", "Other": 1 } } } } }""", "AppContexts:B:App:Logging:$SECRET", "Error", "must be the only key of its object (with its optional \"$DEV_DEFAULT\")" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "Logging": { "$DEV_DEFAULT": "d" } } } } }""", "AppContexts:B:App:Logging:$DEV_DEFAULT", "Error", "is the development default of a secret handle" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "Logging": { "$SECRET": "k", "$DEV_DEFAULT": 3 } } } } }""", "AppContexts:B:App:Logging:$DEV_DEFAULT", "Error", "is the development default of a secret handle" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "Nope": {} } } } }""", "AppContexts:B:App:Nope", "Warning", "Unknown key 'Nope' of the App" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "DiscoverAssembliesFromPath": true } } } }""", "AppContexts:B:App:DiscoverAssembliesFromPath", "Error", "An App has no \"DiscoverAssembliesFromPath\": its packages are the references of its App project" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "Assemblies": [] } } } }""", "AppContexts:B:App:Assemblies", "Error", "An App has no \"Assemblies\"" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Defaults": { "Nope": 1 } } } } } }""", "AppContexts:B:App:AppIdentity:Defaults:Nope", "Warning", "Unknown key 'Nope' in \"Defaults\": no section below reads it" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Defaults": { "PublicUrl": "x" } } } } } }""", "AppContexts:B:App:AppIdentity:Defaults:PublicUrl", "Warning", "Unknown key 'PublicUrl' in \"Defaults\"" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Remotes": { "X": { "Nope": true } } } } } } }""", "AppContexts:B:App:AppIdentity:Remotes:X:Nope", "Warning", "'Nope' is not a party feature of the catalog" )]
@@ -250,6 +255,18 @@ public class ConfigurationCheckerTests
         p.Path.ShouldBe( path );
         p.Severity.ShouldBe( severity );
         p.Message.ShouldContain( message );
+    }
+
+    [Test]
+    public void a_secret_written_as_a_value_can_stay_as_the_development_default_of_a_handle()
+    {
+        var (_, problems) = Check( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "AuthCenter": { "Oidc": { "G": { "ClientSecret": "s3cr3t" } } } } } } } } }""" );
+        problems.ShouldHaveSingleItem().ShouldSatisfyAllConditions( p => p.Fix.ShouldBe( EditorProblemData.MakeSecretFix ),
+                                                                    p => p.FixArgument.ShouldBe( "G:ClientSecret" ),
+                                                                    p => p.Message.ShouldContain( "can stay as its development default (\"$DEV_DEFAULT\")" ) );
+        // A handle with its development default is valid, and is not a value.
+        Check( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "AuthCenter": { "Oidc": { "G": { "ClientSecret": { "$SECRET": "G:ClientSecret", "$DEV_DEFAULT": "s3cr3t" } } } } } } } } } }""" )
+            .Problems.ShouldBeEmpty();
     }
 
     static readonly CatalogModel _requirements = CatalogModel.Create( TestHelper.Monitor, null!,
@@ -459,6 +476,23 @@ public class ConfigurationCheckerTests
         DeploymentChecker.Check( central, [], new DeploymentChecker.Layer( "#Production", overlay ), EditorTree.Parse( overlay ), nodes, _catalog, problems );
         var inherited = problems.Where( p => p.Message.Contains( "inherits" ) ).Select( p => p.Path ).ToList();
         inherited.ShouldBe( ["AppContexts:B:Vault:Url", "AppContexts:B:App:AppIdentity:Remotes:R:Address"], ignoreOrder: true );
+    }
+
+    [Test]
+    public void in_the_view_of_a_deployment_only_a_development_default_that_it_writes_is_a_warning()
+    {
+        // The view of a deployment: the central configuration and the overlays of its bases (their origin), then its own.
+        var nodes = ConfiguratorEditorService.ReadNodes( """
+            {
+              "AppContexts": { "B": {
+                "SqlServer": { "DefaultDatabaseConnectionString": { "$SECRET": "B:Database", "$DEV_DEFAULT": "Integrated Security=True" } },
+                "App": { "Demo": { "Password": { "$SECRET": "Demo:Password", "$DEV_DEFAULT": "pass" } } }
+              } }
+            }
+            """ ).Select( n => n with { Origin = n.Path.Contains( "Demo" ) ? EditorTree.DeploymentOrigin : EditorTree.CentralOrigin } ).ToList();
+        ConfigurationChecker.Check( nodes, _catalog, isDeployment: true ).Problems
+            .Where( p => p.Message.Contains( "never uses a development default" ) ).Select( p => p.Path )
+            .ShouldBe( ["AppContexts:B:App:Demo:Password:$DEV_DEFAULT"] );
     }
 
     [Test]

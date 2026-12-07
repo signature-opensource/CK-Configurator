@@ -1,4 +1,5 @@
 using CK.Configurator.Catalog;
+using CK.Core;
 using CK.Setup;
 using System;
 using System.Collections.Generic;
@@ -208,6 +209,7 @@ public static class ConfigurationChecker
                 foreach( var k in Children( b.Path ) )
                 {
                     if( k.Name.Equals( "App", StringComparison.OrdinalIgnoreCase ) ) CheckApp( k );
+                    else if( k.Name.Equals( "Apps", StringComparison.OrdinalIgnoreCase ) ) CheckApps( k );
                     else if( k.Name.StartsWith( '$' ) || AppContextConfiguration.StructuralKeys.Contains( k.Name ) ) continue;
                     // Another key is a configurable real object, by its name.
                     else if( _catalog.FindRealObject( k.Name )?.Type is { } realObject )
@@ -226,12 +228,39 @@ public static class ConfigurationChecker
             }
         }
 
+        // The Apps of an AppContext, keyed by their name (the build checks the names).
+        void CheckApps( EditorNodeData apps )
+        {
+            if( apps.Kind != "Object" )
+            {
+                Error( apps.Path, "\"Apps\" must be an object: the Apps keyed by their name (\"Apps\": { \"$Party\": { ... } })." );
+                return;
+            }
+            foreach( var a in Children( apps.Path ) )
+            {
+                if( a.Kind != "Object" )
+                {
+                    Error( a.Path, $"The App '{a.Name}' must be an object." );
+                    continue;
+                }
+                if( Children( a.Path ).FirstOrDefault( k => k.Name.Equals( "Name", StringComparison.OrdinalIgnoreCase ) ) is { } name )
+                {
+                    Error( name.Path, $"An App of \"Apps\" is named by its key ('{a.Name}'): it has no \"Name\"." );
+                }
+                CheckApp( a );
+            }
+        }
+
         void CheckApp( EditorNodeData app )
         {
             Roles[app.Path] = ("App", null);
             foreach( var k in Children( app.Path ) )
             {
                 if( k.Name.StartsWith( '$' ) || AppContextConfiguration.AppStructuralKeys.Contains( k.Name ) ) continue;
+                if( AppContextConfiguration.RetiredAppKeys.Contains( k.Name ) )
+                {
+                    Error( k.Path, $"An App has no \"{k.Name}\": its packages are the references of its App project (its heads and what they bring), its \"Types\" adds single types." );
+                }
                 // A configurable singleton, by its name.
                 else if( _catalog.FindSingleton( k.Name )?.Type is { } singleton )
                 {
@@ -465,10 +494,24 @@ public static class ConfigurationChecker
                 {
                     if( n.Kind is "String" or "Number" )
                     {
-                        Warn( n.Path, $"'{n.Name}' is a secret: write a handle, {{ \"$SECRET\": \"<the key of the secret>\" }}, not its value." );
+                        // The fix keeps the value as the development default of the handle (the central configuration only).
+                        var message = $"'{n.Name}' is a secret: write a handle, {{ \"$SECRET\": \"<the key of the secret>\" }}, not its value.";
+                        if( _isDeployment ) Warn( n.Path, message );
+                        else Problems.Add( new EditorProblemData( n.Path, "Warning",
+                                                                  message + " A known, risk-free value (a public test secret, an Integrated Security connection string) can stay as its development default (\"$DEV_DEFAULT\").",
+                                                                  Fix: EditorProblemData.MakeSecretFix,
+                                                                  FixArgument: ProposedSecretName( n.Path ) ) );
                     }
                 }
             }
+        }
+
+        // The proposed name of a secret: the last two names of its path ("Duende:ClientSecret"), as the editor does.
+        static string ProposedSecretName( string path )
+        {
+            var names = path.Split( ':' );
+            return string.Join( ':', names.Skip( Math.Max( 0, names.Length - 2 ) )
+                                          .Select( s => new string( s.Select( c => char.IsAsciiLetterOrDigit( c ) || c is '_' or '-' ? c : '_' ).ToArray() ) ) );
         }
 
         IEnumerable<EditorNodeData> Match( string path, string[] segments, int index )
@@ -490,10 +533,8 @@ public static class ConfigurationChecker
 
         IEnumerable<AppScopes> GetScopes()
         {
-            foreach( var b in Roles.Where( r => r.Value.Role == "AppContext" ).Select( r => r.Key ) )
+            foreach( var app in Roles.Where( r => r.Value.Role == "App" && r.Key.StartsWith( "AppContexts:", StringComparison.OrdinalIgnoreCase ) ).Select( r => r.Key ) )
             {
-                var app = $"{b}:App";
-                if( !_byPath.TryGetValue( app, out var appNode ) || appNode.Kind != "Object" ) continue;
                 // The local party: "AppIdentity:Local" and the "Defaults" above it (EditorLevels).
                 var party = new Scope( EditorLevels.Of( $"{app}:AppIdentity:Local" ) );
                 // A party declares its own clients (no "Defaults"): the App's "Local" and its twin in "Defaults:App".
@@ -663,9 +704,22 @@ public static class ConfigurationChecker
                     }
                     else if( n.Name.Equals( "$SECRET", StringComparison.OrdinalIgnoreCase ) || n.Name.Equals( "$SECRET?", StringComparison.OrdinalIgnoreCase ) )
                     {
-                        if( n.Kind != "String" || list.Count != 1 )
+                        if( n.Kind != "String" || list.Count( s => !ConfigurationSecret.IsDevDefaultKey( s.Name ) ) != 1 )
                         {
-                            Error( n.Path, $"\"{n.Name}\" must be the only key of its object and a string (the key of the secret)." );
+                            Error( n.Path, $"\"{n.Name}\" must be the only key of its object (with its optional \"{ConfigurationSecret.DevDefaultKey}\") and a string (the key of the secret)." );
+                        }
+                    }
+                    else if( ConfigurationSecret.IsDevDefaultKey( n.Name ) )
+                    {
+                        if( n.Kind != "String" || !list.Any( s => ConfigurationSecret.IsHandleKey( s.Name, out _ ) ) )
+                        {
+                            Error( n.Path, $"\"{ConfigurationSecret.DevDefaultKey}\" is the development default of a secret handle: a string beside its \"$SECRET\" (or \"$SECRET?\")." );
+                        }
+                        // Only the ones that the deployment writes: the inherited ones (the central configuration, the
+                        // overlays of its bases) are not its own (its build removes them).
+                        else if( _isDeployment && (n.Origin is null || n.Origin == EditorTree.DeploymentOrigin) )
+                        {
+                            Warn( n.Path, $"A deployment never uses a development default (\"{ConfigurationSecret.DevDefaultKey}\"): its build removes it, the secret is given to its host." );
                         }
                     }
                 }
@@ -699,7 +753,7 @@ public static class ConfigurationChecker
             }
         }
 
-        // The objects where a "$LOCK" can be (AppContextConfiguration): in an App ("AppContexts:{b}:App", "AppContexts:{b}:Apps",
+        // The objects where a "$LOCK" can be (AppContextConfiguration): in an App ("AppContexts:{b}:App", "AppContexts:{b}:Apps:{a}",
         // "Defaults:App"), in the section of a configurable real object ("AppContexts:{b}:{realObject}") or at the root
         // of an AppContext ("AppContexts:{b}": its patterns then start with the name of a configurable real object).
         static bool IsLockable( string objectPath )

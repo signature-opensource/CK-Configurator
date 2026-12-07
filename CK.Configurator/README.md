@@ -68,8 +68,9 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
   a key in none is an error. Then the configurable types known by the catalog (a key of a party that is no feature is a warning: the
   build leaves it to the run time), an option under another owner, a configurable type that is not `true`, `false` or a
   section, `false` on an opt-in type of a local party or a client (redundant, a warning, unless it turns off a
-  declaration of a `"Defaults"` above), the syntax of `"$LOCK"`, `"$PER_DEPLOYMENT"` and `{ "$SECRET": "..." }`, a secret written as a
-  plain value, and the required types of the options ("only with it": an explicit option that requires a disabled type
+  declaration of a `"Defaults"` above), the syntax of `"$LOCK"`, `"$PER_DEPLOYMENT"` and `{ "$SECRET": "..." }` (with its
+  optional `"$DEV_DEFAULT"`, a warning in a deployment that never uses it), a secret written as a plain value (in the
+  central view, its fix `EditorProblemData.MakeSecretFix` makes it a handle whose development default is the value), and the required types of the options ("only with it": an explicit option that requires a disabled type
   is an error, an opt-out option that is not declared is disabled with it, an Info). The view of a deployment is checked the same
   way, then by [`DeploymentChecker`](Editor/DeploymentChecker.cs): the keys that an overlay can't write, its `"$BASE"`,
   the builders of its `"Deployment"` settings, and the values per deployment that it inherits
@@ -80,11 +81,100 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
   written in the overlay). A deployment can be created with them written (`CreateDeploymentAsync`'s
   `writeValuesPerDeployment`). Without its catalog, a document has an Info
   problem that says so. The keys of a section are free.
+- **The sets of the Apps** ([`EditorAppSets`](Editor/EditorAppSets.cs)): the set of each App of the central
+  configuration is computed by the worker of the catalog (`CatalogWorkerServer.GetAppSetAsync`, started by the first
+  one), as the engine computes it, and kept until what it depends on changes (`EditorAppSet`). The packages of an App
+  are the references of its App project (`CentralApp.AppProjectFolder`: `{Folder}.csproj` or its single project): its
+  heads (`Heads`: its `PackageReference`s; `LocalHeads`: the local projects of its `ProjectReference`s) and what they
+  bring (`BroughtBy`: a catalog package with the heads that bring it). Its references are the catalog packages of the
+  `PackageReference`s of its App project and of its local projects (followed), with their dependencies in the catalog
+  (what NuGet restores in the bin, that the engine sees); its exclusions are the `"*, Assembly"` entries of its
+  `"ExcludedTypes"`, its excluded single types the others. The local code (the App project, its local projects) is
+  not in the catalog: it is opaque. The central view reports: a package in the `"Types"` (an error: they have single
+  types only; fix `EditorProblemData.MakeReferenceFix` when a package of the catalog has its assembly,
+  `EditorProblemData.RemoveTypesEntryFix` for a local project), a head that another head brings (an Info, never
+  silent: fix `EditorProblemData.OptimizeOutFix`, the set is the same and the package then comes at the version that
+  the others require), an excluded head that nothing else brings (a warning, as in the engine: fix
+  `EditorProblemData.RemoveReferenceFix` removes the reference and its exclusion; `ExcludeAppPackageAsync` refuses
+  it), an exclusion that matches nothing (a warning, fix `EditorProblemData.RemoveExclusionFix`), a
+  type of the set that requires an excluded type (an error, fix `EditorProblemData.ExcludeFix`). Every view reports the
+  sections of the configurable types (singletons, party and client features, their options) whose type is not in the
+  set of their App: cut by an exclusion, or not referenced (warnings), with the fix `EditorProblemData.AddPackageFix`
+  (the package is the `FixArgument`) for the latter. A deployment view has its own sets (`EditorAppSets.For`), the ones
+  that the deployment build computes: from the merged configuration of the deployment (its bases included) and with
+  the packages that it adds (`"Deployment": { "Apps": { "$Name": { "Packages": [...] } } }`,
+  `EditorAppSet.DeploymentPackages`). There, the fix `EditorProblemData.AddPackageFix` adds the package to the
+  deployment, never to the App project (`AddAppPackageAsync` with the view: its version is a `//ck-package` line of the
+  script that builds the assets).
+- **The packages of an App** are edited in the App project and in the central configuration, with the catalog:
+  `AddAppPackageAsync` (nothing is written in the App project when the App references the package already; otherwise
+  its `PackageReference` at the version of the catalog, and the heads that it brings are optimized out; its exclusions
+  and its entries in the `"Types"` are removed; a package that an exclusion cuts, without being excluded itself, is
+  refused: `EditorAppCandidate.CutBy` names the exclusions), `RemoveAppPackageAsync` (a head: its `PackageReference`; or the heads that bring a package, when they are all package heads),
+  `AddAppTypeAsync` (a single type in the `"Types"`: an assembly qualified name, `GetAppTypeCandidatesAsync` lists
+  the public types of the assemblies of the App's catalog packages with the worker), `RemoveAppTypeAsync` (an entry of the `"Types"`), `ExcludeAppPackageAsync` (a package or a single type in
+  `"ExcludedTypes"`, with the types that require it when they are given) and `IncludeAgainAsync`. Their path is the App or a property in it (the path of a problem). The App project becomes a document of the solution (undo, save, change on
+  disk), listed in the files of the state (`EditorSnapshot.Files`: not a view, every project loaded since the solution
+  was opened or reloaded); [`ProjectFileEditor`](Editor/ProjectFileEditor.cs) edits its `PackageReference`s as text (the whitespace and
+  the comments are kept, an `ItemGroup` left empty is removed). One command is one edit of the two documents. A package
+  is its identifier, never the name of one of its assemblies (an unknown identifier is an error). `GetAppPackageCandidatesAsync` ranks the packages
+  that can be added (`EditorAppCandidate`: the ones of a configurable singleton or real object, then by their
+  requirements, the first Model packages of the catalog that its dependencies reach through the packages without
+  one, in the set, partly, not);
+  `GetAppPackageImpactAsync` computes the set with a candidate (`EditorAppPackageImpact`), `GetExclusionImpactAsync` the
+  set with an exclusion (`EditorExclusionImpact`: the assemblies and the configurable types that leave it, the
+  requirements it breaks and the types that require what it excludes, found round after round until nothing breaks,
+  `MaxRequirerRounds` at most; none when a round fails). The state of a view carries
+  the sets (`EditorSnapshot.Apps`), with the configurable types of each one (`EditorAppSet.ConfigurableTypes`) and the
+  excluded ones (`EditorAppSet.ExcludedConfigurableTypes`: by a single type entry, an excluded package, or cut). A single
+  type entry excludes every type that is it (the engine's Liskov rule): the worker tells these types
+  (`AppSetResult.ExcludedModelTypes`), the editor doesn't match the names.
+- **The structure of the solution** is created and changed by the commands of
+  [`ConfiguratorEditorService.Solution.cs`](Editor/ConfiguratorEditorService.Solution.cs). They write the files at
+  once, so they need a solution without unsaved edits; then the solution is read again (the undo history restarts)
+  and the builders check it. The texts are in [`SolutionFiles`](Editor/SolutionFiles.cs), with the constants of the
+  configurator (the SDK, `net10.0`).
+  - `CreateSolutionAsync` writes a new solution in an empty or new folder: its `.slnx`, its `ckonf.json` (the
+    `"Domain"`, the optional `"GlobalDomainPrefix"`, the `"$configurator"` catalog, no AppContext yet), a
+    `nuget.config` with the feeds of the profile (never a credential), `global.json`, `Directory.Build.props` and
+    `.gitignore`. It runs `git init` and makes a first commit (a warning when git fails). The catalog must be opened:
+    its profile gives the versions. This independent folder works outside of any stack (tests, demonstrations).
+  - `CreateCKliSolutionAsync` creates the solution as a new repository of a CKli stack, through
+    [`CKli`](Editor/CKli.cs) (the `ckli` tool on the PATH, 0.62.0 at least, whose `--json` output is read, never its
+    display). `ckli status --json` lists the local stacks (outside of any stack) and the repositories of the default
+    World of a stack; the new repository is checked first: its folder in the World (not in a repository, not an LTS
+    World), its name (the last part of its URL) that no repository of the World has. `ckli repo create` creates the
+    remote repository, adds it to the World (a commit of the Stack repository, pushed later by `ckli push`) and clones
+    it on the `dev/` branch of its root branch, with the common files of the stack; `ckli issue --fix` follows (an
+    idempotent safety net). When CKli fails, the configurator writes nothing. It then writes only what CKli doesn't
+    own: the `ckonf.json`, in the `.slnx` of the stack, committed on the `dev/` branch. The projects of the Apps say
+    `IsPackable` false themselves (a stack's `Directory.Build.props` is for packages); their restore uses the
+    repository's `nuget.config`.
+  - `AddAppContextAsync` adds an AppContext with its first App (`"$Name"`). Its folder is its name; it holds the
+    `.Builder` (CK.AppBuilder, the engines that the packages of the Apps require and that nothing brings already) and
+    the `.App` and `.Host` projects of each App.
+  - `AddAppAsync` adds an App to an AppContext (a single `"App"` becomes the first App of `"Apps"`, keyed by its name).
+    Its App project references the packages of the dialog; its Host is an `Exe` that runs `CKomposableAppHost.Run( args )`, references the App and
+    the Builder, and has a `launchSettings.json` in `Development`. The Builder references the App project.
+  - **The engines of a Builder follow the packages of its Apps** (`SolutionFiles.EngineChanges`): they are the smallest
+    set of the engines that their Models require (`[RequiredEngine]`, and the engines that these engines require),
+    the missing ones added, the others removed (the packages come from one profile: an engine that no Model requires
+    is not needed). Only the engines of the catalog are touched: CK.AppBuilder and the other references stay. Adding
+    an App or a package, removing an App, a head or what brings a package synchronize them, in the same edit. A
+    Builder whose engines differ (edited by hand, another profile) is a warning on its AppContext, with the fix
+    "SyncEngines" (`SyncBuilderEnginesAsync`).
+  - `RemoveAppAsync` (not the only App of its AppContext) and `RemoveAppContextAsync` (with its entries in the
+    deployments) delete the projects, the `.slnx` entries and the references. They need a git repository and commit
+    the changes first when there are any, so that a removal can be undone with git. In a repository of a CKli World (in
+    a stack, with the root branch `stable`), this commit is made on a `dev/` (or `fix/`) branch only.
 - **The development secrets** (`#Dev/Secrets.json`) are a document of the solution (not a view: their values are never
-  shown): `MakeSecretAsync` moves a value of the central configuration there and writes its handle
+  shown; in the files of the state once a command changed them): `MakeSecretAsync` moves a value of the central configuration there and writes its handle
   (`{ "$SECRET": "<name>" }`, or `"$SECRET?"`), one edit of the two documents; a secret of the same name with another
-  value is replaced only when asked. In a deployment, only the handle is written in its overlay (its host is given the
-  secret).
+  value is replaced only when asked. With `keepAsDevDefault`, the value stays as the development default of the handle
+  instead (`{ "$SECRET": "<name>", "$DEV_DEFAULT": "<value>" }`: a known, risk-free value only, no development secret);
+  the central view gives it (`SecretDevDefault`, the status `"Default"` when `#Dev/Secrets.json` doesn't have the secret).
+  In a deployment, only the handle is written in its overlay (its host is given the secret, never a development
+  default).
 - **The locks** are edited in the central configuration: `LockPropertyAsync` writes an entry of the `"$LOCK"` of the App
   or of the configurable real object that contains the property (its path relative to it as the pattern), up to the capability of
   the code; `UnlockPropertyAsync` removes the literal pattern that names it (and the `"$LOCK"` that becomes empty).
@@ -102,7 +192,10 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
   `Defaults` above it, the central `Defaults:App`; not in a `Defaults` section: the defaults are partial). The names of
   the options of its owner are reserved keys. What only code checks (the model's `Validate`) is the builders'.
   [`EditorDefaults`](Editor/EditorDefaults.cs) gives the values that the absent keys of a modeled section take from a
-  `Defaults` level (key by key, as the reader of the models), for the forms. `SetValueAsync` with `createPath` writes a
+  `Defaults` level (key by key, as the reader of the models), for the forms. `GetLevelItemsAsync`
+  ([`EditorLevelItems`](Editor/EditorLevelItems.cs)) gives the items of the modal of a level: the configurable types of
+  its kind in the set of the App or excluded from it, with their state and where it comes from (written there, the
+  nearest of its levels, `EditorLevels`: a `Defaults` above, the central `Defaults:App`; or the type). `SetValueAsync` with `createPath` writes a
   key with the missing objects of its path (a section that is `true` becomes an object).
 - **Once saved, the Builders check the configuration** ([`SolutionCheckRunner`](Editor/SolutionCheckRunner.cs)): the
   Builder of each of the `"AppContexts"` (`{RootPath}/{Name}.Builder`) is restored, built without running it

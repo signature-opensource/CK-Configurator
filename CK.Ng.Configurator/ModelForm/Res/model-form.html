@@ -29,6 +29,9 @@
             <div class="ck-model-form-editor">
                 @if ( isHandle( keyPath ) ) {
                     <span class="sub">{{ 'CK.Configurator.Editor.SecretOf' | translate: { name: n!.secretName } }}</span>
+                    @if ( n!.secretDevDefault !== undefined && n!.secretDevDefault !== null ) {
+                        <span class="sub">{{ 'CK.Configurator.Editor.SecretDevDefaultOf' | translate: { value: n!.secretDevDefault } }}</span>
+                    }
                 } @else {
                     @switch ( p.kind ) {
                         @case ( 'boolean' ) {

@@ -27,6 +27,7 @@
         .ck-editor-deployment-name { max-width: 260px; }
     }
     .ck-editor-dirty-doc { font-style: italic; }
+    .ck-editor-files { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .ck-editor-secret-dialog { display: flex; flex-direction: column; gap: 8px; }
     .ck-editor-dirty-doc::after { content: ' *'; }
 
@@ -101,6 +102,20 @@
         .ck-editor-doc-title { margin-top: 12px; }
         .ck-editor-remarks { opacity: 0.85; }
         .ck-editor-specialization code { margin-right: 6px; }
+        // The packages of an App.
+        .ck-editor-app { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+        .ck-editor-app-entry { display: flex; gap: 8px; align-items: baseline; padding-left: 16px; a { cursor: pointer; } }
+        .ck-editor-app-set { font-size: 12px; }
+        .ck-editor-app-cut { text-decoration: line-through; }
+        .ck-editor-app-brought code { opacity: 0.55; }
+        // The packages of an AppContext (Q5).
+        .ck-editor-context-packages {
+            font-size: 12px; border-collapse: collapse;
+            th, td { padding: 2px 8px; text-align: left; }
+            th a, td a { cursor: pointer; }
+            .ck-editor-context-brought { opacity: 0.55; }
+            .ck-editor-context-excluded, .ck-editor-context-cut { text-decoration: line-through; opacity: 0.7; }
+        }
     }
 
     .ck-editor-side {
@@ -126,4 +141,60 @@
         .ck-editor-Warning { border-left-color: #faad14; }
         .ck-editor-Info { border-left-color: #1890ff; }
     }
+}
+
+// The "Add a package" dialog (a modal: outside the page).
+.ck-editor-add-package {
+    display: flex;
+    gap: 16px;
+    max-height: 60vh;
+    .ck-editor-candidates {
+        flex: 3;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+    .ck-editor-candidate {
+        display: flex;
+        gap: 6px;
+        align-items: baseline;
+        flex-wrap: wrap;
+        cursor: pointer;
+        padding: 2px 4px;
+    }
+    .ck-editor-selected { background: rgba(24, 144, 255, 0.15); }
+    .ck-editor-impact { flex: 2; }
+}
+
+// The preview of an impact (what an edit adds, what leaves the set): the dialogs of an App, outside the page.
+.ck-editor-impact {
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    code { margin-right: 4px; }
+}
+
+// The modal of a level (a modal: outside the page).
+.ck-editor-level {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 60vh;
+    overflow-y: auto;
+    .ck-editor-level-item {
+        display: flex;
+        gap: 8px;
+        align-items: baseline;
+        a { cursor: pointer; }
+    }
+    .ck-editor-level-excluded label { opacity: 0.5; }
+}
+
+// The dialogs of the solution (New solution, Add an AppContext or an App, Remove): rendered in the overlay.
+.ck-editor-structure {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
 }

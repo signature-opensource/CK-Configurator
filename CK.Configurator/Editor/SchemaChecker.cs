@@ -250,7 +250,11 @@ sealed class SchemaChecker
         if( n.Kind == "Object" )
         {
             var children = _children( n.Path );
-            if( children.Count == 1 && ConfigurationSecret.IsHandleKey( children[0].Name, out _ ) ) return;
+            if( children.Any( c => ConfigurationSecret.IsHandleKey( c.Name, out _ ) )
+                && children.Count( c => !ConfigurationSecret.IsDevDefaultKey( c.Name ) ) == 1 )
+            {
+                return;
+            }
         }
         var nested = Resolve( p, defs );
         if( nested != null )

@@ -50,13 +50,14 @@ static class EditorAnnotations
     public sealed record Lock( string Level, string Source, string? Container, string? Pattern, bool CanUnlock );
 
     /// <summary>
-    /// Whether a path is the one of an App: "AppContexts:{name}:App" (or "Defaults:App" when <paramref name="withDefaults"/>
-    /// is true). Structural: it doesn't need the catalog.
+    /// Whether a path is the one of an App: "AppContexts:{name}:App", "AppContexts:{name}:Apps:{app}" (or "Defaults:App" when
+    /// <paramref name="withDefaults"/> is true). Structural: it doesn't need the catalog.
     /// </summary>
     public static bool IsAppPath( string path, bool withDefaults )
     {
         var s = path.Split( ':' );
         return (s.Length == 3 && s[0].Equals( "AppContexts", StringComparison.OrdinalIgnoreCase ) && s[2].Equals( "App", StringComparison.OrdinalIgnoreCase ))
+               || (s.Length == 4 && s[0].Equals( "AppContexts", StringComparison.OrdinalIgnoreCase ) && s[2].Equals( "Apps", StringComparison.OrdinalIgnoreCase ))
                || (withDefaults && s.Length == 2 && s[0].Equals( "Defaults", StringComparison.OrdinalIgnoreCase ) && s[1].Equals( "App", StringComparison.OrdinalIgnoreCase ));
     }
 
@@ -122,17 +123,30 @@ static class EditorAnnotations
             if( best != null ) found[n.Path] = best;
             string? secretName = null;
             string? secretStatus = null;
+            string? secretDevDefault = null;
             if( n.Kind == "Object" && i + 1 < nodes.Count )
             {
-                var c = nodes[i + 1];
-                bool single = c.Depth == n.Depth + 1 && (i + 2 >= nodes.Count || nodes[i + 2].Depth <= n.Depth);
-                bool isOptional = false;
-                if( single && c.Kind == "String" && ConfigurationSecret.IsHandleKey( c.Name, out isOptional ) )
+                // A handle: its key alone, or with its development default (in any order).
+                var children = new List<EditorNodeData>();
+                bool nested = false;
+                for( int j = i + 1; j < nodes.Count && nodes[j].Depth > n.Depth; ++j )
                 {
-                    secretName = JsonSerializer.Deserialize<string>( c.Value! );
+                    if( nodes[j].Depth == n.Depth + 1 ) children.Add( nodes[j] );
+                    else nested = true;
+                }
+                bool isOptional = false;
+                var h = children.FirstOrDefault( c => c.Kind == "String" && ConfigurationSecret.IsHandleKey( c.Name, out _ ) );
+                var d = children.FirstOrDefault( c => c.Kind == "String" && ConfigurationSecret.IsDevDefaultKey( c.Name ) );
+                if( !nested && h != null && children.Count == (d == null ? 1 : 2) && ConfigurationSecret.IsHandleKey( h.Name, out isOptional ) )
+                {
+                    secretName = JsonSerializer.Deserialize<string>( h.Value! );
+                    // The development default is the central one's only: a deployment never uses it.
+                    if( devSecrets != null && d != null ) secretDevDefault = JsonSerializer.Deserialize<string>( d.Value! );
                     if( devSecrets != null && secretName != null && !secretName.Contains( '{' ) )
                     {
-                        secretStatus = devSecrets.Contains( secretName ) ? "Set" : isOptional ? "MissingOptional" : "Missing";
+                        secretStatus = devSecrets.Contains( secretName )
+                                        ? "Set"
+                                        : secretDevDefault != null ? "Default" : isOptional ? "MissingOptional" : "Missing";
                     }
                 }
             }
@@ -143,7 +157,8 @@ static class EditorAnnotations
                 CanUnlock = best?.CanUnlock ?? false,
                 MaxLevel = catalog != null ? GetMaxLevel( n, byPath, catalog ) : null,
                 SecretName = secretName,
-                SecretStatus = secretStatus
+                SecretStatus = secretStatus,
+                SecretDevDefault = secretDevDefault
             } );
         }
         AddAbsentLocks( result, rules, found );

@@ -182,6 +182,8 @@ public sealed class ConfiguratorCatalogService : ISingletonAutoService, IAsyncDi
         /// <returns>The server or null on error.</returns>
         public async Task<CatalogWorkerServer?> GetServerAsync( IActivityMonitor monitor, CancellationToken cancel = default )
         {
+            // A catalog registered by the tests has no worker.
+            if( _workerFolder.Length == 0 ) return null;
             await _service._gate.WaitAsync( cancel ).ConfigureAwait( false );
             try
             {
@@ -200,6 +202,20 @@ public sealed class ConfiguratorCatalogService : ISingletonAutoService, IAsyncDi
         }
 
         internal ValueTask DisposeAsync() => _server?.DisposeAsync() ?? ValueTask.CompletedTask;
+    }
+
+    /// <summary>
+    /// Registers a catalog as opened, without a worker (the tests: the sets of the Apps are not computed).
+    /// </summary>
+    /// <param name="world">The World.</param>
+    /// <param name="version">The version of the profile.</param>
+    /// <param name="catalog">The catalog.</param>
+    /// <returns>The opened catalog.</returns>
+    internal OpenedCatalog AddOpened( string world, string version, CatalogModel catalog )
+    {
+        var opened = new OpenedCatalog( this, catalog, "", _analyzer! );
+        _catalogs[$"{CatalogWorld.Parse( world )}|{TimeVersion.Parse( version )}"] = opened;
+        return opened;
     }
 
     /// <summary>

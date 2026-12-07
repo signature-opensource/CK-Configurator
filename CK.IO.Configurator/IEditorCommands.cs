@@ -167,7 +167,8 @@ public interface IRemoveLockEntryCommand : ICommand<IEditorState>, ICommandEdito
 /// <summary>
 /// Makes a value a secret: its place holds a handle, <c>{ "$SECRET": "&lt;Name&gt;" }</c>. In the central configuration,
 /// the value moves to the development secrets (<c>#Dev/Secrets.json</c>, a document of the solution saved with the
-/// others); in a deployment, only the handle is written in its overlay (its host is given the secret).
+/// others), or stays as the development default of the handle (<see cref="KeepAsDevDefault"/>); in a deployment, only
+/// the handle is written in its overlay (its host is given the secret).
 /// </summary>
 public interface IMakeSecretCommand : ICommand<IEditorState>, ICommandEditorView
 {
@@ -191,6 +192,14 @@ public interface IMakeSecretCommand : ICommand<IEditorState>, ICommandEditorView
     /// fails).
     /// </summary>
     bool Overwrite { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the value stays as the development default of the handle
+    /// (<c>{ "$SECRET": "&lt;Name&gt;", "$DEV_DEFAULT": "&lt;value&gt;" }</c>) instead of moving to the development secrets:
+    /// a known, risk-free value only (a public test secret, an Integrated Security connection string). Central view only:
+    /// a deployment never uses a development default.
+    /// </summary>
+    bool KeepAsDevDefault { get; set; }
 }
 
 /// <summary>
@@ -217,6 +226,176 @@ public interface ICreateDeploymentCommand : ICommand<IEditorState>
     /// declares are reported by the check of the builders.
     /// </summary>
     bool WriteValuesPerDeployment { get; set; }
+}
+
+/// <summary>
+/// The App whose packages a command edits: the App, or a property in it (the path of a problem). The packages of an App are
+/// edited in the central configuration and in the App project, with the catalog of the solution.
+/// </summary>
+public interface ICommandAppPath : ICommandPart
+{
+    /// <summary>
+    /// Gets or sets the path of the App ("AppContexts:Front:App") or of a property in it ("AppContexts:Front:App:Types").
+    /// </summary>
+    string AppPath { get; set; }
+}
+
+/// <summary>
+/// Adds a package of the catalog to an App: the packages of an App are the references of its App project. Nothing is
+/// written in the App project when the App references it already (a head brings it, or it is one); otherwise its
+/// <c>PackageReference</c> (at the version of the catalog) is added and the heads that it brings are optimized out. Its
+/// exclusions leave the <c>"ExcludedTypes"</c> and its entries the <c>"Types"</c>. One edit of the two documents (one
+/// undo). In the view of a deployment, the package is added to the deployment instead (its
+/// <c>"Deployment:Apps:$Name:Packages"</c>), never to the App project.
+/// </summary>
+public interface IAddAppPackageCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
+{
+    /// <summary>
+    /// Gets or sets the package identifier.
+    /// </summary>
+    string PackageId { get; set; }
+}
+
+/// <summary>
+/// Removes a head of an App: the <c>PackageReference</c> of its App project. What only it brings leaves the set
+/// (<see cref="IGetAppPackageImpactQCommand"/> with <see cref="IGetAppPackageImpactQCommand.Removal"/> tells it before).
+/// </summary>
+public interface IRemoveAppPackageCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
+{
+    /// <summary>
+    /// Gets or sets the package identifier: a <c>PackageReference</c> of the App project, or a brought package with
+    /// <see cref="Bringers"/>.
+    /// </summary>
+    string PackageId { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the heads that bring the package are removed instead ("Remove what brings it"): they must
+    /// all be package heads.
+    /// </summary>
+    bool Bringers { get; set; }
+}
+
+/// <summary>
+/// Synchronizes the engines of the Builder of an AppContext with the packages of its Apps: the smallest set of the
+/// engines that their Models require (<c>[RequiredEngine]</c>), the missing ones added, the others removed. One edit of
+/// the Builder project. The fix "SyncEngines".
+/// </summary>
+public interface ISyncBuilderEnginesCommand : ICommand<IEditorState>, ICommandEditorView
+{
+    /// <summary>
+    /// Gets or sets the name of the AppContext.
+    /// </summary>
+    string AppContext { get; set; }
+}
+
+/// <summary>
+/// Adds a single type to the <c>"Types"</c> of an App: its assembly qualified name only (a package is added with
+/// <see cref="IAddAppPackageCommand"/>; the kind of an external type is declared by an adapter package).
+/// </summary>
+public interface IAddAppTypeCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
+{
+    /// <summary>
+    /// Gets or sets the assembly qualified name: <c>"Namespace.Type, Assembly"</c>.
+    /// </summary>
+    string TypeName { get; set; }
+}
+
+/// <summary>
+/// Gets the names that <see cref="IAddAppTypeCommand"/> suggests: the public types of the assemblies of the catalog
+/// packages that the App references, without the ones of its <c>"Types"</c>.
+/// </summary>
+public interface IGetAppTypeCandidatesQCommand : ICommand<IList<string>>, ICommandAppPath
+{
+}
+
+/// <summary>
+/// Removes an entry of the <c>"Types"</c> of an App: a single type, or a package written there (an error).
+/// </summary>
+public interface IRemoveAppTypeCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
+{
+    /// <summary>
+    /// Gets or sets the entry: a type name or <c>"*, Assembly"</c>.
+    /// </summary>
+    string Entry { get; set; }
+}
+
+/// <summary>
+/// Excludes a package (<c>"*, Assembly"</c>) or a single type from an App: an entry of its <c>"ExcludedTypes"</c>.
+/// </summary>
+public interface IExcludeAppPackageCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
+{
+    /// <summary>
+    /// Gets or sets the entry: <c>"*, Assembly"</c> or a type name.
+    /// </summary>
+    string Entry { get; set; }
+
+    /// <summary>
+    /// Gets the single types excluded with it, in the same edit: the <see cref="IExclusionImpact.Requirers"/> of its
+    /// preview ("Exclude with what requires it").
+    /// </summary>
+    IList<string> Requirers { get; }
+}
+
+/// <summary>
+/// Computes what an exclusion takes out of the set of an App before doing it: the set with the exclusion, by the worker of
+/// the catalog, and the single types that require what it excludes.
+/// </summary>
+public interface IGetExclusionImpactQCommand : ICommand<IExclusionImpact>, ICommandAppPath
+{
+    /// <summary>
+    /// Gets or sets the entry: <c>"*, Assembly"</c> or a type name.
+    /// </summary>
+    string Entry { get; set; }
+}
+
+/// <summary>
+/// What an exclusion takes out of the set of an App.
+/// </summary>
+public interface IExclusionImpact : IPoco
+{
+    /// <summary>
+    /// Gets or sets the entry of the <c>"ExcludedTypes"</c>: <c>"*, Assembly"</c> or a type name.
+    /// </summary>
+    string Entry { get; set; }
+
+    /// <summary>
+    /// Gets the Model assemblies that leave the set (excluded or cut).
+    /// </summary>
+    IList<string> Leaving { get; }
+
+    /// <summary>
+    /// Gets the full names of the configurable types that leave the set.
+    /// </summary>
+    IList<string> LeavingTypes { get; }
+
+    /// <summary>
+    /// Gets the requirements that it breaks, or why the set is not computed.
+    /// </summary>
+    IList<string> Problems { get; }
+
+    /// <summary>
+    /// Gets or sets whether <see cref="Requirers"/> are found: false when more than 10 rounds of the worker are needed or a
+    /// requiring type is not in the catalog (the exclusion can then only be done alone).
+    /// </summary>
+    bool HasRequirers { get; set; }
+
+    /// <summary>
+    /// Gets the single types to exclude with it so that nothing breaks ("Exclude with what requires it"): empty when
+    /// nothing breaks.
+    /// </summary>
+    IList<string> Requirers { get; }
+}
+
+/// <summary>
+/// Includes again an excluded package (<c>"*, Assembly"</c>) or single type: removes its entry from the
+/// <c>"ExcludedTypes"</c> of the App.
+/// </summary>
+public interface IIncludeAgainCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
+{
+    /// <summary>
+    /// Gets or sets the entry: <c>"*, Assembly"</c> or a type name.
+    /// </summary>
+    string Entry { get; set; }
 }
 
 /// <summary>
@@ -266,6 +445,100 @@ public interface IReloadCommand : ICommand<IEditorState>, ICommandEditorView
 /// </summary>
 public interface ICheckSolutionCommand : ICommand<IEditorState>, ICommandEditorView
 {
+}
+
+/// <summary>
+/// Creates a solution in a new (or empty) folder and opens it: its ".slnx", its "ckonf.json" (its domain, the source of
+/// its catalog, no AppContext), its "nuget.config" (the feeds of the profile, never a credential), "global.json",
+/// "Directory.Build.props" and ".gitignore"; then "git init" and a first commit. The catalog (<see cref="ICommandCatalogSource"/>)
+/// must be opened: the packages are written at the versions of its profile.
+/// </summary>
+public interface ICreateSolutionCommand : ICommand<IEditorState>, ICommandCatalogSource
+{
+    /// <summary>
+    /// Gets or sets the folder of the solution: it doesn't exist or it is empty.
+    /// </summary>
+    string Folder { get; set; }
+
+    /// <summary>
+    /// Gets or sets the domain of the solution ("Acme/Shop": '/' separated segments): the domain of its parties.
+    /// </summary>
+    string Domain { get; set; }
+
+    /// <summary>
+    /// Gets or sets the prefix of the domain that the names of the projects leave out: the domain or one of its prefixes,
+    /// the domain itself when null (the projects of an App are named after its party: "Shop.App").
+    /// </summary>
+    string? GlobalDomainPrefix { get; set; }
+}
+
+/// <summary>
+/// Adds an AppContext with its first App ("$Name"): its entry in the "AppContexts" (its "RootPath" is its name), its
+/// Builder (CK.AppBuilder and the engines that the packages require), the ".App" project of the App (the packages are its
+/// PackageReferences) and its ".Host" project, in a folder of the ".slnx". The files are written at once (the solution must
+/// have no unsaved edit), then the Builder checks the configuration.
+/// </summary>
+public interface IAddAppContextCommand : ICommand<IEditorState>
+{
+    /// <summary>
+    /// Gets or sets the name of the AppContext (letters, digits, '_' and '-').
+    /// </summary>
+    string Name { get; set; }
+
+    /// <summary>
+    /// Gets the packages of its App (at least one).
+    /// </summary>
+    IList<string> Packages { get; }
+}
+
+/// <summary>
+/// Adds an App to an AppContext: its entry in "Apps", keyed by its name (a single "App" becomes the first one), its ".App" project (the
+/// packages are its PackageReferences) and its ".Host" project, in the folder of the Builder in the ".slnx"; the Builder
+/// references the new App project and gets the engines that it lacks. The files are written at once (the solution must have
+/// no unsaved edit), then the Builder checks the configuration.
+/// </summary>
+public interface IAddAppCommand : ICommand<IEditorState>
+{
+    /// <summary>
+    /// Gets or sets the name of the AppContext.
+    /// </summary>
+    string AppContext { get; set; }
+
+    /// <summary>
+    /// Gets or sets the party of the App ("Jobs" or "$Jobs": letters, digits, '_' and '-').
+    /// </summary>
+    string Party { get; set; }
+
+    /// <summary>
+    /// Gets the packages of the App (at least one).
+    /// </summary>
+    IList<string> Packages { get; }
+}
+
+/// <summary>
+/// Removes an App: its entry (and its entries in the deployments), its ".App" and ".Host" projects (their folders are deleted), their entries in the ".slnx" and
+/// the reference of the Builder. The single App of an AppContext is removed with the AppContext. A commit point is made
+/// first when the repository is dirty: git is the undo.
+/// </summary>
+public interface IRemoveAppCommand : ICommand<IEditorState>
+{
+    /// <summary>
+    /// Gets or sets the name of the App ("$Jobs").
+    /// </summary>
+    string AppName { get; set; }
+}
+
+/// <summary>
+/// Removes an AppContext: its entry (and its entries in the deployments), its Builder and the projects of its Apps (their
+/// folders are deleted), their entries in the ".slnx". A commit point is made first when the repository is dirty: git is the
+/// undo.
+/// </summary>
+public interface IRemoveAppContextCommand : ICommand<IEditorState>
+{
+    /// <summary>
+    /// Gets or sets the name of the AppContext.
+    /// </summary>
+    string Name { get; set; }
 }
 
 /// <summary>
@@ -353,6 +626,372 @@ public interface IEditorState : IPoco
     /// Gets the problems of the view.
     /// </summary>
     IList<IEditorProblem> Problems { get; }
+
+    /// <summary>
+    /// Gets the sets of the Apps of the view (empty while the catalog is not opened): in the view of a deployment, with
+    /// the packages that it adds.
+    /// </summary>
+    IList<IEditorApp> Apps { get; }
+
+    /// <summary>
+    /// Gets the files that the commands edit besides the views: the projects that they loaded (App projects, Builder
+    /// projects) since the solution was opened or reloaded, and the development secrets once a command changed them.
+    /// Saving writes the dirty ones with the views.
+    /// </summary>
+    IList<IEditorFile> Files { get; }
+}
+
+/// <summary>
+/// The set of an App: what its central configuration and its App project say, and the set that the worker of the catalog
+/// computes from them. The packages of an App are the references of its App project: its heads and what they bring. The
+/// assemblies of the set are named as the packages of the <c>"ExcludedTypes"</c> (<c>"*, Assembly"</c>).
+/// </summary>
+public interface IEditorApp : IPoco
+{
+    /// <summary>
+    /// Gets or sets the path of the App ("AppContexts:Front:App").
+    /// </summary>
+    string AppPath { get; set; }
+
+    /// <summary>
+    /// Gets or sets the name of the App ("$Front").
+    /// </summary>
+    string AppName { get; set; }
+
+    /// <summary>
+    /// Gets or sets the project file of the App project, null when it is not found.
+    /// </summary>
+    string? ProjectFile { get; set; }
+
+    /// <summary>
+    /// Gets the assembly names of the local code: the App project and the local projects that it references.
+    /// </summary>
+    IList<string> LocalProjects { get; }
+
+    /// <summary>
+    /// Gets the heads of the App: the <c>PackageReference</c>s of its App project.
+    /// </summary>
+    IList<string> Heads { get; }
+
+    /// <summary>
+    /// Gets the local heads of the App: the assembly names of the local projects that its App project references.
+    /// </summary>
+    IList<string> LocalHeads { get; }
+
+    /// <summary>
+    /// Gets the catalog packages that the App references (its project and its local projects) and what they bring.
+    /// </summary>
+    IList<string> References { get; }
+
+    /// <summary>
+    /// Gets the catalog packages that a head brings, with the heads that bring them. A head in it is redundant: its
+    /// <c>PackageReference</c> can be optimized out.
+    /// </summary>
+    IList<IEditorBroughtPackage> Brought { get; }
+
+    /// <summary>
+    /// Gets the excluded packages.
+    /// </summary>
+    IList<string> ExcludedPackages { get; }
+
+    /// <summary>
+    /// Gets the package identifiers of the <see cref="ExcludedPackages"/> (their assembly names), in the same order: null
+    /// for an assembly that no package of the catalog has.
+    /// </summary>
+    IList<string?> ExcludedPackageIds { get; }
+
+    /// <summary>
+    /// Gets the excluded single types.
+    /// </summary>
+    IList<string> ExcludedTypes { get; }
+
+    /// <summary>
+    /// Gets or sets whether the set is computed (see <see cref="Error"/>).
+    /// </summary>
+    bool IsComputed { get; set; }
+
+    /// <summary>
+    /// Gets the Model assemblies of the set, with why they are in it.
+    /// </summary>
+    IList<IEditorKeptAssembly> Kept { get; }
+
+    /// <summary>
+    /// Gets the Model assemblies that an exclusion cuts.
+    /// </summary>
+    IList<string> Cut { get; }
+
+    /// <summary>
+    /// Gets or sets why the set is not computed, null when it is.
+    /// </summary>
+    string? Error { get; set; }
+
+    /// <summary>
+    /// Gets the full names of the configurable types of the set.
+    /// </summary>
+    IList<string> ConfigurableTypes { get; }
+
+    /// <summary>
+    /// Gets the configurable types that the exclusions take out of the set.
+    /// </summary>
+    IList<IEditorExcludedType> ExcludedConfigurableTypes { get; }
+}
+
+/// <summary>
+/// A Model assembly of the set of an App, with why it is in it: the local code, its package as a head, or the heads that
+/// bring its package.
+/// </summary>
+public interface IEditorKeptAssembly : IPoco
+{
+    /// <summary>
+    /// Gets or sets the assembly name.
+    /// </summary>
+    string Assembly { get; set; }
+
+    /// <summary>
+    /// Gets or sets its package, null when it is the local code of the App (its project or a local project).
+    /// </summary>
+    string? PackageId { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether its package is a head of the App (a <c>PackageReference</c> of its App project).
+    /// </summary>
+    bool IsHead { get; set; }
+
+    /// <summary>
+    /// Gets the heads that bring its package (package identifiers, or the assembly names of local projects).
+    /// </summary>
+    IList<string> BroughtBy { get; }
+}
+
+/// <summary>
+/// A catalog package that a head of an App brings.
+/// </summary>
+public interface IEditorBroughtPackage : IPoco
+{
+    /// <summary>
+    /// Gets or sets the package identifier.
+    /// </summary>
+    string PackageId { get; set; }
+
+    /// <summary>
+    /// Gets the heads that bring it (package identifiers, or the assembly names of local projects).
+    /// </summary>
+    IList<string> BroughtBy { get; }
+}
+
+/// <summary>
+/// A configurable type that the exclusions of an App take out of its set.
+/// </summary>
+public interface IEditorExcludedType : IPoco
+{
+    /// <summary>
+    /// Gets or sets the full name of the type.
+    /// </summary>
+    string TypeName { get; set; }
+
+    /// <summary>
+    /// Gets or sets the entry of the <c>"ExcludedTypes"</c> that excludes it (the type or its package), null when its
+    /// package is cut by the exclusion of another one.
+    /// </summary>
+    string? Entry { get; set; }
+}
+
+/// <summary>
+/// Gets the items of the modal of a level (S18): the configurable types of its kind (the features of a party, the options
+/// of a feature, the same for a client) in the set of its App (all of them when the set is not computed) or excluded
+/// from it, with their state there and where it comes from. What the level inherits is found as the run time finds it:
+/// its "Defaults" above, the central "Defaults:App". The items are by name, the excluded ones last.
+/// </summary>
+public interface IGetLevelItemsQCommand : ICommand<IList<IEditorLevelItem>>, ICommandEditorView
+{
+    /// <summary>
+    /// Gets or sets the path of the level (a party, a "Defaults", a client, a feature).
+    /// </summary>
+    string Path { get; set; }
+
+    /// <summary>
+    /// Gets or sets what the level edits: "Features", "ClientFeatures", "Options" or "ClientOptions".
+    /// </summary>
+    string Kind { get; set; }
+
+    /// <summary>
+    /// Gets or sets, for the options of a feature, the full name of the type of the feature.
+    /// </summary>
+    string? OwnerTypeName { get; set; }
+}
+
+/// <summary>
+/// An item of the modal of a level: a configurable type and its state there.
+/// </summary>
+public interface IEditorLevelItem : IPoco
+{
+    /// <summary>
+    /// Gets or sets the full name of the type.
+    /// </summary>
+    string TypeName { get; set; }
+
+    /// <summary>
+    /// Gets or sets "On", "Off" or "Excluded" (the exclusions of the App take it out of its set).
+    /// </summary>
+    string State { get; set; }
+
+    /// <summary>
+    /// Gets or sets where the state comes from: "Here" (written on the level), "Defaults" (a level above:
+    /// <see cref="From"/>) or "Type" (opt-out: on, opt-in: off).
+    /// </summary>
+    string Source { get; set; }
+
+    /// <summary>
+    /// Gets or sets the path of the property of the level above that gives the state, when <see cref="Source"/> is "Defaults".
+    /// </summary>
+    string? From { get; set; }
+
+    /// <summary>
+    /// Gets or sets the state without what the level writes (a level above, or the type): a toggle to it removes what
+    /// the level writes.
+    /// </summary>
+    bool InheritedOn { get; set; }
+
+    /// <summary>
+    /// Gets or sets the entry of the "ExcludedTypes" that excludes it, null when its package is cut by another exclusion
+    /// (or it is not excluded).
+    /// </summary>
+    string? ExcludedBy { get; set; }
+}
+
+/// <summary>
+/// Gets the packages of the catalog that can be added to an App, ranked (C5): the packages of a configurable singleton or
+/// real object, then the ones whose requirements (their dependencies that are Model packages of the catalog) are in the
+/// set, partly, the others. In a rank, the packages that the App references come first.
+/// </summary>
+public interface IGetAppPackageCandidatesQCommand : ICommand<IList<IAppPackageCandidate>>, ICommandAppPath
+{
+}
+
+/// <summary>
+/// A package that can be added to an App.
+/// </summary>
+public interface IAppPackageCandidate : IPoco
+{
+    /// <summary>
+    /// Gets or sets the package identifier.
+    /// </summary>
+    string PackageId { get; set; }
+
+    /// <summary>
+    /// Gets or sets the version of the catalog.
+    /// </summary>
+    string Version { get; set; }
+
+    /// <summary>
+    /// Gets or sets the description of the package.
+    /// </summary>
+    string? Description { get; set; }
+
+    /// <summary>
+    /// Gets or sets the rank: "Aspect", "Satisfied", "PartlySatisfied" or "Other".
+    /// </summary>
+    string Rank { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the App references it (no <c>PackageReference</c> to add).
+    /// </summary>
+    bool IsReferenced { get; set; }
+
+    /// <summary>
+    /// Gets the names of its configurable types.
+    /// </summary>
+    IList<string> ConfigurableTypes { get; }
+
+    /// <summary>
+    /// Gets its requirements that are not in the set of the App.
+    /// </summary>
+    IList<string> MissingRequirements { get; }
+
+    /// <summary>
+    /// Gets the exclusions ("*, Assembly") that cut it from the set: it can't be added (include them again, or exclude
+    /// their types instead). Empty when it is not cut.
+    /// </summary>
+    IList<string> CutBy { get; }
+}
+
+/// <summary>
+/// Computes what adding a package to an App brings (C6), or what removing a head takes away, before doing it.
+/// </summary>
+public interface IGetAppPackageImpactQCommand : ICommand<IAppPackageImpact>, ICommandAppPath
+{
+    /// <summary>
+    /// Gets or sets the package identifier (a removed head can be out of the catalog).
+    /// </summary>
+    string PackageId { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether this is the removal of a head (<see cref="IRemoveAppPackageCommand"/>).
+    /// </summary>
+    bool Removal { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the removal is the one of the heads that bring the package (<see cref="IRemoveAppPackageCommand.Bringers"/>).
+    /// </summary>
+    bool Bringers { get; set; }
+}
+
+/// <summary>
+/// What adding a package to an App brings, or what removing a head takes away.
+/// </summary>
+public interface IAppPackageImpact : IPoco
+{
+    /// <summary>
+    /// Gets or sets the package identifier.
+    /// </summary>
+    string PackageId { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether its <c>PackageReference</c> is added to the App project.
+    /// </summary>
+    bool AddsReference { get; set; }
+
+    /// <summary>
+    /// Gets the heads that it brings: their <c>PackageReference</c> is removed from the App project (optimized out).
+    /// </summary>
+    IList<string> OptimizedOut { get; }
+
+    /// <summary>
+    /// Gets the Model assemblies that enter the set of the App.
+    /// </summary>
+    IList<string> NewPackages { get; }
+
+    /// <summary>
+    /// Gets the Model assemblies that leave the set of the App (a removed head).
+    /// </summary>
+    IList<string> LeavingPackages { get; }
+
+    /// <summary>
+    /// Gets the opt-out configurable types that come on with them ("Name (Kind)": party features and options, client
+    /// feature options, optional resource groups... whatever their kind).
+    /// </summary>
+    IList<string> OptOutComponents { get; }
+
+    /// <summary>
+    /// Gets the new problems (a requirement that an exclusion breaks), or why the set is not computed.
+    /// </summary>
+    IList<string> Problems { get; }
+
+    /// <summary>
+    /// Gets the opt-in configurable types of the new assemblies, available to declare ("Name (Kind)": the features, the
+    /// options, the singletons). Empty for a removal.
+    /// </summary>
+    IList<string> OptInTypes { get; }
+
+    /// <summary>
+    /// Gets the other Apps of the solution whose set already has the package. Empty for a removal.
+    /// </summary>
+    IList<string> OtherApps { get; }
+
+    /// <summary>
+    /// Gets, for a removal, the heads whose <c>PackageReference</c> is removed: the head, or the heads that bring the package.
+    /// </summary>
+    IList<string> RemovedHeads { get; }
 }
 
 /// <summary>
@@ -399,6 +1038,38 @@ public interface IEditorDocument : IPoco
     /// Gets or sets the number of warnings of its view.
     /// </summary>
     int Warnings { get; set; }
+}
+
+/// <summary>
+/// A file that the commands edit besides the views (<see cref="IEditorState.Files"/>): a project or the development
+/// secrets.
+/// </summary>
+public interface IEditorFile : IPoco
+{
+    /// <summary>
+    /// Gets or sets the path of the file relative to the folder of the solution ("Front.App/Front.App.csproj").
+    /// </summary>
+    string Name { get; set; }
+
+    /// <summary>
+    /// Gets or sets the path of the file.
+    /// </summary>
+    string FilePath { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the file has unsaved edits.
+    /// </summary>
+    bool IsDirty { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the file is created by the editor: it is written at the next save.
+    /// </summary>
+    bool IsNew { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the file changed on disk since it was read or saved.
+    /// </summary>
+    bool ChangedOnDisk { get; set; }
 }
 
 /// <summary>
@@ -490,9 +1161,16 @@ public interface IEditorNode : IPoco
 
     /// <summary>
     /// Gets or sets, in the central view, whether the development secrets (<c>#Dev/Secrets.json</c>) have the value of the
-    /// handle: "Set", "Missing" or "MissingOptional"; null otherwise. The value itself is never given.
+    /// handle: "Set", "Default" (missing, the development default is used), "Missing" or "MissingOptional"; null otherwise.
+    /// The value itself is never given.
     /// </summary>
     string? SecretStatus { get; set; }
+
+    /// <summary>
+    /// Gets or sets, in the central view, the development default of the handle (<c>"$DEV_DEFAULT"</c>): a known,
+    /// risk-free value, not a secret. Null otherwise.
+    /// </summary>
+    string? SecretDevDefault { get; set; }
 }
 
 /// <summary>
@@ -545,7 +1223,21 @@ public interface IEditorProblem : IPoco
     /// <summary>
     /// Gets or sets the fix that the editor offers, or null. "WriteHere": the property is a value per deployment that
     /// the deployment inherits; its inherited value (the <see cref="IEditorNode.Value"/> of the property in the view) is
-    /// written in its overlay by an <see cref="ISetValueCommand"/>, then changed where it differs.
+    /// written in its overlay by an <see cref="ISetValueCommand"/>, then changed where it differs. The fixes of the set of
+    /// an App take a <see cref="FixArgument"/> and the <see cref="Path"/> as the <see cref="ICommandAppPath.AppPath"/>:
+    /// "AddPackage" and "MakeReference" (<see cref="IAddAppPackageCommand"/>, the argument is the package identifier),
+    /// "OptimizeOut" (<see cref="IRemoveAppPackageCommand"/>, the redundant head), "RemoveTypesEntry"
+    /// (<see cref="IRemoveAppTypeCommand"/>, the entry), "RemoveExclusion" (<see cref="IIncludeAgainCommand"/>, the
+    /// entry), "Exclude" (<see cref="IExcludeAppPackageCommand"/>, the type). "SyncEngines" (on an AppContext): its
+    /// Builder's engines are synchronized (<see cref="ISyncBuilderEnginesCommand"/>, the argument is the AppContext).
+    /// "MakeSecret" (central view): a secret written as a plain value becomes a handle whose development default is the
+    /// value (<see cref="IMakeSecretCommand"/> with <see cref="IMakeSecretCommand.KeepAsDevDefault"/>), the argument is the
+    /// proposed name of the secret.
     /// </summary>
     string? Fix { get; set; }
+
+    /// <summary>
+    /// Gets or sets the argument of the <see cref="Fix"/>, when it needs one (the package to add, the entry to remove...).
+    /// </summary>
+    string? FixArgument { get; set; }
 }

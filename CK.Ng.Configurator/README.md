@@ -94,14 +94,58 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   for another list and an opaque section with a link to its schema), "required", its level (a Compile key is burnt in
   the binary, a Compile secret's value included), secret and per deployment flags, its lock and its origin, its documentation, and for an absent key the value that it takes from a `Defaults`
   level or the default of the model. An edit writes the key (`ISetValueCommand` with `CreatePath`); "Reset to default"
-  removes it ("Revert to inherited" in a deployment); a secret property offers "Make it a secret". The form is driven by
+  removes it ("Revert to inherited" in a deployment); a secret property offers "Make it a secret" (in the central view,
+  the value can stay as the development default of the handle, which the form and the property panel show; the fix of
+  a secret written as a value opens it with this choice). The form is driven by
   `ModelSchema` (`config-schema.ts`, shared with the catalog page's table of the keys, `schemaKeys`).
 - **The palette** (right): what the catalog offers at the selected property, added as `true`: the party features of a
   party, the client features of a client, the options of a feature or of a client feature (each one opt-in or
   opt-out), the configurable real objects of an AppContext, the configurable singletons of an App. The form of a real
   object or of a singleton has the keys of the type that declares it; its documentation lists the keys of its specializations in the catalog, each with its
   package (a key of a specialization is valid only if the AppContext holds it: a warning). Then **the problems** of the document: a click selects the property.
-- **Undo, Redo, Save, Close**, the "Not saved" tag; a file that changed on disk offers "Reload" or "Overwrite".
+- **The packages of an App** (central view: the App, its `"Types"` or its `"ExcludedTypes"` selected): its project file,
+  its heads (the references of its App project: "Remove", a dialog that shows what leaves the set; "brought by" when
+  another head brings it; "local" for a local project), then what they bring, grayed ("brought by", "Exclude", and "Remove what brings it" when
+  only package heads bring it: the same dialog, that names the removed heads and says when the App has no package left), "Add a
+  package...", "Add a type..." (a dialog: an assembly qualified name for the `"Types"`, the public types of the
+  assemblies of its packages suggested as it is typed, `IGetAppTypeCandidatesQCommand`), its exclusions ("Include again": a single type at once; a package opens "Add a package" with it selected and its impact, what comes back and the opt-out types that come on, before its "Add" includes it again), "Exclude" (a package `"*, Assembly"` or a type name; every "Exclude"
+  opens a dialog, `IGetExclusionImpactQCommand`: what leaves the set and the requirements it breaks, then "Exclude it
+  alone" or "Exclude with what requires it"), its computed
+  set (the assemblies kept, each with why: "local", "head", "via" the heads that bring its package, "Exclude" on the ones that are not heads; the cut ones) and its local code
+  (`IEditorState.Apps`). "Add a package..." is a dialog: the ranked candidates (`IGetAppPackageCandidatesQCommand`,
+  filtered by a package or a configurable type name) and, for the selected one, what it brings
+  (`IGetAppPackageImpactQCommand`: its `PackageReference` or nothing, the heads optimized out, the packages that enter
+  the set, the opt-out configurable types that come on, the opt-in configurable types that it makes available to declare,
+  the other Apps that already have it, the new problems). The fixes of the set of an App ("Add the
+  package", "Make it a reference", "Optimize out", "Remove from the Types", "Remove the exclusion", "Exclude as well", and on an AppContext
+  "Synchronize the engines of the Builder")
+  are buttons on the problems of the selected property and links in the problems pane. The App panel lists
+  the configurable singletons of the set too: they come with their package (no checkbox), configured by their section
+  ("its section" selects it) or their defaults.
+- **The packages of an AppContext** (central view, the AppContext selected): one row per package that one of its Apps
+  references, one column per App (head, brought (grayed, its bringers in a tooltip), excluded or cut, or empty); the
+  packages in every App first, then the ones in some Apps. An empty cell has "Add to $X...": the "Add a package..."
+  dialog of that App, the package selected and its impact computed. Nothing is written at the AppContext level.
+- **The modal of a level** ("Edit features..." on a party, a remote, a `"Defaults"` of parties or a client; "Edit
+  options..." on a feature or a client feature; also in the contextual menu): the configurable types of its kind in
+  the set of the App (every type of the catalog when the set is not computed) and the excluded ones. Each is on, off
+  or excluded, with where its state comes from: written here, a `"Defaults"` above (the property that gives it), or the
+  type (an opt-out one is on, an opt-in one off). The backend computes them (`IGetLevelItemsQCommand`), as the run time
+  finds what a level inherits (the central `"Defaults:App"` too, and the options of a feature in a `"Defaults"`); they
+  are read again when the state changes. Checking or unchecking writes `true` or `false` where the level differs from what it inherits,
+  and removes what it writes otherwise (its declaration or its section). An excluded type is greyed, with the entry
+  of the `"ExcludedTypes"` that excludes it and "Include again" (as in the panel: a package entry shows its impact first; an opt-out one is flagged in orange), or "cut" when
+  another exclusion cuts its package.
+- **The structure of the solution:** "New solution..." (by "Open") creates the solution "In a CKli stack" (offered when
+  CKli is available: the stack, the folder of the repository in its World, its URL whose last part is its name, a name
+  that the World has is refused, and the confirmation that a remote repository is created) or in an "Independent
+  folder" (a new or empty folder), with the domain and the optional global domain prefix, and the catalog to use. "Add an AppContext..." (in the views bar, and on the
+  `"AppContexts"` node), "Add an App..." and "Remove" (the contextual menu of an AppContext or an App) are dialogs:
+  a name and the packages of the first App (CK.AppIdentity preselected), or a confirmation. They need the edits
+  saved first.
+- **Undo, Redo, Save, Close**, the "Not saved" tag; a file that changed on disk offers "Reload" or "Overwrite". Under
+  the view selector, the files that the commands edited besides the views (the projects, the development secrets) are
+  listed: an unsaved one ends with `*`.
 - **The check by the builders:** its status after a save (running, checked, problems found, "changed since") and
   "Check"; the state is polled while it runs, and its problems are tagged "build".
 

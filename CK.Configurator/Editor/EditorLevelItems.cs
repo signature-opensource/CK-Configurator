@@ -1,0 +1,108 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using CatalogModel = CK.Configurator.Catalog.Catalog;
+
+namespace CK.Configurator;
+
+/// <summary>
+/// The items of the modal of a level (M1-M3, S18): the configurable types of its kind (the features of a party, the
+/// options of a feature, the same for a client) that are in the set of the App or excluded from it, with their state.
+/// What a level inherits is found in its levels (<see cref="EditorLevels"/>: its "Defaults" above, the central
+/// "Defaults:App"), as the run time finds it: the client only shows it.
+/// </summary>
+static class EditorLevelItems
+{
+    /// <summary>
+    /// Gets the kind of the configurable types that a level edits.
+    /// </summary>
+    /// <param name="levelKind">"Features", "ClientFeatures", "Options" or "ClientOptions".</param>
+    /// <returns>The kind of the types ("PartyFeature"...), null for an unknown level kind.</returns>
+    public static string? TypeKindOf( string levelKind ) => levelKind switch
+    {
+        "Features" => "PartyFeature",
+        "ClientFeatures" => "PartyClientFeature",
+        "Options" => "PartyFeatureOption",
+        "ClientOptions" => "PartyClientFeatureOption",
+        _ => null
+    };
+
+    /// <summary>
+    /// Computes the items of a level.
+    /// </summary>
+    /// <param name="nodes">The properties of the view (its removed and absent ones are ignored).</param>
+    /// <param name="catalog">The catalog.</param>
+    /// <param name="set">The set of the App of the level, null when it has none (all the types of the kind are items).</param>
+    /// <param name="path">The path of the level (a party, a "Defaults", a client, a feature).</param>
+    /// <param name="typeKind">The kind of the configurable types (<see cref="TypeKindOf"/>).</param>
+    /// <param name="ownerTypeName">For the options of a feature, the full name of the type of the feature.</param>
+    /// <returns>The items: by name, the excluded ones last.</returns>
+    public static IReadOnlyList<EditorLevelItem> Compute( IReadOnlyList<EditorNodeData> nodes,
+                                                          CatalogModel catalog,
+                                                          EditorAppSet? set,
+                                                          string path,
+                                                          string typeKind,
+                                                          string? ownerTypeName )
+    {
+        var byPath = new Dictionary<string, EditorNodeData>( StringComparer.OrdinalIgnoreCase );
+        foreach( var n in nodes )
+        {
+            if( n.Origin != EditorTree.RemovedOrigin && n.Kind != EditorAnnotations.AbsentKind ) byPath.TryAdd( n.Path, n );
+        }
+        // Without a computed set, every type of the kind is an item.
+        var inSet = set?.Result != null ? new HashSet<string>( set.ConfigurableTypes, StringComparer.Ordinal ) : null;
+        var excluded = new Dictionary<string, EditorExcludedType>( StringComparer.Ordinal );
+        foreach( var e in set?.ExcludedConfigurableTypes ?? [] ) excluded.TryAdd( e.TypeName, e );
+        var result = new List<(string Name, EditorLevelItem Item)>();
+        var seen = new HashSet<string>( StringComparer.Ordinal );
+        foreach( var t in catalog.Packages.SelectMany( p => p.Assemblies ).SelectMany( a => a.Types ) )
+        {
+            if( t.Configurable is not { } c || c.Kind != typeKind || !seen.Add( t.FullName ) ) continue;
+            if( ownerTypeName != null && !t.OptionOwners.Contains( ownerTypeName, StringComparer.Ordinal ) ) continue;
+            var x = excluded.GetValueOrDefault( t.FullName );
+            if( inSet != null && !inSet.Contains( t.FullName ) && x == null ) continue;
+            var key = $"{path}:{c.Name}";
+            // The nearest level above that writes it (a value or a section), as the run time looks it up.
+            var inherited = EditorLevels.Of( key ).Skip( 1 )
+                                        .Select( l => byPath.GetValueOrDefault( l ) )
+                                        .FirstOrDefault( n => n != null && n.Kind != "Null" );
+            bool inheritedOn = inherited != null ? IsOn( inherited ) : c.OptOut;
+            if( x != null )
+            {
+                result.Add( (c.Name, new EditorLevelItem( t.FullName, "Excluded", "Type", null, inheritedOn, x.Entry )) );
+                continue;
+            }
+            var own = byPath.GetValueOrDefault( key );
+            bool on = own != null ? IsOn( own ) : inheritedOn;
+            var item = own != null
+                        ? new EditorLevelItem( t.FullName, on ? "On" : "Off", "Here", null, inheritedOn, null )
+                        : inherited != null
+                            ? new EditorLevelItem( t.FullName, on ? "On" : "Off", "Defaults", inherited.Path, inheritedOn, null )
+                            : new EditorLevelItem( t.FullName, on ? "On" : "Off", "Type", null, inheritedOn, null );
+            result.Add( (c.Name, item) );
+        }
+        return result.OrderBy( r => r.Item.State == "Excluded" ? 1 : 0 )
+                     .ThenBy( r => r.Name, StringComparer.Ordinal )
+                     .Select( r => r.Item )
+                     .ToList();
+    }
+
+    // A property turns its configurable type on: a section, or any value but false.
+    static bool IsOn( EditorNodeData n ) => n.Kind == "Object" || n.Value != "false";
+}
+
+/// <summary>
+/// An item of the modal of a level: a configurable type and its state there.
+/// </summary>
+/// <param name="TypeName">The full name of the type.</param>
+/// <param name="State">"On", "Off" or "Excluded" (the exclusions of the App take it out of its set).</param>
+/// <param name="Source">
+/// Where the state comes from: "Here" (written on the level), "Defaults" (a level above: <paramref name="From"/>) or
+/// "Type" (opt-out: on, opt-in: off).
+/// </param>
+/// <param name="From">The path of the property of the level above that gives the state, when <paramref name="Source"/> is "Defaults".</param>
+/// <param name="InheritedOn">The state without what the level writes (a level above, or the type).</param>
+/// <param name="ExcludedBy">
+/// The entry of the "ExcludedTypes" that excludes it, null when its package is cut by another exclusion (or it is not excluded).
+/// </param>
+public sealed record EditorLevelItem( string TypeName, string State, string Source, string? From, bool InheritedOn, string? ExcludedBy );

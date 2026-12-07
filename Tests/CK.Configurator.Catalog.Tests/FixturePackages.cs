@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using static CK.Testing.MonitorTestHelper;
@@ -14,15 +13,6 @@ namespace CK.Configurator.Tests;
 /// </summary>
 static class FixturePackages
 {
-    /// <summary>
-    /// The package identifiers (each one is the name of its assembly).
-    /// </summary>
-    public static readonly IReadOnlyList<string> Ids = ["CK.AppIdentity.PartyClient",
-                                                        "CK.AppIdentity.TransportLayer",
-                                                        "CK.AppIdentity.HttpEndpoint",
-                                                        "CK.IO.DynamicConfiguration",
-                                                        "CK.Globalization.Abstractions"];
-
     /// <summary>
     /// Gets the version of a package: the informational version ("Version/Sha/Date") of its assembly.
     /// </summary>

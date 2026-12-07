@@ -30,4 +30,8 @@ referenced at the version of the profile: the worker runs its own code, and anal
 With `--serve` (`CatalogWorker.Arguments.Serve`), `WorkerProgram.Run` loads the assemblies once and answers the
 `WorkerRequest` lines of its standard input (its logs go to its standard error) until the input is closed. A
 `ClosureRequest` runs `ResPackageClosure.Compute` (CK.ResourceSpace) on the concrete resource groups of the models of
-the requested packages (an abstraction is never a candidate).
+the requested packages (an abstraction is never a candidate). An `AppSetRequest` runs `PackageSelection.Compute`
+(CK.TypeCache) on the Model assemblies of the references, then excludes the single types from the types of the kept
+assemblies (`TypeExclusion` of CK.Engine.Configuration) and reads the requirements of the kept types
+(`ICachedType.AlsoRegisterTypes`, the `Requires` of `ResPackageRelationReader`). A `PublicTypesRequest` lists the
+exported types of the assemblies of the requested packages.

@@ -1,4 +1,5 @@
 using CK.Core;
+using CK.Setup;
 using CK.TypeCache;
 using System;
 using System.Collections.Generic;
@@ -32,6 +33,8 @@ static class WorkerServer
             using( monitor.CollectEntries( out var errors, LogLevelFilter.Error ) )
             {
                 ClosureResult? closure = null;
+                AppSetResult? appSet = null;
+                PublicTypesResult? publicTypes = null;
                 try
                 {
                     var request = WorkerProtocol.ReadRequest( line );
@@ -39,6 +42,22 @@ static class WorkerServer
                     if( request.Closure != null )
                     {
                         closure = ComputeClosure( monitor, result, byPackage, request.Closure );
+                    }
+                    else if( request.AppSet != null )
+                    {
+                        try
+                        {
+                            appSet = ComputeAppSet( monitor, result, byPackage, request.AppSet );
+                        }
+                        catch( Exception ex ) when( ex is TypeLoadException or MissingMethodException or MissingFieldException )
+                        {
+                            // The worker runs the packages of the profile: CK.TypeCache.PackageSelection appeared on 2026-12-04.
+                            monitor.Error( $"The packages of this profile predate the sets of the Apps (CK.TypeCache.PackageSelection): {ex.Message}" );
+                        }
+                    }
+                    else if( request.PublicTypes != null )
+                    {
+                        publicTypes = ComputePublicTypes( monitor, result, byPackage, request.PublicTypes );
                     }
                     else
                     {
@@ -51,13 +70,163 @@ static class WorkerServer
                 }
                 response = errors.Count > 0
                             ? new WorkerResponse { Id = id, Errors = errors.Select( e => e.Text ).ToList() }
-                            : new WorkerResponse { Id = id, Closure = closure };
+                            : new WorkerResponse { Id = id, Closure = closure, AppSet = appSet, PublicTypes = publicTypes };
             }
             Console.Out.WriteLine( WorkerProtocol.Write( response ) );
             Console.Out.Flush();
         }
         monitor.Info( "Input closed: stopping." );
         return true;
+    }
+
+    static PublicTypesResult ComputePublicTypes( IActivityMonitor monitor,
+                                                 AssemblyCache.Result result,
+                                                 Dictionary<string, List<string>> byPackage,
+                                                 PublicTypesRequest request )
+    {
+        var types = new SortedSet<string>( StringComparer.Ordinal );
+        foreach( var p in request.Packages )
+        {
+            if( !byPackage.TryGetValue( p, out var names ) )
+            {
+                monitor.Warn( $"Package '{p}' is not in the worker." );
+                continue;
+            }
+            foreach( var name in names )
+            {
+                if( !result.AssemblyCache.Assemblies.TryGetValue( name, out var a ) ) continue;
+                Type?[] exported;
+                try
+                {
+                    exported = a.Assembly.GetExportedTypes();
+                }
+                catch( System.Reflection.ReflectionTypeLoadException ex )
+                {
+                    exported = ex.Types;
+                }
+                foreach( var t in exported )
+                {
+                    if( t != null && t.FullName != null && !t.IsGenericTypeDefinition ) types.Add( $"{t.FullName}, {name}" );
+                }
+            }
+        }
+        return new PublicTypesResult { Types = types.ToList() };
+    }
+
+    static AppSetResult ComputeAppSet( IActivityMonitor monitor,
+                                       AssemblyCache.Result result,
+                                       Dictionary<string, List<string>> byPackage,
+                                       AppSetRequest request )
+    {
+        // The heads: the Model assemblies of the references (a reference that the worker doesn't have is skipped: the
+        // backend sends the packages of the catalog).
+        var heads = new HashSet<CachedAssembly>();
+        foreach( var p in request.References )
+        {
+            if( !byPackage.TryGetValue( p, out var names ) )
+            {
+                monitor.Warn( $"Package '{p}' is not in the worker." );
+                continue;
+            }
+            foreach( var name in names )
+            {
+                if( result.AssemblyCache.Assemblies.TryGetValue( name, out var a ) ) heads.Add( a );
+            }
+        }
+        // The packages of an App are the references of its App project: no written package restricts the set.
+        var selection = PackageSelection.Compute( heads, [], request.ExcludedPackages );
+
+        // The excluded single types (Liskov: an excluded type excludes everything that is it).
+        var excludedTypes = new List<(string Name, Type Type)>();
+        var unmatchedTypes = new List<string>();
+        foreach( var n in request.ExcludedTypes )
+        {
+            var t = Type.GetType( n, throwOnError: false );
+            if( t != null ) excludedTypes.Add( (n, t) );
+            else unmatchedTypes.Add( n );
+        }
+        var matched = new HashSet<string>();
+        var excludedModelTypes = new List<ExcludedModelType>();
+        var kept = new List<ICachedType>();
+        foreach( var a in selection.Kept )
+        {
+            foreach( var t in TypeAnalyzer.GetModelTypes( a, result.TypeCache ) )
+            {
+                var excluder = FindExcluder( t.Type );
+                if( excluder != null )
+                {
+                    matched.Add( excluder );
+                    excludedModelTypes.Add( new ExcludedModelType { Type = t.Type.FullName!, ExcludedBy = excluder } );
+                }
+                else kept.Add( t );
+            }
+        }
+        unmatchedTypes.AddRange( excludedTypes.Select( e => e.Name ).Where( n => !matched.Contains( n ) ) );
+
+        // The requirements that an exclusion breaks: [AlsoRegisterType] and [Requires] (the optional ones never break).
+        var broken = new List<BrokenRequirement>();
+        var silent = new ActivityMonitor( ActivityMonitorOptions.SkipAutoConfiguration );
+        foreach( var k in kept )
+        {
+            foreach( var also in k.AlsoRegisterTypes ) Check( k, "AlsoRegisterType", also.Type );
+            var requires = new RequiresCollector();
+            ResPackageRelationReader.Read( silent, k, ref requires );
+            if( requires.Targets != null )
+            {
+                foreach( var r in requires.Targets ) Check( k, "Requires", r );
+            }
+        }
+        return new AppSetResult
+        {
+            Models = Names( selection.Models ),
+            Kept = Names( selection.Kept ),
+            Cut = Names( selection.Cut ),
+            UnmatchedExclusions = selection.UnmatchedExclusions,
+            UnmatchedExcludedTypes = unmatchedTypes.Order( StringComparer.Ordinal ).ToList(),
+            ExcludedModelTypes = excludedModelTypes,
+            BrokenRequirements = broken
+        };
+
+        string? FindExcluder( Type t )
+        {
+            foreach( var (name, type) in excludedTypes )
+            {
+                if( type.Excludes( t ) ) return name;
+            }
+            return null;
+        }
+
+        void Check( ICachedType k, string relation, Type target )
+        {
+            string? excludedBy = null;
+            if( result.AssemblyCache.Assemblies.TryGetValue( target.Assembly.GetName().Name!, out var a ) && selection.Cut.Contains( a ) )
+            {
+                excludedBy = $"*, {a.Name}";
+            }
+            else if( FindExcluder( target ) is string e )
+            {
+                excludedBy = e;
+            }
+            if( excludedBy != null )
+            {
+                broken.Add( new BrokenRequirement { Type = k.Type.FullName!, Relation = relation, Target = target.FullName ?? target.Name, ExcludedBy = excludedBy } );
+            }
+        }
+
+        static List<string> Names( IEnumerable<CachedAssembly> assemblies ) => assemblies.Select( a => a.Name ).Order( StringComparer.Ordinal ).ToList();
+    }
+
+    // The required (non optional) targets of a type that are types.
+    struct RequiresCollector : IResPackageRelationVisitor
+    {
+        public List<Type>? Targets;
+
+        public void OnPackage( ResPackageDescriptor.Ref package ) { }
+
+        public void OnRelation( ResRelationKind kind, ResPackageDescriptor.Ref target )
+        {
+            if( kind == ResRelationKind.Requires && !target.IsOptional && target.AsType is Type t ) (Targets ??= []).Add( t );
+        }
     }
 
     static ClosureResult? ComputeClosure( IActivityMonitor monitor,

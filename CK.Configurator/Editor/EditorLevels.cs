@@ -17,7 +17,8 @@ namespace CK.Configurator;
 /// </summary>
 static partial class EditorLevels
 {
-    [GeneratedRegex( @"^(AppContexts:[^:]+:App|Defaults:App)(?::(.*))?$", RegexOptions.IgnoreCase )]
+    // An App: "AppContexts:{Name}:App", "AppContexts:{Name}:Apps:{App}" or the central "Defaults:App".
+    [GeneratedRegex( @"^(AppContexts:[^:]+:App|AppContexts:[^:]+:Apps:[^:]+|Defaults:App)(?::(.*))?$", RegexOptions.IgnoreCase )]
     private static partial Regex InApp();
 
     // The parties: the local party and the remotes, of the App or of a tenant.
