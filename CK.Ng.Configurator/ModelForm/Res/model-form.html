@@ -27,7 +27,11 @@
             </div>
 
             <div class="ck-model-form-editor">
-                @if ( isHandle( keyPath ) ) {
+                @if ( derivedValue( keyPath ); as dv ) {
+                    <!-- Derived from the configuration (the names of the party of an App): never edited. -->
+                    <code>{{ dv }}</code>
+                    <nz-tag nz-tooltip [nzTooltipTitle]="'CK.Configurator.ModelForm.DerivedInfo' | translate">{{ 'CK.Configurator.ModelForm.Derived' | translate }}</nz-tag>
+                } @else if ( isHandle( keyPath ) ) {
                     <span class="sub">{{ 'CK.Configurator.Editor.SecretOf' | translate: { name: n!.secretName } }}</span>
                     @if ( n!.secretDevDefault !== undefined && n!.secretDevDefault !== null ) {
                         <span class="sub">{{ 'CK.Configurator.Editor.SecretDevDefaultOf' | translate: { value: n!.secretDevDefault } }}</span>
@@ -84,7 +88,7 @@
                 }
             </div>
 
-            @if ( !n && effective( keyPath, p ); as e ) {
+            @if ( !n && derivedValue( keyPath ) === undefined && effective( keyPath, p ); as e ) {
                 <div class="ck-model-form-effective">
                     @if ( e.from ) {
                         {{ 'CK.Configurator.ModelForm.FromDefaults' | translate: { value: e.text, from: e.from } }}

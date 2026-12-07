@@ -6,6 +6,8 @@
     "CK.Configurator.ModelForm.PerDeployment": "per deployment",
     "CK.Configurator.ModelForm.ItsSchema": "its schema",
     "CK.Configurator.ModelForm.Required": "required",
+    "CK.Configurator.ModelForm.Derived": "derived",
+    "CK.Configurator.ModelForm.DerivedInfo": "Derived from the name of the App, the \"Domain\" and the environment: rename the App (or change the domain) to change it.",
     "CK.Configurator.ModelForm.Form": "Form",
     "CK.Configurator.ModelForm.AddEntry": "Add an entry",
     "CK.Configurator.ModelForm.InvalidSchema": "The schema of this model can't be read.",

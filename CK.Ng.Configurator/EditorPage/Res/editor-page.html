@@ -133,6 +133,14 @@
                                 <ng-container *ngTemplateOutlet="projectPaths; context: { file: p.appProject, exists: p.appExists, folderItem: 'App', fileItem: 'AppProject', path: p.path }" />
                                 <span class="ck-editor-label">{{ 'CK.Configurator.Editor.App.HostFolder' | translate }}</span>
                                 <ng-container *ngTemplateOutlet="projectPaths; context: { file: p.hostProject, exists: p.hostExists, folderItem: 'Host', fileItem: 'HostProject', path: p.path }" />
+                                @if ( partyOf( p.path ); as party ) {
+                                    <!-- The party of the App: its full name is derived from its name, the domain and the environment. -->
+                                    <span class="ck-editor-label">{{ 'CK.Configurator.Editor.App.Party' | translate }}</span>
+                                    <div class="ck-editor-party">
+                                        <code>{{ party.fullName ?? party.party }}</code>
+                                        <span class="sub">{{ (party.isDerived ? 'CK.Configurator.Editor.App.FullNameDerived' : party.fullName ? 'CK.Configurator.Editor.App.FullNameWritten' : 'CK.Configurator.Editor.App.NoDomain') | translate }}</span>
+                                    </div>
+                                }
                                 @if ( !isDeploymentView() && p.path === n.path ) {
                                     <div><button nz-button nzSize="small" (click)="startRename( p.path )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Rename.Button' | translate }}</button></div>
                                 }
@@ -212,6 +220,8 @@
                                     <div><button nz-button nzSize="small" (click)="applyFixAsync( p )" [disabled]="busy()">{{ ('CK.Configurator.Editor.Fix.' + p.fix) | translate: { arg: p.fixArgument } }}</button></div>
                                 } @else if ( p.fix === 'MakeSecret' ) {
                                     <div><button nz-button nzSize="small" (click)="startSecretFix( p )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Fix.MakeSecret' | translate: { arg: p.fixArgument } }}</button></div>
+                                } @else if ( p.fix === 'Remove' ) {
+                                    <div><button nz-button nzSize="small" (click)="removeAsync( p.path )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Fix.Remove' | translate }}</button></div>
                                 }
                             }
                             @if ( selectedAppContext(); as ctx ) {
@@ -340,7 +350,7 @@
                                 <pre class="ck-editor-comment">{{ n.comment }}</pre>
                             }
                             @if ( selectedSchema(); as schema ) {
-                                <ck-model-form [schema]="schema" [path]="n.path" [nodes]="s.nodes" [defaulted]="s.defaultedValues"
+                                <ck-model-form [schema]="schema" [path]="n.path" [nodes]="s.nodes" [defaulted]="s.defaultedValues" [derived]="s.derivedValues"
                                                [deploymentView]="isDeploymentView()" [disabled]="busy()"
                                                (write)="writeKeyAsync( $event )" (reset)="resetKeyAsync( $event )"
                                                (makeSecret)="startSecret( $event )" (selectPath)="select( $event )" />
@@ -499,6 +509,8 @@
                                     <a (click)="writeHereAsync( p.path ); $event.stopPropagation()">{{ 'CK.Configurator.Editor.WriteHere' | translate }}</a>
                                 } @else if ( p.fix === 'MakeSecret' ) {
                                     <a (click)="startSecretFix( p ); $event.stopPropagation()">{{ 'CK.Configurator.Editor.Fix.MakeSecret' | translate: { arg: p.fixArgument } }}</a>
+                                } @else if ( p.fix === 'Remove' ) {
+                                    <a (click)="removeAsync( p.path ); $event.stopPropagation()">{{ 'CK.Configurator.Editor.Fix.Remove' | translate }}</a>
                                 } @else if ( isAppFix( p ) ) {
                                     <a (click)="applyFixAsync( p ); $event.stopPropagation()">{{ ('CK.Configurator.Editor.Fix.' + p.fix) | translate: { arg: p.fixArgument } }}</a>
                                 }

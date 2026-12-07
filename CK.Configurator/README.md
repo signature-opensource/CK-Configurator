@@ -79,7 +79,13 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
   the configurable real objects of the AppContexts), one problem per property that an overlay
   writes as a whole (an array, not its items), with the fix `EditorProblemData.WriteHereFix` (its inherited value
   written in the overlay). A deployment can be created with them written (`CreateDeploymentAsync`'s
-  `writeValuesPerDeployment`). Without its catalog, a document has an Info
+  `writeValuesPerDeployment`). The parties of the Apps ([`EditorParties`](Editor/EditorParties.cs), CK.AppIdentity):
+  the full name of an App is derived from its name (its party, after the segments of its domain), the `"Domain"` and the
+  environment (a deployment's path gives both), as the projection of the central configuration writes it. Its
+  `"AppIdentity:FullName"` is then derived (written: a warning when it is the same, an error otherwise) and its
+  `"PartyName"`, `"DomainName"` and `"EnvironmentName"` can't be written (the run time refuses them), with the fix
+  `EditorProblemData.RemoveFix`; without a domain nothing is derived, and a fleet writes its `"FullName"` (the pattern of
+  its party name). Without its catalog, a document has an Info
   problem that says so. The keys of a section are free.
 - **The sets of the Apps** ([`EditorAppSets`](Editor/EditorAppSets.cs)): the set of each App of the central
   configuration is computed by the worker of the catalog (`CatalogWorkerServer.GetAppSetAsync`, started by the first

@@ -39,6 +39,24 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
                     dv.From = v.From;
                 } ) );
             }
+            foreach( var p in s.Parties )
+            {
+                state.Parties.Add( pocos.Create<IEditorParty>( party =>
+                {
+                    party.AppPath = p.AppPath;
+                    party.Party = p.Party;
+                    party.FullName = p.FullName;
+                    party.IsDerived = p.IsDerived;
+                } ) );
+            }
+            foreach( var v in s.DerivedValues )
+            {
+                state.DerivedValues.Add( pocos.Create<IEditorDerivedValue>( dv =>
+                {
+                    dv.Path = v.Path;
+                    dv.Value = v.Value;
+                } ) );
+            }
             foreach( var f in s.Files )
             {
                 state.Files.Add( pocos.Create<IEditorFile>( file =>

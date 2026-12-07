@@ -5,6 +5,8 @@
     "CK.Configurator.ModelForm.EntryName": "Nom d'une nouvelle entrée",
     "CK.Configurator.ModelForm.PerDeployment": "par déploiement",
     "CK.Configurator.ModelForm.ItsSchema": "son schéma",
+    "CK.Configurator.ModelForm.Derived": "déduit",
+    "CK.Configurator.ModelForm.DerivedInfo": "Déduit du nom de l'App, du \"Domain\" et de l'environnement : renommer l'App (ou changer le domaine) pour le changer.",
     "CK.Configurator.ModelForm.Required": "requis",
     "CK.Configurator.ModelForm.Form": "Formulaire",
     "CK.Configurator.ModelForm.AddEntry": "Ajouter une entrée",

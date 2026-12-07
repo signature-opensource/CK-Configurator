@@ -1851,12 +1851,17 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         IReadOnlyList<EditorNodeData> nodes = [];
         IReadOnlyList<EditorProblemData> problems = [];
         IReadOnlyList<EditorDefaultedValueData> defaulted = [];
+        var central = TryParseCentral( GetCentral().Text, out _ );
+        EditorParties.Result? parties = null;
         foreach( var d in _documents )
         {
             var (dNodes, dProblems) = CreateView( d, centralTree, catalog, catalogWorld, catalogVersion );
             dProblems.AddRange( GetBuildProblems( d, dNodes, checkResults ) );
+            var dParties = central != null ? EditorParties.Compute( central, d.Name, dNodes ) : null;
+            if( dParties != null ) dProblems.AddRange( dParties.Problems );
             if( d == current )
             {
+                parties = dParties;
                 nodes = dNodes;
                 problems = dProblems;
                 if( catalog != null ) defaulted = EditorDefaults.Compute( dNodes.Where( n => n.Kind != EditorAnnotations.AbsentKind ).ToList(), catalog );
@@ -1887,7 +1892,9 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         {
             DefaultedValues = defaulted,
             Apps = _appSets.For( current.Name ),
-            AppContexts = CreateAppContexts( centralTree ),
+            AppContexts = CreateAppContexts( centralTree, central ),
+            Parties = parties?.Parties ?? [],
+            DerivedValues = parties?.Derived ?? [],
             Files = (_secrets is { IsEdited: true } ? _projects.Prepend( _secrets ) : _projects)
                     .Select( d => new EditorFileData( d.Name!,
                                                       d.FilePath,
@@ -1899,9 +1906,8 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     }
 
     // The AppContexts of the central configuration: their Builder, and the projects of their Apps when it is valid.
-    IReadOnlyList<EditorAppContextData> CreateAppContexts( EditorTree centralTree )
+    IReadOnlyList<EditorAppContextData> CreateAppContexts( EditorTree centralTree, CentralConfiguration? central )
     {
-        var central = TryParseCentral( GetCentral().Text, out _ );
         return centralTree.Find( "AppContexts" )?.Children?
                .Select( c =>
                {
@@ -2111,6 +2117,17 @@ public sealed record EditorSnapshot( string? Folder,
     /// Gets the AppContexts of the solution (of its central configuration), in document order.
     /// </summary>
     public IReadOnlyList<EditorAppContextData> AppContexts { get; init; } = [];
+
+    /// <summary>
+    /// Gets the parties of the Apps of the view (<see cref="EditorParties"/>): their party name and their full name.
+    /// </summary>
+    public IReadOnlyList<EditorPartyData> Parties { get; init; } = [];
+
+    /// <summary>
+    /// Gets the keys of the view whose value is derived from the configuration (the names of the party of an App): shown,
+    /// never edited.
+    /// </summary>
+    public IReadOnlyList<EditorDerivedValueData> DerivedValues { get; init; } = [];
 }
 
 /// <summary>
@@ -2361,4 +2378,10 @@ public sealed record EditorProblemData( string Path, string Severity, string Mes
     /// is the proposed name of the secret (the editor asks for it).
     /// </summary>
     public const string MakeSecretFix = "MakeSecret";
+
+    /// <summary>
+    /// The fix of a key that must not be written (a derived value, <see cref="EditorParties"/>): the property (the
+    /// <see cref="EditorProblemData.Path"/>) is removed (<see cref="ConfiguratorEditorService.RemovePropertyAsync"/>).
+    /// </summary>
+    public const string RemoveFix = "Remove";
 }

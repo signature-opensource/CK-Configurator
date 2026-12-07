@@ -79,7 +79,7 @@ public sealed partial class ConfiguratorEditorService
     static string AppContextPath( CentralAppContext c ) => $"{CentralConfiguration.AppContextsKey}:{c.Name}";
 
     // The path of an App in the document ("AppContexts:Front:App"): its section path without the key of the root.
-    static string DocumentPath( CentralApp app )
+    internal static string DocumentPath( CentralApp app )
     {
         var root = app.AppContext.Central.Configuration.Path.ToString();
         var p = app.Configuration.Path.ToString();

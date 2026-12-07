@@ -51,11 +51,15 @@ the `TypeName` that the catalog gives them, their `Origin` in the view of a depl
 central view), its problems
 (`IEditorProblem`: the "Static" checks once the catalog is opened, a modeled section checked against its schema included, the "Build" ones of the check by the builders, and
 the `Fix` that the editor offers: "WriteHere" for an inherited value per deployment, its value written by an
-`ISetValueCommand`; the fixes of the set of an App, with their `FixArgument`: "AddPackage", "MakeReference",
+`ISetValueCommand`; "Remove" for a key that must not be written (a derived one), removed by an `IRemovePropertyCommand`; the fixes of the set of an App, with their `FixArgument`: "AddPackage", "MakeReference",
 "OptimizeOut", "RemoveReference", "RemoveTypesEntry", "RemoveExclusion", "Exclude", applied by the App package commands below with the `Path` of the
 problem as their `AppPath`) and
 the status of that check (`CheckStatus`, `CheckIsStale`), the values that the absent keys of the modeled sections take
-from a `Defaults` level (`IEditorDefaultedValue`: path, value, the property that gives it), and the sets of the Apps of
+from a `Defaults` level (`IEditorDefaultedValue`: path, value, the property that gives it), the parties of the Apps
+(`IEditorParty`: the App, its party name, its full name, whether it is derived: the name of an App is its party name,
+its full name is `{Domain}[/{segments}]/{Party}/{Environment}`, the domain and the environment of a deployment come from
+its path) and the keys whose value is derived (`IEditorDerivedValue`: the `"AppIdentity"` keys that name the party of an
+App, shown and never edited), and the sets of the Apps of
 the view once the catalog is opened (in the view of a deployment, with the packages that it adds) (`IEditorApp`: its project file, local code, references, written
 packages and exclusions, the kept (`IEditorKeptAssembly`: with its package and the heads that bring it, or the local code), cut and unreached Model assemblies that the worker of the catalog computes, the
 configurable types of the set and the excluded ones with the entry that excludes them, `IEditorExcludedType`), and the

@@ -103,7 +103,9 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   property; the separator after an item lists its children.
 - **The selected property** (centre): no header (the path names it, the tree gives its role, its documentation its
   configurable type); an App starts with its "Application folder" and its "Host folder" (each one with its project
-  file, `IEditorAppContext.Apps`; links that the operating system opens, the IDE for a project file). Then its problems, the comment written above it, its value (a switch for a boolean, a text for a string, JSON text otherwise; "Edit as JSON" replaces it by
+  file, `IEditorAppContext.Apps`; links that the operating system opens, the IDE for a project file) and its "Party":
+  its full name (`IEditorState.Parties`), derived from its name, the domain and the environment of the view, or written
+  (no domain, a fleet). Then its problems, the comment written above it, its value (a switch for a boolean, a text for a string, JSON text otherwise; "Edit as JSON" replaces it by
   any value: for an object, its source text with its comments, read when the section opens, `IGetValueTextQCommand`;
   in a deployment, the text that its overlay writes), "Destroy this {role}..." ("Destroy this AppContext...", "Destroy
   this option...", "Destroy this property..." without a role; "Remove here..." in a deployment) that asks for a
@@ -116,7 +118,8 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   or an uri, a fieldset for a nested model, one fieldset per entry of a dictionary and "Add an entry", the JSON editor
   for another list and an opaque section with a link to its schema), "required", its level (a Compile key is burnt in
   the binary, a Compile secret's value included), secret and per deployment flags, its lock and its origin, its documentation, and for an absent key the value that it takes from a `Defaults`
-  level or the default of the model. An edit writes the key (`ISetValueCommand` with `CreatePath`); "Reset to default"
+  level or the default of the model. A derived key (`IEditorState.DerivedValues`: the names of the party of an App) shows
+  its value, "derived", and has no editor. An edit writes the key (`ISetValueCommand` with `CreatePath`); "Reset to default"
   removes it ("Revert to inherited" in a deployment); a secret property offers "Make it a secret" (in the central view,
   the value can stay as the development default of the handle, which the form and the property panel show; the fix of
   a secret written as a value opens it with this choice). The form is driven by

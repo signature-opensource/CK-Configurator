@@ -810,6 +810,21 @@ public interface IEditorState : IPoco
     /// Gets the AppContexts of the solution (of its central configuration), in document order.
     /// </summary>
     IList<IEditorAppContext> AppContexts { get; }
+
+    /// <summary>
+    /// Gets the parties of the Apps of the view (CK.AppIdentity): the name of an App is its party name, its full name is
+    /// <c>"{Domain}[/{segments}]/{Party}/{Environment}"</c> (the environment and the domain of a deployment come from its
+    /// path).
+    /// </summary>
+    IList<IEditorParty> Parties { get; }
+
+    /// <summary>
+    /// Gets the keys of the view whose value is derived from the configuration: the <c>"AppIdentity"</c> keys that name
+    /// the party of an App (<c>"FullName"</c>, <c>"PartyName"</c>, <c>"DomainName"</c>, <c>"EnvironmentName"</c>), unless
+    /// it has no domain (a written <c>"FullName"</c> gives it) or it is a fleet (its <c>"FullName"</c> chooses the
+    /// pattern of its party name). They are shown, never edited: written, they are problems whose fix removes them.
+    /// </summary>
+    IList<IEditorDerivedValue> DerivedValues { get; }
 }
 
 /// <summary>
@@ -1390,6 +1405,48 @@ public interface IEditorNode : IPoco
     /// risk-free value, not a secret. Null otherwise.
     /// </summary>
     string? SecretDevDefault { get; set; }
+}
+
+/// <summary>
+/// The party of an App in the view (<see cref="IEditorState.Parties"/>).
+/// </summary>
+public interface IEditorParty : IPoco
+{
+    /// <summary>
+    /// Gets or sets the path of the App ("AppContexts:Front:App").
+    /// </summary>
+    string AppPath { get; set; }
+
+    /// <summary>
+    /// Gets or sets its party name ("$Front").
+    /// </summary>
+    string Party { get; set; }
+
+    /// <summary>
+    /// Gets or sets its full name ("Sample/$Front/#Dev"), null when it has no domain and doesn't write it.
+    /// </summary>
+    string? FullName { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the full name is derived (otherwise it is written: no domain, a fleet).
+    /// </summary>
+    bool IsDerived { get; set; }
+}
+
+/// <summary>
+/// A key whose value is derived from the configuration (<see cref="IEditorState.DerivedValues"/>).
+/// </summary>
+public interface IEditorDerivedValue : IPoco
+{
+    /// <summary>
+    /// Gets or sets the path of the key.
+    /// </summary>
+    string Path { get; set; }
+
+    /// <summary>
+    /// Gets or sets the JSON text of its value.
+    /// </summary>
+    string Value { get; set; }
 }
 
 /// <summary>
