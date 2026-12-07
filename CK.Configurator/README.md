@@ -172,8 +172,9 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
   - `RenameAsync` renames an AppContext (its Builder, and its "RootPath" folder when it is named after it and holds
     no other AppContext) or an App (its `.App` and `.Host` projects, named `{RelativeDomain}.{party}`; a project of
     its own `"AppProject"`/`"HostProject"` is kept): the folders and the project files move, the `.slnx`, the
-    `ProjectReference`s of the projects of the solution and the launch profile of the host follow, the generated `obj`
-    folders and the party manifest of the host (`#Dev/Parties`) are deleted. The documents (the central configuration
+    `ProjectReference`s of the projects of the solution and the launch profile of the host follow, the build outputs
+    (`obj` and `bin`: the old assemblies would stay next to the new ones, and a Builder loads its folder) and the party
+    manifest of the host (`#Dev/Parties`) are deleted. The documents (the central configuration
     and the deployments) are edited with the JSON language (`RenameJsonProperty`, `ReplaceJsonStrings`): the key of
     the AppContext or of the App, its `"RootPath"`, the AppContexts that a deployment deploys, and the keys and values
     that name a renamed party (`"$Front"`). The single App of an AppContext, named after it, is renamed with it (its

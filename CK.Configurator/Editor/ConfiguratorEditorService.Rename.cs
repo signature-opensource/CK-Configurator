@@ -119,7 +119,7 @@ public sealed partial class ConfiguratorEditorService
     /// Renames an AppContext or an App: the folders and the files of its projects, their references (the <c>.slnx</c>, the
     /// <c>ProjectReference</c>s, the launch profile of a host), its entries in the central configuration and in the
     /// deployments and, when the name of a party changes, the references to it (the <c>"$Front"</c> values and keys).
-    /// The generated "obj" folders of the moved projects and the party manifest of a renamed host are deleted. The
+    /// The build outputs ("obj" and "bin" folders) of the moved projects and the party manifest of a renamed host are deleted. The
     /// documents must be saved; a commit point is made first when the repository is dirty (git is the undo). When a move
     /// fails (a file is held by a process), the moves done are reverted.
     /// </summary>
@@ -467,11 +467,16 @@ public sealed partial class ConfiguratorEditorService
                 plan.Moves.Add( (Path.Combine( newProjectFolder, Path.GetFileName( oldFile ) ), newFile) );
                 plan.Changes.Add( new EditorRenameChange( "Move", Path.GetFileName( oldFile ), Path.GetFileName( newFile ) ) );
             }
-            var obj = Path.Combine( oldFolder, "obj" );
-            if( Directory.Exists( obj ) )
+            // The build outputs are named after the project: the old assemblies would stay next to the new ones (a Builder
+            // loads the assemblies of its folder).
+            foreach( var output in new[] { "obj", "bin" } )
             {
-                plan.Deletes.Add( Path.Combine( newProjectFolder, "obj" ) );
-                plan.Changes.Add( new EditorRenameChange( "Delete", obj, null ) );
+                var o = Path.Combine( oldFolder, output );
+                if( Directory.Exists( o ) )
+                {
+                    plan.Deletes.Add( Path.Combine( newProjectFolder, output ) );
+                    plan.Changes.Add( new EditorRenameChange( "Delete", o, null ) );
+                }
             }
         }
         if( builder is { } b ) MoveProject( b.OldFile, b.NewFolder );

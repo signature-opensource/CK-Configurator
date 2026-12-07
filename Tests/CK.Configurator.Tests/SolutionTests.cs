@@ -301,6 +301,10 @@ public class SolutionTests
             s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
             (await editor.GetRenameImpactAsync( TestHelper.Monitor, "AppContexts:Front:Apps:$Jobs", "Front", false )).Error.ShouldBe( "The App '$Front' already exists." );
             (await editor.GetRenameImpactAsync( TestHelper.Monitor, "AppContexts:Front:Apps:$Jobs", "Bad name", false )).Error.ShouldNotBeNull();
+            // A build output is named after the project: it is deleted (a Builder would load the old assembly).
+            var jobsBin = Path.Combine( folder, "Front", "Jobs.App", "bin", "Debug" );
+            Directory.CreateDirectory( jobsBin );
+            File.WriteAllText( Path.Combine( jobsBin, "Jobs.App.dll" ), "" );
             var impact = await editor.GetRenameImpactAsync( TestHelper.Monitor, "AppContexts:Front:Apps:$Jobs", "Batch", false );
             impact.Error.ShouldBeNull();
             impact.NewPath.ShouldBe( "AppContexts:Front:Apps:$Batch" );
@@ -309,6 +313,7 @@ public class SolutionTests
             impact.CanRenameFolder.ShouldBeFalse();
             impact.Changes.ShouldContain( c => c.Kind == "Move" && c.From == Path.Combine( folder, "Front", "Jobs.App" ) && c.To == Path.Combine( folder, "Front", "Batch.App" ) );
             impact.Changes.ShouldContain( c => c.Kind == "Move" && c.From == "Jobs.Host.csproj" && c.To == "Batch.Host.csproj" );
+            impact.Changes.ShouldContain( c => c.Kind == "Delete" && c.From == Path.Combine( folder, "Front", "Jobs.App", "bin" ) );
             impact.Changes.ShouldContain( c => c.Kind == "Entry" && c.From == "ckonf.json" && c.To == "\"$Jobs\" → \"$Batch\" (1)" );
             Directory.Exists( Path.Combine( folder, "Front", "Jobs.App" ) ).ShouldBeTrue( "The impact changes nothing." );
             s = await editor.RenameAsync( TestHelper.Monitor, "AppContexts:Front:Apps:$Jobs", "Batch", false );
@@ -316,6 +321,7 @@ public class SolutionTests
             GitLog( folder ).ShouldContain( "Before renaming 'AppContexts:Front:Apps:$Jobs' to 'Batch' (the configurator)." );
             Directory.Exists( Path.Combine( folder, "Front", "Jobs.App" ) ).ShouldBeFalse();
             File.Exists( Path.Combine( folder, "Front", "Batch.App", "Batch.App.csproj" ) ).ShouldBeTrue();
+            Directory.Exists( Path.Combine( folder, "Front", "Batch.App", "bin" ) ).ShouldBeFalse();
             var batchHost = File.ReadAllText( Path.Combine( folder, "Front", "Batch.Host", "Batch.Host.csproj" ) );
             batchHost.ShouldContain( "<ProjectReference Include=\"..\\Batch.App\\Batch.App.csproj\" />" );
             batchHost.ShouldContain( "<ProjectReference Include=\"..\\Front.Builder\\Front.Builder.csproj\" ReferenceOutputAssembly=\"false\" Private=\"false\" />" );
