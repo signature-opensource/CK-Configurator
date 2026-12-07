@@ -395,19 +395,19 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
 
     void StartCheck()
     {
-        // The Builder of an AppContext is "{RootPath}/{Name}.Builder".
         var builders = EditorTree.Parse( GetCentral().Text ).Find( "AppContexts" )?.Children?
                        .Select( c => (c.Name, BuilderPath( c )) )
                        .ToList() ?? [];
         _checkedTexts = SavedTexts();
         _check.Start( _folder!, builders );
+    }
 
-        static string BuilderPath( EditorTree.Node appContext )
-        {
-            var rootPath = ReadString( appContext.Children?.FirstOrDefault( k => k.Name.Equals( CentralConfiguration.RootPathKey, StringComparison.OrdinalIgnoreCase ) ) );
-            rootPath = rootPath?.Replace( '\\', '/' ).Trim().Trim( '/' );
-            return string.IsNullOrEmpty( rootPath ) ? $"{appContext.Name}.Builder" : $"{rootPath}/{appContext.Name}.Builder";
-        }
+    // The Builder of an AppContext is "{RootPath}/{Name}.Builder" (relative to the folder of the solution).
+    static string BuilderPath( EditorTree.Node appContext )
+    {
+        var rootPath = ReadString( appContext.Children?.FirstOrDefault( k => k.Name.Equals( CentralConfiguration.RootPathKey, StringComparison.OrdinalIgnoreCase ) ) );
+        rootPath = rootPath?.Replace( '\\', '/' ).Trim().Trim( '/' );
+        return string.IsNullOrEmpty( rootPath ) ? $"{appContext.Name}.Builder" : $"{rootPath}/{appContext.Name}.Builder";
     }
 
     string SavedTexts() => string.Join( "\0", AllDocuments.Select( d => $"{d.Name}\0{d.SavedText}" ) );
@@ -1842,6 +1842,13 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         {
             DefaultedValues = defaulted,
             Apps = _appSets.For( current.Name ),
+            AppContexts = centralTree.Find( "AppContexts" )?.Children?
+                          .Select( c =>
+                          {
+                              var builder = Path.GetFullPath( Path.Combine( _folder, BuilderPath( c ) ) );
+                              return new EditorAppContextData( $"AppContexts:{c.Name}", builder, Directory.Exists( builder ) );
+                          } )
+                          .ToList() ?? [],
             Files = (_secrets is { IsEdited: true } ? _projects.Prepend( _secrets ) : _projects)
                     .Select( d => new EditorFileData( d.Name!,
                                                       d.FilePath,
@@ -2039,7 +2046,20 @@ public sealed record EditorSnapshot( string? Folder,
     /// command changed them.
     /// </summary>
     public IReadOnlyList<EditorFileData> Files { get; init; } = [];
+
+    /// <summary>
+    /// Gets the AppContexts of the solution (of its central configuration), in document order.
+    /// </summary>
+    public IReadOnlyList<EditorAppContextData> AppContexts { get; init; } = [];
 }
+
+/// <summary>
+/// An AppContext of the solution: its Builder is the folder "{RootPath}/{Name}.Builder" of the solution.
+/// </summary>
+/// <param name="Path">The path of the AppContext ("AppContexts:Front").</param>
+/// <param name="BuilderFolder">The full path of the folder of its Builder.</param>
+/// <param name="BuilderExists">Whether the folder of its Builder exists.</param>
+public sealed record EditorAppContextData( string Path, string BuilderFolder, bool BuilderExists );
 
 /// <summary>
 /// A file that the commands edit besides the views: a project (loaded by the first command that edits it) or the

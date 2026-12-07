@@ -69,8 +69,8 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   checks the document. Without one, the opened catalog of the picker can be used for the document
   (`ISetCatalogSourceCommand`: written in the document); an opened catalog that is not the one of the document is a
   warning.
-- **The home** (the house of the path, or its view; it is shown when a solution is opened or closed): the view
-  selector and "New deployment", the folder of the solution (the file of the view relative to it), the files edited
+- **The home** (the house of the path, or its view; it is shown when a solution is opened or closed): the folder
+  of the solution (the file of the view relative to it), the view selector and "New deployment", the files edited
   besides the views, the structure of the solution (its AppContexts, Apps, parties and clients, nested as in the
   document; an item selects its property; the roles come from the check of the document by its catalog: without it,
   the structure says so), "Add an AppContext..." (in the central view) and "Close...". Close is confirmed: with unsaved
@@ -125,7 +125,8 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   assemblies of its packages suggested as it is typed, `IGetAppTypeCandidatesQCommand`), its computed set (below), its exclusions ("Include again": a single type at once; a package opens "Add a package" with it selected and its impact, what comes back and the opt-out types that come on, before its "Add" includes it again), "Exclude" (a package `"*, Assembly"` or a type name; every "Exclude"
   opens a dialog, `IGetExclusionImpactQCommand`: what leaves the set and the requirements it breaks, then "Exclude it
   alone" or "Exclude with what requires it") and its local code. Its computed
-  set lists the assemblies kept, each with why ("local", "head", "brought by" the heads that bring its package), "Remove"
+  set lists the assemblies kept, each with why ("local", the head icon, or the transitive icon and "brought by" the
+  heads that bring its package; the icons have their tooltip), "Remove"
   on a head (the `PackageReference` of its App project: a dialog that shows what leaves the set and says when the App has
   no package left), "Exclude" on the others,
   then the cut ones
@@ -139,9 +140,11 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   are buttons on the problems of the selected property and links in the problems pane. The App panel lists
   the configurable singletons of the set too: they come with their package (no checkbox), configured by their section
   ("its section" selects it) or their defaults.
+- **An AppContext** (the AppContext selected) starts with the folder of its Builder ("{RootPath}/{Name}.Builder",
+  `IEditorState.AppContexts`; "not found" when it doesn't exist).
 - **The packages of an AppContext** (central view, the AppContext selected): one row per package that one of its Apps
-  references, one column per App (head, brought (grayed, its bringers in a tooltip), excluded or cut, or empty); the
-  packages in every App first, then the ones in some Apps. An empty cell has "Add to $X...": the "Add a package..."
+  references, one column per App (the head icon: "head"; the transitive icon, grayed: "Transitive (brought by ...)" in
+  its tooltip; excluded or cut; or empty); the heads (in any App) first, then the transitive ones. An empty cell has "Add to $X...": the "Add a package..."
   dialog of that App, the package selected and its impact computed. Nothing is written at the AppContext level.
 - **The modal of a level** ("Edit features..." on a party, a remote, a `"Defaults"` of parties or a client; "Edit
   options..." on a feature or a client feature; also in the contextual menu): the configurable types of its kind in

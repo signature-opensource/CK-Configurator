@@ -1,7 +1,7 @@
 import { Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
-import { faBars, faHouse } from '@fortawesome/free-solid-svg-icons';
+import { faBars, faHouse, faLink, faThumbtack } from '@fortawesome/free-solid-svg-icons';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { NzAlertModule } from 'ng-zorro-antd/alert';
 import { NzBadgeModule } from 'ng-zorro-antd/badge';
@@ -114,8 +114,8 @@ export interface AppContextCell {
 export interface AppContextPackageRow {
     readonly packageId: string;
     readonly cells: ReadonlyArray<AppContextCell>;
-    /** Whether every App of the AppContext has it (head or brought). */
-    readonly inEvery: boolean;
+    /** Whether it is a head in one of the Apps of the AppContext (the heads come first). */
+    readonly hasHead: boolean;
 }
 
 /** The "Add a type" dialog of an App (Q6): an assembly qualified name for its "Types". */
@@ -291,6 +291,8 @@ export class EditorPage {
     readonly treeCollapsed = computed( () => this.paneSizes()?.[0] === '0%' );
     #treeBeforeCollapse = readPanes()?.treeBeforeCollapse ?? 30;
     readonly treeToggleIcon = faBars;
+    /** The icons of a package of an App: a head (a reference of its App project), a transitive one (brought by a head). */
+    readonly packageIcons = { head: faThumbtack, transitive: faLink };
     /** The JSON text of the value being edited. */
     readonly valueText = signal( '' );
     /** The property to add to the selected object. */
@@ -575,7 +577,8 @@ export class EditorPage {
 
     /**
      * The packages of the selected AppContext (Q5): one row per package that one of its Apps references (a head or
-     * brought), its state in each App; the ones in every App first. Nothing is written at the AppContext level.
+     * brought), its state in each App; the heads (in any App) first, then the transitive ones. Nothing is written at the
+     * AppContext level.
      */
     readonly appContextPackages = computed<ReadonlyArray<AppContextPackageRow>>( () => {
         const ctx = this.selectedAppContext();
@@ -597,10 +600,16 @@ export class EditorPage {
                                                     : 'none';
                 return { app, state, by: brought?.broughtBy ?? [] };
             } );
-            return { packageId, cells, inEvery: cells.every( c => c.state === 'head' || c.state === 'brought' ) };
+            return { packageId, cells, hasHead: cells.some( c => c.state === 'head' ) };
         } );
-        return rows.sort( ( x, y ) => (x.inEvery === y.inEvery ? 0 : x.inEvery ? -1 : 1)
+        return rows.sort( ( x, y ) => (x.hasHead === y.hasHead ? 0 : x.hasHead ? -1 : 1)
                                       || x.packageId.localeCompare( y.packageId ) );
+    } );
+
+    /** The selected AppContext (any view): the folder of its Builder. */
+    readonly selectedAppContextInfo = computed( () => {
+        const path = this.selectedPath()?.toLowerCase();
+        return path ? this.state()?.appContexts.find( c => c.path.toLowerCase() === path ) : undefined;
     } );
 
     /** The properties of the view by their path in lower case (the paths are case insensitive); a removed one is absent. */

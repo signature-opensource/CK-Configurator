@@ -50,6 +50,15 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
                     file.ChangedOnDisk = f.ChangedOnDisk;
                 } ) );
             }
+            foreach( var c in s.AppContexts )
+            {
+                state.AppContexts.Add( pocos.Create<IEditorAppContext>( ctx =>
+                {
+                    ctx.Path = c.Path;
+                    ctx.BuilderFolder = c.BuilderFolder;
+                    ctx.BuilderExists = c.BuilderExists;
+                } ) );
+            }
             foreach( var a in s.Apps )
             {
                 state.Apps.Add( pocos.Create<IEditorApp>( app =>

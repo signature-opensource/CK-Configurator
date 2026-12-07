@@ -58,7 +58,9 @@ the status of that check (`CheckStatus`, `CheckIsStale`), the values that the ab
 from a `Defaults` level (`IEditorDefaultedValue`: path, value, the property that gives it), and the sets of the Apps of
 the view once the catalog is opened (in the view of a deployment, with the packages that it adds) (`IEditorApp`: its project file, local code, references, written
 packages and exclusions, the kept (`IEditorKeptAssembly`: with its package and the heads that bring it, or the local code), cut and unreached Model assemblies that the worker of the catalog computes, the
-configurable types of the set and the excluded ones with the entry that excludes them, `IEditorExcludedType`).
+configurable types of the set and the excluded ones with the entry that excludes them, `IEditorExcludedType`), and the
+AppContexts of the solution (`IEditorAppContext`: its path and the folder of its Builder, "{RootPath}/{Name}.Builder",
+and whether it exists).
 
 | Command | What it does |
 |---|---|

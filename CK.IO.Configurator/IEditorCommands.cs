@@ -632,6 +632,33 @@ public interface IEditorState : IPoco
     /// Saving writes the dirty ones with the views.
     /// </summary>
     IList<IEditorFile> Files { get; }
+
+    /// <summary>
+    /// Gets the AppContexts of the solution (of its central configuration), in document order.
+    /// </summary>
+    IList<IEditorAppContext> AppContexts { get; }
+}
+
+/// <summary>
+/// An AppContext of the solution (<see cref="IEditorState.AppContexts"/>): its Builder is the folder
+/// "{RootPath}/{Name}.Builder" of the solution.
+/// </summary>
+public interface IEditorAppContext : IPoco
+{
+    /// <summary>
+    /// Gets or sets the path of the AppContext ("AppContexts:Front").
+    /// </summary>
+    string Path { get; set; }
+
+    /// <summary>
+    /// Gets or sets the full path of the folder of its Builder.
+    /// </summary>
+    string BuilderFolder { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the folder of its Builder exists.
+    /// </summary>
+    bool BuilderExists { get; set; }
 }
 
 /// <summary>

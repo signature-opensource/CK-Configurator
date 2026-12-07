@@ -131,6 +131,13 @@
                             @if ( selectedApp(); as a ) {
                                 <span class="sub">{{ a.projectFile ?? ('CK.Configurator.Editor.App.NoProject' | translate) }}</span>
                             }
+                            @if ( selectedAppContextInfo(); as c ) {
+                                <span class="ck-editor-label">{{ 'CK.Configurator.Editor.AppContext.BuilderFolder' | translate }}</span>
+                                <span>
+                                    {{ c.builderFolder }}
+                                    @if ( !c.builderExists ) { <nz-tag nzColor="orange">{{ 'CK.Configurator.Editor.AppContext.BuilderNotFound' | translate }}</nz-tag> }
+                                </span>
+                            }
                             @if ( levelKind( n ); as k ) {
                                 <div><button nz-button nzSize="small" (click)="openLevel( n )" [disabled]="busy()">{{ ('CK.Configurator.Editor.Level.Edit.' + k) | translate }}</button></div>
                             }
@@ -203,17 +210,18 @@
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            @for ( r of appContextPackages(); track r.packageId; let i = $index ) {
-                                                @if ( i === 0 || appContextPackages()[i - 1].inEvery !== r.inEvery ) {
-                                                    <tr><td class="sub" [attr.colspan]="ctx.apps.length + 1">{{ (r.inEvery ? 'CK.Configurator.Editor.AppContext.InEvery' : 'CK.Configurator.Editor.AppContext.InSome') | translate }}</td></tr>
-                                                }
+                                            @for ( r of appContextPackages(); track r.packageId ) {
                                                 <tr>
                                                     <td><code>{{ r.packageId }}</code></td>
                                                     @for ( c of r.cells; track c.app.appPath ) {
                                                         <td [class]="'ck-editor-context-' + c.state">
                                                             @switch ( c.state ) {
-                                                                @case ( 'head' ) { {{ 'CK.Configurator.Editor.AppContext.Head' | translate }} }
-                                                                @case ( 'brought' ) { <span nz-tooltip [nzTooltipTitle]="c.by.join( ', ' )">{{ 'CK.Configurator.Editor.AppContext.Brought' | translate }}</span> }
+                                                                @case ( 'head' ) {
+                                                                    <fa-icon [icon]="packageIcons.head" nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.Package.Head' | translate" />
+                                                                }
+                                                                @case ( 'brought' ) {
+                                                                    <fa-icon [icon]="packageIcons.transitive" nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.Package.TransitiveBy' | translate: { by: c.by.join( ', ' ) }" />
+                                                                }
                                                                 @case ( 'excluded' ) { {{ 'CK.Configurator.Editor.AppContext.Excluded' | translate }} }
                                                                 @case ( 'cut' ) { {{ 'CK.Configurator.Editor.AppContext.Cut' | translate }} }
                                                                 @default {
@@ -253,9 +261,10 @@
                                                             <span class="sub">{{ 'CK.Configurator.Editor.App.InPackage' | translate: { package: k.packageId } }}</span>
                                                         }
                                                         @if ( k.isHead ) {
-                                                            <nz-tag>{{ 'CK.Configurator.Editor.App.Head' | translate }}</nz-tag>
+                                                            <fa-icon [icon]="packageIcons.head" nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.Package.Head' | translate" />
                                                         }
                                                         @if ( k.broughtBy.length > 0 ) {
+                                                            <fa-icon [icon]="packageIcons.transitive" nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.Package.Transitive' | translate" />
                                                             <span class="sub">{{ 'CK.Configurator.Editor.App.BroughtBy' | translate: { by: k.broughtBy.join( ', ' ) } }}</span>
                                                         }
                                                         @if ( k.isHead ) {
@@ -371,6 +380,8 @@
                         } @else {
                             <!-- The home: the views, the solution, its structure (shortcuts to its AppContexts, Apps, parties and clients). -->
                             <div class="ck-editor-home">
+                                <span class="ck-editor-label">{{ 'CK.Configurator.Editor.Home.Folder' | translate }}</span>
+                                <span>{{ s.folder }} <span class="sub" [title]="s.filePath">({{ viewFile() }})</span></span>
                                 <div class="ck-editor-views">
                                     <span>{{ 'CK.Configurator.Editor.View' | translate }}</span>
                                     <nz-select class="ck-editor-view-select" [ngModel]="view() ?? ''" (ngModelChange)="selectViewAsync( $event || null )" [nzDisabled]="busy()">
@@ -401,8 +412,6 @@
                                         <button nz-button (click)="startNewDeployment()" [disabled]="busy()">{{ 'CK.Configurator.Editor.NewDeployment' | translate }}</button>
                                     }
                                 </div>
-                                <span class="ck-editor-label">{{ 'CK.Configurator.Editor.Home.Folder' | translate }}</span>
-                                <span>{{ s.folder }} <span class="sub" [title]="s.filePath">({{ viewFile() }})</span></span>
                                 @if ( s.files.length > 0 ) {
                                     <div class="ck-editor-files sub">
                                         <span>{{ 'CK.Configurator.Editor.Files' | translate }}</span>

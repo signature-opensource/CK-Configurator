@@ -230,6 +230,11 @@ public class SolutionTests
             appContext.GetProperty( "App" ).EnumerateObject().ShouldBeEmpty();
             SolutionFiles.FindSlnxFolder( File.ReadAllText( Path.Combine( folder, "Shop.slnx" ) ), "Front/Front.Host/Front.Host.csproj" ).ShouldBe( "/Front/" );
             s.Nodes.ShouldContain( n => n.Path == "AppContexts:Front:App" );
+            // The Builder of the AppContext ("{RootPath}/{Name}.Builder"): its folder, in the state.
+            var front = s.AppContexts.ShouldHaveSingleItem();
+            front.Path.ShouldBe( "AppContexts:Front" );
+            front.BuilderFolder.ShouldBe( Path.Combine( folder, "Front", "Front.Builder" ) );
+            front.BuilderExists.ShouldBeTrue();
 
             // L10': the engines of the Builder follow the packages of the Apps, in the same edit as the App project.
             s = await editor.AddAppPackageAsync( TestHelper.Monitor, null, "AppContexts:Front:App", "CK.Other.Model" );
