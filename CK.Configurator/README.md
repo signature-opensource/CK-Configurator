@@ -115,7 +115,9 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
   `AddAppPackageAsync` (nothing is written in the App project when the App references the package already; otherwise
   its `PackageReference` at the version of the catalog, and the heads that it brings are optimized out; its exclusions
   and its entries in the `"Types"` are removed; a package that an exclusion cuts, without being excluded itself, is
-  refused: `EditorAppCandidate.CutBy` names the exclusions), `RemoveAppPackageAsync` (a head: its `PackageReference`; or the heads that bring a package, when they are all package heads),
+  refused: `EditorAppCandidate.CutBy` names the exclusions), `AddAppPackagesAsync` (several packages in one edit, J5:
+  the ones that no other of them brings become heads, `GetAppPackagesImpactAsync` and `EditorAppPackageImpact.NewHeads`
+  tell them before), `RemoveAppPackageAsync` (a head: its `PackageReference`; or the heads that bring a package, when they are all package heads),
   `AddAppTypeAsync` (a single type in the `"Types"`: an assembly qualified name, `GetAppTypeCandidatesAsync` lists
   the public types of the assemblies of the App's catalog packages with the worker), `RemoveAppTypeAsync` (an entry of the `"Types"`), `ExcludeAppPackageAsync` (a package or a single type in
   `"ExcludedTypes"`, with the types that require it when they are given) and `IncludeAgainAsync`. Their path is the App or a property in it (the path of a problem). The App project becomes a document of the solution (undo, save, change on
@@ -128,6 +130,10 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
   that can be added (`EditorAppCandidate`: the ones of a configurable singleton or real object, then by their
   requirements, the first Model packages of the catalog that its dependencies reach through the packages without
   one, in the set, partly, not);
+  a package of the set opens the packages that require it (J1, `EditorAppCandidate.OpenedBy`): by its presence or, when
+  it brings features (party features, client features), once one of them is declared in the App or in the central
+  `"Defaults"` (`EditorAppSets.ClosedPackages`; an opt-out feature is declared unless turned off); the requirements in
+  the set that don't open a candidate make it "Unopened" (`EditorAppCandidate.ClosedBy`, below the "Satisfied" ones);
   `GetAppPackageImpactAsync` computes the set with a candidate (`EditorAppPackageImpact`), `GetExclusionImpactAsync` the
   set with an exclusion (`EditorExclusionImpact`: the assemblies and the configurable types that leave it, the
   requirements it breaks and the types that require what it excludes, found round after round until nothing breaks,

@@ -171,6 +171,14 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   references, one column per App (the head icon: "head"; the transitive icon, grayed: "Transitive (brought by ...)" in
   its tooltip; excluded or cut; or empty); the heads (in any App) first, then the transitive ones. An empty cell has "Add to $X...": the "Add a package..."
   dialog of that App, the package selected and its impact computed. Nothing is written at the AppContext level.
+- **The packages that a feature opens** (J3-J5): a declared feature (a party feature or a client feature, not `false`)
+  shows, in the central view, the number of the packages that it opens (the candidates of its App that require its
+  package, `IAppPackageCandidate.OpenedBy`) and "Add packages...": a picker of them, nothing checked. A checked package
+  without features shows below it the packages that it opens in turn (one with features opens them once one of them is
+  declared); a package that needs something else is greyed with what it misses. The impact of the checked packages
+  (`IGetAppPackagesImpactQCommand`) says which ones become heads and which come with them; "Add" adds them in one edit
+  (`IAddAppPackagesCommand`). In "Add a package...", an "Unopened" candidate says which package of the set doesn't open
+  it and the features to declare.
 - **The modal of a level** ("Edit features..." on a party, a remote, a `"Defaults"` of parties or a client; "Edit
   options..." on a feature or a client feature; also in the contextual menu): the configurable types of its kind in
   the set of the App (every type of the catalog when the set is not computed) and the excluded ones. Each is on, off

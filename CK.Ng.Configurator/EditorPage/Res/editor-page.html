@@ -186,6 +186,13 @@
                                     </span>
                                 }
                             </ng-template>
+                            @if ( selectedFeature() && featureOpened().length > 0 ) {
+                                <!-- J3: the packages that the declared feature opens (they require its package). -->
+                                <div class="ck-editor-party">
+                                    <span>{{ 'CK.Configurator.Editor.Opened.Available' | translate: { count: featureAvailableCount() } }}</span>
+                                    <button nz-button nzSize="small" (click)="startOpenedPicker()" [disabled]="busy()">{{ 'CK.Configurator.Editor.Opened.Button' | translate }}</button>
+                                </div>
+                            }
                             @if ( levelKind( n ); as k ) {
                                 <div><button nz-button nzSize="small" (click)="openLevel( n )" [disabled]="busy()">{{ ('CK.Configurator.Editor.Level.Edit.' + k) | translate }}</button></div>
                             }
@@ -696,6 +703,9 @@
                                 @if ( c.missingRequirements.length > 0 ) {
                                     <span>{{ 'CK.Configurator.Editor.App.Missing' | translate: { packages: c.missingRequirements.join( ', ' ) } }}</span>
                                 }
+                                @for ( r of c.closedBy; track r.packageId ) {
+                                    <span>{{ 'CK.Configurator.Editor.App.Unopened' | translate: { package: r.packageId, features: r.features.join( ', ' ) } }}</span>
+                                }
                                 @if ( c.cutBy.length > 0 ) {
                                     <nz-alert nzType="warning" nzShowIcon [nzMessage]="'CK.Configurator.Editor.App.CutByHelp' | translate: { package: c.packageId, by: c.cutBy.join( ', ' ) }" />
                                 }
@@ -707,25 +717,7 @@
                                     } @else {
                                         <span>{{ 'CK.Configurator.Editor.App.NothingWritten' | translate }}</span>
                                     }
-                                    @if ( i.optimizedOut.length > 0 ) {
-                                        <span>{{ 'CK.Configurator.Editor.App.OptimizesOut' | translate: { packages: i.optimizedOut.join( ', ' ) } }}</span>
-                                    }
-                                    <span>{{ 'CK.Configurator.Editor.App.NewPackages' | translate: { count: i.newPackages.length } }}</span>
-                                    @for ( p of i.newPackages; track p ) {
-                                        <code>{{ p }}</code>
-                                    }
-                                    @if ( i.optOutComponents.length > 0 ) {
-                                        <span>{{ 'CK.Configurator.Editor.App.OptOut' | translate: { names: i.optOutComponents.join( ', ' ) } }}</span>
-                                    }
-                                    @if ( i.optInTypes.length > 0 ) {
-                                        <span>{{ 'CK.Configurator.Editor.App.OptIn' | translate: { names: i.optInTypes.join( ', ' ) } }}</span>
-                                    }
-                                    @if ( i.otherApps.length > 0 ) {
-                                        <span>{{ 'CK.Configurator.Editor.App.OtherApps' | translate: { names: i.otherApps.join( ', ' ) } }}</span>
-                                    }
-                                    @for ( p of i.problems; track $index ) {
-                                        <nz-alert nzType="error" nzShowIcon [nzMessage]="p" />
-                                    }
+                                    <ng-container *ngTemplateOutlet="impactDetails; context: { $implicit: i }" />
                                 }
                             } @else {
                                 <span class="sub">{{ 'CK.Configurator.Editor.App.SelectCandidate' | translate }}</span>
@@ -736,6 +728,83 @@
                 <ng-template #addFooter>
                     <button nz-button (click)="addDialog.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
                     <button nz-button nzType="primary" (click)="addSelectedPackageAsync()" [disabled]="busy() || !selectedCandidate() || selectedCandidate()!.cutBy.length > 0">{{ 'CK.Configurator.Editor.Add' | translate }}</button>
+                </ng-template>
+            </nz-modal>
+
+            <!-- What adding packages brings (the "Add a package" dialog and the "Add packages..." picker of a feature). -->
+            <ng-template #impactDetails let-i>
+                @if ( i.optimizedOut.length > 0 ) {
+                    <span>{{ 'CK.Configurator.Editor.App.OptimizesOut' | translate: { packages: i.optimizedOut.join( ', ' ) } }}</span>
+                }
+                <span>{{ 'CK.Configurator.Editor.App.NewPackages' | translate: { count: i.newPackages.length } }}</span>
+                @for ( p of i.newPackages; track p ) {
+                    <code>{{ p }}</code>
+                }
+                @if ( i.optOutComponents.length > 0 ) {
+                    <span>{{ 'CK.Configurator.Editor.App.OptOut' | translate: { names: i.optOutComponents.join( ', ' ) } }}</span>
+                }
+                @if ( i.optInTypes.length > 0 ) {
+                    <span>{{ 'CK.Configurator.Editor.App.OptIn' | translate: { names: i.optInTypes.join( ', ' ) } }}</span>
+                }
+                @if ( i.otherApps.length > 0 ) {
+                    <span>{{ 'CK.Configurator.Editor.App.OtherApps' | translate: { names: i.otherApps.join( ', ' ) } }}</span>
+                }
+                @for ( p of i.problems; track $index ) {
+                    <nz-alert nzType="error" nzShowIcon [nzMessage]="p" />
+                }
+            </ng-template>
+
+            <!-- "Add packages..." of a declared feature (J3-J5): the packages that it opens, checked ones open theirs (J4);
+                 the ones that no other brings become heads (J5), in one edit. -->
+            <nz-modal [nzVisible]="!!picker()" [nzTitle]="'CK.Configurator.Editor.Opened.Title' | translate: { feature: picker()?.feature }"
+                      nzWidth="900px" (nzOnCancel)="picker.set( null )" [nzFooter]="pickerFooter">
+                <ng-container *nzModalContent>
+                    @if ( picker() ) {
+                        <div class="ck-editor-add-package">
+                            <div class="ck-editor-candidates">
+                                @for ( r of pickerRows(); track r.candidate.packageId ) {
+                                    <div class="ck-editor-picked" [style.padding-left.px]="4 + r.depth * 24" [class.ck-editor-unavailable]="!r.available"
+                                         nz-tooltip [nzTooltipTitle]="r.candidate.description">
+                                        <label nz-checkbox [ngModel]="r.available && isPicked( r.candidate.packageId )" [nzDisabled]="!r.available || busy()"
+                                               (ngModelChange)="togglePicked( r.candidate.packageId, $event )">{{ r.candidate.packageId }}</label>
+                                        @if ( r.candidate.isReferenced ) {
+                                            <nz-tag nzColor="green">{{ 'CK.Configurator.Editor.App.Referenced' | translate }}</nz-tag>
+                                        }
+                                        @if ( r.candidate.cutBy.length > 0 ) {
+                                            <nz-tag nzColor="orange">{{ 'CK.Configurator.Editor.App.CutBy' | translate: { by: r.candidate.cutBy.join( ', ' ) } }}</nz-tag>
+                                        }
+                                        @if ( r.candidate.configurableTypes.length > 0 ) {
+                                            <span class="sub">{{ r.candidate.configurableTypes.join( ', ' ) }}</span>
+                                        }
+                                        @if ( r.missing.length > 0 ) {
+                                            <span class="sub">{{ 'CK.Configurator.Editor.Opened.Missing' | translate: { packages: r.missing.join( ', ' ) } }}</span>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                            <div class="ck-editor-impact">
+                                @if ( pickedIds().length === 0 ) {
+                                    <span class="sub">{{ 'CK.Configurator.Editor.Opened.CheckSome' | translate }}</span>
+                                } @else if ( pickerImpactLoading() ) {
+                                    <span class="sub">{{ 'CK.Configurator.Editor.App.Computing' | translate }}</span>
+                                } @else if ( pickerImpact(); as i ) {
+                                    @if ( i.newHeads.length > 0 ) {
+                                        <span>{{ 'CK.Configurator.Editor.Opened.NewHeads' | translate: { packages: i.newHeads.join( ', ' ) } }}</span>
+                                    } @else {
+                                        <span>{{ 'CK.Configurator.Editor.App.NothingWritten' | translate }}</span>
+                                    }
+                                    @if ( pickedBrought( i ).length > 0 ) {
+                                        <span>{{ 'CK.Configurator.Editor.Opened.Brought' | translate: { packages: pickedBrought( i ).join( ', ' ) } }}</span>
+                                    }
+                                    <ng-container *ngTemplateOutlet="impactDetails; context: { $implicit: i }" />
+                                }
+                            </div>
+                        </div>
+                    }
+                </ng-container>
+                <ng-template #pickerFooter>
+                    <button nz-button (click)="picker.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
+                    <button nz-button nzType="primary" (click)="addPickedAsync()" [disabled]="busy() || pickedIds().length === 0">{{ 'CK.Configurator.Editor.Add' | translate }}</button>
                 </ng-template>
             </nz-modal>
 

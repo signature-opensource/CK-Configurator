@@ -471,6 +471,17 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
             p.ConfigurableTypes.AddRange( c.ConfigurableTypes );
             p.MissingRequirements.AddRange( c.MissingRequirements );
             p.CutBy.AddRange( c.CutBy );
+            p.Requirements.AddRange( c.Requirements );
+            p.OpenedBy.AddRange( c.OpenedBy );
+            foreach( var r in c.ClosedBy )
+            {
+                p.ClosedBy.Add( pocos.Create<IAppPackageClosedRequirement>( x =>
+                {
+                    x.PackageId = r.PackageId;
+                    x.Features.AddRange( r.Features );
+                } ) );
+            }
+            p.HasFeatures = c.HasFeatures;
         } ) ).ToList();
     }
 
@@ -479,8 +490,17 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     /// </summary>
     [CommandHandler]
     public async Task<IAppPackageImpact> HandleAsync( IActivityMonitor monitor, IGetAppPackageImpactQCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => ToImpact( pocos, await editor.GetAppPackageImpactAsync( monitor, command.AppPath, command.PackageId, command.Removal ).ConfigureAwait( false ) );
+
+    /// <summary>
+    /// Computes the impact of adding several packages to an App.
+    /// </summary>
+    [CommandHandler]
+    public async Task<IAppPackageImpact> HandleAsync( IActivityMonitor monitor, IGetAppPackagesImpactQCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => ToImpact( pocos, await editor.GetAppPackagesImpactAsync( monitor, command.AppPath, command.PackageIds.ToList() ).ConfigureAwait( false ) );
+
+    static IAppPackageImpact ToImpact( PocoDirectory pocos, EditorAppPackageImpact i )
     {
-        var i = await editor.GetAppPackageImpactAsync( monitor, command.AppPath, command.PackageId, command.Removal ).ConfigureAwait( false );
         return pocos.Create<IAppPackageImpact>( p =>
         {
             p.PackageId = i.PackageId;
@@ -492,6 +512,7 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
             p.Problems.AddRange( i.Problems );
             p.OptInTypes.AddRange( i.OptInTypes );
             p.OtherApps.AddRange( i.OtherApps );
+            p.NewHeads.AddRange( i.NewHeads );
         } );
     }
 
@@ -501,6 +522,13 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     [CommandHandler]
     public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IAddAppPackageCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
         => ToState( pocos, await editor.AddAppPackageAsync( monitor, command.Deployment, command.AppPath, command.PackageId ).ConfigureAwait( false ) );
+
+    /// <summary>
+    /// Adds several packages to an App.
+    /// </summary>
+    [CommandHandler]
+    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IAddAppPackagesCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => ToState( pocos, await editor.AddAppPackagesAsync( monitor, command.Deployment, command.AppPath, command.PackageIds.ToList() ).ConfigureAwait( false ) );
 
     /// <summary>
     /// Removes a head of an App (a PackageReference of its App project).

@@ -20,7 +20,7 @@ import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
 import {
     AddAppCommand, AddAppContextCommand, AddAppPackageCommand, AddAppTypeCommand, SyncBuilderEnginesCommand, GetAppTypeCandidatesQCommand, AddPropertyCommand, CKliStacks, CKliWorld, CreateCKliSolutionCommand, CreateSolutionCommand,
-    GetCKliStacksQCommand, GetCKliWorldQCommand, RemoveAppCommand, RemoveAppContextCommand, EditorAppProjects, GetRenameImpactQCommand, GetDomainRenameImpactQCommand, GetValueTextQCommand, OpenSolutionItemCommand, RenameCommand, RenameDomainCommand, RenameImpact, AppPackageCandidate, AppPackageImpact, CatalogSource,
+    GetCKliStacksQCommand, GetCKliWorldQCommand, RemoveAppCommand, RemoveAppContextCommand, EditorAppProjects, GetRenameImpactQCommand, GetDomainRenameImpactQCommand, GetValueTextQCommand, OpenSolutionItemCommand, RenameCommand, RenameDomainCommand, RenameImpact, AppPackageCandidate, AppPackageImpact, AddAppPackagesCommand, GetAppPackagesImpactQCommand, CatalogSource,
     Breadcrumb, BreadcrumbItem, CatalogSourcePicker, CheckSolutionCommand, CloseSolutionCommand, ConfigurableTypeInfo, CreateDeploymentCommand, EditorApp,
     EditorDocument, EditorNode, EditorParty, EditorProblem, EditorState, ExcludeAppPackageCommand, ExclusionImpact, GetExclusionImpactQCommand, GetAppPackageCandidatesQCommand, GetLevelItemsQCommand, EditorLevelItem,
     GetAppPackageImpactQCommand, GetEditorStateQCommand, HttpCrisEndpoint, IncludeAgainCommand, LockPropertyCommand, MakeSecretCommand,
@@ -207,6 +207,33 @@ export interface SelectedIdentity {
     clients: ReadonlyArray<IdentityEntry>;
     remotes: ReadonlyArray<IdentityEntry>;
     tenants: ReadonlyArray<IdentityEntry>;
+}
+
+/**
+ * Whether a candidate can be added now: its requirements open it (or are among the opening packages of a picker) and no
+ * exclusion cuts it.
+ */
+function isAddable( c: AppPackageCandidate, opening?: ReadonlySet<string> ): boolean {
+    if( c.cutBy.length > 0 ) return false;
+    const opened = new Set( c.openedBy.map( r => r.toLowerCase() ) );
+    return c.requirements.every( r => opened.has( r.toLowerCase() ) || !!opening?.has( r.toLowerCase() ) );
+}
+
+/** A row of the "Add packages..." picker of a declared feature (J4): a candidate, its depth, whether it can be checked, what it misses. */
+export interface OpenedPackageRow {
+    candidate: AppPackageCandidate;
+    depth: number;
+    available: boolean;
+    missing: ReadonlyArray<string>;
+}
+
+/** The "Add packages..." picker of a declared feature (J3): the candidates of its App and the checked ones (lower case). */
+export interface OpenedPackagesPicker {
+    appPath: string;
+    feature: string;
+    packageId: string;
+    candidates: ReadonlyArray<AppPackageCandidate>;
+    checked: ReadonlySet<string>;
 }
 
 /** The keys of the "AppIdentity" of an App that its form doesn't show: its names, and the entries that its header lists. */
@@ -430,6 +457,14 @@ export class EditorPage {
     readonly namesDialog = signal<{ identity: SelectedIdentity, fullName: string } | null>( null );
     /** The "Add a client..." dialog of the "AppIdentity" of an App (shown when not null). */
     readonly addClientDialog = signal<{ identityPath: string, name: string } | null>( null );
+    /** The candidates of the App of the selected declared feature (J3): the packages that it opens are among them. */
+    readonly featureCandidates = signal<{ appPath: string, candidates: ReadonlyArray<AppPackageCandidate> } | null>( null );
+    #featureQuery = 0;
+    /** The "Add packages..." picker of a declared feature (shown when not null) and what the checked packages bring. */
+    readonly picker = signal<OpenedPackagesPicker | null>( null );
+    readonly pickerImpact = signal<AppPackageImpact | null>( null );
+    readonly pickerImpactLoading = signal( false );
+    #pickerQuery = 0;
     readonly renameImpact = signal<RenameImpact | null>( null );
     #renameQuery = 0;
     #renameTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1044,6 +1079,18 @@ export class EditorPage {
                 return;
             }
             untracked( () => void this.#loadLevelItemsAsync( d ) );
+        } );
+        // The packages that the selected declared feature opens (J3) follow the selection and the state.
+        effect( () => {
+            const f = this.selectedFeature();
+            this.state();
+            untracked( () => void this.#loadFeatureCandidatesAsync( f?.appPath ) );
+        } );
+        // What the checked packages of the picker bring (J5).
+        effect( () => {
+            const ids = this.pickedIds();
+            const p = untracked( () => this.picker() );
+            untracked( () => void this.#loadPickerImpactAsync( p?.appPath, ids ) );
         } );
         // While the builders check the saved configuration, the state is polled.
         effect( () => {
@@ -1965,6 +2012,157 @@ export class EditorPage {
             await this.removeAsync( path );
         }
         if( !this.error() ) this.namesDialog.set( null );
+    }
+
+    /**
+     * The declared feature selected in the central view (J3): its name, its package and its App. A package that brings
+     * features opens the packages that require it once one of them is declared (J1).
+     */
+    readonly selectedFeature = computed( () => {
+        const n = this.selected();
+        if( !n || this.isDeploymentView() || (n.role !== 'PartyFeature' && n.role !== 'ClientFeature') ) return undefined;
+        if( n.kind === 'Null' || n.kind === 'Absent' || (n.kind === 'Boolean' && n.value === 'false') ) return undefined;
+        const t = this.typeOf( n );
+        const app = this.appOf( n.path );
+        return t && app ? { name: t.name, packageId: t.packageId, appPath: app.appPath } : undefined;
+    } );
+
+    /** The candidates that the package of the selected declared feature opens (J3). */
+    readonly featureOpened = computed<ReadonlyArray<AppPackageCandidate>>( () => {
+        const f = this.selectedFeature();
+        const fc = this.featureCandidates();
+        if( !f || !fc || fc.appPath !== f.appPath ) return [];
+        const id = f.packageId.toLowerCase();
+        return fc.candidates.filter( c => c.openedBy.some( r => r.toLowerCase() === id ) );
+    } );
+
+    /** The number of the packages that the selected declared feature opens and that can be added now. */
+    readonly featureAvailableCount = computed( () => this.featureOpened().filter( c => isAddable( c ) ).length );
+
+    async #loadFeatureCandidatesAsync( appPath: string | undefined ): Promise<void> {
+        const query = ++this.#featureQuery;
+        if( !appPath || !this.source.info() ) {
+            this.featureCandidates.set( null );
+            return;
+        }
+        const c = new GetAppPackageCandidatesQCommand();
+        c.appPath = appPath;
+        try {
+            const candidates = await this.#cris.sendOrThrowAsync( c ) as AppPackageCandidate[];
+            if( query === this.#featureQuery ) this.featureCandidates.set( { appPath, candidates } );
+        } catch {
+            // The pane says nothing (the set of the App may not be computed yet).
+            if( query === this.#featureQuery ) this.featureCandidates.set( null );
+        }
+    }
+
+    /** Opens the "Add packages..." picker of the selected declared feature (nothing is checked). */
+    startOpenedPicker(): void {
+        const f = this.selectedFeature();
+        const fc = this.featureCandidates();
+        if( !f || !fc || fc.appPath !== f.appPath ) return;
+        this.pickerImpact.set( null );
+        this.picker.set( { appPath: f.appPath, feature: f.name, packageId: f.packageId, candidates: fc.candidates, checked: new Set() } );
+    }
+
+    /**
+     * The rows of the picker (J4): the packages that the feature opens, and under a checked package without features the
+     * packages that it opens in turn (a package with features opens them once one of them is declared). A requirement is
+     * met when it opens the candidate or when it is a checked package of the picker that can be added and has no
+     * features; a row with unmet requirements is greyed with them.
+     */
+    readonly pickerRows = computed<ReadonlyArray<OpenedPackageRow>>( () => {
+        const p = this.picker();
+        if( !p ) return [];
+        const lower = ( ids: ReadonlyArray<string> ) => ids.map( x => x.toLowerCase() );
+        // The checked packages that open the packages that require them: found until nothing changes.
+        const opening = new Set<string>();
+        for( let changed = true; changed; ) {
+            changed = false;
+            for( const c of p.candidates ) {
+                const id = c.packageId.toLowerCase();
+                if( opening.has( id ) || !p.checked.has( id ) || c.hasFeatures || !isAddable( c, opening ) ) continue;
+                opening.add( id );
+                changed = true;
+            }
+        }
+        const rows: OpenedPackageRow[] = [];
+        const placed = new Set<string>();
+        const visit = ( parent: string, depth: number ) => {
+            for( const c of p.candidates ) {
+                const id = c.packageId.toLowerCase();
+                if( placed.has( id ) || !lower( c.requirements ).includes( parent ) ) continue;
+                // At the top, the packages that the feature opens; below, the ones that require a checked package.
+                if( depth === 0 && !lower( c.openedBy ).includes( parent ) ) continue;
+                placed.add( id );
+                const opened = new Set( lower( c.openedBy ) );
+                const missing = c.requirements.filter( r => !opened.has( r.toLowerCase() ) && !opening.has( r.toLowerCase() ) );
+                rows.push( { candidate: c, depth, available: missing.length === 0 && c.cutBy.length === 0, missing } );
+                if( opening.has( id ) ) visit( id, depth + 1 );
+            }
+        };
+        visit( p.packageId.toLowerCase(), 0 );
+        return rows;
+    } );
+
+    /** The checked packages of the picker that can be added (a row that becomes unavailable is not one). */
+    readonly pickedIds = computed<ReadonlyArray<string>>( () => {
+        const p = this.picker();
+        return p ? this.pickerRows().filter( r => r.available && p.checked.has( r.candidate.packageId.toLowerCase() ) ).map( r => r.candidate.packageId ) : [];
+    } );
+
+    /** The checked packages that come with the new heads (J5): no PackageReference of their own. */
+    pickedBrought( i: AppPackageImpact ): ReadonlyArray<string> {
+        const heads = new Set( i.newHeads.map( h => h.toLowerCase() ) );
+        const p = this.picker();
+        return this.pickedIds().filter( id => !heads.has( id.toLowerCase() )
+                                              && !p?.candidates.some( c => c.packageId === id && c.isReferenced ) );
+    }
+
+    isPicked( id: string ): boolean {
+        return this.picker()?.checked.has( id.toLowerCase() ) ?? false;
+    }
+
+    togglePicked( id: string, on: boolean ): void {
+        const p = this.picker();
+        if( !p ) return;
+        const checked = new Set( p.checked );
+        if( on ) checked.add( id.toLowerCase() );
+        else checked.delete( id.toLowerCase() );
+        this.picker.set( { ...p, checked } );
+    }
+
+    async #loadPickerImpactAsync( appPath: string | undefined, ids: ReadonlyArray<string> ): Promise<void> {
+        const query = ++this.#pickerQuery;
+        this.pickerImpact.set( null );
+        if( !appPath || ids.length === 0 ) {
+            this.pickerImpactLoading.set( false );
+            return;
+        }
+        this.pickerImpactLoading.set( true );
+        const c = new GetAppPackagesImpactQCommand();
+        c.appPath = appPath;
+        c.packageIds.push( ...ids );
+        try {
+            const impact = await this.#cris.sendOrThrowAsync( c ) as AppPackageImpact;
+            if( query === this.#pickerQuery ) this.pickerImpact.set( impact );
+        } catch( e ) {
+            if( query === this.#pickerQuery ) this.error.set( String( e ) );
+        } finally {
+            if( query === this.#pickerQuery ) this.pickerImpactLoading.set( false );
+        }
+    }
+
+    /** Adds the checked packages of the picker in one edit (J5): the ones that no other brings become heads. */
+    async addPickedAsync(): Promise<void> {
+        const p = this.picker();
+        const ids = this.pickedIds();
+        if( !p || ids.length === 0 ) return;
+        const c = new AddAppPackagesCommand();
+        c.appPath = p.appPath;
+        c.packageIds.push( ...ids );
+        await this.runAsync( c );
+        if( !this.error() ) this.picker.set( null );
     }
 
     /** Opens the "Add a client..." dialog of the selected "AppIdentity" of an App. */

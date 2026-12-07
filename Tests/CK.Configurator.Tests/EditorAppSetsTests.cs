@@ -211,6 +211,66 @@ public class EditorAppSetsTests
     }
 
     [Test]
+    public void a_package_with_features_opens_the_packages_that_require_it_once_one_of_them_is_declared()
+    {
+        static PackageAnalysis With( string id, params CK.Configurator.Catalog.ConfigurableType[] types )
+            => new()
+            {
+                PackageId = id,
+                Version = "1.0.0",
+                Dependencies = [],
+                Assemblies = [new AssemblyAnalysis { Name = id, Role = AssemblyRole.Model,
+                                                     Types = types.Select( t => new TypeAnalysis { FullName = $"Sample.{t.Name}", CSharpName = $"Sample.{t.Name}", Configurable = t } ).ToArray() }]
+            };
+        var catalog = CatalogModel.Create( TestHelper.Monitor, null!,
+        [
+            With( "CK.TS.Angular", new CK.Configurator.Catalog.ConfigurableType( "PartyClientFeature", "NgApp", false, "Client" ) ),
+            With( "CK.Mail", new CK.Configurator.Catalog.ConfigurableType( "PartyFeature", "Mail", false, "Party" ) ),
+            With( "CK.Audit", new CK.Configurator.Catalog.ConfigurableType( "PartyFeature", "Audit", true, "Party" ) ),
+            With( "CK.Plain" ),
+            With( "CK.Out", new CK.Configurator.Catalog.ConfigurableType( "PartyFeature", "Out", false, "Party" ) )
+        ] ).ShouldNotBeNull();
+        var kept = new HashSet<string>( ["CK.TS.Angular", "CK.Mail", "CK.Audit", "CK.Plain"] );
+        static EditorNodeData Declared( string path, string role, string name, string? value = null )
+            => new( path, name, 0, value == null ? "Object" : "Boolean", value, null, role, name );
+        IReadOnlyDictionary<string, IReadOnlyList<string>> Closed( params EditorNodeData[] nodes )
+            => EditorAppSets.ClosedPackages( _app, catalog, kept, nodes, StringComparison.OrdinalIgnoreCase );
+
+        // Nothing declared: the opt-in features close their packages; an opt-out one is on, a package without features
+        // opens by its presence, a package out of the set is not concerned.
+        Closed().Select( c => $"{c.Key}: {string.Join( ", ", c.Value )}" ).ShouldBe( ["CK.TS.Angular: NgApp", "CK.Mail: Mail"], ignoreOrder: true );
+        // NgApp declared by a client of the App: CK.TS.Angular opens. False doesn't.
+        Closed( Declared( $"{_app}:AppIdentity:Local:PartyClient:Admin:NgApp", "ClientFeature", "NgApp" ) ).Keys.ShouldBe( ["CK.Mail"] );
+        Closed( Declared( $"{_app}:AppIdentity:Local:PartyClient:Admin:NgApp", "ClientFeature", "NgApp", "false" ) ).Keys.ShouldContain( "CK.TS.Angular" );
+        // Another App's declaration doesn't count; the central "Defaults" does.
+        Closed( Declared( "AppContexts:B:App:AppIdentity:Local:Mail", "PartyFeature", "Mail", "true" ) ).Keys.ShouldContain( "CK.Mail" );
+        Closed( Declared( "Defaults:App:AppIdentity:Defaults:Mail", "PartyFeature", "Mail", "true" ) ).Keys.ShouldNotContain( "CK.Mail" );
+        // An opt-out feature turned off closes its package.
+        Closed( Declared( $"{_app}:AppIdentity:Local:Audit", "PartyFeature", "Audit", "false" ) ).Keys.ShouldContain( "CK.Audit" );
+    }
+
+    [Test]
+    public void of_several_packages_the_ones_that_no_other_brings_become_heads()
+    {
+        static PackageDependency On( string id ) => new( id, "[1.0.0, )" );
+        var catalog = CatalogModel.Create( TestHelper.Monitor, null!,
+        [
+            Package( "CK.Ng.Zorro", "Sample.Zorro", "Zorro" ),
+            Package( "CK.Ng.Auth", "Sample.Auth", "Auth", On( "CK.Ng.Zorro" ) ),
+            Package( "CK.Ng.Admin", "Sample.Admin", "Admin", On( "CK.Ng.Auth" ) ),
+            Package( "CK.Ng.Other", "Sample.Other", "Other" )
+        ] ).ShouldNotBeNull();
+        var byId = catalog.Packages.ToDictionary( p => p.PackageId );
+        var dependencies = EditorAppSets.CatalogDependencies( catalog );
+        var set = Set( [], ["CK.Ng.Other"], ["CK.Ng.Other"] );
+        // CK.Ng.Admin brings CK.Ng.Zorro (through CK.Ng.Auth): it is the only new head; a referenced package is none.
+        ConfiguratorEditorService.NewHeads( set, [byId["CK.Ng.Zorro"], byId["CK.Ng.Admin"], byId["CK.Ng.Other"]], dependencies )
+                                 .Select( p => p.PackageId ).ShouldBe( ["CK.Ng.Admin"] );
+        ConfiguratorEditorService.NewHeads( set, [byId["CK.Ng.Zorro"], byId["CK.Ng.Other"]], dependencies )
+                                 .Select( p => p.PackageId ).ShouldBe( ["CK.Ng.Zorro"] );
+    }
+
+    [Test]
     public void the_configurable_types_of_a_set_and_the_excluded_ones()
     {
         var set = Set( ["A.App"],

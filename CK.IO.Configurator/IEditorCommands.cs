@@ -271,6 +271,19 @@ public interface IAddAppPackageCommand : ICommand<IEditorState>, ICommandEditorV
 }
 
 /// <summary>
+/// Adds several packages to an App (J5), in one edit: the ones that no other of them brings become heads (their
+/// <c>PackageReference</c>, <see cref="IGetAppPackagesImpactQCommand"/> tells them before), the others come with them. The
+/// central configuration only.
+/// </summary>
+public interface IAddAppPackagesCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
+{
+    /// <summary>
+    /// Gets the package identifiers.
+    /// </summary>
+    IList<string> PackageIds { get; }
+}
+
+/// <summary>
 /// Removes a head of an App: the <c>PackageReference</c> of its App project. What only it brings leaves the set
 /// (<see cref="IGetAppPackageImpactQCommand"/> with <see cref="IGetAppPackageImpactQCommand.Removal"/> tells it before).
 /// </summary>
@@ -1125,7 +1138,8 @@ public interface IAppPackageCandidate : IPoco
     string? Description { get; set; }
 
     /// <summary>
-    /// Gets or sets the rank: "Aspect", "Satisfied", "PartlySatisfied" or "Other".
+    /// Gets or sets the rank: "Aspect", "Satisfied" (its requirements are in the set and open it), "Unopened" (they are in
+    /// the set, but one of them brings features none of which is declared), "PartlySatisfied" or "Other".
     /// </summary>
     string Rank { get; set; }
 
@@ -1149,6 +1163,55 @@ public interface IAppPackageCandidate : IPoco
     /// their types instead). Empty when it is not cut.
     /// </summary>
     IList<string> CutBy { get; }
+
+    /// <summary>
+    /// Gets its requirements: the first packages of the catalog with a Model assembly that its dependencies reach.
+    /// </summary>
+    IList<string> Requirements { get; }
+
+    /// <summary>
+    /// Gets its requirements that are in the set of the App and open it (J1): a package opens the packages that require
+    /// it by its presence or, when it brings features, once one of them is declared in the App.
+    /// </summary>
+    IList<string> OpenedBy { get; }
+
+    /// <summary>
+    /// Gets its requirements that are in the set of the App but don't open it: none of their features is declared.
+    /// </summary>
+    IList<IAppPackageClosedRequirement> ClosedBy { get; }
+
+    /// <summary>
+    /// Gets or sets whether it brings features (party features, client features): it opens the packages that require it
+    /// once one of them is declared, not by its presence.
+    /// </summary>
+    bool HasFeatures { get; set; }
+}
+
+/// <summary>
+/// A requirement of a candidate that is in the set of the App but doesn't open it (J1): none of its features is declared.
+/// </summary>
+public interface IAppPackageClosedRequirement : IPoco
+{
+    /// <summary>
+    /// Gets or sets the package of the requirement.
+    /// </summary>
+    string PackageId { get; set; }
+
+    /// <summary>
+    /// Gets the names of its features, one of them to declare.
+    /// </summary>
+    IList<string> Features { get; }
+}
+
+/// <summary>
+/// Computes what adding several packages to an App brings (J5, <see cref="IAddAppPackagesCommand"/>), before doing it.
+/// </summary>
+public interface IGetAppPackagesImpactQCommand : ICommand<IAppPackageImpact>, ICommandAppPath
+{
+    /// <summary>
+    /// Gets the package identifiers.
+    /// </summary>
+    IList<string> PackageIds { get; }
 }
 
 /// <summary>
@@ -1218,6 +1281,12 @@ public interface IAppPackageImpact : IPoco
     /// Gets the other Apps of the solution whose set already has the package. Empty for a removal.
     /// </summary>
     IList<string> OtherApps { get; }
+
+    /// <summary>
+    /// Gets the packages whose <c>PackageReference</c> is added (several packages: the ones that no other of them
+    /// brings). Empty for a removal.
+    /// </summary>
+    IList<string> NewHeads { get; }
 }
 
 /// <summary>
