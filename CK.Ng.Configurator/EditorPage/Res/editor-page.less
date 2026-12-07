@@ -51,7 +51,7 @@
     // The panes (a splitter) take the height of the window below the header: each one scrolls on its own (the tree is
     // long), the header and the other panes stay visible.
     .ck-editor-panes {
-        height: calc(100vh - 280px);
+        height: calc(100vh - 185px);
         min-height: 320px;
     }
 
@@ -90,6 +90,26 @@
         display: flex;
         flex-direction: column;
         gap: 6px;
+        // The home: the views, the solution and its structure (shortcuts to its AppContexts, Apps, parties and clients).
+        .ck-editor-home {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            .ck-editor-label { font-size: 12px; opacity: 0.7; margin-top: 4px; }
+            .ck-editor-home-structure { display: flex; flex-direction: column; }
+            .ck-editor-home-item {
+                display: flex;
+                gap: 6px;
+                align-items: center;
+                cursor: pointer;
+                line-height: 22px;
+                &:hover { background: rgba(0, 0, 0, 0.04); }
+                .ck-editor-typed { font-weight: 600; }
+                .ck-editor-role { font-size: 11px; opacity: 0.6; }
+            }
+            .ck-editor-removed { text-decoration: line-through; opacity: 0.6; }
+            .ck-editor-home-actions { display: flex; gap: 8px; margin-top: 8px; }
+        }
         .ck-editor-comment {
             white-space: pre-wrap;
             font-size: 12px;

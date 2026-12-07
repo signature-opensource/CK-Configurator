@@ -59,7 +59,8 @@ pages: "CK.Configurator.CatalogPage", "CK.Configurator.EditorPage"), default and
 solution and its deployments, held by the backend: every action is an editor command that returns the whole state of
 a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md#the-editor)).
 
-- **Opening:** the folder of the solution is typed (the last one is remembered in the browser) or chosen with "Browse"
+- **Opening:** without an opened solution, the page shows only the selector of its folder ("Open", "Browse",
+  "New solution..."); it is hidden once a solution is opened. The folder of the solution is typed (the last one is remembered in the browser) or chosen with "Browse"
   (`FolderPicker.pickFolderAsync`, the same dialog in a browser and in a desktop window): the folders that hold a
   `ckonf.json` or a `*.slnx` are marked, the hidden folders (and the names that start with a dot) are not shown unless
   "Show hidden folders" is checked, a folder can be created, and the chosen one is opened. A folder that is not a
@@ -68,8 +69,14 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   checks the document. Without one, the opened catalog of the picker can be used for the document
   (`ISetCatalogSourceCommand`: written in the document); an opened catalog that is not the one of the document is a
   warning.
-- **The view:** the central configuration ("Development") or a deployment, each with its counts of errors and warnings
-  and its "new" tag; "New deployment" creates one (its name, the deployment it overlays and "Write its values per
+- **The home** (the house of the path, or its view; it is shown when a solution is opened or closed): the view
+  selector and "New deployment", the folder of the solution (the file of the view relative to it), the files edited
+  besides the views, the structure of the solution (its AppContexts, Apps, parties and clients, nested as in the
+  document; an item selects its property; the roles come from the check of the document by its catalog: without it,
+  the structure says so), "Add an AppContext..." (in the central view) and "Close...". Close is confirmed: with unsaved
+  edits, "Save and close" (a failed save doesn't close) or "Close without saving".
+- **The view:** the central configuration ("Development", "#Dev" in the path) or a deployment, each with its counts of
+  errors and warnings and its "new" tag; "New deployment" creates one (its name, the deployment it overlays and "Write its values per
   deployment", checked by default). In the view of a deployment, what it inherits is dimmed (the name of the base it
   comes from), what its overlay writes is marked and what it removes is struck through; the selected property says its
   origin and offers "Write it here" (inherited) or "Revert to inherited" (written), and "Remove" is "Remove here". An
@@ -88,8 +95,11 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   without their "AppContexts:" prefix; the keys of the document don't change. The three panes are the panels of a
   splitter (`nz-splitter`): they take the height of the window, scroll on their own and are resized by their bars; the
   tree collapses (the button before the path, or the arrows of its bar). Their sizes are kept in the local storage.
-- **The path** of the selected property, above the panes (`ck-backoffice-breadcrumb`, CK.Ng.Zorro.Breadcrumb): its
-  ancestors without "AppContexts", each one selects its property; the separator after an item lists its children.
+- **The path** of the selected property, above the panes (`ck-backoffice-breadcrumb`, CK.Ng.Zorro.Breadcrumb): the
+  home (the separator after it lists the views: one is selected there), the view ("#Dev" or the name of the deployment:
+  the separator after it lists the top of the document, the AppContexts instead of "AppContexts"), then the ancestors
+  of the property without "AppContexts" and itself. The home and the view select the home, an item selects its
+  property; the separator after an item lists its children.
 - **The selected property** (centre): its name, its role and its configurable type, its problems, the comment written
   above it, its value (a switch for a boolean, a text for a string, JSON text otherwise; "Edit as JSON" replaces it by
   any value), the addition of a property to an object, its removal, and the documentation of its type (its summary
@@ -146,13 +156,13 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
 - **The structure of the solution:** "New solution..." (by "Open") creates the solution "In a CKli stack" (offered when
   CKli is available: the stack, the folder of the repository in its World, its URL whose last part is its name, a name
   that the World has is refused, and the confirmation that a remote repository is created) or in an "Independent
-  folder" (a new or empty folder, typed or chosen with "Browse"), with the domain and the optional global domain prefix, and the catalog to use. "Add an AppContext..." (in the views bar, and on the
+  folder" (a new or empty folder, typed or chosen with "Browse"), with the domain and the optional global domain prefix, and the catalog to use. "Add an AppContext..." (in the home, and on the
   `"AppContexts"` node), "Add an App..." and "Remove" (the contextual menu of an AppContext or an App) are dialogs:
   a name and the packages of the first App (CK.AppIdentity preselected), or a confirmation. They need the edits
   saved first.
-- **Undo, Redo, Save, Close**, the "Not saved" tag; a file that changed on disk offers "Reload" or "Overwrite". Under
-  the view selector, the files that the commands edited besides the views (the projects, the development secrets) are
-  listed: an unsaved one ends with `*`.
+- **Undo, Redo, Save**, the "Not saved" tag (the bar above the path); a file that changed on disk offers "Reload" or
+  "Overwrite" (above the path, whatever is selected). The home lists the files that the commands edited besides the
+  views (the projects, the development secrets): an unsaved one ends with `*`.
 - **The check by the builders:** its status after a save (running, checked, problems found, "changed since") and
   "Check"; the state is polled while it runs, and its problems are tagged "build".
 

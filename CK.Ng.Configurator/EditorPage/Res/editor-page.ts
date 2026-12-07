@@ -1,7 +1,7 @@
 import { Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
-import { faBars } from '@fortawesome/free-solid-svg-icons';
+import { faBars, faHouse } from '@fortawesome/free-solid-svg-icons';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { NzAlertModule } from 'ng-zorro-antd/alert';
 import { NzBadgeModule } from 'ng-zorro-antd/badge';
@@ -44,6 +44,18 @@ export interface LockEntry {
 /** Whether a property is a "$LOCK" or in one: the locks are shown on the properties they lock (and by their holder). */
 function isInLock( n: EditorNode ): boolean {
     return n.path.split( ':' ).includes( '$LOCK' );
+}
+
+/** The name of the central configuration in the path: the development deployment (a deployment can't be named so). */
+const developmentName = '#Dev';
+
+/** The roles of the structure of a solution that its home shows. */
+const structureRoles: ReadonlySet<string> = new Set( ['AppContext', 'App', 'Party', 'Client'] );
+
+/** An item of the structure of the home: a node and its level among the items. */
+interface StructureItem {
+    readonly node: EditorNode;
+    readonly level: number;
 }
 
 /** What the palette offers at the selected property: a configurable type that can be added. */
@@ -345,6 +357,8 @@ export class EditorPage {
     readonly structureDialog = signal<StructureDialog | null>( null );
     /** The confirmation of a removal of an AppContext or of an App (shown when not null). */
     readonly removeStructure = signal<RemoveStructureDialog | null>( null );
+    /** The confirmation of the closing of the solution (shown when true). */
+    readonly closeConfirm = signal( false );
     /** The packages of the catalog that the dialog of an App offers. */
     readonly packageIds = computed( () => this.source.packages().map( p => p.packageId ) );
 
@@ -352,6 +366,12 @@ export class EditorPage {
     readonly documents = computed<ReadonlyArray<EditorDocument>>( () => this.state()?.documents ?? [] );
     readonly deployments = computed( () => this.documents().filter( d => d.name != null ) );
     readonly isDeploymentView = computed( () => this.view() != null );
+    /** The file of the view, relative to the folder of the solution ("ckonf.json", "Deployment/#Production/ckonf.json"). */
+    readonly viewFile = computed( () => {
+        const s = this.state();
+        if( !s?.folder || !s.filePath ) return null;
+        return s.filePath.startsWith( s.folder ) ? s.filePath.substring( s.folder.length ).replace( /^[\\/]+/, '' ) : s.filePath;
+    } );
     readonly problems = computed<ReadonlyArray<EditorProblem>>( () => this.state()?.problems ?? [] );
 
     /** The visible rows of the tree (the children of a collapsed object are hidden). */
@@ -379,26 +399,57 @@ export class EditorPage {
     } );
 
     /**
-     * The path of the selected property: its ancestors (without "AppContexts", like shortPath) and itself. An item
-     * selects its property; its children are the dropdown of its separator.
+     * The path of the selected property: the home (its separator lists the views), the view ("#Dev" or the name of the
+     * deployment: its separator lists the top of the document, the AppContexts instead of "AppContexts"), then the
+     * ancestors of the property (without "AppContexts", like shortPath) and itself. An item selects its property (the
+     * home and the view select the home); the children of an item are the dropdown of its separator.
      */
     readonly breadcrumb = computed<BreadcrumbItem[]>( () => {
-        const n = this.selected();
-        if( !n ) return [];
+        if( !this.isOpened() ) return [];
         const nodes = (this.state()?.nodes ?? []).filter( x => !isInLock( x ) );
+        const childrenOf = ( a: EditorNode | null ) => nodes.filter( c => a
+                                                                        ? c.depth === a.depth + 1 && c.path.startsWith( a.path + ':' )
+                                                                        : c.depth === 0 );
+        const toItem = ( c: EditorNode ): BreadcrumbItem => ( { name: this.displayName( c ), onClick: () => this.select( c.path ) } );
+        const views = this.documents().map( d => ( {
+            name: d.name ?? developmentName,
+            disabled: (d.name ?? null) === this.view(),
+            onClick: () => { this.selectViewAsync( d.name ?? null ); }
+        } ) );
+        const top = childrenOf( null ).flatMap( c => c.path === 'AppContexts' ? childrenOf( c ) : [c] ).map( toItem );
+        const items: BreadcrumbItem[] = [
+            { name: '', icon: faHouse, onClick: () => this.goHome(), children: views },
+            { name: this.view() ?? developmentName, onClick: () => this.goHome(), children: top.length > 0 ? top : undefined }
+        ];
+        const n = this.selected();
+        if( !n ) return items;
         const byPath = new Map( nodes.map( x => [x.path, x] ) );
         const segments = n.path.split( ':' );
-        const items: BreadcrumbItem[] = [];
         for( let i = 1; i <= segments.length; ++i ) {
             const path = segments.slice( 0, i ).join( ':' );
             if( path === 'AppContexts' ) continue;
             const a = byPath.get( path );
             if( !a ) continue;
-            const children = nodes.filter( c => c.depth === a.depth + 1 && c.path.startsWith( a.path + ':' ) )
-                                  .map( c => ( { name: this.displayName( c ), onClick: () => this.select( c.path ) } ) );
-            items.push( { name: this.displayName( a ), onClick: () => this.select( a.path ), children: children.length > 0 ? children : undefined } );
+            const children = childrenOf( a ).map( toItem );
+            items.push( { ...toItem( a ), children: children.length > 0 ? children : undefined } );
         }
         return items;
+    } );
+
+    /**
+     * The structure of the solution that its home shows: its AppContexts, Apps, parties and clients, nested as in the
+     * document (the other properties are skipped, and so are the "Defaults").
+     */
+    readonly structure = computed<ReadonlyArray<StructureItem>>( () => {
+        const result: StructureItem[] = [];
+        const ancestors: string[] = [];
+        for( const n of this.state()?.nodes ?? [] ) {
+            if( !n.role || !structureRoles.has( n.role ) || !n.path.startsWith( 'AppContexts:' ) || isInLock( n ) ) continue;
+            while( ancestors.length > 0 && !n.path.startsWith( ancestors[ancestors.length - 1] + ':' ) ) ancestors.pop();
+            result.push( { node: n, level: ancestors.length } );
+            ancestors.push( n.path );
+        }
+        return result;
     } );
 
     /** The entries of the "$LOCK" by the path of the object that holds it (an App, a configurable real object...): not rows of the tree. */
@@ -1046,7 +1097,24 @@ export class EditorPage {
         }
     }
 
-    closeAsync(): Promise<void> { return this.runAsync( new CloseSolutionCommand() ); }
+    /** Shows the home: no property is selected. */
+    goHome(): void {
+        this.selectedPath.set( undefined );
+    }
+
+    /**
+     * Closes the solution (confirmed): its edits are saved first when save is true (a failed save doesn't close it).
+     * The selector of the folder of a solution reappears.
+     */
+    async confirmCloseAsync( save: boolean ): Promise<void> {
+        if( save ) {
+            await this.saveAsync( false );
+            if( this.state()?.isDirty ) return;
+        }
+        this.closeConfirm.set( false );
+        this.selectedPath.set( undefined );
+        await this.runAsync( new CloseSolutionCommand() );
+    }
     undoAsync(): Promise<void> { return this.runAsync( new UndoCommand() ); }
     redoAsync(): Promise<void> { return this.runAsync( new RedoCommand() ); }
     reloadAsync(): Promise<void> { return this.runAsync( new ReloadCommand() ); }

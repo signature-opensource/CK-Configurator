@@ -1,16 +1,16 @@
 <div class="ck-editor-page">
+    <!-- No solution: the selector of its folder. A solution: the edition commands (the home has the rest). -->
     <div class="ck-editor-open">
-        <input nz-input class="ck-editor-folder" [placeholder]="'CK.Configurator.Editor.Folder' | translate"
-               [ngModel]="folder()" (ngModelChange)="folder.set( $event )" (keyup.enter)="openAsync()" />
-        <button nz-button (click)="pickFolderAsync()" [disabled]="busy()">{{ 'CK.Configurator.Editor.Browse' | translate }}</button>
-        <button nz-button nzType="primary" (click)="openAsync()" [disabled]="busy() || !folder().trim()">{{ 'CK.Configurator.Editor.Open' | translate }}</button>
-        <button nz-button (click)="startNewSolution()" [disabled]="busy()">{{ 'CK.Configurator.Editor.Structure.NewSolution' | translate }}</button>
-        @if ( isOpened() ) {
-            <span class="ck-editor-sep"></span>
+        @if ( !isOpened() ) {
+            <input nz-input class="ck-editor-folder" [placeholder]="'CK.Configurator.Editor.Folder' | translate"
+                   [ngModel]="folder()" (ngModelChange)="folder.set( $event )" (keyup.enter)="openAsync()" />
+            <button nz-button (click)="pickFolderAsync()" [disabled]="busy()">{{ 'CK.Configurator.Editor.Browse' | translate }}</button>
+            <button nz-button nzType="primary" (click)="openAsync()" [disabled]="busy() || !folder().trim()">{{ 'CK.Configurator.Editor.Open' | translate }}</button>
+            <button nz-button (click)="startNewSolution()" [disabled]="busy()">{{ 'CK.Configurator.Editor.Structure.NewSolution' | translate }}</button>
+        } @else {
             <button nz-button (click)="undoAsync()" [disabled]="busy() || !state()!.canUndo">{{ 'CK.Configurator.Editor.Undo' | translate }}</button>
             <button nz-button (click)="redoAsync()" [disabled]="busy() || !state()!.canRedo">{{ 'CK.Configurator.Editor.Redo' | translate }}</button>
             <button nz-button nzType="primary" (click)="saveAsync( false )" [disabled]="busy() || !state()!.isDirty">{{ 'CK.Configurator.Editor.Save' | translate }}</button>
-            <button nz-button (click)="closeAsync()" [disabled]="busy()">{{ 'CK.Configurator.Editor.Close' | translate }}</button>
             @if ( state()!.isDirty ) {
                 <nz-tag nzColor="orange">{{ 'CK.Configurator.Editor.Dirty' | translate }}</nz-tag>
             }
@@ -31,57 +31,6 @@
 
     @if ( state(); as s ) {
         @if ( s.folder ) {
-            <div class="ck-editor-views">
-                <span>{{ 'CK.Configurator.Editor.View' | translate }}</span>
-                <nz-select class="ck-editor-view-select" [ngModel]="view() ?? ''" (ngModelChange)="selectViewAsync( $event || null )" [nzDisabled]="busy()">
-                    @for ( d of documents(); track d.name ) {
-                        <nz-option nzCustomContent [nzValue]="d.name ?? ''" [nzLabel]="d.name ?? ('CK.Configurator.Editor.Development' | translate)">
-                            <span [class.ck-editor-dirty-doc]="d.isDirty">{{ d.name ?? ('CK.Configurator.Editor.Development' | translate) }}</span>
-                            @if ( d.isNew ) { <nz-tag nzColor="blue">{{ 'CK.Configurator.Editor.New' | translate }}</nz-tag> }
-                            @if ( d.errors > 0 ) { <nz-badge nzStandalone [nzCount]="d.errors" /> }
-                            @if ( d.warnings > 0 ) { <nz-badge nzStandalone [nzCount]="d.warnings" [nzStyle]="{ backgroundColor: '#faad14' }" /> }
-                        </nz-option>
-                    }
-                </nz-select>
-                @if ( newDeployment(); as f ) {
-                    <input nz-input class="ck-editor-deployment-name" [placeholder]="'CK.Configurator.Editor.DeploymentName' | translate"
-                           [ngModel]="f.name" (ngModelChange)="newDeployment.set( { name: $event, base: f.base, writeValues: f.writeValues } )" (keyup.enter)="createDeploymentAsync()" />
-                    <nz-select class="ck-editor-view-select" [ngModel]="f.base ?? ''" (ngModelChange)="newDeployment.set( { name: f.name, base: $event || null, writeValues: f.writeValues } )">
-                        <nz-option nzValue="" [nzLabel]="'CK.Configurator.Editor.NoBase' | translate" />
-                        @for ( d of deployments(); track d.name ) {
-                            <nz-option [nzValue]="d.name" [nzLabel]="'CK.Configurator.Editor.BaseOf' | translate: { name: d.name }" />
-                        }
-                    </nz-select>
-                    <label nz-checkbox [ngModel]="f.writeValues" (ngModelChange)="newDeployment.set( { name: f.name, base: f.base, writeValues: $event } )">
-                        {{ 'CK.Configurator.Editor.WriteValuesPerDeployment' | translate }}
-                    </label>
-                    <button nz-button nzType="primary" (click)="createDeploymentAsync()" [disabled]="busy() || f.name.trim().length < 2">{{ 'CK.Configurator.Editor.Create' | translate }}</button>
-                    <button nz-button (click)="newDeployment.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
-                } @else {
-                    <button nz-button (click)="startNewDeployment()" [disabled]="busy()">{{ 'CK.Configurator.Editor.NewDeployment' | translate }}</button>
-                }
-                @if ( !isDeploymentView() ) {
-                    <button nz-button (click)="startAddAppContext()" [disabled]="busy() || !s.catalogVersion">{{ 'CK.Configurator.Editor.Structure.AddAppContext' | translate }}</button>
-                }
-            </div>
-            <span class="sub">{{ s.filePath }}</span>
-            @if ( s.files.length > 0 ) {
-                <div class="ck-editor-files sub">
-                    <span>{{ 'CK.Configurator.Editor.Files' | translate }}</span>
-                    @for ( f of s.files; track f.filePath ) {
-                        <span [class.ck-editor-dirty-doc]="f.isDirty" [title]="f.filePath">{{ f.name }}</span>
-                        @if ( f.isNew ) { <nz-tag nzColor="blue">{{ 'CK.Configurator.Editor.New' | translate }}</nz-tag> }
-                        @if ( f.changedOnDisk ) { <nz-tag nzColor="orange">{{ 'CK.Configurator.Editor.FileChangedOnDisk' | translate }}</nz-tag> }
-                    }
-                </div>
-            }
-            @if ( s.changedOnDisk ) {
-                <nz-alert nzType="warning" nzShowIcon [nzMessage]="'CK.Configurator.Editor.ChangedOnDisk' | translate" [nzAction]="changedActions" />
-                <ng-template #changedActions>
-                    <button nz-button nzSize="small" (click)="reloadAsync()">{{ 'CK.Configurator.Editor.Reload' | translate }}</button>
-                    <button nz-button nzSize="small" nzDanger (click)="saveAsync( true )">{{ 'CK.Configurator.Editor.Overwrite' | translate }}</button>
-                </ng-template>
-            }
             @if ( !s.catalogVersion ) {
                 <div class="ck-editor-catalog">
                     <span>{{ 'CK.Configurator.Editor.NoCatalog' | translate }}</span>
@@ -105,6 +54,14 @@
                 <nz-alert nzType="warning" nzShowIcon [nzMessage]="'CK.Configurator.Editor.CatalogMismatch' | translate: { version: s.catalogVersion }" [nzAction]="mismatchActions" />
                 <ng-template #mismatchActions>
                     <button nz-button nzSize="small" (click)="openCatalogAsync( s.catalogWorld!, s.catalogVersion! )">{{ 'CK.Configurator.Editor.OpenItsCatalog' | translate }}</button>
+                </ng-template>
+            }
+
+            @if ( s.changedOnDisk ) {
+                <nz-alert nzType="warning" nzShowIcon [nzMessage]="'CK.Configurator.Editor.ChangedOnDisk' | translate" [nzAction]="changedActions" />
+                <ng-template #changedActions>
+                    <button nz-button nzSize="small" (click)="reloadAsync()">{{ 'CK.Configurator.Editor.Reload' | translate }}</button>
+                    <button nz-button nzSize="small" nzDanger (click)="saveAsync( true )">{{ 'CK.Configurator.Editor.Overwrite' | translate }}</button>
                 </ng-template>
             }
 
@@ -413,7 +370,70 @@
                                 }
                             }
                         } @else {
-                            <span class="sub">{{ 'CK.Configurator.Editor.SelectProperty' | translate }}</span>
+                            <!-- The home: the views, the solution, its structure (shortcuts to its AppContexts, Apps, parties and clients). -->
+                            <div class="ck-editor-home">
+                                <div class="ck-editor-views">
+                                    <span>{{ 'CK.Configurator.Editor.View' | translate }}</span>
+                                    <nz-select class="ck-editor-view-select" [ngModel]="view() ?? ''" (ngModelChange)="selectViewAsync( $event || null )" [nzDisabled]="busy()">
+                                        @for ( d of documents(); track d.name ) {
+                                            <nz-option nzCustomContent [nzValue]="d.name ?? ''" [nzLabel]="d.name ?? ('CK.Configurator.Editor.Development' | translate)">
+                                                <span [class.ck-editor-dirty-doc]="d.isDirty">{{ d.name ?? ('CK.Configurator.Editor.Development' | translate) }}</span>
+                                                @if ( d.isNew ) { <nz-tag nzColor="blue">{{ 'CK.Configurator.Editor.New' | translate }}</nz-tag> }
+                                                @if ( d.errors > 0 ) { <nz-badge nzStandalone [nzCount]="d.errors" /> }
+                                                @if ( d.warnings > 0 ) { <nz-badge nzStandalone [nzCount]="d.warnings" [nzStyle]="{ backgroundColor: '#faad14' }" /> }
+                                            </nz-option>
+                                        }
+                                    </nz-select>
+                                    @if ( newDeployment(); as f ) {
+                                        <input nz-input class="ck-editor-deployment-name" [placeholder]="'CK.Configurator.Editor.DeploymentName' | translate"
+                                               [ngModel]="f.name" (ngModelChange)="newDeployment.set( { name: $event, base: f.base, writeValues: f.writeValues } )" (keyup.enter)="createDeploymentAsync()" />
+                                        <nz-select class="ck-editor-view-select" [ngModel]="f.base ?? ''" (ngModelChange)="newDeployment.set( { name: f.name, base: $event || null, writeValues: f.writeValues } )">
+                                            <nz-option nzValue="" [nzLabel]="'CK.Configurator.Editor.NoBase' | translate" />
+                                            @for ( d of deployments(); track d.name ) {
+                                                <nz-option [nzValue]="d.name" [nzLabel]="'CK.Configurator.Editor.BaseOf' | translate: { name: d.name }" />
+                                            }
+                                        </nz-select>
+                                        <label nz-checkbox [ngModel]="f.writeValues" (ngModelChange)="newDeployment.set( { name: f.name, base: f.base, writeValues: $event } )">
+                                            {{ 'CK.Configurator.Editor.WriteValuesPerDeployment' | translate }}
+                                        </label>
+                                        <button nz-button nzType="primary" (click)="createDeploymentAsync()" [disabled]="busy() || f.name.trim().length < 2">{{ 'CK.Configurator.Editor.Create' | translate }}</button>
+                                        <button nz-button (click)="newDeployment.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
+                                    } @else {
+                                        <button nz-button (click)="startNewDeployment()" [disabled]="busy()">{{ 'CK.Configurator.Editor.NewDeployment' | translate }}</button>
+                                    }
+                                </div>
+                                <span class="ck-editor-label">{{ 'CK.Configurator.Editor.Home.Folder' | translate }}</span>
+                                <span>{{ s.folder }} <span class="sub" [title]="s.filePath">({{ viewFile() }})</span></span>
+                                @if ( s.files.length > 0 ) {
+                                    <div class="ck-editor-files sub">
+                                        <span>{{ 'CK.Configurator.Editor.Files' | translate }}</span>
+                                        @for ( f of s.files; track f.filePath ) {
+                                            <span [class.ck-editor-dirty-doc]="f.isDirty" [title]="f.filePath">{{ f.name }}</span>
+                                            @if ( f.isNew ) { <nz-tag nzColor="blue">{{ 'CK.Configurator.Editor.New' | translate }}</nz-tag> }
+                                            @if ( f.changedOnDisk ) { <nz-tag nzColor="orange">{{ 'CK.Configurator.Editor.FileChangedOnDisk' | translate }}</nz-tag> }
+                                        }
+                                    </div>
+                                }
+                                <span class="ck-editor-label">{{ 'CK.Configurator.Editor.Home.Structure' | translate }}</span>
+                                <div class="ck-editor-home-structure">
+                                    @for ( i of structure(); track i.node.path ) {
+                                        <div class="ck-editor-home-item" [class.ck-editor-removed]="i.node.origin === 'Removed'"
+                                             [style.padding-left.px]="4 + i.level * 16" (click)="select( i.node.path )">
+                                            <span class="ck-editor-typed">{{ displayName( i.node ) }}</span>
+                                            <span class="ck-editor-role">{{ ('CK.Configurator.Editor.Role.' + i.node.role) | translate }}</span>
+                                        </div>
+                                    } @empty {
+                                        <!-- The roles come from the check of the document by its catalog. -->
+                                        <span class="sub">{{ (s.catalogVersion && !source.opening() && !catalogFailed() ? 'CK.Configurator.Editor.Home.NoAppContext' : 'CK.Configurator.Editor.Home.NeedsCatalog') | translate }}</span>
+                                    }
+                                </div>
+                                <div class="ck-editor-home-actions">
+                                    @if ( !isDeploymentView() ) {
+                                        <button nz-button (click)="startAddAppContext()" [disabled]="busy() || !s.catalogVersion">{{ 'CK.Configurator.Editor.Structure.AddAppContext' | translate }}</button>
+                                    }
+                                    <button nz-button (click)="closeConfirm.set( true )" [disabled]="busy()">{{ 'CK.Configurator.Editor.CloseEllipsis' | translate }}</button>
+                                </div>
+                            </div>
                         }
                     </div>
                 </nz-splitter-panel>
@@ -786,6 +806,22 @@
             <button nz-button (click)="structureDialog.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
             <button nz-button nzType="primary" (click)="addStructureAsync()"
                     [disabled]="busy() || !structureDialog()?.name?.trim() || !structureDialog()?.packages?.length">{{ 'CK.Configurator.Editor.Add' | translate }}</button>
+        </ng-template>
+    </nz-modal>
+
+    <!-- The closing of the solution: its unsaved edits are lost, unless they are saved first. -->
+    <nz-modal [nzVisible]="closeConfirm()" [nzTitle]="'CK.Configurator.Editor.CloseTitle' | translate" (nzOnCancel)="closeConfirm.set( false )" [nzFooter]="closeFooter">
+        <ng-container *nzModalContent>
+            <span>{{ (state()?.isDirty ? 'CK.Configurator.Editor.CloseDirtyText' : 'CK.Configurator.Editor.CloseText') | translate }}</span>
+        </ng-container>
+        <ng-template #closeFooter>
+            <button nz-button (click)="closeConfirm.set( false )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
+            @if ( state()?.isDirty ) {
+                <button nz-button nzDanger (click)="confirmCloseAsync( false )" [disabled]="busy()">{{ 'CK.Configurator.Editor.CloseWithoutSaving' | translate }}</button>
+                <button nz-button nzType="primary" (click)="confirmCloseAsync( true )" [disabled]="busy()">{{ 'CK.Configurator.Editor.SaveAndClose' | translate }}</button>
+            } @else {
+                <button nz-button nzType="primary" (click)="confirmCloseAsync( false )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Close' | translate }}</button>
+            }
         </ng-template>
     </nz-modal>
 
