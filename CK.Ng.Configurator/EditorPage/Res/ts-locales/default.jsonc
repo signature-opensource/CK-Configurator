@@ -116,7 +116,6 @@
     "CK.Configurator.Editor.Fix.RemoveExclusion": "Remove the exclusion {{arg}}",
     "CK.Configurator.Editor.Fix.Exclude": "Exclude {{arg}} as well",
     "CK.Configurator.Editor.Fix.MakeSecret": "Make it the secret {{arg}} with its value as development default...",
-    "CK.Configurator.Editor.App.Packages": "The packages of {{name}}",
     "CK.Configurator.Editor.App.NoProject": "The App project is not found.",
     "CK.Configurator.Editor.App.Local": "local",
     "CK.Configurator.Editor.App.ComputingLeaving": "Computing what leaves the set...",

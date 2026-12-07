@@ -126,9 +126,10 @@
                     <!-- The selected property. -->
                     <div class="ck-editor-detail">
                         @if ( selected(); as n ) {
-                            <span class="header">{{ displayName( n ) }}</span>
-                            @if ( n.role ) {
-                                <span>{{ ('CK.Configurator.Editor.Role.' + n.role) | translate }} @if ( n.typeName ) { <b>{{ n.typeName }}</b> }</span>
+                            <!-- No header: the path above the panes names the property (the tree gives its role, the
+                                 documentation its type). An App starts with its App project. -->
+                            @if ( selectedApp(); as a ) {
+                                <span class="sub">{{ a.projectFile ?? ('CK.Configurator.Editor.App.NoProject' | translate) }}</span>
                             }
                             @if ( levelKind( n ); as k ) {
                                 <div><button nz-button nzSize="small" (click)="openLevel( n )" [disabled]="busy()">{{ ('CK.Configurator.Editor.Level.Edit.' + k) | translate }}</button></div>
@@ -231,8 +232,6 @@
                                 <!-- The packages of the App (central view): its App project, its computed set (a head can be
                                      removed, a brought package excluded) and its "ExcludedTypes". -->
                                 <div class="ck-editor-app">
-                                    <span class="header">{{ 'CK.Configurator.Editor.App.Packages' | translate: { name: a.appName } }}</span>
-                                    <span class="sub">{{ a.projectFile ?? ('CK.Configurator.Editor.App.NoProject' | translate) }}</span>
                                     <div>
                                         <button nz-button nzSize="small" (click)="startAddPackageAsync( a )" [disabled]="busy()">{{ 'CK.Configurator.Editor.App.Add' | translate }}</button>
                                         <button nz-button nzSize="small" (click)="startAddTypeAsync( a )" [disabled]="busy()">{{ 'CK.Configurator.Editor.App.AddType' | translate }}</button>

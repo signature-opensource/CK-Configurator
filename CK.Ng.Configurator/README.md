@@ -100,8 +100,8 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   the separator after it lists the top of the document, the AppContexts instead of "AppContexts"), then the ancestors
   of the property without "AppContexts" and itself. The home and the view select the home, an item selects its
   property; the separator after an item lists its children.
-- **The selected property** (centre): its name, its role and its configurable type, its problems, the comment written
-  above it, its value (a switch for a boolean, a text for a string, JSON text otherwise; "Edit as JSON" replaces it by
+- **The selected property** (centre): no header (the path names it, the tree gives its role, its documentation its
+  configurable type); an App starts with its project file. Then its problems, the comment written above it, its value (a switch for a boolean, a text for a string, JSON text otherwise; "Edit as JSON" replaces it by
   any value), the addition of a property to an object, its removal, and the documentation of its type (its summary
   and remarks, in Markdown).
 - **The form of a modeled section** (`ck-model-form`, `ModelFormComponent`: the selected section's type has a
@@ -120,8 +120,8 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   opt-out), the configurable real objects of an AppContext, the configurable singletons of an App. The form of a real
   object or of a singleton has the keys of the type that declares it; its documentation lists the keys of its specializations in the catalog, each with its
   package (a key of a specialization is valid only if the AppContext holds it: a warning). Then **the problems** of the document: a click selects the property.
-- **The packages of an App** (central view: the App, its `"Types"` or its `"ExcludedTypes"` selected): its project file,
-  "Add a package...", "Add a type..." (a dialog: an assembly qualified name for the `"Types"`, the public types of the
+- **The packages of an App** (central view: the App, its `"Types"` or its `"ExcludedTypes"` selected): its project file
+  (the first line of the pane), "Add a package...", "Add a type..." (a dialog: an assembly qualified name for the `"Types"`, the public types of the
   assemblies of its packages suggested as it is typed, `IGetAppTypeCandidatesQCommand`), its computed set (below), its exclusions ("Include again": a single type at once; a package opens "Add a package" with it selected and its impact, what comes back and the opt-out types that come on, before its "Add" includes it again), "Exclude" (a package `"*, Assembly"` or a type name; every "Exclude"
   opens a dialog, `IGetExclusionImpactQCommand`: what leaves the set and the requirements it breaks, then "Exclude it
   alone" or "Exclude with what requires it") and its local code. Its computed

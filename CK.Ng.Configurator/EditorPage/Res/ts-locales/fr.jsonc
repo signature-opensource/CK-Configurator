@@ -116,7 +116,6 @@
     "CK.Configurator.Editor.Fix.RemoveExclusion": "Retirer l'exclusion {{arg}}",
     "CK.Configurator.Editor.Fix.Exclude": "Exclure aussi {{arg}}",
     "CK.Configurator.Editor.Fix.MakeSecret": "En faire le secret {{arg}} avec sa valeur comme défaut de développement...",
-    "CK.Configurator.Editor.App.Packages": "Les packages de {{name}}",
     "CK.Configurator.Editor.App.NoProject": "Le projet de l'App est introuvable.",
     "CK.Configurator.Editor.App.Local": "local",
     "CK.Configurator.Editor.App.ComputingLeaving": "Calcul de ce qui quitte l'ensemble...",
