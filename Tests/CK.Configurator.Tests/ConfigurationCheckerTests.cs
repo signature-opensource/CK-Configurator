@@ -223,8 +223,6 @@ public class ConfigurationCheckerTests
     [TestCase( """{ "Defaults": { "App": { "Globalization": { "ActiveCultures": 3 } } } }""", "Defaults:App:Globalization:ActiveCultures", "Error", "ActiveCultures" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "Aspects": {} } } } }""", "AppContexts:B:App:Aspects", "Warning", "Unknown key 'Aspects' of the App" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "Nope": true } } } } } }""", "AppContexts:B:App:AppIdentity:Local:Nope", "Warning", "'Nope' is not a party feature of the catalog" )]
-    [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "HttpEndpoint": false } } } } } }""", "AppContexts:B:App:AppIdentity:Local:HttpEndpoint", "Warning", "'HttpEndpoint' is opt-in: false is redundant (it is off unless declared)." )]
-    [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "HttpEndpoint": { "InProcess": false } } } } } } }""", "AppContexts:B:App:AppIdentity:Local:HttpEndpoint:InProcess", "Warning", "'InProcess' is opt-in: false is redundant (it is off unless declared)." )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "HttpEndpoint": "yes" } } } } } }""", "AppContexts:B:App:AppIdentity:Local:HttpEndpoint", "Error", "'HttpEndpoint' must be true, false or a section." )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "HttpEndpoint": { "Oidc": true } } } } } } }""", "AppContexts:B:App:AppIdentity:Local:HttpEndpoint:Oidc", "Warning", "'Oidc' is an option of 'AuthCenter', not of 'HttpEndpoint'." )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "AuthCenter": { "Oidc": { "G": { "ClientSecret": "s3cr3t" } } } } } } } } }""", "AppContexts:B:App:AppIdentity:Local:AuthCenter:Oidc:G:ClientSecret", "Warning", "'ClientSecret' is a secret" )]
@@ -335,9 +333,8 @@ public class ConfigurationCheckerTests
         // ...unless the party disables it.
         CheckRequirements( """{ "MailSender": false, "AuthCenter": { "Password": true, "PasswordLost": true } }""", defaults: """{ "MailSender": {} }""" )
             .ShouldHaveSingleItem().Severity.ShouldBe( "Error" );
-        // A disabled owner: its options are not checked (false on an opt-in feature is redundant: a warning).
-        CheckRequirements( """{ "AuthCenter": false }""" ).ShouldHaveSingleItem()
-            .Message.ShouldBe( "'AuthCenter' is opt-in: false is redundant (it is off unless declared)." );
+        // A disabled owner: its options are not checked (false on an opt-in feature turns it off: nothing to say).
+        CheckRequirements( """{ "AuthCenter": false }""" ).ShouldBeEmpty();
     }
 
     [Test]
@@ -354,17 +351,14 @@ public class ConfigurationCheckerTests
     }
 
     [Test]
-    public void false_turns_an_opt_out_type_off_and_is_redundant_on_an_opt_in_one()
+    public void false_turns_a_type_off_with_nothing_to_say()
     {
-        // An opt-out option turned off: nothing to say (AutoLost and Audit are opt-out).
+        // An opt-out option turned off (AutoLost and Audit are opt-out).
         CheckRequirements( """{ "AuthCenter": { "AutoLost": false, "Audit": false } }""" ).ShouldBeEmpty();
-        // An opt-in option: redundant.
-        CheckRequirements( """{ "AuthCenter": { "Password": false } }""" ).Select( p => (p.Path, p.Severity, p.Message) ).ShouldContain(
-            ("AppContexts:B:App:AppIdentity:Local:AuthCenter:Password", "Warning", "'Password' is opt-in: false is redundant (it is off unless declared).") );
-        // ...unless it turns off a declaration of the "Defaults" above.
+        // An opt-in feature or option: it is what the switch of the form writes ("Destroy this..." removes it).
+        CheckRequirements( """{ "MailSender": false, "AuthCenter": { "AutoLost": false, "Audit": false, "Password": false } }""" ).ShouldBeEmpty();
+        // It turns off a declaration of the "Defaults" above.
         CheckRequirements( """{ "MailSender": false }""", defaults: """{ "MailSender": true }""" ).ShouldBeEmpty();
-        CheckRequirements( """{ "AuthCenter": { "Password": false } }""", defaults: """{ "AuthCenter": { "Password": true } }""" )
-            .ShouldNotContain( p => p.Message.Contains( "redundant" ) );
     }
 
     static EditorProblemData[] CheckSqlServer( string section )

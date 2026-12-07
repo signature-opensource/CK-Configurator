@@ -67,8 +67,7 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
   (the App, for a singleton), its value is checked against the schema of each of them (an error when none accepts it),
   a key in none is an error. Then the configurable types known by the catalog (a key of a party that is no feature is a warning: the
   build leaves it to the run time), an option under another owner, a configurable type that is not `true`, `false` or a
-  section, `false` on an opt-in type of a local party or a client (redundant, a warning, unless it turns off a
-  declaration of a `"Defaults"` above), the syntax of `"$LOCK"`, `"$PER_DEPLOYMENT"` and `{ "$SECRET": "..." }` (with its
+  section (`false` turns it off, on an opt-in type too: it is what the switch of the form writes), the syntax of `"$LOCK"`, `"$PER_DEPLOYMENT"` and `{ "$SECRET": "..." }` (with its
   optional `"$DEV_DEFAULT"`, a warning in a deployment that never uses it), a secret written as a plain value (in the
   central view, its fix `EditorProblemData.MakeSecretFix` makes it a handle whose development default is the value), and the required types of the options ("only with it": an explicit option that requires a disabled type
   is an error, an opt-out option that is not declared is disabled with it, an Info). The view of a deployment is checked the same

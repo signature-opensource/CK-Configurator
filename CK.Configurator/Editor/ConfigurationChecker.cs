@@ -51,8 +51,7 @@ namespace CK.Configurator;
 ///   The configurable types: a party feature, a client feature and their options must be
 ///   known by the catalog (a key of a party that is no feature is left to the run time by the build: a warning); an
 ///   option under another owner is a warning; a configurable type is <c>true</c>, <c>false</c> or a section, <c>false</c>
-///   turns an opt-out type off (on an opt-in type of a local party or a client, it is redundant: a warning, unless it
-///   turns off a declaration of a "Defaults" above).
+///   turns a type off (on an opt-in type, it is what the switch of the form writes: nothing to say).
 ///   </item>
 ///   <item>
 ///   The required types of the options ("only with it", as the build selects the options): an option enabled explicitly
@@ -564,27 +563,6 @@ public static class ConfigurationChecker
         static bool IsActive( TypeAnalysis t, EditorNodeData? declaration )
             => declaration != null ? !IsOff( declaration ) : t.Configurable!.OptOut;
 
-        // Whether the declaration that follows a declaration in the levels of a scope (the one that it overrides) enables
-        // the type: a false that turns it off is not redundant.
-        bool OverridesAnEnabling( Scope scope, string relative, EditorNodeData declaration )
-        {
-            bool after = false;
-            foreach( var level in scope.Levels )
-            {
-                if( !_byPath.TryGetValue( $"{level}:{relative}", out var n ) ) continue;
-                if( after ) return !IsOff( n );
-                after = n == declaration;
-            }
-            return false;
-        }
-
-        // A false on an opt-in type is redundant (it is off unless declared), unless it turns off a declaration above.
-        void WarnRedundantFalse( Scope scope, string relative, EditorNodeData declaration, TypeAnalysis t )
-        {
-            if( t.Configurable!.OptOut || declaration.Kind != "Boolean" || OverridesAnEnabling( scope, relative, declaration ) ) return;
-            Warn( declaration.Path, $"'{declaration.Name}' is opt-in: false is redundant (it is off unless declared)." );
-        }
-
         IEnumerable<TypeAnalysis> AllTypes => _catalog.Packages.SelectMany( p => p.Assemblies ).SelectMany( a => a.Types );
 
         void CheckRequirements()
@@ -605,11 +583,7 @@ public static class ConfigurationChecker
                 var declaration = Lookup( scope, name )!;
                 var ownerType = FindConfigurable( name, ownerKind );
                 if( ownerType == null ) continue;
-                if( IsOff( declaration ) )
-                {
-                    WarnRedundantFalse( scope, name, declaration, ownerType );
-                    continue;
-                }
+                if( IsOff( declaration ) ) continue;
                 var options = AllTypes.Where( t => t.Configurable?.Kind == ownerKind + "Option" && t.OptionOwners.Contains( ownerType.FullName ) ).ToList();
                 if( options.Count == 0 ) continue;
                 CheckOptionRequirements( scopes, scope, client, declaration, name, options );
@@ -619,10 +593,6 @@ public static class ConfigurationChecker
         void CheckOptionRequirements( AppScopes scopes, Scope scope, Scope? client, EditorNodeData owner, string ownerName, List<TypeAnalysis> options )
         {
             var declarations = options.ToDictionary( o => o, o => Lookup( scope, $"{ownerName}:{o.Configurable!.Name}" ) );
-            foreach( var (o, d) in declarations )
-            {
-                if( d != null && IsOff( d ) ) WarnRedundantFalse( scope, $"{ownerName}:{o.Configurable!.Name}", d, o );
-            }
             var enabled = options.Where( o => IsActive( o, declarations[o] ) ).ToHashSet();
             var reported = new HashSet<TypeAnalysis>();
             bool changed = true;
