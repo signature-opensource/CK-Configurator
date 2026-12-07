@@ -306,6 +306,77 @@ public class ConfigurationCheckerTests
             Relations = targets.Select( r => new TypeRelation( "Requires", r, IsOptional: false ) ).ToList()
         };
 
+    // The features of the web clients: NgApp requires TypeScript and implements IWebAppBuild; Hosting requires the party
+    // feature HttpEndpoint and an IWebAppBuild.
+    static readonly CatalogModel _features = CatalogModel.Create( TestHelper.Monitor, null!,
+    [
+        new PackageAnalysis
+        {
+            PackageId = "Sample",
+            Version = "1.0.0",
+            Assemblies =
+            [
+                new AssemblyAnalysis
+                {
+                    Name = "Sample",
+                    Types =
+                    [
+                        TestAppIdentity.Type,
+                        Configurable( "Sample.PartyClient", "PartyFeature", "PartyClient", schema: TestAppIdentity.PartyClientSchema ),
+                        Configurable( "Sample.HttpEndpoint", "PartyFeature", "HttpEndpoint" ),
+                        Configurable( "Sample.TypeScript", "PartyClientFeature", "TypeScript" ),
+                        new TypeAnalysis
+                        {
+                            FullName = "Sample.NgApp",
+                            CSharpName = "Sample.NgApp",
+                            Configurable = new ConfigurableType( "PartyClientFeature", "NgApp", false, "Client" ),
+                            Relations = [new TypeRelation( "Requires", "Sample.TypeScript", IsOptional: false )],
+                            Abstractions = ["Sample.IWebAppBuild"]
+                        },
+                        Requiring( Configurable( "Sample.Hosting", "PartyClientFeature", "Hosting" ), "Sample.HttpEndpoint", "Sample.IWebAppBuild" )
+                    ]
+                }
+            ]
+        }
+    ] );
+
+    static EditorProblemData[] CheckFeatures( string client, string local = "" )
+    {
+        var text = $$"""
+            {
+              "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { {{local}} "PartyClient": { "Admin": {{client}} } } } } } }
+            }
+            """;
+        return ConfigurationChecker.Check( ConfiguratorEditorService.ReadNodes( text ), _features ).Problems.ToArray();
+    }
+
+    [Test]
+    public void a_feature_requires_its_requirements_in_its_scope()
+    {
+        const string admin = "AppContexts:B:App:AppIdentity:Local:PartyClient:Admin";
+        // NgApp without TypeScript: the error of the build, the fix declares TypeScript next to it.
+        var p = CheckFeatures( """{ "NgApp": true }""" ).ShouldHaveSingleItem();
+        p.Path.ShouldBe( $"{admin}:NgApp" );
+        p.Severity.ShouldBe( "Error" );
+        p.Message.ShouldBe( "The client feature 'NgApp' requires the client feature 'TypeScript' that the client 'Admin' doesn't have." );
+        p.Fix.ShouldBe( EditorProblemData.DeclareFix );
+        p.FixArgument.ShouldBe( $"{admin}:TypeScript" );
+        CheckFeatures( """{ "NgApp": true, "TypeScript": true }""" ).ShouldBeEmpty();
+        // Turned off, it is missing; a feature turned off is not checked.
+        CheckFeatures( """{ "NgApp": true, "TypeScript": false }""" ).ShouldHaveSingleItem().Severity.ShouldBe( "Error" );
+        CheckFeatures( """{ "NgApp": false }""" ).ShouldBeEmpty();
+
+        // Hosting requires the party feature HttpEndpoint (its party has it) and an IWebAppBuild (a feature of the client
+        // implements it: NgApp, the only one, is the fix).
+        var problems = CheckFeatures( """{ "Hosting": true }""" );
+        problems.Select( x => (x.Message, x.FixArgument) ).ShouldBe(
+        [
+            ("The client feature 'Hosting' requires the party feature 'HttpEndpoint' that the client 'Admin' doesn't have.", "AppContexts:B:App:AppIdentity:Local:HttpEndpoint"),
+            ("The client feature 'Hosting' requires IWebAppBuild (NgApp) that the client 'Admin' doesn't have: a feature that implements it.", $"{admin}:NgApp")
+        ], ignoreOrder: true );
+        CheckFeatures( """{ "Hosting": true, "NgApp": true, "TypeScript": true }""", local: """ "HttpEndpoint": true, """ ).ShouldBeEmpty();
+    }
+
     static EditorProblemData[] CheckRequirements( string local, string defaults = "{}" )
     {
         var text = $$"""

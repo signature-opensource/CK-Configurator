@@ -291,6 +291,8 @@ export interface LevelItem {
     readonly inheritedOn: boolean;
     /** The entry of the "ExcludedTypes" that excludes it (null when its package is cut by another exclusion). */
     readonly excludedBy?: string | null;
+    /** What the type requires (R4): required features, abstractions with the features that implement them. */
+    readonly requires: ReadonlyArray<string>;
 }
 
 /** The configurable kinds that a level edits. */
@@ -995,7 +997,7 @@ export class EditorPage {
         this.levelItems.set( items.flatMap( i => {
             const type = types.get( i.typeName );
             return type ? [{ type, state: i.state as LevelItem['state'], source: i.source as LevelItem['source'], from: i.from ?? null,
-                             inheritedOn: i.inheritedOn, excludedBy: i.excludedBy ?? null }] : [];
+                             inheritedOn: i.inheritedOn, excludedBy: i.excludedBy ?? null, requires: i.requires }] : [];
         } ) );
     }
 
@@ -1253,6 +1255,17 @@ export class EditorPage {
     /** A key reset by the form of a model: removed (in a deployment: back to the inherited value). */
     resetKeyAsync( n: EditorNode ): Promise<void> {
         return this.isDeploymentView() ? this.revertAsync( n.path ) : this.removeAsync( n.path );
+    }
+
+    /** The "Declare" fix (R2): the required feature is declared (true) at the path of the fix, with the missing objects. */
+    declareAsync( p: EditorProblem ): Promise<void> {
+        return p.fixArgument ? this.writeKeyAsync( { path: p.fixArgument, json: 'true' } ) : Promise.resolve();
+    }
+
+    /** The name of the feature that the "Declare" fix declares: the last key of its path. */
+    declaredName( p: EditorProblem ): string {
+        const a = p.fixArgument ?? '';
+        return a.substring( a.lastIndexOf( ':' ) + 1 );
     }
 
     /** Writes the inherited value of a property in the overlay of the deployment of the view (the "WriteHere" fix). */

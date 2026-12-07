@@ -69,7 +69,11 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
   build leaves it to the run time), an option under another owner, a configurable type that is not `true`, `false` or a
   section (`false` turns it off, on an opt-in type too: it is what the switch of the form writes), the syntax of `"$LOCK"`, `"$PER_DEPLOYMENT"` and `{ "$SECRET": "..." }` (with its
   optional `"$DEV_DEFAULT"`, a warning in a deployment that never uses it), a secret written as a plain value (in the
-  central view, its fix `EditorProblemData.MakeSecretFix` makes it a handle whose development default is the value), and the required types of the options ("only with it": an explicit option that requires a disabled type
+  central view, its fix `EditorProblemData.MakeSecretFix` makes it a handle whose development default is the value), the requirements of a declared feature
+  ([`EditorRequirements`](Editor/EditorRequirements.cs): its `[Requires]`, a feature or an abstraction that features
+  implement; as the build and the run time check them, a required feature or abstraction is in its scope, a client or
+  the party, and for a client its party too: a missing one is an error with the fix `EditorProblemData.DeclareFix`, the
+  path where it is declared, when it is a feature or an abstraction that one feature implements), and the required types of the options ("only with it": an explicit option that requires a disabled type
   is an error, an opt-out option that is not declared is disabled with it, an Info). The view of a deployment is checked the same
   way, then by [`DeploymentChecker`](Editor/DeploymentChecker.cs): the keys that an overlay can't write, its `"$BASE"`,
   the builders of its `"Deployment"` settings, and the values per deployment that it inherits

@@ -181,7 +181,9 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   it and the features to declare.
 - **The modal of a level** ("Edit features..." on a party, a remote, a `"Defaults"` of parties or a client; "Edit
   options..." on a feature or a client feature; also in the contextual menu): the configurable types of its kind in
-  the set of the App (every type of the catalog when the set is not computed) and the excluded ones. Each is on, off
+  the set of the App (every type of the catalog when the set is not computed) and the excluded ones, each with what it
+  requires ("requires TypeScript"). A declared feature whose requirement is missing has an error with "Declare
+  TypeScript", that declares it (`true`) where its scope has it. Each is on, off
   or excluded, with where its state comes from: written here, a `"Defaults"` above (the property that gives it), or the
   type (an opt-out one is on, an opt-in one off). The backend computes them (`IGetLevelItemsQCommand`), as the run time
   finds what a level inherits (the central `"Defaults:App"` too, and the options of a feature in a `"Defaults"`); they

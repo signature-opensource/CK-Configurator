@@ -67,9 +67,11 @@ static class EditorLevelItems
                                         .Select( l => byPath.GetValueOrDefault( l ) )
                                         .FirstOrDefault( n => n != null && n.Kind != "Null" );
             bool inheritedOn = inherited != null ? IsOn( inherited ) : c.OptOut;
+            var required = EditorRequirements.Of( t, catalog ).Select( r => r.DisplayName ).ToList();
+            IReadOnlyList<string> requires = required.Count > 0 ? required : Array.Empty<string>();
             if( x != null )
             {
-                result.Add( (c.Name, new EditorLevelItem( t.FullName, "Excluded", "Type", null, inheritedOn, x.Entry )) );
+                result.Add( (c.Name, new EditorLevelItem( t.FullName, "Excluded", "Type", null, inheritedOn, x.Entry ) { Requires = requires }) );
                 continue;
             }
             var own = byPath.GetValueOrDefault( key );
@@ -79,7 +81,7 @@ static class EditorLevelItems
                         : inherited != null
                             ? new EditorLevelItem( t.FullName, on ? "On" : "Off", "Defaults", inherited.Path, inheritedOn, null )
                             : new EditorLevelItem( t.FullName, on ? "On" : "Off", "Type", null, inheritedOn, null );
-            result.Add( (c.Name, item) );
+            result.Add( (c.Name, item with { Requires = requires }) );
         }
         return result.OrderBy( r => r.Item.State == "Excluded" ? 1 : 0 )
                      .ThenBy( r => r.Name, StringComparer.Ordinal )
@@ -105,4 +107,11 @@ static class EditorLevelItems
 /// <param name="ExcludedBy">
 /// The entry of the "ExcludedTypes" that excludes it, null when its package is cut by another exclusion (or it is not excluded).
 /// </param>
-public sealed record EditorLevelItem( string TypeName, string State, string Source, string? From, bool InheritedOn, string? ExcludedBy );
+public sealed record EditorLevelItem( string TypeName, string State, string Source, string? From, bool InheritedOn, string? ExcludedBy )
+{
+    /// <summary>
+    /// Gets what the type requires (R4, <see cref="EditorRequirements"/>): the names of the required features, or of the
+    /// required abstractions with the features that implement them ("IWebAppBuild (NgApp)").
+    /// </summary>
+    public IReadOnlyList<string> Requires { get; init; } = [];
+}

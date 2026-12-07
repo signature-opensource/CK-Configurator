@@ -1106,6 +1106,12 @@ public interface IEditorLevelItem : IPoco
     /// (or it is not excluded).
     /// </summary>
     string? ExcludedBy { get; set; }
+
+    /// <summary>
+    /// Gets what the type requires (R4): the names of the required features, or of the required abstractions with the
+    /// features that implement them ("IWebAppBuild (NgApp)").
+    /// </summary>
+    IList<string> Requires { get; }
 }
 
 /// <summary>

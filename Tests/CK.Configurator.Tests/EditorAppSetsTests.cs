@@ -250,6 +250,48 @@ public class EditorAppSetsTests
     }
 
     [Test]
+    public void a_level_item_says_what_its_type_requires()
+    {
+        var catalog = CatalogModel.Create( TestHelper.Monitor, null!,
+        [
+            new PackageAnalysis
+            {
+                PackageId = "Sample",
+                Version = "1.0.0",
+                Assemblies =
+                [
+                    new AssemblyAnalysis
+                    {
+                        Name = "Sample",
+                        Role = AssemblyRole.Model,
+                        Types =
+                        [
+                            new TypeAnalysis { FullName = "Sample.TypeScript", CSharpName = "Sample.TypeScript",
+                                               Configurable = new CK.Configurator.Catalog.ConfigurableType( "PartyClientFeature", "TypeScript", false, "Client" ) },
+                            new TypeAnalysis { FullName = "Sample.NgApp", CSharpName = "Sample.NgApp",
+                                               Configurable = new CK.Configurator.Catalog.ConfigurableType( "PartyClientFeature", "NgApp", false, "Client" ),
+                                               Relations = [new TypeRelation( "Requires", "Sample.TypeScript", IsOptional: false )],
+                                               Abstractions = ["Sample.IWebAppBuild"] },
+                            new TypeAnalysis { FullName = "Sample.Hosting", CSharpName = "Sample.Hosting",
+                                               Configurable = new CK.Configurator.Catalog.ConfigurableType( "PartyClientFeature", "Hosting", false, "Client" ),
+                                               Relations = [new TypeRelation( "Requires", "Sample.IWebAppBuild", IsOptional: false ),
+                                                            new TypeRelation( "Requires", "Not.In.Catalog", IsOptional: false ),
+                                                            new TypeRelation( "Requires", "Sample.TypeScript", IsOptional: true )] }
+                        ]
+                    }
+                ]
+            }
+        ] ).ShouldNotBeNull();
+        var items = EditorLevelItems.Compute( [], catalog, null, "AppContexts:A:App:AppIdentity:Local:PartyClient:Admin", "PartyClientFeature", null );
+        items.Select( i => (i.TypeName, string.Join( ", ", i.Requires )) ).ShouldBe(
+        [
+            ("Sample.Hosting", "IWebAppBuild (NgApp)"),
+            ("Sample.NgApp", "TypeScript"),
+            ("Sample.TypeScript", "")
+        ] );
+    }
+
+    [Test]
     public void of_several_packages_the_ones_that_no_other_brings_become_heads()
     {
         static PackageDependency On( string id ) => new( id, "[1.0.0, )" );

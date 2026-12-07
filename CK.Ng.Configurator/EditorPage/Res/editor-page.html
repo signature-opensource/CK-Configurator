@@ -249,6 +249,8 @@
                                     <div><button nz-button nzSize="small" (click)="startSecretFix( p )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Fix.MakeSecret' | translate: { arg: p.fixArgument } }}</button></div>
                                 } @else if ( p.fix === 'Remove' ) {
                                     <div><button nz-button nzSize="small" (click)="removeAsync( p.path )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Fix.Remove' | translate }}</button></div>
+                                } @else if ( p.fix === 'Declare' ) {
+                                    <div><button nz-button nzSize="small" (click)="declareAsync( p )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Fix.Declare' | translate: { arg: declaredName( p ) } }}</button></div>
                                 }
                             }
                             @if ( selectedAppContext(); as ctx ) {
@@ -538,6 +540,8 @@
                                     <a (click)="startSecretFix( p ); $event.stopPropagation()">{{ 'CK.Configurator.Editor.Fix.MakeSecret' | translate: { arg: p.fixArgument } }}</a>
                                 } @else if ( p.fix === 'Remove' ) {
                                     <a (click)="removeAsync( p.path ); $event.stopPropagation()">{{ 'CK.Configurator.Editor.Fix.Remove' | translate }}</a>
+                                } @else if ( p.fix === 'Declare' ) {
+                                    <a (click)="declareAsync( p ); $event.stopPropagation()">{{ 'CK.Configurator.Editor.Fix.Declare' | translate: { arg: declaredName( p ) } }}</a>
                                 } @else if ( isAppFix( p ) ) {
                                     <a (click)="applyFixAsync( p ); $event.stopPropagation()">{{ ('CK.Configurator.Editor.Fix.' + p.fix) | translate: { arg: p.fixArgument } }}</a>
                                 }
@@ -644,6 +648,9 @@
                                 <div class="ck-editor-level-item" [class.ck-editor-level-excluded]="i.state === 'Excluded'" nz-tooltip [nzTooltipTitle]="i.type.summary">
                                     <label nz-checkbox [ngModel]="i.state === 'On'" (ngModelChange)="toggleItemAsync( i, $event )" [nzDisabled]="busy() || i.state === 'Excluded'">{{ i.type.name }}</label>
                                     <span class="sub">{{ activationKey( i.type ) | translate }}</span>
+                                    @if ( i.requires.length > 0 ) {
+                                        <nz-tag>{{ 'CK.Configurator.Editor.Level.Requires' | translate: { names: i.requires.join( ', ' ) } }}</nz-tag>
+                                    }
                                     @if ( i.state === 'Excluded' ) {
                                         <nz-tag [nzColor]="i.type.optOut ? 'orange' : 'default'">{{ 'CK.Configurator.Editor.Level.Excluded' | translate }}</nz-tag>
                                         @if ( i.excludedBy ) {

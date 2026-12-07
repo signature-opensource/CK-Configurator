@@ -54,6 +54,11 @@ namespace CK.Configurator;
 ///   turns a type off (on an opt-in type, it is what the switch of the form writes: nothing to say).
 ///   </item>
 ///   <item>
+///   The requirements of a declared feature (R1): a required feature or abstraction (an interface that a feature
+///   implements) must be in its scope (a client, the party; for a client, its party too), as the build and the run time
+///   check them; a missing one is an error, with the fix <see cref="EditorProblemData.DeclareFix"/> (R2).
+///   </item>
+///   <item>
 ///   The required types of the options ("only with it", as the build selects the options): an option enabled explicitly
 ///   that requires a disabled type (another option of its owner, a party feature or a client feature) is an error; an opt-out option that is not declared is disabled with it (an information on its owner), and so are
 ///   the options that require it in turn. A declaration is looked up as the run time does: in the party (or the client),
@@ -570,12 +575,12 @@ public static class ConfigurationChecker
             foreach( var s in GetScopes() )
             {
                 CheckOwners( s, s.Party, "PartyFeature" );
-                foreach( var (_, client) in s.Clients ) CheckOwners( s, client, "PartyClientFeature", client );
+                foreach( var (name, client) in s.Clients ) CheckOwners( s, client, "PartyClientFeature", client, name );
             }
         }
 
-        // The owners of a kind declared in a scope (and not disabled) and their options.
-        void CheckOwners( AppScopes scopes, Scope scope, string ownerKind, Scope? client = null )
+        // The owners of a kind declared in a scope (and not disabled): their requirements and their options.
+        void CheckOwners( AppScopes scopes, Scope scope, string ownerKind, Scope? client = null, string? clientName = null )
         {
             var names = scope.Levels.SelectMany( Children ).Select( n => n.Name ).Distinct( StringComparer.OrdinalIgnoreCase );
             foreach( var name in names )
@@ -584,6 +589,7 @@ public static class ConfigurationChecker
                 var ownerType = FindConfigurable( name, ownerKind );
                 if( ownerType == null ) continue;
                 if( IsOff( declaration ) ) continue;
+                CheckFeatureRequirements( scopes, client, clientName, declaration, ownerType );
                 var options = AllTypes.Where( t => t.Configurable?.Kind == ownerKind + "Option" && t.OptionOwners.Contains( ownerType.FullName ) ).ToList();
                 if( options.Count == 0 ) continue;
                 CheckOptionRequirements( scopes, scope, client, declaration, name, options );
@@ -618,6 +624,62 @@ public static class ConfigurationChecker
                     }
                 }
             }
+        }
+
+        // R1: the requirements of a declared feature, as the build and the run time check them (CK.AppIdentity's
+        // PartyComponentDirectory.CheckScope): a required feature is in the scope of the feature (a client, the party) or,
+        // for a client, a party feature of its party; a required abstraction is implemented by a feature of the scope (or
+        // of the party of a client). A missing one fails the build: an error, with the fix that declares it (R2) when it
+        // is a feature, or an abstraction that one feature implements.
+        void CheckFeatureRequirements( AppScopes scopes, Scope? client, string? clientName, EditorNodeData declaration, TypeAnalysis feature )
+        {
+            var where = clientName != null ? $"the client '{clientName}'" : "the party";
+            // The level where a feature of the party of a client is declared: the "Local" above "PartyClient".
+            int iClient = declaration.Path.IndexOf( ":PartyClient:", StringComparison.OrdinalIgnoreCase );
+            string? partyLevel = client != null && iClient > 0 ? declaration.Path.Substring( 0, iClient ) : null;
+            foreach( var r in EditorRequirements.Of( feature, _catalog ) )
+            {
+                if( r.Type != null )
+                {
+                    if( IsAvailable( r.Type ) ) continue;
+                    var fixPath = FixPath( r.Type );
+                    Problems.Add( new EditorProblemData( declaration.Path,
+                                                         "Error",
+                                                         $"The {Describe( feature )} '{feature.Configurable!.Name}' requires the {Describe( r.Type )} '{r.Type.Configurable!.Name}' that {where} doesn't have.",
+                                                         Fix: fixPath != null ? EditorProblemData.DeclareFix : null,
+                                                         FixArgument: fixPath ) );
+                }
+                else if( !r.Implementations.Any( IsAvailable ) )
+                {
+                    var placeable = r.Implementations.Select( i => (Type: i, Path: FixPath( i )) ).Where( x => x.Path != null ).ToList();
+                    var fixPath = placeable.Count == 1 ? placeable[0].Path : null;
+                    Problems.Add( new EditorProblemData( declaration.Path,
+                                                         "Error",
+                                                         $"The {Describe( feature )} '{feature.Configurable!.Name}' requires {r.DisplayName} that {where} doesn't have: a feature that implements it.",
+                                                         Fix: fixPath != null ? EditorProblemData.DeclareFix : null,
+                                                         FixArgument: fixPath ) );
+                }
+            }
+
+            // A client feature is looked up in the client, a party feature in the party.
+            bool IsAvailable( TypeAnalysis t ) => t.Configurable!.Kind switch
+            {
+                "PartyClientFeature" => client != null && IsActive( t, Lookup( client, t.Configurable.Name ) ),
+                "PartyFeature" => IsActive( t, Lookup( scopes.Party, t.Configurable.Name ) ),
+                _ => true
+            };
+
+            // Where the fix declares a feature: next to the declaration, or in the party of a client.
+            string? FixPath( TypeAnalysis t ) => t.Configurable!.Kind switch
+            {
+                "PartyClientFeature" => client != null ? $"{ParentPath( declaration.Path )}:{t.Configurable.Name}" : null,
+                "PartyFeature" => client != null
+                                    ? (partyLevel != null ? $"{partyLevel}:{t.Configurable.Name}" : null)
+                                    : $"{ParentPath( declaration.Path )}:{t.Configurable.Name}",
+                _ => null
+            };
+
+            static string Describe( TypeAnalysis t ) => t.Configurable!.Kind == "PartyClientFeature" ? "client feature" : "party feature";
         }
 
         // Names the first non optional requirement of an option that is not met, null when they are all met. A requirement

@@ -2535,4 +2535,10 @@ public sealed record EditorProblemData( string Path, string Severity, string Mes
     /// <see cref="EditorProblemData.Path"/>) is removed (<see cref="ConfiguratorEditorService.RemovePropertyAsync"/>).
     /// </summary>
     public const string RemoveFix = "Remove";
+
+    /// <summary>
+    /// The fix of a feature that requires another one that its scope doesn't have (R2): the <see cref="FixArgument"/> is
+    /// the path where the required feature is declared (<c>true</c>, with the missing objects of its path).
+    /// </summary>
+    public const string DeclareFix = "Declare";
 }

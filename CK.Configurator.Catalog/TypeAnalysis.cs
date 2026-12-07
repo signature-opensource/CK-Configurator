@@ -101,6 +101,13 @@ public sealed class TypeAnalysis
     public IReadOnlyList<TypeRelation> Relations { get => field ?? []; init; }
 
     /// <summary>
+    /// Gets the party component abstractions that the type implements: the full names of its interfaces that extend
+    /// <c>CK.AppIdentity.IPartyComponentAbstraction</c> ("CK.AppIdentity.IWebAppBuild" for the "NgApp" client feature). A
+    /// party component can require an abstraction: one of the components of its scope implements it.
+    /// </summary>
+    public IReadOnlyList<string> Abstractions { get => field ?? []; init; }
+
+    /// <summary>
     /// Gets the full names of the owners (a party feature, a client feature) of which the type is an option
     /// (<c>IConfigurableOption&lt;TOwner&gt;</c>): the engine of a level attaches an option to its owner (a relation that
     /// the ResourceSpace doesn't see). An abstract owner stands for each of its concrete implementations.
