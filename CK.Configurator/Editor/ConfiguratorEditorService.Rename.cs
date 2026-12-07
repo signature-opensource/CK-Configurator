@@ -639,7 +639,7 @@ public sealed partial class ConfiguratorEditorService
         {
             text = prefix == null
                     ? Apply( monitor, text, e => e.RemoveJsonProperty( CentralConfiguration.GlobalDomainPrefixKey, _comparison ) )
-                    : Apply( monitor, text, e => e.EnsureJsonValue( CentralConfiguration.GlobalDomainPrefixKey, JsonSerializer.Serialize( prefix ), _comparison ) );
+                    : Apply( monitor, text, e => e.EnsureJsonValue( CentralConfiguration.GlobalDomainPrefixKey, JsonSerializer.Serialize( prefix ), _comparison, after: CentralConfiguration.DomainKey ) );
             plan.Changes.Add( new EditorRenameChange( "Entry", document, $"{CentralConfiguration.GlobalDomainPrefixKey}: {Quote( oldPrefix )} → {Quote( prefix )}" ) );
         }
         plan.Documents.Add( (c, text) );

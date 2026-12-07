@@ -436,6 +436,11 @@ public class SolutionTests
             ReadJson( folder ).TryGetProperty( "GlobalDomainPrefix", out _ ).ShouldBeFalse();
             File.Exists( Path.Combine( folder, "Store", "Acme.Shop.Front.Host", "Acme.Shop.Front.Host.csproj" ) ).ShouldBeTrue();
             s.AppContexts.Single().Apps.Single().HostProject.ShouldBe( Path.Combine( folder, "Store", "Acme.Shop.Front.Host", "Acme.Shop.Front.Host.csproj" ) );
+            // A new "GlobalDomainPrefix" is written after the "Domain".
+            s = await editor.RenameDomainAsync( TestHelper.Monitor, "Acme/Shop", "Acme" );
+            File.ReadAllText( Path.Combine( folder, "ckonf.json" ) ).ReplaceLineEndings( "\n" )
+                .ShouldContain( "\"Domain\": \"Acme/Shop\",\n  \"GlobalDomainPrefix\": \"Acme\",\n" );
+            File.Exists( Path.Combine( folder, "Store", "Shop.Front.Host", "Shop.Front.Host.csproj" ) ).ShouldBeTrue();
 
             // Removing the AppContext: its folder, its entries in the .slnx and in the central configuration.
             s = await editor.RemoveAppContextAsync( TestHelper.Monitor, "Store" );
