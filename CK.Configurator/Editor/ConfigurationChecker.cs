@@ -532,26 +532,87 @@ public static class ConfigurationChecker
         // level, the first one wins).
         sealed record Scope( IReadOnlyList<string> Levels );
 
-        // The scopes of the owners of options in the App of an AppContext: the local party and each of its clients.
-        sealed record AppScopes( Scope Party, IReadOnlyList<(string Client, Scope Scope)> Clients );
+        // The scope of a party of an App (a local party, a remote) and the scopes of its clients (a local party only).
+        // As at run time (CK.AppIdentity's AppIdentityAgent.CheckPartyScopes), each party is a scope: the features of a
+        // remote are its own, the ones of its local party don't count. Description names it in the errors.
+        sealed record AppScopes( Scope Party, bool IsRemote, string Description, IReadOnlyList<(string Client, Scope Scope)> Clients );
 
         IEnumerable<AppScopes> GetScopes()
         {
             foreach( var app in Roles.Where( r => r.Value.Role == "App" && r.Key.StartsWith( "AppContexts:", StringComparison.OrdinalIgnoreCase ) ).Select( r => r.Key ) )
             {
-                // The local party: "AppIdentity:Local" and the "Defaults" above it (EditorLevels).
-                var party = new Scope( EditorLevels.Of( $"{app}:AppIdentity:Local" ) );
-                // A party declares its own clients (no "Defaults"): the App's "Local" and its twin in "Defaults:App".
-                string[] own = [$"{app}:AppIdentity:Local", "Defaults:App:AppIdentity:Local"];
+                // The party of the App and its tenant domains ("AppIdentity:Tenants:{Name}"), each one with its twin in
+                // the central "Defaults:App".
+                foreach( var s in PartyScopes( $"{app}:AppIdentity", "Defaults:App:AppIdentity", "the party" ) ) yield return s;
+                var tenants = Children( $"{app}:AppIdentity:Tenants" ).Concat( Children( "Defaults:App:AppIdentity:Tenants" ) )
+                                                                      .Select( t => t.Name )
+                                                                      .Where( t => !t.Equals( "Defaults", StringComparison.OrdinalIgnoreCase ) )
+                                                                      .Distinct( StringComparer.OrdinalIgnoreCase );
+                foreach( var t in tenants )
+                {
+                    foreach( var s in PartyScopes( $"{app}:AppIdentity:Tenants:{t}", $"Defaults:App:AppIdentity:Tenants:{t}", $"the tenant '{t}'" ) ) yield return s;
+                }
+            }
+
+            IEnumerable<AppScopes> PartyScopes( string anchor, string twin, string description )
+            {
+                // The local party: "Local" and the "Defaults" above it (EditorLevels).
+                var party = new Scope( EditorLevels.Of( $"{anchor}:Local" ) );
+                // A party declares its own clients (no "Defaults"): its "Local" and its twin in "Defaults:App".
+                string[] own = [$"{anchor}:Local", $"{twin}:Local"];
                 var clients = own.SelectMany( l => Children( $"{l}:PartyClient" ) )
                                  .Where( c => Roles.TryGetValue( c.Path, out var r ) && r.Role == "Client" )
                                  .Select( c => c.Name )
                                  .Distinct( StringComparer.OrdinalIgnoreCase )
                                  .Select( c => (c, new Scope( own.Select( l => $"{l}:PartyClient:{c}" ).ToList() )) )
                                  .ToList();
-                yield return new AppScopes( party, clients );
+                yield return new AppScopes( party, false, description, clients );
+                // Its remotes: "Remotes:{Name}" (not their "Defaults") and the "Defaults" above them.
+                var remotes = new[] { anchor, twin }.SelectMany( a => Children( $"{a}:Remotes" ) )
+                                                   .Where( r => Roles.TryGetValue( r.Path, out var role ) && role.Role == "Remote" )
+                                                   .Select( r => r.Name )
+                                                   .Distinct( StringComparer.OrdinalIgnoreCase );
+                foreach( var r in remotes )
+                {
+                    var of = anchor.EndsWith( ":AppIdentity", StringComparison.OrdinalIgnoreCase ) ? "" : $" of {description}";
+                    yield return new AppScopes( new Scope( EditorLevels.Of( $"{anchor}:Remotes:{r}" ) ), true, $"the remote '{r}'{of}", [] );
+                }
             }
         }
+
+        // The key of a party feature in a party, null when the party never has it (CK.AppIdentity's
+        // ApplicationIdentityFeatureDriver.GetFeatureName and IsAllowedFeature): its name; the two sides of an asymmetric
+        // feature ("XXX" with ParentSectionKind "Local", "XXXRemote" with "Remote") read "XXX" on a local party and
+        // "XXXRemote" on a remote; a feature of the local parties only (ParentSectionKind "Local" without a Remote side
+        // in the catalog) is never on a remote.
+        string? KeyOf( TypeAnalysis t, bool isRemote )
+        {
+            var c = t.Configurable!;
+            return c.ParentSectionKind switch
+            {
+                "Local" => !isRemote ? c.Name : (IsLocalSide( c.Name ) ? c.Name + "Remote" : null),
+                "Remote" => isRemote ? c.Name : (c.Name.EndsWith( "Remote", StringComparison.Ordinal ) ? c.Name[..^"Remote".Length] : null),
+                _ => c.Name
+            };
+
+            bool IsLocalSide( string name ) => PartyFeatures.Any( r => r.Configurable!.ParentSectionKind == "Remote"
+                                                                      && r.Configurable.Name.Equals( name + "Remote", StringComparison.OrdinalIgnoreCase ) );
+        }
+
+        IEnumerable<TypeAnalysis> PartyFeatures => _partyFeatures ??= AllTypes.Where( t => t.Configurable?.Kind == "PartyFeature" ).ToList();
+        List<TypeAnalysis>? _partyFeatures;
+
+        // The owners that a key declares in a scope: the party features whose key it is in the party (both sides of an
+        // asymmetric feature), the client feature of its name.
+        IEnumerable<TypeAnalysis> OwnersOf( string key, string ownerKind, bool isRemote )
+        {
+            if( ownerKind != "PartyFeature" ) return FindConfigurable( key, ownerKind ) is { } t ? [t] : [];
+            return PartyFeatures.Where( t => string.Equals( KeyOf( t, isRemote ), key, StringComparison.OrdinalIgnoreCase ) );
+        }
+
+        // Whether a party feature is active in a party: its key is declared (not false) or, without declaration, it is opt-out.
+        bool IsActiveIn( AppScopes scopes, TypeAnalysis t )
+            => KeyOf( t, scopes.IsRemote ) is { } key && IsActive( t, Lookup( scopes.Party, key ) );
 
         EditorNodeData? Lookup( Scope scope, string relative )
         {
@@ -586,13 +647,14 @@ public static class ConfigurationChecker
             foreach( var name in names )
             {
                 var declaration = Lookup( scope, name )!;
-                var ownerType = FindConfigurable( name, ownerKind );
-                if( ownerType == null ) continue;
                 if( IsOff( declaration ) ) continue;
-                CheckFeatureRequirements( scopes, client, clientName, declaration, ownerType );
-                var options = AllTypes.Where( t => t.Configurable?.Kind == ownerKind + "Option" && t.OptionOwners.Contains( ownerType.FullName ) ).ToList();
-                if( options.Count == 0 ) continue;
-                CheckOptionRequirements( scopes, scope, client, declaration, name, options );
+                foreach( var ownerType in OwnersOf( name, ownerKind, scopes.IsRemote && client == null ) )
+                {
+                    CheckFeatureRequirements( scopes, client, clientName, declaration, ownerType );
+                    var options = AllTypes.Where( t => t.Configurable?.Kind == ownerKind + "Option" && t.OptionOwners.Contains( ownerType.FullName ) ).ToList();
+                    if( options.Count == 0 ) continue;
+                    CheckOptionRequirements( scopes, scope, client, declaration, name, options );
+                }
             }
         }
 
@@ -627,13 +689,13 @@ public static class ConfigurationChecker
         }
 
         // R1: the requirements of a declared feature, as the build and the run time check them (CK.AppIdentity's
-        // PartyComponentDirectory.CheckScope): a required feature is in the scope of the feature (a client, the party) or,
-        // for a client, a party feature of its party; a required abstraction is implemented by a feature of the scope (or
-        // of the party of a client). A missing one fails the build: an error, with the fix that declares it (R2) when it
-        // is a feature, or an abstraction that one feature implements.
+        // PartyComponentDirectory.CheckScope): a required feature is in the scope of the feature (a client, a party: a
+        // local party or a remote) or, for a client, a party feature of its party; a required abstraction is implemented
+        // by a feature of the scope (or of the party of a client). A missing one fails the build: an error, with the fix
+        // that declares it (R2) when it is a feature, or an abstraction that one feature implements.
         void CheckFeatureRequirements( AppScopes scopes, Scope? client, string? clientName, EditorNodeData declaration, TypeAnalysis feature )
         {
-            var where = clientName != null ? $"the client '{clientName}'" : "the party";
+            var where = clientName != null ? $"the client '{clientName}'" : scopes.Description;
             // The level where a feature of the party of a client is declared: the "Local" above "PartyClient".
             int iClient = declaration.Path.IndexOf( ":PartyClient:", StringComparison.OrdinalIgnoreCase );
             string? partyLevel = client != null && iClient > 0 ? declaration.Path.Substring( 0, iClient ) : null;
@@ -645,7 +707,7 @@ public static class ConfigurationChecker
                     var fixPath = FixPath( r.Type );
                     Problems.Add( new EditorProblemData( declaration.Path,
                                                          "Error",
-                                                         $"The {Describe( feature )} '{feature.Configurable!.Name}' requires the {Describe( r.Type )} '{r.Type.Configurable!.Name}' that {where} doesn't have.",
+                                                         $"The {Describe( feature )} '{declaration.Name}' requires the {Describe( r.Type )} '{NameOf( r.Type )}' that {where} doesn't have.",
                                                          Fix: fixPath != null ? EditorProblemData.DeclareFix : null,
                                                          FixArgument: fixPath ) );
                 }
@@ -655,29 +717,37 @@ public static class ConfigurationChecker
                     var fixPath = placeable.Count == 1 ? placeable[0].Path : null;
                     Problems.Add( new EditorProblemData( declaration.Path,
                                                          "Error",
-                                                         $"The {Describe( feature )} '{feature.Configurable!.Name}' requires {r.DisplayName} that {where} doesn't have: a feature that implements it.",
+                                                         $"The {Describe( feature )} '{declaration.Name}' requires {r.DisplayName} that {where} doesn't have: a feature that implements it.",
                                                          Fix: fixPath != null ? EditorProblemData.DeclareFix : null,
                                                          FixArgument: fixPath ) );
                 }
             }
 
-            // A client feature is looked up in the client, a party feature in the party.
+            // A client feature is looked up in the client, a party feature in the party (by its key there).
             bool IsAvailable( TypeAnalysis t ) => t.Configurable!.Kind switch
             {
                 "PartyClientFeature" => client != null && IsActive( t, Lookup( client, t.Configurable.Name ) ),
-                "PartyFeature" => IsActive( t, Lookup( scopes.Party, t.Configurable.Name ) ),
+                "PartyFeature" => IsActiveIn( scopes, t ),
                 _ => true
             };
 
-            // Where the fix declares a feature: next to the declaration, or in the party of a client.
+            // Where the fix declares a feature: next to the declaration, or in the party of a client. A party feature
+            // that the party can't have (a local only feature on a remote) has no fix.
             string? FixPath( TypeAnalysis t ) => t.Configurable!.Kind switch
             {
                 "PartyClientFeature" => client != null ? $"{ParentPath( declaration.Path )}:{t.Configurable.Name}" : null,
-                "PartyFeature" => client != null
-                                    ? (partyLevel != null ? $"{partyLevel}:{t.Configurable.Name}" : null)
-                                    : $"{ParentPath( declaration.Path )}:{t.Configurable.Name}",
+                "PartyFeature" => KeyOf( t, scopes.IsRemote ) is not { } key
+                                    ? null
+                                    : client != null
+                                        ? (partyLevel != null ? $"{partyLevel}:{key}" : null)
+                                        : $"{ParentPath( declaration.Path )}:{key}",
                 _ => null
             };
+
+            // The name of a required feature: its key in the party.
+            string NameOf( TypeAnalysis t ) => t.Configurable!.Kind == "PartyFeature"
+                                                ? KeyOf( t, scopes.IsRemote ) ?? t.Configurable.Name
+                                                : t.Configurable.Name;
 
             static string Describe( TypeAnalysis t ) => t.Configurable!.Kind == "PartyClientFeature" ? "client feature" : "party feature";
         }
@@ -697,14 +767,17 @@ public static class ConfigurationChecker
                     if( !enabled.Contains( target ) ) return $"the option '{name}'";
                     continue;
                 }
-                var (scope, description) = target.Configurable.Kind switch
+                // A party feature is the one of the party of the owner (a local party, a remote: by its key there, as
+                // CK.AppIdentity's PartyComponentOptionInfo.FindMissingFeature), a client feature the one of its client.
+                switch( target.Configurable.Kind )
                 {
-                    "PartyFeature" => (scopes.Party, "the party feature"),
-                    "PartyClientFeature" => (client, "the client feature"),
-                    _ => (null, "")
-                };
-                if( scope == null ) continue;
-                if( !IsActive( target, Lookup( scope, name ) ) ) return $"{description} '{name}'";
+                    case "PartyFeature":
+                        if( !IsActiveIn( scopes, target ) ) return $"the party feature '{KeyOf( target, scopes.IsRemote ) ?? name}'";
+                        break;
+                    case "PartyClientFeature":
+                        if( client != null && !IsActive( target, Lookup( client, name ) ) ) return $"the client feature '{name}'";
+                        break;
+                }
             }
             return null;
         }

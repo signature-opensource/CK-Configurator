@@ -377,6 +377,107 @@ public class ConfigurationCheckerTests
         CheckFeatures( """{ "Hosting": true, "NgApp": true, "TypeScript": true }""", local: """ "HttpEndpoint": true, """ ).ShouldBeEmpty();
     }
 
+    // The party features of the parties: Audit requires Mail; Probe requires Http, a feature of the local parties only;
+    // Center is asymmetric (its Local side requires Mail, its Remote side is "CenterRemote"); Sender has the option Notify
+    // that requires Mail.
+    static readonly CatalogModel _parties = CatalogModel.Create( TestHelper.Monitor, null!,
+    [
+        new PackageAnalysis
+        {
+            PackageId = "Sample",
+            Version = "1.0.0",
+            Assemblies =
+            [
+                new AssemblyAnalysis
+                {
+                    Name = "Sample",
+                    Types =
+                    [
+                        TestAppIdentity.Type,
+                        Configurable( "Sample.Mail", "PartyFeature", "Mail" ),
+                        Requiring( Configurable( "Sample.Audit", "PartyFeature", "Audit" ), "Sample.Mail" ),
+                        new TypeAnalysis { FullName = "Sample.Http", CSharpName = "Sample.Http", Configurable = new ConfigurableType( "PartyFeature", "Http", false, "Local" ) },
+                        Requiring( Configurable( "Sample.Probe", "PartyFeature", "Probe" ), "Sample.Http" ),
+                        new TypeAnalysis
+                        {
+                            FullName = "Sample.Center",
+                            CSharpName = "Sample.Center",
+                            Configurable = new ConfigurableType( "PartyFeature", "Center", false, "Local" ),
+                            Relations = [new TypeRelation( "Requires", "Sample.Mail", IsOptional: false )]
+                        },
+                        new TypeAnalysis { FullName = "Sample.CenterRemote", CSharpName = "Sample.CenterRemote", Configurable = new ConfigurableType( "PartyFeature", "CenterRemote", false, "Remote" ) },
+                        Configurable( "Sample.Sender", "PartyFeature", "Sender" ),
+                        Requiring( Configurable( "Sample.Notify", "PartyFeatureOption", "Notify", owners: ["Sample.Sender"] ), "Sample.Mail" )
+                    ]
+                }
+            ]
+        }
+    ] );
+
+    const string _identity = "AppContexts:B:App:AppIdentity";
+
+    static EditorProblemData[] CheckParties( string appIdentity )
+    {
+        var text = $$"""{ "AppContexts": { "B": { "App": { "AppIdentity": {{appIdentity}} } } } }""";
+        return ConfigurationChecker.Check( ConfiguratorEditorService.ReadNodes( text ), _parties ).Problems.Where( p => p.Severity != "Info" ).ToArray();
+    }
+
+    [Test]
+    public void a_remote_is_a_scope_of_its_own()
+    {
+        // The Mail of the local party is not the remote's.
+        var p = CheckParties( """{ "Local": { "Mail": true }, "Remotes": { "Other": { "Audit": true } } }""" ).ShouldHaveSingleItem();
+        p.Path.ShouldBe( $"{_identity}:Remotes:Other:Audit" );
+        p.Severity.ShouldBe( "Error" );
+        p.Message.ShouldBe( "The party feature 'Audit' requires the party feature 'Mail' that the remote 'Other' doesn't have." );
+        p.Fix.ShouldBe( EditorProblemData.DeclareFix );
+        p.FixArgument.ShouldBe( $"{_identity}:Remotes:Other:Mail" );
+        CheckParties( """{ "Remotes": { "Other": { "Audit": true, "Mail": true } } }""" ).ShouldBeEmpty();
+        // The "Defaults" of the remotes.
+        CheckParties( """{ "Remotes": { "Defaults": { "Mail": true }, "Other": { "Audit": true } } }""" ).ShouldBeEmpty();
+        CheckParties( """{ "Defaults": { "Mail": true }, "Remotes": { "Other": { "Audit": true } } }""" ).ShouldBeEmpty();
+
+        // A feature of the local parties only is never on a remote, a "Defaults" doesn't give it: no fix.
+        p = CheckParties( """{ "Defaults": { "Http": true }, "Remotes": { "Other": { "Probe": true } } }""" ).ShouldHaveSingleItem();
+        p.Message.ShouldBe( "The party feature 'Probe' requires the party feature 'Http' that the remote 'Other' doesn't have." );
+        p.Fix.ShouldBeNull();
+        CheckParties( """{ "Local": { "Probe": true, "Http": true } }""" ).ShouldBeEmpty();
+    }
+
+    [Test]
+    public void the_two_sides_of_an_asymmetric_feature_read_their_key_in_each_party()
+    {
+        // On a remote, "CenterRemote" is the key of the two sides: the requirement of the Local side applies.
+        var p = CheckParties( """{ "Remotes": { "Other": { "CenterRemote": true } } }""" ).ShouldHaveSingleItem();
+        p.Message.ShouldBe( "The party feature 'CenterRemote' requires the party feature 'Mail' that the remote 'Other' doesn't have." );
+        p.FixArgument.ShouldBe( $"{_identity}:Remotes:Other:Mail" );
+        CheckParties( """{ "Remotes": { "Other": { "CenterRemote": true, "Mail": true } } }""" ).ShouldBeEmpty();
+        // On the local party, "Center"; "CenterRemote" is a key of the remotes only.
+        CheckParties( """{ "Local": { "Center": true } }""" ).ShouldHaveSingleItem().Path.ShouldBe( $"{_identity}:Local:Center" );
+        CheckParties( """{ "Defaults": { "CenterRemote": true } }""" ).ShouldBeEmpty();
+    }
+
+    [Test]
+    public void the_options_of_a_feature_of_a_remote_require_the_features_of_the_remote()
+    {
+        var p = CheckParties( """{ "Local": { "Mail": true }, "Remotes": { "Other": { "Sender": { "Notify": true } } } }""" ).ShouldHaveSingleItem();
+        p.Path.ShouldBe( $"{_identity}:Remotes:Other:Sender:Notify" );
+        p.Message.ShouldBe( "The option 'Notify' requires the party feature 'Mail' that is disabled." );
+        CheckParties( """{ "Remotes": { "Other": { "Mail": true, "Sender": { "Notify": true } } } }""" ).ShouldBeEmpty();
+    }
+
+    [Test]
+    public void the_parties_of_a_tenant_are_scopes_too()
+    {
+        var problems = CheckParties( """{ "Tenants": { "T1": { "Local": { "Audit": true }, "Remotes": { "R": { "Audit": true } } } } }""" );
+        problems.Select( x => (x.Path, x.Message) ).ShouldBe(
+        [
+            ($"{_identity}:Tenants:T1:Local:Audit", "The party feature 'Audit' requires the party feature 'Mail' that the tenant 'T1' doesn't have."),
+            ($"{_identity}:Tenants:T1:Remotes:R:Audit", "The party feature 'Audit' requires the party feature 'Mail' that the remote 'R' of the tenant 'T1' doesn't have.")
+        ], ignoreOrder: true );
+        CheckParties( """{ "Tenants": { "Defaults": { "Mail": true }, "T1": { "Local": { "Audit": true }, "Remotes": { "R": { "Audit": true } } } } }""" ).ShouldBeEmpty();
+    }
+
     static EditorProblemData[] CheckRequirements( string local, string defaults = "{}" )
     {
         var text = $$"""
