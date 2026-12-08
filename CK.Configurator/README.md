@@ -202,7 +202,8 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
     manifest of the host (`#Dev/Parties`) are deleted. The documents (the central configuration
     and the deployments) are edited with the JSON language (`RenameJsonProperty`, `ReplaceJsonStrings`): the key of
     the AppContext or of the App, its `"RootPath"`, the AppContexts that a deployment deploys, and the keys and values
-    that name a renamed party (`"$Front"`). The single App of an AppContext, named after it, is renamed with it (its
+    that name a renamed party (`"$Front"`), and the remotes that are a renamed App keyed by its remote key (`"Front"`, a
+    fleet `"Front-{Name}"`: `EditorPartyData.RemotePaths` in the view of each document). The single App of an AppContext, named after it, is renamed with it (its
     party too). Like a removal, it commits the changes first; a move that fails (a file held by a process) reverts the
     moves done. `GetRenameImpactAsync` computes the same plan without doing it: the dialog shows it.
   - `RenameDomainAsync` renames the domain of the solution: its `"Domain"` and `"GlobalDomainPrefix"` (removed when

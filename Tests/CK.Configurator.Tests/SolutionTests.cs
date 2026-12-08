@@ -297,6 +297,9 @@ public class SolutionTests
             // Renaming an App of "Apps": its projects (folders and files), their references, its key and the values that
             // name its party. The documents must be saved, the name must be free.
             s = await editor.SetValueAsync( TestHelper.Monitor, null, "AppContexts:Front:Apps:$Front:Peer", "\"$Jobs\"", createPath: true );
+            // A remote that is the App (its key is its party name) follows it; another party with the same name doesn't.
+            s = await editor.AddRemoteAsync( TestHelper.Monitor, "AppContexts:Front:Apps:$Front", "Jobs", reverse: false );
+            s = await editor.SetValueAsync( TestHelper.Monitor, null, "AppContexts:Front:Apps:$Front:AppIdentity:Tenants:Paris:Remotes:Jobs:DomainName", "\"External\"", createPath: true );
             (await editor.GetRenameImpactAsync( TestHelper.Monitor, "AppContexts:Front:Apps:$Jobs", "Batch", false )).Error.ShouldContain( "unsaved" );
             s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
             (await editor.GetRenameImpactAsync( TestHelper.Monitor, "AppContexts:Front:Apps:$Jobs", "Front", false )).Error.ShouldBe( "The App '$Front' already exists." );
@@ -315,6 +318,7 @@ public class SolutionTests
             impact.Changes.ShouldContain( c => c.Kind == "Move" && c.From == "Jobs.Host.csproj" && c.To == "Batch.Host.csproj" );
             impact.Changes.ShouldContain( c => c.Kind == "Delete" && c.From == Path.Combine( folder, "Front", "Jobs.App", "bin" ) );
             impact.Changes.ShouldContain( c => c.Kind == "Entry" && c.From == "ckonf.json" && c.To == "\"$Jobs\" → \"$Batch\" (1)" );
+            impact.Changes.ShouldContain( c => c.Kind == "Entry" && c.From == "ckonf.json" && c.To == "AppContexts:Front:Apps:$Front:AppIdentity:Remotes:Jobs → Batch" );
             Directory.Exists( Path.Combine( folder, "Front", "Jobs.App" ) ).ShouldBeTrue( "The impact changes nothing." );
             s = await editor.RenameAsync( TestHelper.Monitor, "AppContexts:Front:Apps:$Jobs", "Batch", false );
             Log( s );
@@ -332,8 +336,13 @@ public class SolutionTests
             renamed.EnumerateObject().Select( a => a.Name ).ShouldBe( ["$Front", "$Batch"] );
             renamed.GetProperty( "$Batch" ).GetProperty( "Types" )[0].GetString().ShouldBe( "Some.Type, Some.Assembly" );
             renamed.GetProperty( "$Front" ).GetProperty( "Peer" ).GetString().ShouldBe( "$Batch" );
+            var frontIdentity = renamed.GetProperty( "$Front" ).GetProperty( "AppIdentity" );
+            frontIdentity.GetProperty( "Remotes" ).EnumerateObject().Select( r => r.Name ).ShouldBe( ["Batch"] );
+            frontIdentity.GetProperty( "Tenants" ).GetProperty( "Paris" ).GetProperty( "Remotes" ).EnumerateObject().Select( r => r.Name ).ShouldBe( ["Jobs"] );
+            s.Parties.Single( p => p.Party == "$Batch" ).RemotePaths.ShouldBe( ["AppContexts:Front:Apps:$Front:AppIdentity:Remotes:Batch"] );
             s.AppContexts.Single().Apps.Select( a => a.Path ).ShouldBe( ["AppContexts:Front:Apps:$Front", "AppContexts:Front:Apps:$Batch"] );
             s = await editor.RemovePropertyAsync( TestHelper.Monitor, null, "AppContexts:Front:Apps:$Front:Peer" );
+            s = await editor.RemovePropertyAsync( TestHelper.Monitor, null, "AppContexts:Front:Apps:$Front:AppIdentity" );
             s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
 
             // Removing an App: a commit point first (the repository is dirty), then its projects leave.

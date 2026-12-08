@@ -366,6 +366,23 @@ public sealed partial class ConfiguratorEditorService
             if( Directory.Exists( store ) ) plan.Changes.Add( new EditorRenameChange( "Left", store, null ) );
         }
 
+        // The remotes that are the renamed App and are keyed by its remote key ("Jobs", a fleet "Jobs-{Name}") follow it:
+        // a remote is the App by its party name (EditorParties, in the view of each document).
+        string? renamedAppPath = null, oldRemoteKey = null, newRemoteKey = null;
+        if( renamedApp != null )
+        {
+            renamedAppPath = DocumentPath( renamedApp );
+            var party = PartyOf( null, EditorTree.Parse( GetCentral().Text ).Flatten( withOrigin: false ) );
+            var oldName = party.Party[1..];
+            if( party.RemoteKey.StartsWith( oldName, StringComparison.OrdinalIgnoreCase ) )
+            {
+                oldRemoteKey = party.RemoteKey;
+                newRemoteKey = newName + party.RemoteKey[oldName.Length..];
+            }
+        }
+        EditorPartyData PartyOf( string? view, IReadOnlyList<EditorNodeData> nodes )
+            => EditorParties.Compute( central, view, nodes ).Parties.First( p => p.AppPath.Equals( renamedAppPath, _comparison ) );
+
         // The documents: the central configuration, then the deployments.
         foreach( var d in _documents.Where( d => d.Name == null || d.Text.Length > 0 ) )
         {
@@ -408,6 +425,16 @@ public sealed partial class ConfiguratorEditorService
             }
             if( renamedApp != null )
             {
+                if( oldRemoteKey != null )
+                {
+                    var nodes = d.Name == null ? EditorTree.Parse( d.Text ).Flatten( withOrigin: false ) : GetMergedTree( d ).Flatten( withOrigin: true );
+                    var own = EditorTree.Parse( text );
+                    foreach( var r in PartyOf( d.Name, nodes ).RemotePaths )
+                    {
+                        if( !r.EndsWith( ':' + oldRemoteKey, StringComparison.OrdinalIgnoreCase ) || own.Find( r ) == null ) continue;
+                        Edit( $"{r} → {newRemoteKey}", e => e.RenameJsonProperty( r, newRemoteKey!, _comparison ) );
+                    }
+                }
                 // The keys named after the party (its entry in "Apps", "Deployment:Apps"...), the deepest first.
                 var keys = new List<string>();
                 CollectKeys( EditorTree.Parse( text ).Root, "", plan.Party!, keys );
@@ -415,7 +442,7 @@ public sealed partial class ConfiguratorEditorService
                 {
                     Edit( $"{k} → {plan.NewParty}", e => e.RenameJsonProperty( k, plan.NewParty!, _comparison ) );
                 }
-                // The values that name the party (the "From" and "To" of the links...).
+                // The values that name the party (a "PartyName" of a remote...).
                 int count = 0;
                 text = Apply( monitor, text, e => e.ReplaceJsonStrings( "", s => s.Equals( plan.Party, _comparison ) ? plan.NewParty : null, out count, _comparison ) );
                 if( count > 0 ) plan.Changes.Add( new EditorRenameChange( "Entry", document, $"\"{plan.Party}\" → \"{plan.NewParty}\" ({count})" ) );

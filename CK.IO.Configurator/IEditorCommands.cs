@@ -615,7 +615,8 @@ public interface IGetRenameImpactQCommand : ICommand<IRenameImpact>, ICommandRen
 /// <summary>
 /// Renames an AppContext or an App: the folders and the files of its projects, their references (the ".slnx", the
 /// "ProjectReference"s, the launch profile of a host), its entries in the central configuration and in the deployments
-/// and, when the name of a party changes, the references to it ("$Front" values and keys). The documents must be saved. A
+/// and, when the name of a party changes, the references to it ("$Front" values and keys, the remotes that are the App
+/// keyed by its party name: "Front"). The documents must be saved. A
 /// commit point is made first when the repository is dirty: git is the undo.
 /// </summary>
 public interface IRenameCommand : ICommand<IEditorState>, ICommandRename
