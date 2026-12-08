@@ -114,6 +114,79 @@ Build time:
 
 Package: `CK.TS.AspNet.Clients`
 
+## The Cris commands
+
+### The commands
+
+| Command | Exposure | Handler | Route |
+|---|---|---|---|
+| `CK.Cris.AmbientValues.IAmbientValuesCollectCommand` | Public | `CK.Cris.AmbientValues.AmbientValuesService.GetValues` | `/.cris` |
+| `CK.IO.Configurator.IAddAppCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IAddAppContextCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IAddAppPackageCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IAddAppPackagesCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IAddAppTypeCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IAddPropertyCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IAddRemoteCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IAlignPackageVersionsCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IChangeProfileCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.ICheckSolutionCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.ICloseSolutionCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.ICreateCKliSolutionCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.ICreateDeploymentCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.ICreateSolutionCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IExcludeAppPackageCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IGetAppPackageCandidatesQCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IGetAppPackageImpactQCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IGetAppPackagesImpactQCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IGetAppTypeCandidatesQCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IGetBranchesQCommand` | Public | `CK.Configurator.ConfiguratorCatalogHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IGetCKliStacksQCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IGetCKliWorldQCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IGetClosureQCommand` | Public | `CK.Configurator.ConfiguratorCatalogHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IGetCommandsQCommand` | Public | `CK.Configurator.ConfiguratorCatalogHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IGetConfigurableTypesQCommand` | Public | `CK.Configurator.ConfiguratorCatalogHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IGetDomainRenameImpactQCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IGetEditorStateQCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IGetExclusionImpactQCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IGetLevelItemsQCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IGetPackageQCommand` | Public | `CK.Configurator.ConfiguratorCatalogHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IGetPackagesQCommand` | Public | `CK.Configurator.ConfiguratorCatalogHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IGetProfileChangeImpactQCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IGetProfilesQCommand` | Public | `CK.Configurator.ConfiguratorCatalogHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IGetRenameImpactQCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IGetValueTextQCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IGetWorldsQCommand` | Public | `CK.Configurator.ConfiguratorCatalogHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IIncludeAgainCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.ILockPropertyCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IMakeSecretCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IOpenCatalogCommand` | Public | `CK.Configurator.ConfiguratorCatalogHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IOpenSolutionCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IOpenSolutionItemCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IRedoCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IReloadCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IRemoveAppCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IRemoveAppContextCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IRemoveAppPackageCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IRemoveAppTypeCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IRemoveLockEntryCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IRemovePropertyCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IRenameCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IRenameDomainCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IRevertPropertyCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.ISaveCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.ISetCatalogSourceCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.ISetValueCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.ISyncBuilderEnginesCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IUndoCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IUnlockPropertyCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.LocalFileSystem.ICreateFolderCommand` | Public | `CK.LocalFileSystem.LocalFileSystemHandlers.Handle` | `/.cris` |
+| `CK.IO.LocalFileSystem.IGetFoldersQCommand` | Public | `CK.LocalFileSystem.LocalFileSystemHandlers.Handle` | `/.cris` |
+
+### The events
+
+*(none)*
+
 ## The other root keys
 
 The App owns none of them (no configurable type, no structural key): they are the sections that its host reads.
