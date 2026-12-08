@@ -19,7 +19,7 @@ import { NzSwitchModule } from 'ng-zorro-antd/switch';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
 import {
-    AddAppCommand, AddAppContextCommand, AddRemoteCommand, AddAppPackageCommand, AddAppTypeCommand, SyncBuilderEnginesCommand, GetAppTypeCandidatesQCommand, AddPropertyCommand, CKliStacks, CKliWorld, CreateCKliSolutionCommand, CreateSolutionCommand,
+    AddAppCommand, AddAppContextCommand, AddRemoteCommand, AlignPackageVersionsCommand, ChangeProfileCommand, GetProfileChangeImpactQCommand, ProfileImpact, ProfileChange, AddAppPackageCommand, AddAppTypeCommand, SyncBuilderEnginesCommand, GetAppTypeCandidatesQCommand, AddPropertyCommand, CKliStacks, CKliWorld, CreateCKliSolutionCommand, CreateSolutionCommand,
     GetCKliStacksQCommand, GetCKliWorldQCommand, RemoveAppCommand, RemoveAppContextCommand, EditorAppProjects, GetRenameImpactQCommand, GetDomainRenameImpactQCommand, GetValueTextQCommand, OpenSolutionItemCommand, RenameCommand, RenameDomainCommand, RenameImpact, AppPackageCandidate, AppPackageImpact, AddAppPackagesCommand, GetAppPackagesImpactQCommand, CatalogSource,
     Breadcrumb, BreadcrumbItem, CatalogSourcePicker, CheckSolutionCommand, CloseSolutionCommand, ConfigurableTypeInfo, CreateDeploymentCommand, EditorApp,
     EditorDocument, EditorNode, EditorParty, EditorProblem, EditorState, ExcludeAppPackageCommand, ExclusionImpact, GetExclusionImpactQCommand, GetAppPackageCandidatesQCommand, GetLevelItemsQCommand, EditorLevelItem,
@@ -299,7 +299,7 @@ export interface LevelItem {
 
 /** The configurable kinds that a level edits. */
 /** The fixes of the problems of the set of an App: applied by the App package commands (the path of the problem designates the App). */
-const appFixes = ['AddPackage', 'MakeReference', 'OptimizeOut', 'RemoveReference', 'RemoveTypesEntry', 'RemoveExclusion', 'Exclude', 'SyncEngines'];
+const appFixes = ['AddPackage', 'MakeReference', 'OptimizeOut', 'RemoveReference', 'RemoveTypesEntry', 'RemoveExclusion', 'Exclude', 'SyncEngines', 'AlignVersions'];
 
 /** The files that mark the folder of a solution in the folder browser: its central configuration or its solution file. */
 const solutionMarkers = ['ckonf.json', '*.slnx'];
@@ -410,6 +410,13 @@ export class EditorPage {
     /** The "Remove a head" dialog (shown when not null) and its impact. */
     readonly removeDialog = signal<RemovePackageDialog | null>( null );
     readonly removeImpact = signal<AppPackageImpact | null>( null );
+    /** The "Change the profile of the solution" dialog (shown when not null: the new profile) and its impact. */
+    readonly profileDialog = signal<{ readonly world: string, readonly version: string } | null>( null );
+    readonly profileImpact = signal<ProfileImpact | null>( null );
+    /** The version changes of the impact, by project. */
+    readonly profileMoves = computed( () => this.#byProject( this.profileImpact()?.changes.filter( c => !!c.newVersion ) ) );
+    /** The packages of the current profile that the new one doesn't produce (not changed), by project. */
+    readonly profileAbsents = computed( () => this.#byProject( this.profileImpact()?.changes.filter( c => !c.newVersion ) ) );
     /** The entry of the "Exclude" input of the App panel. */
     readonly excludeEntry = signal( '' );
     /** The "Exclude" dialog (shown when not null) and its impact. */
@@ -1485,6 +1492,54 @@ export class EditorPage {
         return this.runAsync( c );
     }
 
+    /**
+     * Opens the "Change the profile of the solution" dialog: the opened catalog becomes the one of the solution, what it
+     * changes in the projects is computed first.
+     */
+    async startChangeProfileAsync(): Promise<void> {
+        const o = this.source.opened();
+        if( !o ) return;
+        const d = { world: o.world, version: o.version };
+        this.profileImpact.set( null );
+        this.profileDialog.set( d );
+        const c = new GetProfileChangeImpactQCommand();
+        c.world = d.world;
+        c.version = d.version;
+        try {
+            const i = await this.#cris.sendOrThrowAsync( c ) as ProfileImpact;
+            if( this.profileDialog() === d ) this.profileImpact.set( i );
+        } catch( e ) {
+            this.error.set( String( e ) );
+        }
+    }
+
+    /** Changes the profile of the solution to the one of the dialog: its "$configurator" and its projects, one edit. */
+    async changeProfileAsync(): Promise<void> {
+        const d = this.profileDialog();
+        if( !d ) return;
+        const c = new ChangeProfileCommand();
+        c.world = d.world;
+        c.version = d.version;
+        await this.runAsync( c );
+        if( !this.error() ) this.profileDialog.set( null );
+    }
+
+    /** Aligns the versions of a project on the profile of the solution (the fix "AlignVersions"). */
+    alignVersionsAsync( project: string ): Promise<void> {
+        const c = new AlignPackageVersionsCommand();
+        c.project = project;
+        return this.runAsync( c );
+    }
+
+    #byProject( changes: ReadonlyArray<ProfileChange> | undefined ): ReadonlyArray<{ project: string, changes: ReadonlyArray<ProfileChange> }> {
+        const groups = new Map<string, ProfileChange[]>();
+        for( const c of changes ?? [] ) {
+            const g = groups.get( c.project );
+            if( g ) g.push( c ); else groups.set( c.project, [c] );
+        }
+        return [...groups].map( ( [project, changes] ) => ( { project, changes } ) );
+    }
+
     /** Uses the opened catalog for the document (its "$configurator"). */
     useOpenedCatalogAsync(): Promise<void> {
         const o = this.source.opened();
@@ -2312,6 +2367,7 @@ export class EditorPage {
             case 'RemoveExclusion': return this.includeAgainAsync( p.path, arg );
             case 'Exclude': return this.excludeAsync( p.path, arg );
             case 'SyncEngines': return this.syncEnginesAsync( arg );
+            case 'AlignVersions': return this.alignVersionsAsync( arg );
         }
         return Promise.resolve();
     }

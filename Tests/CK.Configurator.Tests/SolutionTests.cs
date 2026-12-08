@@ -36,7 +36,13 @@ public class SolutionTests
     // - CK.Db.Model requires CK.Db.Runtime, an engine that requires CK.Db.Engine (that depends on it) and depends on
     //   CK.Setupable.Runtime, an engine that requires CK.Setupable.Engine (the chain of CK.SqlServer.Setup.Model).
     // Its profile has CK.AppBuilder and CK.AppHost (they are not packages of the catalog) and one feed (an empty folder).
-    static CatalogModel CreateCatalog( string feed )
+    // Another profile can produce other versions (the packages at packageVersion, CK.AppBuilder at appBuilderVersion)
+    // and miss packages.
+    static CatalogModel CreateCatalog( string feed,
+                                       string version = _version,
+                                       string packageVersion = "1.0.0",
+                                       string appBuilderVersion = "9.0.0",
+                                       params string[] without )
     {
         PackageAnalysis[] packages =
         [
@@ -55,12 +61,14 @@ public class SolutionTests
             Package( "CK.Db.Engine", AssemblyRole.Engine, null, "CK.Db.Runtime" ),
             Package( "CK.Setupable.Engine", AssemblyRole.Engine, null, "CK.Setupable.Runtime" )
         ];
-        var produced = packages.Select( p => $"\"{p.PackageId}@1.0.0\"" ).Append( "\"CK.AppBuilder@9.0.0\"" );
+        var produced = packages.Where( p => !without.Contains( p.PackageId ) )
+                               .Select( p => $"\"{p.PackageId}@{packageVersion}\"" )
+                               .Append( $"\"CK.AppBuilder@{appBuilderVersion}\"" );
         var profile = PublishedProfile.Parse( Encoding.UTF8.GetBytes( $$"""
             {
               "StackUrl": "https://github.com/signature-opensource/CK-Stack",
               "World": "CK",
-              "Version": "{{_version}}",
+              "Version": "{{version}}",
               "IsDeprecated": false,
               "Repositories": [
                 { "Url": "https://github.com/signature-opensource/CK-AppIdentity", "Id": "19avtIQaSUE", "Packages": [ {{string.Join( ", ", produced )}} ] }
@@ -463,6 +471,106 @@ public class SolutionTests
             Directory.Exists( Path.Combine( folder, "Store" ) ).ShouldBeFalse();
             File.ReadAllText( Path.Combine( folder, "Shop.slnx" ) ).Replace( "\r\n", "\n" ).ShouldBe( SolutionFiles.Slnx().Replace( "\r\n", "\n" ) );
             ReadJson( folder ).GetProperty( "AppContexts" ).EnumerateObject().ShouldBeEmpty();
+        }
+        finally
+        {
+            await editor.CloseAsync();
+        }
+    }
+
+    [Test]
+    public async Task the_profile_of_a_solution_is_changed_and_its_versions_are_checked_Async()
+    {
+        var root = Path.GetFullPath( Path.Combine( TestHelper.TestProjectFolder, "bin", "ProfileSolution" ) );
+        if( Directory.Exists( root ) ) DeleteRepository( root );
+        var feed = Path.Combine( root, "Feed" );
+        Directory.CreateDirectory( feed );
+        var folder = Path.Combine( root, "Shop" );
+        var stack = ConfiguratorCommandsTests.CreateStack();
+        using var identity = GitIdentity();
+        await using var catalogs = new ConfiguratorCatalogService( new ConfiguratorConfiguration { CacheRoot = Path.Combine( TestHelper.TestProjectFolder, "bin", "Cache" ) } );
+        catalogs.AddOpened( stack, _version, CreateCatalog( feed ) );
+        var editor = new ConfiguratorEditorService( catalogs );
+        try
+        {
+            var s = await editor.CreateSolutionAsync( TestHelper.Monitor, folder, "Acme/Shop", null, stack, _version );
+            s = await editor.AddAppContextAsync( TestHelper.Monitor, "Front", ["CK.AppIdentity"] );
+            const string app = "Front/Front.App/Front.App.csproj";
+            const string builder = "Front/Front.Builder/Front.Builder.csproj";
+            const string host = "Front/Front.Host/Front.Host.csproj";
+            string Read( string project ) => File.ReadAllText( Path.Combine( folder, project ) );
+            s.Problems.ShouldNotContain( p => p.Fix == EditorProblemData.AlignVersionsFix );
+
+            // P2: a package of the profile referenced with another version is a warning on its App, fixed by an
+            // alignment of the project (one edit). A third-party package and a version that is not a version (an MSBuild
+            // property) are not checked.
+            File.WriteAllText( Path.Combine( folder, app ), Read( app ).Replace( "Include=\"CK.AppIdentity\" Version=\"1.0.0\"", "Include=\"CK.AppIdentity\" Version=\"0.9.0\"" ) );
+            var hostText = ProjectFileEditor.AddPackageReference( Read( host ), "Third.Party", "2.0.0" );
+            hostText = ProjectFileEditor.AddPackageReference( hostText, "CK.Sample.Model", "$(SampleVersion)" );
+            File.WriteAllText( Path.Combine( folder, host ), hostText );
+            ProjectFileEditor.GetPackageVersions( hostText ).ShouldContain( ("Third.Party", "2.0.0") );
+            s = await editor.GetStateAsync();
+            Log( s );
+            var problem = s.Problems.Single( p => p.Fix == EditorProblemData.AlignVersionsFix );
+            problem.Path.ShouldBe( "AppContexts:Front:App" );
+            problem.Severity.ShouldBe( "Warning" );
+            problem.FixArgument.ShouldBe( app );
+            problem.Message.ShouldContain( "CK.AppIdentity 0.9.0 (profile: 1.0.0)" );
+            s = await editor.AlignPackageVersionsAsync( TestHelper.Monitor, null, app );
+            s.Problems.ShouldNotContain( p => p.Fix == EditorProblemData.AlignVersionsFix );
+            s.Files.Single( f => f.Name == app ).IsDirty.ShouldBeTrue();
+            s = await editor.UndoAsync();
+            s.Problems.ShouldContain( p => p.Fix == EditorProblemData.AlignVersionsFix );
+            s = await editor.RedoAsync();
+            await Should.ThrowAsync<CKException>( () => editor.AlignPackageVersionsAsync( TestHelper.Monitor, null, "Not/A.csproj" ) );
+            s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
+            Read( app ).ShouldContain( "<PackageReference Include=\"CK.AppIdentity\" Version=\"1.0.0\" />" );
+
+            // P1: another profile. Its impact changes nothing: the packages that it produces move to its versions, the
+            // ones of the current profile that it doesn't produce are listed (CK.AppHost), the other ones are not touched.
+            const string next = "2026.11.23-0.uc.0.ci.0";
+            catalogs.AddOpened( stack, next, CreateCatalog( feed, next, "2.0.0", "9.1.0", "CK.AppHost" ) );
+            (await editor.GetProfileChangeImpactAsync( TestHelper.Monitor, stack, "2026.11.24-0.uc.0.ci.0" )).Error.ShouldNotBeNull();
+            var impact = await editor.GetProfileChangeImpactAsync( TestHelper.Monitor, stack, next );
+            impact.Error.ShouldBeNull();
+            impact.CurrentVersion.ShouldBe( _version );
+            impact.Changes.ShouldBe( [new EditorProfileChange( builder, "CK.AppBuilder", "9.0.0", "9.1.0" ),
+                                      new EditorProfileChange( builder, "CK.AppIdentity.Engine", "1.0.0", "2.0.0" ),
+                                      new EditorProfileChange( app, "CK.AppIdentity", "1.0.0", "2.0.0" ),
+                                      new EditorProfileChange( host, "CK.AppHost", "1.0.0", null )], ignoreOrder: true );
+            s = await editor.GetStateAsync();
+            s.CatalogVersion.ShouldBe( _version );
+            s.IsDirty.ShouldBeFalse();
+
+            // The change: "$configurator" and the projects, one edit.
+            s = await editor.ChangeProfileAsync( TestHelper.Monitor, null, stack, next );
+            Log( s );
+            s.CatalogVersion.ShouldBe( next );
+            s.Files.Where( f => f.IsDirty ).Select( f => f.Name ).ShouldBe( [app, builder], ignoreOrder: true );
+            s = await editor.UndoAsync();
+            s.CatalogVersion.ShouldBe( _version );
+            s.IsDirty.ShouldBeFalse();
+            s = await editor.RedoAsync();
+            s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
+            s.Problems.ShouldNotContain( p => p.Fix == EditorProblemData.AlignVersionsFix );
+            var configurator = ReadJson( folder ).GetProperty( "$configurator" );
+            configurator.GetProperty( "World" ).GetString().ShouldBe( stack );
+            configurator.GetProperty( "Version" ).GetString().ShouldBe( next );
+            Read( app ).ShouldContain( "<PackageReference Include=\"CK.AppIdentity\" Version=\"2.0.0\" />" );
+            Read( builder ).ShouldContain( "<PackageReference Include=\"CK.AppBuilder\" Version=\"9.1.0\" />" );
+            Read( builder ).ShouldContain( "<PackageReference Include=\"CK.AppIdentity.Engine\" Version=\"2.0.0\" />" );
+            Read( host ).ShouldBe( hostText, "CK.AppHost is not in the new profile, the other packages are not anchored by a profile." );
+
+            // A current profile that can't be read: the packages that the new one doesn't produce are unknown, the change
+            // is possible.
+            s = await editor.SetCatalogSourceAsync( TestHelper.Monitor, null, stack, "2026.11.20-0.uc.0.ci.0" );
+            impact = await editor.GetProfileChangeImpactAsync( TestHelper.Monitor, stack, _version );
+            impact.CurrentVersion.ShouldBeNull();
+            impact.Changes.ShouldNotContain( c => c.NewVersion == null );
+            impact.Changes.ShouldContain( new EditorProfileChange( app, "CK.AppIdentity", "2.0.0", "1.0.0" ) );
+            s = await editor.ChangeProfileAsync( TestHelper.Monitor, null, stack, _version );
+            s.CatalogVersion.ShouldBe( _version );
+            s.Files.Single( f => f.Name == app ).IsDirty.ShouldBeTrue();
         }
         finally
         {

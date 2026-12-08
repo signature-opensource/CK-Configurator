@@ -37,6 +37,35 @@ static class ProjectFileEditor
         => References( Parse( text ), "PackageReference" ).Select( r => r.Include ).ToList();
 
     /// <summary>
+    /// Gets the <c>PackageReference</c>s of a project with their <c>Version</c> attribute (trimmed, null when there is
+    /// none: a <c>Version</c> element, a central package management).
+    /// </summary>
+    /// <param name="text">The text of the project file.</param>
+    /// <returns>The package identifiers and their versions.</returns>
+    public static IReadOnlyList<(string PackageId, string? Version)> GetPackageVersions( string text )
+        => References( Parse( text ), "PackageReference" ).Select( r => (r.Include, r.Element.GetAttribute( "Version", _msbuild )?.Trim()) ).ToList();
+
+    /// <summary>
+    /// Sets the <c>Version</c> attribute of the <c>PackageReference</c>s of a package that have one: only its value
+    /// changes.
+    /// </summary>
+    /// <param name="text">The text of the project file.</param>
+    /// <param name="packageId">The package identifier.</param>
+    /// <param name="version">The version.</param>
+    /// <returns>The new text, null when the project has no such reference.</returns>
+    public static string? SetPackageVersion( string text, string packageId, string version )
+    {
+        var code = Parse( text );
+        var elements = References( code, "PackageReference" ).Where( r => r.Include.Equals( packageId, _msbuild )
+                                                                          && r.Element.GetAttribute( "Version", _msbuild ) != null )
+                                                              .Select( r => r.Element )
+                                                              .ToList();
+        if( elements.Count == 0 ) return null;
+        // The attribute is set from the last element: the spans of the previous ones are not changed.
+        return Edit( code, editor => Enumerable.Reverse( elements ).All( e => editor.SetXmlAttribute( e, "Version", version, _msbuild ) ) );
+    }
+
+    /// <summary>
     /// Gets the <c>Include</c> of the <c>ProjectReference</c>s of a project (as written).
     /// </summary>
     /// <param name="text">The text of the project file.</param>

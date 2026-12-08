@@ -68,7 +68,11 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
 - **The catalog of the document** (its `"$configurator"`) is opened with `CatalogSource.openSourceAsync`: it types and
   checks the document. Without one, the opened catalog of the picker can be used for the document
   (`ISetCatalogSourceCommand`: written in the document); an opened catalog that is not the one of the document is a
-  warning.
+  warning, with "Open its catalog" and "Change the profile of the solution to {version}...": a dialog shows the impact
+  first (`IGetProfileChangeImpactQCommand`: the versions that move by project, the packages of the current profile that
+  the new one doesn't produce), then changes it (`IChangeProfileCommand`: one edit). A project whose versions are not the
+  ones of the profile is a warning with the fix "Align the versions of {project} on the profile"
+  (`IAlignPackageVersionsCommand`).
 - **The home** (the house of the path, or its view; it is shown when a solution is opened or closed): the folder
   of the solution (the file of the view relative to it; both are links that the operating system opens:
   `IOpenSolutionItemCommand`), the view selector and "New deployment", the files edited

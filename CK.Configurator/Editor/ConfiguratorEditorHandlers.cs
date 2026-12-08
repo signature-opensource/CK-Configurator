@@ -629,6 +629,59 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
         => ToState( pocos, await editor.SetCatalogSourceAsync( monitor, command.Deployment, command.World, command.Version ).ConfigureAwait( false ) );
 
     /// <summary>
+    /// Gets what changing the profile of the solution changes.
+    /// </summary>
+    /// <param name="monitor">The monitor.</param>
+    /// <param name="command">The command.</param>
+    /// <param name="editor">The editor.</param>
+    /// <param name="pocos">The Poco directory.</param>
+    /// <returns>The impact.</returns>
+    [CommandHandler]
+    public async Task<IProfileImpact> HandleAsync( IActivityMonitor monitor, IGetProfileChangeImpactQCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+    {
+        var i = await editor.GetProfileChangeImpactAsync( monitor, command.World, command.Version ).ConfigureAwait( false );
+        return pocos.Create<IProfileImpact>( r =>
+        {
+            r.Error = i.Error;
+            r.CurrentVersion = i.CurrentVersion;
+            foreach( var c in i.Changes )
+            {
+                r.Changes.Add( pocos.Create<IProfileChange>( p =>
+                {
+                    p.Project = c.Project;
+                    p.PackageId = c.PackageId;
+                    p.Version = c.Version;
+                    p.NewVersion = c.NewVersion;
+                } ) );
+            }
+        } );
+    }
+
+    /// <summary>
+    /// Changes the profile of the solution.
+    /// </summary>
+    /// <param name="monitor">The monitor.</param>
+    /// <param name="command">The command.</param>
+    /// <param name="editor">The editor.</param>
+    /// <param name="pocos">The Poco directory.</param>
+    /// <returns>The state.</returns>
+    [CommandHandler]
+    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IChangeProfileCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => ToState( pocos, await editor.ChangeProfileAsync( monitor, command.Deployment, command.World, command.Version ).ConfigureAwait( false ) );
+
+    /// <summary>
+    /// Aligns the versions of the packages of the profile that the projects reference.
+    /// </summary>
+    /// <param name="monitor">The monitor.</param>
+    /// <param name="command">The command.</param>
+    /// <param name="editor">The editor.</param>
+    /// <param name="pocos">The Poco directory.</param>
+    /// <returns>The state.</returns>
+    [CommandHandler]
+    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IAlignPackageVersionsCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => ToState( pocos, await editor.AlignPackageVersionsAsync( monitor, command.Deployment, command.Project ).ConfigureAwait( false ) );
+
+    /// <summary>
     /// Undoes the last edit.
     /// </summary>
     [CommandHandler]

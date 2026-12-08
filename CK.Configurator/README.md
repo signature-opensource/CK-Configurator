@@ -190,6 +190,18 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
     an App or a package, removing an App, a head or what brings a package synchronize them, in the same edit. A
     Builder whose engines differ (edited by hand, another profile) is a warning on its AppContext, with the fix
     "SyncEngines" (`SyncBuilderEnginesAsync`).
+  - **The versions of the packages follow the profile.** A profile anchors the identifiers that it produces
+    (`PublishedProfile.ProducedPackages`); the other `PackageReference`s (third-party packages, a version that is an
+    MSBuild property or a range) are never touched. The projects are the ones of the `.slnx` and the ones that a
+    command loaded. When the catalog is opened, a project that references a package of the profile with another
+    version is a warning on its App (an App or a Host project), on its AppContext (its Builder) or on the document,
+    with the fix "AlignVersions" (`ConfiguratorEditorService.AlignPackageVersionsAsync`: one edit of the project).
+  - `ChangeProfileAsync` changes the profile of the solution: its `"$configurator"` and the versions of the packages
+    that the new profile produces, in one edit (one undo; the documents must be saved).
+    `GetProfileChangeImpactAsync` shows it first, without changing anything: the versions that move, and the
+    packages of the current profile that the new one doesn't produce (they are not changed: each one is a problem to
+    solve by hand). The engines of the Builders are then checked against the catalog of the new profile ("SyncEngines").
+    `ConfiguratorCatalogService.ReadProfileAsync` reads a profile without opening its catalog.
   - `RemoveAppAsync` (not the only App of its AppContext) and `RemoveAppContextAsync` (with its entries in the
     deployments) delete the projects, the `.slnx` entries and the references. They need a git repository and commit
     the changes first when there are any, so that a removal can be undone with git. In a repository of a CKli World (in

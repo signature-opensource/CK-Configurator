@@ -427,6 +427,88 @@ public interface ISetCatalogSourceCommand : ICommand<IEditorState>, ICommandCata
 }
 
 /// <summary>
+/// Gets what changing the profile of the solution (<see cref="IChangeProfileCommand"/>) changes, without changing
+/// anything: the <c>PackageReference</c>s of its projects to the packages of the new profile that move to its version,
+/// and the ones to the packages of the current profile that the new one doesn't produce (each one a problem). The other
+/// packages (third-party ones) are never touched.
+/// </summary>
+public interface IGetProfileChangeImpactQCommand : ICommand<IProfileImpact>, ICommandCatalogSource
+{
+}
+
+/// <summary>
+/// Changes the profile of the solution: its <c>"$configurator"</c> and the versions of the <c>PackageReference</c>s of
+/// its projects to the packages that the new profile produces (see <see cref="IGetProfileChangeImpactQCommand"/>). One
+/// edit (one undo); the documents must be saved. The catalog of the new profile checks the solution once it is opened
+/// (<see cref="IOpenCatalogCommand"/>): the engines of the Builders are the fix "SyncEngines".
+/// </summary>
+public interface IChangeProfileCommand : ICommand<IEditorState>, ICommandCatalogSource, ICommandEditorView
+{
+}
+
+/// <summary>
+/// Aligns the versions of the <c>PackageReference</c>s of a project of the solution (or of all of them) to the packages
+/// that the profile of the opened catalog produces. One edit (one undo). The fix "AlignVersions".
+/// </summary>
+public interface IAlignPackageVersionsCommand : ICommand<IEditorState>, ICommandEditorView
+{
+    /// <summary>
+    /// Gets or sets the project (its path relative to the solution folder), null for all the projects of the solution.
+    /// </summary>
+    string? Project { get; set; }
+}
+
+/// <summary>
+/// What changing the profile of the solution changes (<see cref="IGetProfileChangeImpactQCommand"/>).
+/// </summary>
+public interface IProfileImpact : IPoco
+{
+    /// <summary>
+    /// Gets or sets why the profile can't be changed (it can't be read), null when it can.
+    /// </summary>
+    string? Error { get; set; }
+
+    /// <summary>
+    /// Gets or sets the version of the current profile, null when the solution has none or when it can't be read (the
+    /// packages that the new profile doesn't produce are then unknown).
+    /// </summary>
+    string? CurrentVersion { get; set; }
+
+    /// <summary>
+    /// Gets the changes, by project.
+    /// </summary>
+    IList<IProfileChange> Changes { get; }
+}
+
+/// <summary>
+/// A <c>PackageReference</c> that a change of profile changes, or that the new profile doesn't produce
+/// (<see cref="IProfileImpact.Changes"/>).
+/// </summary>
+public interface IProfileChange : IPoco
+{
+    /// <summary>
+    /// Gets or sets the project (its path relative to the solution folder).
+    /// </summary>
+    string Project { get; set; }
+
+    /// <summary>
+    /// Gets or sets the package.
+    /// </summary>
+    string PackageId { get; set; }
+
+    /// <summary>
+    /// Gets or sets its current version.
+    /// </summary>
+    string Version { get; set; }
+
+    /// <summary>
+    /// Gets or sets its version in the new profile, null when the new profile doesn't produce it (a problem: the reference
+    /// is not changed).
+    /// </summary>
+    string? NewVersion { get; set; }
+}
+
+/// <summary>
 /// Undoes the last edit, in any document: the returned state is the view of the document that it changed.
 /// </summary>
 public interface IUndoCommand : ICommand<IEditorState>
@@ -1612,6 +1694,8 @@ public interface IEditorProblem : IPoco
     /// (<see cref="IRemoveAppTypeCommand"/>, the entry), "RemoveExclusion" (<see cref="IIncludeAgainCommand"/>, the
     /// entry), "Exclude" (<see cref="IExcludeAppPackageCommand"/>, the type). "SyncEngines" (on an AppContext): its
     /// Builder's engines are synchronized (<see cref="ISyncBuilderEnginesCommand"/>, the argument is the AppContext).
+    /// "AlignVersions" (on an App, an AppContext or the document): the versions of the packages of the profile that a
+    /// project references are aligned on it (<see cref="IAlignPackageVersionsCommand"/>, the argument is the project).
     /// "MakeSecret" (central view): a secret written as a plain value becomes a handle whose development default is the
     /// value (<see cref="IMakeSecretCommand"/> with <see cref="IMakeSecretCommand.KeepAsDevDefault"/>), the argument is the
     /// proposed name of the secret.

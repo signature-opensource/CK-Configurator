@@ -124,6 +124,28 @@ public sealed class ConfiguratorCatalogService : ISingletonAutoService, IAsyncDi
                 : _sources.GetProfilesAsync( monitor, w, branch ?? "", includeDeprecated, cancel );
     }
 
+    /// <summary>
+    /// Reads a profile of a World without opening its catalog (its packages are not analyzed): the one of an opened
+    /// catalog is its <see cref="CatalogSource.Profile"/>.
+    /// See <see cref="CatalogSources.ReadProfileAsync(IActivityMonitor, CatalogWorld, TimeVersion, CancellationToken)"/>.
+    /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
+    /// <param name="world">The World (see <see cref="CatalogWorld.TryParse(string?, out CatalogWorld?)"/>).</param>
+    /// <param name="version">The version of the profile.</param>
+    /// <param name="cancel">Optional cancellation token.</param>
+    /// <returns>The profile or null on error (errors are logged).</returns>
+    public Task<PublishedProfile?> ReadProfileAsync( IActivityMonitor monitor, string world, string version, CancellationToken cancel = default )
+    {
+        var w = ParseWorld( monitor, world );
+        if( w == null ) return Task.FromResult<PublishedProfile?>( null );
+        if( !TimeVersion.TryParse( version, out var v ) )
+        {
+            monitor.Error( $"Invalid profile version '{version}'." );
+            return Task.FromResult<PublishedProfile?>( null );
+        }
+        return _sources.ReadProfileAsync( monitor, w, v, cancel );
+    }
+
     static CatalogWorld? ParseWorld( IActivityMonitor monitor, string? world )
     {
         if( CatalogWorld.TryParse( world, out var w ) ) return w;

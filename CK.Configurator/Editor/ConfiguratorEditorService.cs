@@ -381,7 +381,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// <returns>The state.</returns>
     public Task<EditorSnapshot> SetCatalogSourceAsync( IActivityMonitor monitor, string? view, string world, string version )
     {
-        var value = System.Text.Json.JsonSerializer.Serialize( new { World = world, Version = version } ).Replace( ",", ", " ).Replace( "{", "{ " ).Replace( "}", " }" );
+        var value = CatalogSourceValue( world, version );
         return EditAsync( monitor, null, ( d, e ) => e.EnsureJsonValue( "$configurator", value, _comparison ), view );
     }
 
@@ -2105,6 +2105,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                 problems.AddRange( p );
                 EditorAppSets.Check( _appSets.Current, nodes, catalog, isCentral: true, problems );
                 CheckBuilderEngines( catalog, nodes, problems );
+                CheckPackageVersions( catalog, nodes, problems );
             }
         }
         else
@@ -2539,6 +2540,13 @@ public sealed record EditorProblemData( string Path, string Severity, string Mes
     /// (<see cref="ConfiguratorEditorService.SyncBuilderEnginesAsync"/>, the AppContext is the <see cref="FixArgument"/>).
     /// </summary>
     public const string SyncEnginesFix = "SyncEngines";
+
+    /// <summary>
+    /// The fix of a project of the solution that references packages of the profile with other versions: they are
+    /// aligned on the profile (<see cref="ConfiguratorEditorService.AlignPackageVersionsAsync"/>, the project is the
+    /// <see cref="FixArgument"/>).
+    /// </summary>
+    public const string AlignVersionsFix = "AlignVersions";
 
     /// <summary>
     /// The fix of an entry of the <c>"Types"</c> of an App (the <see cref="FixArgument"/>): it is removed.

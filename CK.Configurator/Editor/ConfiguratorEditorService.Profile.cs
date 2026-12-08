@@ -1,0 +1,275 @@
+using CK.Core;
+using CK.Packaging.Abstractions;
+using CK.Setup;
+using CK.Transform.Core;
+using CK.TypeScript.Transform;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+
+namespace CK.Configurator;
+
+// The profile of the solution ("$configurator") and the versions of the PackageReferences of its projects: the
+// identifiers that a profile produces are anchored by it, the other ones (third-party packages) are never touched.
+public sealed partial class ConfiguratorEditorService
+{
+    /// <summary>
+    /// Gets what changing the profile of the solution changes, without changing anything: the <c>PackageReference</c>s
+    /// of the projects of the solution to the packages of the new profile that move to its version, and the ones to the
+    /// packages of the current profile that the new one doesn't produce (each one a problem: they are not changed).
+    /// </summary>
+    /// <param name="monitor">The monitor.</param>
+    /// <param name="world">The World of the new profile.</param>
+    /// <param name="version">The version of the new profile.</param>
+    /// <returns>The impact.</returns>
+    public async Task<EditorProfileImpact> GetProfileChangeImpactAsync( IActivityMonitor monitor, string world, string version )
+    {
+        var (_, current, target, error) = await ReadProfilesAsync( monitor, world, version ).ConfigureAwait( false );
+        if( error != null ) return new EditorProfileImpact( error, current?.Version.ToString(), [] );
+        await _lock.WaitAsync().ConfigureAwait( false );
+        try
+        {
+            CheckOpened();
+            return new EditorProfileImpact( null, current?.Version.ToString(), PlanVersions( target!, current, null ) );
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Changes the profile of the solution: its <c>"$configurator"</c> and the versions of the <c>PackageReference</c>s
+    /// of its projects to the packages that the new profile produces (see <see cref="GetProfileChangeImpactAsync"/>). One
+    /// edit (one undo), the documents must be saved. The engines of the Builders are then checked against the catalog of
+    /// the new profile (the fix "SyncEngines").
+    /// </summary>
+    /// <param name="monitor">The monitor.</param>
+    /// <param name="view">The view of the returned state.</param>
+    /// <param name="world">The World of the new profile.</param>
+    /// <param name="version">The version of the new profile.</param>
+    /// <returns>The state.</returns>
+    public async Task<EditorSnapshot> ChangeProfileAsync( IActivityMonitor monitor, string? view, string world, string version )
+    {
+        var (currentVersion, current, target, error) = await ReadProfilesAsync( monitor, world, version ).ConfigureAwait( false );
+        if( error != null ) Throw.CKException( error );
+        return await RunAsync( view, () =>
+        {
+            CheckOpened();
+            if( GetCatalog( EditorTree.Parse( GetCentral().Text ) ).Version != currentVersion )
+            {
+                Throw.CKException( "The profile of the solution changed while the new one was read: change it again." );
+            }
+            var central = GetCentral();
+            var analyzer = new JsonAnalyzer();
+            string centralText;
+            using( var e = new SourceCodeEditor( monitor, analyzer.ParseOrThrow( central.Text ), analyzer ) )
+            {
+                if( !e.EnsureJsonValue( "$configurator", CatalogSourceValue( world, version ), _comparison ) ) Throw.CKException( "The edit failed (see the logs)." );
+                centralText = e.Code.ToString();
+            }
+            var changes = PlanVersions( target!, current, null );
+            ApplyVersions( monitor, changes, (central, centralText) );
+            monitor.Info( $"The profile of the solution is now '{version}' ({changes.Count( c => c.NewVersion != null )} version(s) changed, {changes.Count( c => c.NewVersion == null )} package(s) absent from it)." );
+            return view;
+        } ).ConfigureAwait( false );
+    }
+
+    /// <summary>
+    /// Aligns the versions of the <c>PackageReference</c>s of a project (or of all the projects of the solution) to the
+    /// packages that the profile of the opened catalog produces: the fix <see cref="EditorProblemData.AlignVersionsFix"/>.
+    /// One edit (one undo).
+    /// </summary>
+    /// <param name="monitor">The monitor.</param>
+    /// <param name="view">The view of the returned state.</param>
+    /// <param name="project">The project (its path relative to the solution folder), null for all of them.</param>
+    /// <returns>The state.</returns>
+    public Task<EditorSnapshot> AlignPackageVersionsAsync( IActivityMonitor monitor, string? view, string? project )
+    {
+        return RunAsync( view, () =>
+        {
+            CheckOpened();
+            var catalog = GetCatalog( EditorTree.Parse( GetCentral().Text ) ).Catalog
+                          ?? Throw.CKException<Catalog.Catalog>( "The catalog of the solution is not opened: the versions are the ones of its profile." );
+            var profile = catalog.Source.Profile;
+            var changes = PlanVersions( profile, profile, project );
+            if( project != null && !SolutionProjects().Any( p => ProjectName( p ).Equals( project.Trim(), _comparison ) ) )
+            {
+                Throw.CKException( $"The project '{project}' is not a project of the solution." );
+            }
+            if( !ApplyVersions( monitor, changes, null ) )
+            {
+                monitor.Info( $"The versions are the ones of the profile '{profile.Version}'." );
+            }
+            return view;
+        } );
+    }
+
+    // The value of the "$configurator" of the central configuration.
+    static string CatalogSourceValue( string world, string version )
+        => System.Text.Json.JsonSerializer.Serialize( new { World = world, Version = version } ).Replace( ",", ", " ).Replace( "{", "{ " ).Replace( "}", " }" );
+
+    // The version of the current profile of the solution (its "$configurator"), the current profile (null when the solution
+    // has none or when it can't be read: a warning) and the new one (null with an error).
+    async Task<(string? CurrentVersion, PublishedProfile? Current, PublishedProfile? Target, string? Error)> ReadProfilesAsync( IActivityMonitor monitor, string world, string version )
+    {
+        Throw.CheckNotNullOrWhiteSpaceArgument( world );
+        Throw.CheckNotNullOrWhiteSpaceArgument( version );
+        string? currentWorld, currentVersion;
+        await _lock.WaitAsync().ConfigureAwait( false );
+        try
+        {
+            CheckOpened();
+            (_, currentWorld, currentVersion) = GetCatalog( EditorTree.Parse( GetCentral().Text ) );
+        }
+        finally
+        {
+            _lock.Release();
+        }
+        PublishedProfile? current = null;
+        if( currentWorld != null && currentVersion != null )
+        {
+            current = _catalogs.TryGetOpened( currentWorld, currentVersion )?.Catalog.Source.Profile
+                      ?? await _catalogs.ReadProfileAsync( monitor, currentWorld, currentVersion ).ConfigureAwait( false );
+            if( current == null )
+            {
+                monitor.Warn( $"The current profile '{currentVersion}' of the solution can't be read: the packages that the new one doesn't produce are not listed." );
+            }
+        }
+        var target = _catalogs.TryGetOpened( world, version )?.Catalog.Source.Profile
+                     ?? await _catalogs.ReadProfileAsync( monitor, world, version ).ConfigureAwait( false );
+        return target == null
+                ? (currentVersion, current, null, $"The profile '{version}' of '{world}' can't be read (see the logs).")
+                : (currentVersion, current, target, null);
+    }
+
+    // The projects of the solution: the ones of its .slnx and the ones that a command loaded (an App, a Builder).
+    IReadOnlyList<string> SolutionProjects()
+    {
+        var projects = new List<string>();
+        if( FindSolutionFile() is string slnx )
+        {
+            try
+            {
+                projects.AddRange( SolutionFiles.GetSlnxProjects( File.ReadAllText( slnx ) ).Select( p => Path.GetFullPath( Path.Combine( _folder!, p ) ) ) );
+            }
+            catch( InvalidOperationException )
+            {
+                // An invalid .slnx: the solution checks say it.
+            }
+        }
+        projects.AddRange( _projects.Select( p => p.FilePath ) );
+        return projects.Distinct( StringComparer.OrdinalIgnoreCase ).OrderBy( ProjectName, StringComparer.OrdinalIgnoreCase ).ToList();
+    }
+
+    // The name of a project: its path relative to the solution folder ('/' separated).
+    string ProjectName( string projectFile ) => Path.GetRelativePath( _folder!, projectFile ).Replace( '\\', '/' );
+
+    // The PackageReferences of the projects whose version is not the one of the target profile (NewVersion), and the ones
+    // to a package of the current profile that the target doesn't produce (NewVersion is null). A version that is not a
+    // version (an MSBuild property, a range) is skipped, like a missing or an unreadable project.
+    List<EditorProfileChange> PlanVersions( PublishedProfile target, PublishedProfile? current, string? project )
+    {
+        var changes = new List<EditorProfileChange>();
+        foreach( var file in SolutionProjects() )
+        {
+            var name = ProjectName( file );
+            if( project != null && !name.Equals( project.Trim(), _comparison ) ) continue;
+            var text = ReadProjectText( file );
+            if( text == null ) continue;
+            IReadOnlyList<(string PackageId, string? Version)> references;
+            try
+            {
+                references = ProjectFileEditor.GetPackageVersions( text );
+            }
+            catch( InvalidOperationException )
+            {
+                continue;
+            }
+            foreach( var (packageId, version) in references )
+            {
+                if( version == null || !SVersion.TryParse( version, out var v ) ) continue;
+                if( target.ProducedPackages.TryGetValue( packageId, out var p ) )
+                {
+                    if( !p.Version.Equals( v ) ) changes.Add( new EditorProfileChange( name, packageId, version, p.Version.ToString() ) );
+                }
+                else if( current != null && current.ProducedPackages.ContainsKey( packageId ) )
+                {
+                    changes.Add( new EditorProfileChange( name, packageId, version, null ) );
+                }
+            }
+        }
+        return changes;
+    }
+
+    // Applies the new versions to the documents of the projects, with an edit of the central configuration: one entry of
+    // the undo history. The new texts are computed before any document changes. False when nothing changes.
+    bool ApplyVersions( IActivityMonitor monitor, IReadOnlyList<EditorProfileChange> changes, (Document Document, string Text)? central )
+    {
+        var texts = new List<(Document Document, string Text)>();
+        if( central is { } c && c.Text != c.Document.Text ) texts.Add( c );
+        foreach( var g in changes.Where( c => c.NewVersion != null ).GroupBy( c => c.Project, StringComparer.OrdinalIgnoreCase ) )
+        {
+            var d = GetProjectDocument( Path.Combine( _folder!, g.Key ) );
+            var text = d.Text;
+            foreach( var change in g )
+            {
+                text = ProjectFileEditor.SetPackageVersion( text, change.PackageId, change.NewVersion! ) ?? text;
+            }
+            if( text != d.Text )
+            {
+                texts.Add( (d, text) );
+                monitor.Trace( $"'{g.Key}': {string.Join( ", ", g.Select( c => $"{c.PackageId} {c.Version} → {c.NewVersion}" ) )}." );
+            }
+        }
+        if( texts.Count == 0 ) return false;
+        _undo.Add( new UndoEntry( texts.Select( t => (t.Document.Name, (string?)t.Document.Text) ).ToList(), null ) );
+        _redo.Clear();
+        foreach( var (d, text) in texts ) d.Text = text;
+        return true;
+    }
+
+    // P2: a project of the solution that references a package of the profile with another version is a warning on its App
+    // (an App or a Host project), on its AppContext (its Builder) or on the document, with the fix AlignVersions.
+    void CheckPackageVersions( Catalog.Catalog catalog, IReadOnlyList<EditorNodeData> nodes, List<EditorProblemData> problems )
+    {
+        var profile = catalog.Source.Profile;
+        var central = TryParseCentral( GetCentral().Text, out _ );
+        foreach( var g in PlanVersions( profile, profile, null ).GroupBy( c => c.Project, StringComparer.OrdinalIgnoreCase ) )
+        {
+            var file = Path.GetFullPath( Path.Combine( _folder!, g.Key ) );
+            var path = "";
+            foreach( var c in central?.AppContexts ?? [] )
+            {
+                if( BuilderFile( c ).Equals( file, StringComparison.OrdinalIgnoreCase ) ) path = AppContextPath( c );
+                var app = c.Apps.FirstOrDefault( a => ProjectFile( a.AppProjectFolder ).Equals( file, StringComparison.OrdinalIgnoreCase )
+                                                      || ProjectFile( a.HostProjectFolder ).Equals( file, StringComparison.OrdinalIgnoreCase ) );
+                if( app != null ) path = DocumentPath( app );
+            }
+            path = nodes.FirstOrDefault( n => n.Path.Equals( path, _comparison ) )?.Path ?? path;
+            var versions = string.Join( ", ", g.Select( c => $"{c.PackageId} {c.Version} (profile: {c.NewVersion})" ) );
+            problems.Add( new EditorProblemData( path, "Warning",
+                                                 $"The project '{g.Key}' doesn't reference the versions of the profile '{profile.Version}': {versions}. Align them on the profile.",
+                                                 Fix: EditorProblemData.AlignVersionsFix, FixArgument: g.Key ) );
+        }
+    }
+}
+
+/// <summary>
+/// What changing the profile of the solution changes (<see cref="ConfiguratorEditorService.GetProfileChangeImpactAsync"/>).
+/// </summary>
+/// <param name="Error">Why the profile can't be changed (it can't be read), null when it can.</param>
+/// <param name="CurrentVersion">The version of the current profile, null when the solution has none or it can't be read.</param>
+/// <param name="Changes">The changes, by project.</param>
+public sealed record EditorProfileImpact( string? Error, string? CurrentVersion, IReadOnlyList<EditorProfileChange> Changes );
+
+/// <summary>
+/// A <c>PackageReference</c> of a project that a change of profile changes, or that the new profile doesn't produce.
+/// </summary>
+/// <param name="Project">The project (its path relative to the solution folder).</param>
+/// <param name="PackageId">The package.</param>
+/// <param name="Version">Its current version.</param>
+/// <param name="NewVersion">Its version in the new profile, null when the new profile doesn't produce it (a problem: it is not changed).</param>
+public sealed record EditorProfileChange( string Project, string PackageId, string Version, string? NewVersion );

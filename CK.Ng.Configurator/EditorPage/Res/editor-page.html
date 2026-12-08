@@ -54,6 +54,7 @@
                 <nz-alert nzType="warning" nzShowIcon [nzMessage]="'CK.Configurator.Editor.CatalogMismatch' | translate: { version: s.catalogVersion }" [nzAction]="mismatchActions" />
                 <ng-template #mismatchActions>
                     <button nz-button nzSize="small" (click)="openCatalogAsync( s.catalogWorld!, s.catalogVersion! )">{{ 'CK.Configurator.Editor.OpenItsCatalog' | translate }}</button>
+                    <button nz-button nzSize="small" (click)="startChangeProfileAsync()" [disabled]="busy()">{{ 'CK.Configurator.Editor.Profile.Change' | translate: { version: source.opened()?.version } }}</button>
                 </ng-template>
             }
 
@@ -1037,6 +1038,58 @@
         <ng-template #renameFooter>
             <button nz-button (click)="cancelRename()">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
             <button nz-button nzType="primary" (click)="confirmRenameAsync()" [disabled]="busy() || !renameImpact() || !!renameImpact()?.error">{{ 'CK.Configurator.Editor.Rename.Confirm' | translate }}</button>
+        </ng-template>
+    </nz-modal>
+
+    <!-- The change of the profile of the solution: the versions of the packages that the profiles produce, shown first. -->
+    <nz-modal [nzVisible]="!!profileDialog()" nzWidth="760px"
+              [nzTitle]="'CK.Configurator.Editor.Profile.Title' | translate: { version: profileDialog()?.version }"
+              (nzOnCancel)="profileDialog.set( null )" [nzFooter]="profileFooter">
+        <ng-container *nzModalContent>
+            <div class="ck-editor-structure ck-editor-rename">
+                @if ( profileImpact(); as i ) {
+                    @if ( i.error ) {
+                        <nz-alert nzType="error" [nzMessage]="i.error" />
+                    } @else {
+                        <span>{{ (i.currentVersion ? 'CK.Configurator.Editor.Profile.From' : 'CK.Configurator.Editor.Profile.NoCurrent') | translate: { version: i.currentVersion } }}</span>
+                        @if ( profileAbsents().length > 0 ) {
+                            <nz-alert nzType="warning" nzShowIcon [nzMessage]="'CK.Configurator.Editor.Profile.Absent' | translate: { version: profileDialog()?.version }" />
+                            <div class="ck-editor-rename-changes">
+                                @for ( g of profileAbsents(); track g.project ) {
+                                    @for ( c of g.changes; track c.packageId ) {
+                                        <div class="ck-editor-rename-change">
+                                            <span class="ck-editor-profile-project">{{ g.project }}</span>
+                                            <span>{{ c.packageId }} {{ c.version }}</span>
+                                        </div>
+                                    }
+                                }
+                            </div>
+                        }
+                        @if ( profileMoves().length > 0 ) {
+                            <span>{{ 'CK.Configurator.Editor.Profile.Moves' | translate }}</span>
+                            <div class="ck-editor-rename-changes">
+                                @for ( g of profileMoves(); track g.project ) {
+                                    @for ( c of g.changes; track c.packageId ) {
+                                        <div class="ck-editor-rename-change">
+                                            <span class="ck-editor-profile-project">{{ g.project }}</span>
+                                            <span>{{ c.packageId }} {{ c.version }} &rarr; {{ c.newVersion }}</span>
+                                        </div>
+                                    }
+                                }
+                            </div>
+                        } @else {
+                            <span>{{ 'CK.Configurator.Editor.Profile.NoMove' | translate }}</span>
+                        }
+                        <span class="sub">{{ 'CK.Configurator.Editor.Profile.Undo' | translate }}</span>
+                    }
+                } @else {
+                    <span class="sub">{{ 'CK.Configurator.Editor.App.Computing' | translate }}</span>
+                }
+            </div>
+        </ng-container>
+        <ng-template #profileFooter>
+            <button nz-button (click)="profileDialog.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
+            <button nz-button nzType="primary" (click)="changeProfileAsync()" [disabled]="busy() || !profileImpact() || !!profileImpact()?.error">{{ 'CK.Configurator.Editor.Profile.Confirm' | translate }}</button>
         </ng-template>
     </nz-modal>
 
