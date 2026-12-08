@@ -3,10 +3,10 @@
     <TargetFramework>net10.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="CK.Ng.Cris.AspNet" Version="4.0.0-0.uc.2.ci.29" />
-    <PackageReference Include="CK.Ng.Zorro" Version="4.0.0-0.uc.2.ci.23" />
-    <PackageReference Include="CK.Ng.Zorro.Breadcrumb" Version="4.0.0-0.uc.2.ci.22" />
-    <PackageReference Include="CK.Ng.Markdown" Version="4.0.0-0.uc.2.ci.23" />
+    <PackageReference Include="CK.Ng.Cris.AspNet" Version="4.0.0-0.uc.2.ci.30" />
+    <PackageReference Include="CK.Ng.Zorro" Version="4.0.0-0.uc.2.ci.24" />
+    <PackageReference Include="CK.Ng.Zorro.Breadcrumb" Version="4.0.0-0.uc.2.ci.23" />
+    <PackageReference Include="CK.Ng.Markdown" Version="4.0.0-0.uc.2.ci.24" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\CK.IO.Configurator\CK.IO.Configurator.csproj" />

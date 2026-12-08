@@ -137,6 +137,7 @@ Package: `CK.TS.AspNet.Clients`
 | `CK.IO.Configurator.ICreateSolutionCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
 | `CK.IO.Configurator.IExcludeAppPackageCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
 | `CK.IO.Configurator.IGetActivitiesQCommand` | Public | `CK.Configurator.ConfiguratorCatalogHandlers.Handle` | `/.cris` |
+| `CK.IO.Configurator.IGetAppCommandsQCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
 | `CK.IO.Configurator.IGetAppPackageCandidatesQCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
 | `CK.IO.Configurator.IGetAppPackageImpactQCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
 | `CK.IO.Configurator.IGetAppPackagesImpactQCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
