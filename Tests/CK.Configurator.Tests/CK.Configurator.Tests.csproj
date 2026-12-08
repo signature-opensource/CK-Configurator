@@ -5,10 +5,10 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="CK.Testing.Engine" Version="37.0.0-0.uc.7.ci.155" />
-    <PackageReference Include="CK.Cris.Executor.Engine" Version="3.0.0-0.uc.7.ci.19" />
+    <PackageReference Include="CK.Cris.Executor.Engine" Version="3.0.0-0.uc.7.ci.20" />
     <!-- The packages of the test profiles (FixturePackages): their versions are the ones of the profiles. -->
     <PackageReference Include="CK.AppIdentity.PartyClient" Version="4.0.0-0.uc.7.ci.33" />
-    <PackageReference Include="CK.AppIdentity.TransportLayer" Version="4.0.0-0.uc.7.ci.168" />
+    <PackageReference Include="CK.AppIdentity.TransportLayer" Version="4.0.0-0.uc.7.ci.169" />
     <PackageReference Include="CK.AppIdentity.HttpEndpoint" Version="25.0.0-0.uc.7.ci.157" />
     <PackageReference Include="CK.IO.DynamicConfiguration" Version="3.0.0-0.uc.7.ci.19" />
     <PackageReference Include="CK.Globalization.Abstractions" Version="4.0.0-0.uc.7.ci.38" />
