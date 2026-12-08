@@ -18,7 +18,8 @@ namespace CK.Configurator;
 /// projects of its <c>ProjectReference</c>s) and what they bring. Its references are the catalog packages of the
 /// <c>PackageReference</c>s of its App project and of its local projects (followed), and their dependencies that are
 /// catalog packages: what NuGet restores in its bin, that the engine sees. Its local code (the App project and its local
-/// projects) is not in the catalog: it is opaque, what it brings is known by the build only.
+/// projects) is not in the catalog of the source: its types are known once it is analyzed (<see cref="EditorLocalCode"/>,
+/// they are in the set of this App only), what it brings is read in its project files.
 /// </para>
 /// </summary>
 public sealed class EditorAppSet
@@ -182,6 +183,7 @@ public sealed class EditorAppSet
 
     // The configurable types of the catalog in the set, and the excluded ones: by a single type entry (the worker tells
     // the types that it excludes, Liskov), by an excluded package, or cut by an exclusion (no entry of their own).
+    // The local code of the App is in its set (a root): only a single type entry excludes one of its types.
     internal void ComputeTypes( Catalog.Catalog catalog )
     {
         var packageOfAssembly = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
@@ -198,15 +200,29 @@ public sealed class EditorAppSet
         foreach( var e in Result.ExcludedModelTypes ) excludedTypes.TryAdd( e.Type, e.ExcludedBy );
         var inSet = new List<string>();
         var excluded = new List<EditorExcludedType>();
-        foreach( var a in catalog.Packages.SelectMany( p => p.Assemblies ) )
+        foreach( var p in catalog.Packages )
         {
-            foreach( var t in a.Types )
+            if( p.IsLocal )
             {
-                if( t.Configurable == null ) continue;
-                if( excludedTypes.TryGetValue( t.FullName, out var entry ) ) excluded.Add( new EditorExcludedType( t.FullName, entry ) );
-                else if( kept.Contains( a.Name ) ) inSet.Add( t.FullName );
-                else if( excludedPackages.Contains( a.Name ) ) excluded.Add( new EditorExcludedType( t.FullName, $"*, {a.Name}" ) );
-                else if( cut.Contains( a.Name ) ) excluded.Add( new EditorExcludedType( t.FullName, null ) );
+                if( !LocalProjects.Contains( p.PackageId, StringComparer.OrdinalIgnoreCase ) ) continue;
+                foreach( var t in p.Assemblies.SelectMany( a => a.Types ) )
+                {
+                    if( t.Configurable == null ) continue;
+                    if( FindLocalExclusion( p.PackageId, t.FullName ) is string entry ) excluded.Add( new EditorExcludedType( t.FullName, entry ) );
+                    else inSet.Add( t.FullName );
+                }
+                continue;
+            }
+            foreach( var a in p.Assemblies )
+            {
+                foreach( var t in a.Types )
+                {
+                    if( t.Configurable == null ) continue;
+                    if( excludedTypes.TryGetValue( t.FullName, out var entry ) ) excluded.Add( new EditorExcludedType( t.FullName, entry ) );
+                    else if( kept.Contains( a.Name ) ) inSet.Add( t.FullName );
+                    else if( excludedPackages.Contains( a.Name ) ) excluded.Add( new EditorExcludedType( t.FullName, $"*, {a.Name}" ) );
+                    else if( cut.Contains( a.Name ) ) excluded.Add( new EditorExcludedType( t.FullName, null ) );
+                }
             }
         }
         ConfigurableTypes = inSet;
@@ -221,6 +237,27 @@ public sealed class EditorAppSet
                                            Heads.Contains( package, StringComparer.OrdinalIgnoreCase ),
                                            BroughtBy.GetValueOrDefault( package ) ?? [] );
         } ).ToList();
+    }
+
+    /// <summary>
+    /// Finds the entry of the <see cref="ExcludedTypes"/> that excludes a type of the local code ("Full.Name, Assembly").
+    /// </summary>
+    /// <param name="assembly">The local assembly.</param>
+    /// <param name="fullName">The full name of the type.</param>
+    /// <returns>The entry or null.</returns>
+    internal string? FindLocalExclusion( string assembly, string fullName )
+    {
+        foreach( var e in ExcludedTypes )
+        {
+            int comma = e.IndexOf( ',' );
+            if( comma > 0
+                && e.AsSpan( 0, comma ).Trim().Equals( fullName, StringComparison.Ordinal )
+                && e.AsSpan( comma + 1 ).Trim().Equals( assembly, StringComparison.OrdinalIgnoreCase ) )
+            {
+                return e;
+            }
+        }
+        return null;
     }
 }
 
@@ -286,6 +323,10 @@ sealed class EditorAppSets
     /// <param name="centralFile">The file of the central configuration.</param>
     /// <param name="centralText">The text of the central configuration.</param>
     /// <param name="opened">The opened catalog of the solution, null when it is not opened.</param>
+    /// <param name="catalog">
+    /// The catalog of the solution: the one of <paramref name="opened"/> with the local code of the Apps (their
+    /// configurable types are in their sets).
+    /// </param>
     /// <param name="readText">Reads a file (a project), null when it doesn't exist.</param>
     /// <param name="deployments">
     /// The deployments: their name and their layers (the texts of their bases, the farthest first, then their own).
@@ -295,18 +336,20 @@ sealed class EditorAppSets
                                    string centralFile,
                                    string centralText,
                                    ConfiguratorCatalogService.OpenedCatalog? opened,
+                                   Catalog.Catalog? catalog,
                                    Func<string, string?> readText,
                                    IReadOnlyList<(string Name, IReadOnlyList<string> Layers)> deployments )
     {
         _current = [];
         _deployments = new Dictionary<string, IReadOnlyList<EditorAppSet>>();
         if( opened == null ) return;
+        catalog ??= opened.Catalog;
         // The central configuration may be invalid while it is edited: the checker reports it.
         var silent = new ActivityMonitor( ActivityMonitorOptions.SkipAutoConfiguration );
         var central = CentralConfiguration.Parse( silent, centralFile, centralText );
         if( central == null ) return;
         var catalogPackages = CatalogDependencies( catalog: opened.Catalog );
-        _current = await ComputeSetsAsync( monitor, opened, central, _ => [], catalogPackages, readText ).ConfigureAwait( false );
+        _current = await ComputeSetsAsync( monitor, opened, catalog, central, _ => [], catalogPackages, readText ).ConfigureAwait( false );
         // The sets of a deployment: its merged configuration (its "Types" and "ExcludedTypes" too) and the packages that
         // it adds (a set that doesn't change is cached).
         var result = new Dictionary<string, IReadOnlyList<EditorAppSet>>( StringComparer.OrdinalIgnoreCase );
@@ -315,7 +358,7 @@ sealed class EditorAppSets
             var merged = ReadDeployment( silent, centralFile, centralText, layers );
             if( merged == null ) continue;
             var (configuration, settings) = merged.Value;
-            result[name] = await ComputeSetsAsync( monitor, opened, configuration, settings.GetPackages, catalogPackages, readText ).ConfigureAwait( false );
+            result[name] = await ComputeSetsAsync( monitor, opened, catalog, configuration, settings.GetPackages, catalogPackages, readText ).ConfigureAwait( false );
         }
         _deployments = result;
     }
@@ -352,12 +395,12 @@ sealed class EditorAppSets
 
     async Task<IReadOnlyList<EditorAppSet>> ComputeSetsAsync( IActivityMonitor monitor,
                                                               ConfiguratorCatalogService.OpenedCatalog opened,
+                                                              Catalog.Catalog catalog,
                                                               CentralConfiguration configuration,
                                                               Func<string, IReadOnlyList<string>> deploymentPackages,
                                                               IReadOnlyDictionary<string, IReadOnlyList<string>> catalogPackages,
                                                               Func<string, string?> readText )
     {
-        var catalog = opened.Catalog;
         var sets = new List<EditorAppSet>();
         foreach( var app in configuration.AllApps )
         {
@@ -957,6 +1000,8 @@ sealed class EditorAppSets
         }
         foreach( var t in r.UnmatchedExcludedTypes )
         {
+            // The worker knows the packages only: a type of the local code of the App is excluded by the build.
+            if( IsLocalExclusion( set, catalog, t ) ) continue;
             problems.Add( new EditorProblemData( excludedPath, "Warning",
                                                  $"The excluded type '{t}' excludes no type of the set of the App: remove it.",
                                                  Fix: EditorProblemData.RemoveExclusionFix, FixArgument: t ) );
@@ -991,7 +1036,7 @@ sealed class EditorAppSets
                                     .Select( a => a! )
                                     .Distinct( StringComparer.OrdinalIgnoreCase )
                                     .ToList();
-            // Unknown to the catalog (the checker says so), in the set, or brought by the local code (opaque).
+            // Unknown to the catalog (the checker says so), in the set, or its local code.
             if( assemblies.Count == 0
                 || assemblies.Any( kept.Contains )
                 || assemblies.Any( a => set.LocalProjects.Contains( a, StringComparer.OrdinalIgnoreCase ) ) )
@@ -999,6 +1044,13 @@ sealed class EditorAppSets
                 continue;
             }
             var a = assemblies[0];
+            // The local code of another App: no package brings it.
+            if( catalog.FindConfigurable( n.TypeName ).All( c => c.Package.IsLocal ) )
+            {
+                problems.Add( new EditorProblemData( n.Path, "Warning",
+                                                     $"'{n.TypeName}' is not in the set of the App '{set.AppName}': it is the local code '{a}' of another App (a type of the local code exists only in its App)." ) );
+                continue;
+            }
             var packageId = packageOfAssembly.GetValueOrDefault( a, a );
             if( assemblies.Any( cut.Contains ) )
             {
@@ -1019,6 +1071,18 @@ sealed class EditorAppSets
                                                      Fix: EditorProblemData.AddPackageFix, FixArgument: packageId ) );
             }
         }
+    }
+
+    // Whether an excluded type ("Full.Name, Assembly") is a type of the local code of the App.
+    static bool IsLocalExclusion( EditorAppSet set, Catalog.Catalog catalog, string entry )
+    {
+        int comma = entry.IndexOf( ',' );
+        if( comma <= 0 ) return false;
+        var assembly = entry[(comma + 1)..].Trim();
+        return set.LocalProjects.Contains( assembly, StringComparer.OrdinalIgnoreCase )
+               && catalog.FindType( entry[..comma].Trim() ) is { } t
+               && t.Package.IsLocal
+               && t.Assembly.Name.Equals( assembly, StringComparison.OrdinalIgnoreCase );
     }
 
     // At most 3 quoted names, then how many more.

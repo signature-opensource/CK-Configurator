@@ -109,7 +109,8 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
   `PackageReference`s of its App project and of its local projects (followed), with their dependencies in the catalog
   (what NuGet restores in the bin, that the engine sees); its exclusions are the `"*, Assembly"` entries of its
   `"ExcludedTypes"`, its excluded single types the others. The local code (the App project, its local projects) is
-  not in the catalog: it is opaque. The central view reports: a package in the `"Types"` (an error: they have single
+  not in the catalog of the source: its types are known once it is analyzed (below, "The local code"); what it brings
+  (its references) is read in its project files. The central view reports: a package in the `"Types"` (an error: they have single
   types only; fix `EditorProblemData.MakeReferenceFix` when a package of the catalog has its assembly,
   `EditorProblemData.RemoveTypesEntryFix` for a local project), a head that another head brings (an Info, never
   silent: fix `EditorProblemData.OptimizeOutFix`, the set is the same and the package then comes at the version that
@@ -263,4 +264,16 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
   two at a time. A Builder whose CK.AppBuilder package doesn't have the check is neither built nor run (its build would
   run the whole Builder). Their warnings and errors are the problems of the "Build" layer: on the property that starts
   their message when it is found, otherwise on their AppContext; the ones about a deployment are in its view.
+- **The local code** ([`EditorLocalCode`](Editor/EditorLocalCode.cs)): after the build of a Builder, the check analyzes
+  the local code of the Apps of its AppContext (`EditorAppSet.LocalProjects`), as the Builder sees it
+  (`CatalogWorker.AnalyzeLocalAsync`: a worker project per AppContext that references its App projects, with the
+  analyzer of the opened catalog). Its analysis is kept in the cache of the configurator, one file per AppContext
+  (`local/{solution}-{hash}/{AppContext}.v{Format}.json` under `ConfiguratorCatalogService.Cache`), read when the
+  solution is opened; a failed analysis keeps the last one. The catalog of the solution is the one of its source with
+  the local code (`Catalog.WithLocalCode`: a local assembly is a pseudo package, `PackageAnalysis.IsLocal`), so its
+  types are typed everywhere (a section such as the sample's `"Demo"`: its form, its secrets, its values per
+  deployment, its documentation; its commands). A type of the local code is in the set of its App only: written in
+  another App, it is a warning (no package can bring it); an entry of `"ExcludedTypes"` excludes it. An App whose local
+  code is not analyzed yet (or whose last analysis failed) has an Info (a warning when it has no analysis at all). The
+  configurable types of the local code are in the state (`EditorSnapshot.Catalog`, `IEditorState.LocalTypes`).
 - The commands are serialized.

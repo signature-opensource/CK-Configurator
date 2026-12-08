@@ -197,6 +197,12 @@ public sealed class ConfiguratorCatalogService : ISingletonAutoService, IAsyncDi
         public CatalogModel Catalog { get; }
 
         /// <summary>
+        /// Gets how the workers of this catalog reference the analyzer (the worker of its source, the workers of the
+        /// local code of the solutions).
+        /// </summary>
+        public AnalyzerReference Analyzer => _analyzer;
+
+        /// <summary>
         /// Gets the worker server of the catalog (started on the first call, restarted if it has exited).
         /// </summary>
         /// <param name="monitor">The monitor to use.</param>

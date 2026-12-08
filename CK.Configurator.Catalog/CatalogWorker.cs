@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using System.Security;
 using System.Text;
 using System.Threading;
@@ -47,6 +49,17 @@ public static class CatalogWorker
         /// lines of its standard input until it is closed.
         /// </summary>
         public const string Serve = "--serve";
+
+        /// <summary>
+        /// The path of a text file: one assembly name per line, the local assemblies to analyze (the worker of the local
+        /// code of an AppContext, see <see cref="AnalyzeLocalAsync"/>).
+        /// </summary>
+        public const string Local = "--local";
+
+        /// <summary>
+        /// The path of the file where the worker of the local code writes its <see cref="LocalCodeAnalysis"/>.
+        /// </summary>
+        public const string Output = "--output";
     }
 
     /// <summary>
@@ -140,6 +153,199 @@ public static class CatalogWorker
     }
 
     /// <summary>
+    /// Analyzes the local code of the Apps of an AppContext (LA2''): a worker project generated in
+    /// <paramref name="workerFolder"/> references the App projects (as the Builder of the AppContext does: the same
+    /// NuGet unification, never the Apps of another AppContext) and the analyzer, it is built in Debug (the configuration
+    /// of the check's build of the Builder: the App projects are up to date) and run on the requested assemblies.
+    /// <para>
+    /// Its restore uses the package sources of the solution (its nuget.config files) and the feeds of the source (the
+    /// analyzer). When the built assemblies are the ones of <paramref name="previous"/> (their MVIDs), the worker is not
+    /// run: the previous analysis is returned.
+    /// </para>
+    /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
+    /// <param name="source">The source of the catalog (its feeds).</param>
+    /// <param name="solutionFolder">The folder of the solution (its package sources).</param>
+    /// <param name="appProjects">The project files of the Apps of the AppContext.</param>
+    /// <param name="localAssemblies">The assembly names of their local code (the App projects and the local projects that they reference).</param>
+    /// <param name="workerFolder">The folder of the worker project (one per AppContext).</param>
+    /// <param name="analyzer">How the worker project references the analyzer.</param>
+    /// <param name="previous">The previous analysis, if any.</param>
+    /// <param name="cancel">Optional cancellation token.</param>
+    /// <returns>The analysis or null on error.</returns>
+    public static async Task<LocalCodeAnalysis?> AnalyzeLocalAsync( IActivityMonitor monitor,
+                                                                    CatalogSource source,
+                                                                    string solutionFolder,
+                                                                    IReadOnlyList<string> appProjects,
+                                                                    IReadOnlyList<string> localAssemblies,
+                                                                    string workerFolder,
+                                                                    AnalyzerReference analyzer,
+                                                                    LocalCodeAnalysis? previous = null,
+                                                                    CancellationToken cancel = default )
+    {
+        using( monitor.OpenInfo( $"Analyzing the local code '{localAssemblies.Concatenate( "', '" )}' in '{workerFolder}'." ) )
+        {
+            workerFolder = Path.GetFullPath( workerFolder );
+            Directory.CreateDirectory( workerFolder );
+            WriteLocalProject( workerFolder, source, solutionFolder, appProjects, analyzer );
+            if( !await RunAsync( monitor,
+                                 workerFolder,
+                                 "dotnet",
+                                 ["build", "-c", "Debug", "-nologo", "-v:q", "-p:CKAppBuilderRunAfterBuild=false"],
+                                 cancel ).ConfigureAwait( false ) )
+            {
+                monitor.Error( "The worker project of the local code failed to build." );
+                return null;
+            }
+            var bin = Path.Combine( workerFolder, "bin", "Debug", "net10.0" );
+            if( previous != null
+                && previous.Assemblies.Count == localAssemblies.Count
+                && localAssemblies.All( n => previous.Assemblies.Any( a => a.Analysis.Name.Equals( n, StringComparison.OrdinalIgnoreCase )
+                                                                           && a.Mvid == ReadMvid( Path.Combine( bin, n + ".dll" ) ) ) ) )
+            {
+                monitor.Info( "The local assemblies didn't change: their analysis is the previous one." );
+                return previous;
+            }
+            var namesFile = Path.Combine( workerFolder, "local.txt" );
+            var output = Path.Combine( workerFolder, "local.json" );
+            File.WriteAllLines( namesFile, localAssemblies );
+            File.Delete( output );
+            if( !await RunAsync( monitor,
+                                 workerFolder,
+                                 Path.Combine( bin, OperatingSystem.IsWindows() ? "LocalWorker.exe" : "LocalWorker" ),
+                                 [Arguments.Local, namesFile, Arguments.Output, output],
+                                 cancel ).ConfigureAwait( false )
+                || !File.Exists( output ) )
+            {
+                monitor.Error( "The worker of the local code failed." );
+                return null;
+            }
+            return CatalogJson.ReadLocal( File.ReadAllBytes( output ) );
+        }
+    }
+
+    // The module version identifier of an assembly file (read from its metadata), null when it can't be read.
+    static Guid? ReadMvid( string path )
+    {
+        try
+        {
+            using var pe = new PEReader( File.OpenRead( path ) );
+            var md = pe.GetMetadataReader();
+            return md.GetGuid( md.GetModuleDefinition().Mvid );
+        }
+        catch( Exception )
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Writes the worker project of the local code of an AppContext: its csproj (that references the App projects and
+    /// the analyzer), its program, its nuget.config (the package sources of the solution and the feeds of the source)
+    /// and empty Directory.Build.props/.targets.
+    /// </summary>
+    /// <param name="folder">The worker folder.</param>
+    /// <param name="source">The source (for its feeds).</param>
+    /// <param name="solutionFolder">The folder of the solution (for its package sources).</param>
+    /// <param name="appProjects">The project files of the Apps.</param>
+    /// <param name="analyzer">How the analyzer is referenced.</param>
+    public static void WriteLocalProject( string folder,
+                                          CatalogSource source,
+                                          string solutionFolder,
+                                          IReadOnlyList<string> appProjects,
+                                          AnalyzerReference analyzer )
+    {
+        var p = new StringBuilder();
+        p.AppendLine( """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <!-- Generated by CK.Configurator.Catalog: the worker of the local code of an AppContext. -->
+              <PropertyGroup>
+                <OutputType>Exe</OutputType>
+                <TargetFramework>net10.0</TargetFramework>
+                <AssemblyName>LocalWorker</AssemblyName>
+                <Nullable>enable</Nullable>
+                <ImplicitUsings>disable</ImplicitUsings>
+                <WarningsNotAsErrors>NU1605;NU1608</WarningsNotAsErrors>
+                <NoWarn>$(NoWarn);NU1603;NU1605;NU1608;NU1701</NoWarn>
+                <CopyDocumentationFilesFromPackages>true</CopyDocumentationFilesFromPackages>
+              </PropertyGroup>
+              <ItemGroup>
+            """ );
+        foreach( var project in appProjects )
+        {
+            p.AppendLine( $"""    <ProjectReference Include="{SecurityElement.Escape( Path.GetFullPath( project ) )}" />""" );
+        }
+        AppendAnalyzer( p, analyzer );
+        p.AppendLine( """
+              </ItemGroup>
+            </Project>
+            """ );
+        WriteIfChanged( Path.Combine( folder, "LocalWorker.csproj" ), p.ToString() );
+        WriteProgram( folder );
+        // The sources of the solution first: its packages are restored as its Builders restore them.
+        var sources = ReadSolutionSources( solutionFolder );
+        foreach( var f in source.Feeds )
+        {
+            if( sources.Any( s => s.Url.Equals( f.Url, StringComparison.OrdinalIgnoreCase ) ) ) continue;
+            var name = sources.Any( s => s.Name.Equals( f.Name, StringComparison.OrdinalIgnoreCase ) ) ? $"Profile-{f.Name}" : f.Name;
+            sources.Add( (name, f.Url) );
+        }
+        WriteNuGetConfig( folder, sources, source.Feeds.Where( f => sources.Any( s => s.Name == f.Name ) ) );
+    }
+
+    /// <summary>
+    /// Reads the package sources of a solution: the ones of the nuget.config files of its folder and of its parent folders,
+    /// the nearest first, up to a <c>&lt;clear /&gt;</c>. A local source is made absolute (it is relative to its file).
+    /// </summary>
+    /// <param name="solutionFolder">The folder of the solution.</param>
+    /// <returns>The sources (their key and their URL or path).</returns>
+    public static List<(string Name, string Url)> ReadSolutionSources( string solutionFolder )
+    {
+        var result = new List<(string Name, string Url)>();
+        for( var d = new DirectoryInfo( Path.GetFullPath( solutionFolder ) ); d != null; d = d.Parent )
+        {
+            var file = d.Exists
+                        ? d.EnumerateFiles().FirstOrDefault( f => f.Name.Equals( "nuget.config", StringComparison.OrdinalIgnoreCase ) )
+                        : null;
+            if( file == null ) continue;
+            System.Xml.Linq.XElement? sources;
+            try
+            {
+                sources = System.Xml.Linq.XDocument.Load( file.FullName ).Root?.Element( "packageSources" );
+            }
+            catch( XmlException )
+            {
+                continue;
+            }
+            if( sources == null ) continue;
+            bool cleared = false;
+            var level = new List<(string, string)>();
+            foreach( var e in sources.Elements() )
+            {
+                if( e.Name.LocalName == "clear" )
+                {
+                    cleared = true;
+                    level.Clear();
+                }
+                else if( e.Name.LocalName == "add"
+                         && (string?)e.Attribute( "key" ) is string key
+                         && (string?)e.Attribute( "value" ) is string value
+                         && !result.Any( r => r.Name.Equals( key, StringComparison.OrdinalIgnoreCase ) ) )
+                {
+                    if( !value.Contains( "://", StringComparison.Ordinal ) && !Path.IsPathRooted( value ) )
+                    {
+                        value = Path.GetFullPath( Path.Combine( d.FullName, value ) );
+                    }
+                    level.Add( (key, value) );
+                }
+            }
+            result.AddRange( level );
+            if( cleared ) break;
+        }
+        return result;
+    }
+
+    /// <summary>
     /// Gets whether a package is the analyzer itself. The worker brings its own code: a profile that contains the
     /// Configurator must not pin another version of it (the worker would run the analysis of that version, in its
     /// format), so these packages are not referenced and the worker analyzes its own assemblies for them.
@@ -195,14 +401,25 @@ public static class CatalogWorker
             // act on the worker project.
             p.AppendLine( $"""    <PackageReference Include="{SecurityElement.Escape( id )}" Version="[{SecurityElement.Escape( version )}]" ExcludeAssets="build;buildTransitive;analyzers" />""" );
         }
-        p.AppendLine( analyzer.ProjectPath != null
-                        ? $"""    <ProjectReference Include="{SecurityElement.Escape( analyzer.ProjectPath )}" />"""
-                        : $"""    <PackageReference Include="CK.Configurator.Catalog.Worker" Version="{SecurityElement.Escape( analyzer.PackageVersion )}" />""" );
+        AppendAnalyzer( p, analyzer );
         p.AppendLine( """
               </ItemGroup>
             </Project>
             """ );
         WriteIfChanged( Path.Combine( folder, "CatalogWorker.csproj" ), p.ToString() );
+        WriteProgram( folder );
+        WriteNuGetConfig( folder, source.Feeds.Select( f => (f.Name, f.Url) ), source.Feeds );
+    }
+
+    static void AppendAnalyzer( StringBuilder p, AnalyzerReference analyzer )
+    {
+        p.AppendLine( analyzer.ProjectPath != null
+                        ? $"""    <ProjectReference Include="{SecurityElement.Escape( analyzer.ProjectPath )}" />"""
+                        : $"""    <PackageReference Include="CK.Configurator.Catalog.Worker" Version="{SecurityElement.Escape( analyzer.PackageVersion )}" />""" );
+    }
+
+    static void WriteProgram( string folder )
+    {
         WriteIfChanged( Path.Combine( folder, "Program.cs" ),
                         """
                         // Generated by CK.Configurator.Catalog.
@@ -211,16 +428,19 @@ public static class CatalogWorker
                         """ );
         WriteIfChanged( Path.Combine( folder, "Directory.Build.props" ), "<Project />" );
         WriteIfChanged( Path.Combine( folder, "Directory.Build.targets" ), "<Project />" );
+    }
 
+    static void WriteNuGetConfig( string folder, IEnumerable<(string Name, string Url)> sources, IEnumerable<CK.Packaging.Abstractions.PublishedFeed> feeds )
+    {
         var n = new StringBuilder();
         n.AppendLine( """
             <configuration>
               <packageSources>
                 <clear />
             """ );
-        foreach( var f in source.Feeds )
+        foreach( var (name, url) in sources )
         {
-            n.AppendLine( $"""    <add key="{SecurityElement.Escape( f.Name )}" value="{SecurityElement.Escape( f.Url )}" />""" );
+            n.AppendLine( $"""    <add key="{SecurityElement.Escape( name )}" value="{SecurityElement.Escape( url )}" />""" );
         }
         n.AppendLine( "  </packageSources>" );
         // NuGet merges the nuget.config files of the parent folders (and the user's one): a package source mapping
@@ -231,7 +451,7 @@ public static class CatalogWorker
               </packageSourceMapping>
             """ );
         // The public read credentials are not secrets (a GitHub public feed requires an authentication).
-        var publicRead = source.Feeds.Where( f => f.PublicReadUserName != null ).ToList();
+        var publicRead = feeds.Where( f => f.PublicReadUserName != null ).ToList();
         if( publicRead.Count > 0 )
         {
             n.AppendLine( "  <packageSourceCredentials>" );
@@ -246,11 +466,11 @@ public static class CatalogWorker
         }
         n.AppendLine( "</configuration>" );
         WriteIfChanged( Path.Combine( folder, "nuget.config" ), n.ToString() );
+    }
 
-        static void WriteIfChanged( string path, string content )
-        {
-            if( !File.Exists( path ) || File.ReadAllText( path ) != content ) File.WriteAllText( path, content );
-        }
+    static void WriteIfChanged( string path, string content )
+    {
+        if( !File.Exists( path ) || File.ReadAllText( path ) != content ) File.WriteAllText( path, content );
     }
 
     static async Task<bool> RunAsync( IActivityMonitor monitor, string workingDirectory, string fileName, string[] args, CancellationToken cancel )
@@ -280,7 +500,16 @@ public static class CatalogWorker
             process.Start();
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
-            await process.WaitForExitAsync( cancel ).ConfigureAwait( false );
+            try
+            {
+                await process.WaitForExitAsync( cancel ).ConfigureAwait( false );
+            }
+            catch( OperationCanceledException )
+            {
+                // A canceled build must not keep the files of its projects (a solution) busy.
+                try { process.Kill( entireProcessTree: true ); } catch( InvalidOperationException ) { }
+                throw;
+            }
             process.WaitForExit();
             var text = output.ToString();
             if( process.ExitCode != 0 )

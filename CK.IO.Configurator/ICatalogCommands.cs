@@ -194,9 +194,15 @@ public interface IConfigurableTypeInfo : IPoco
     string TypeName { get; set; }
 
     /// <summary>
-    /// Gets or sets the NuGet package that offers it.
+    /// Gets or sets the NuGet package that offers it (the assembly name of the local code, see <see cref="IsLocal"/>).
     /// </summary>
     string PackageId { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the type is the local code of an App (a project of the solution: <see cref="PackageId"/> is
+    /// its assembly name). The editor state has them (<see cref="IEditorState.LocalTypes"/>), never the catalog.
+    /// </summary>
+    bool IsLocal { get; set; }
 
     /// <summary>
     /// Gets the paths of the values that each deployment must write ("Party:Urls": the kind of the parties, then the path

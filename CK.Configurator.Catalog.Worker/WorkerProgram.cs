@@ -11,7 +11,8 @@ namespace CK.Configurator.Catalog.Worker;
 
 /// <summary>
 /// The program of a worker (see <see cref="CatalogWorker"/>): its base directory holds the packages of one source, it
-/// analyzes the requested ones and saves their analyses in the cache.
+/// analyzes the requested ones and saves their analyses in the cache. The worker of the local code of an AppContext
+/// (<see cref="CatalogWorker.Arguments.Local"/>) holds what its Builder holds: it analyzes the requested local assemblies.
 /// </summary>
 public static class WorkerProgram
 {
@@ -30,6 +31,18 @@ public static class WorkerProgram
                                         : new ActivityMonitorConsoleClient() );
         try
         {
+            var local = GetArgument( args, CatalogWorker.Arguments.Local );
+            if( local != null )
+            {
+                var output = GetArgument( args, CatalogWorker.Arguments.Output );
+                if( output == null )
+                {
+                    monitor.Error( $"Usage: {CatalogWorker.Arguments.Local} <file> {CatalogWorker.Arguments.Output} <file>" );
+                    return 1;
+                }
+                var names = File.ReadAllLines( local ).Select( l => l.Trim() ).Where( l => l.Length > 0 ).ToList();
+                return AnalyzeLocal( monitor, names, output ) ? 0 : 2;
+            }
             var assets = GetArgument( args, CatalogWorker.Arguments.Assets );
             if( serve )
             {
@@ -201,6 +214,32 @@ public static class WorkerProgram
             return null;
         }
         return result;
+    }
+
+    // Analyzes the local assemblies (their simple names) and writes their LocalCodeAnalysis.
+    static bool AnalyzeLocal( IActivityMonitor monitor, List<string> names, string output )
+    {
+        var result = LoadTypes( monitor );
+        if( result == null ) return false;
+        var analyzer = new TypeAnalyzer( monitor, result.TypeCache );
+        var assemblies = new List<LocalAssembly>();
+        bool success = true;
+        foreach( var name in names )
+        {
+            if( !result.AssemblyCache.Assemblies.TryGetValue( name, out var cached ) )
+            {
+                monitor.Error( $"The local assembly '{name}' has not been loaded by the assembly cache." );
+                success = false;
+                continue;
+            }
+            using( monitor.OpenInfo( $"Analyzing the local assembly '{name}'." ) )
+            {
+                assemblies.Add( new LocalAssembly( cached.Assembly.ManifestModule.ModuleVersionId, analyzer.Analyze( cached ) ) );
+            }
+        }
+        if( !success || !analyzer.Success ) return false;
+        File.WriteAllBytes( output, CatalogJson.WriteLocal( new LocalCodeAnalysis { Date = DateTime.UtcNow, Assemblies = assemblies } ) );
+        return true;
     }
 
     static bool Analyze( IActivityMonitor monitor,

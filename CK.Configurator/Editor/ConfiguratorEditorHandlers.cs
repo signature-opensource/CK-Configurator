@@ -30,6 +30,16 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
             state.CatalogVersion = s.CatalogVersion;
             state.CheckStatus = s.CheckStatus;
             state.CheckIsStale = s.CheckIsStale;
+            if( s.Catalog is { } catalog )
+            {
+                foreach( var p in catalog.Packages.Where( p => p.IsLocal ) )
+                {
+                    foreach( var t in p.Assemblies.SelectMany( a => a.Types ).Where( t => t.Configurable != null ) )
+                    {
+                        state.LocalTypes.Add( ConfiguratorCatalogHandlers.ToInfo( pocos, catalog, p, t ) );
+                    }
+                }
+            }
             foreach( var v in s.DefaultedValues )
             {
                 state.DefaultedValues.Add( pocos.Create<IEditorDefaultedValue>( dv =>

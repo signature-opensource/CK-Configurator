@@ -98,12 +98,36 @@ public sealed class Catalog
     }
 
     /// <summary>
+    /// Creates the catalog of this source with the local code of a solution: its assemblies are pseudo packages
+    /// (<see cref="PackageAnalysis.IsLocal"/>) after the packages of the source. An assembly analyzed more than once (a
+    /// local project that the Apps of two AppContexts reference) is the one of the latest analysis. The local
+    /// pseudo packages of this catalog are replaced.
+    /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
+    /// <param name="local">The analyses of the local code.</param>
+    /// <returns>The catalog with the local code.</returns>
+    public Catalog WithLocalCode( IActivityMonitor monitor, IEnumerable<LocalCodeAnalysis> local )
+    {
+        var assemblies = new Dictionary<string, PackageAnalysis>( StringComparer.OrdinalIgnoreCase );
+        foreach( var a in local.OrderByDescending( l => l.Date ) )
+        {
+            foreach( var p in a.ToPackages() ) assemblies.TryAdd( p.PackageId, p );
+        }
+        return new Catalog( monitor,
+                            Source,
+                            _packages.Where( p => !p.IsLocal )
+                                     .Concat( assemblies.Values.OrderBy( p => p.PackageId, StringComparer.OrdinalIgnoreCase ) )
+                                     .ToList() );
+    }
+
+    /// <summary>
     /// Gets the source of this catalog.
     /// </summary>
     public CatalogSource Source { get; }
 
     /// <summary>
-    /// Gets the analyses of the packages, ordered by package identifier.
+    /// Gets the analyses of the packages, ordered by package identifier (the pseudo packages of the local code, if any,
+    /// are last: see <see cref="WithLocalCode"/>).
     /// </summary>
     public IReadOnlyList<PackageAnalysis> Packages => _packages;
 

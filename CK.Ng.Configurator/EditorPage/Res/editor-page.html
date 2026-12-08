@@ -370,7 +370,7 @@
                                         <span class="sub">{{ 'CK.Configurator.Editor.App.Singletons' | translate }}</span>
                                         @for ( t of selectedAppSingletons(); track t.typeName ) {
                                             <div class="ck-editor-app-entry" nz-tooltip [nzTooltipTitle]="t.summary">
-                                                <span>{{ t.name }}</span> <span class="sub">{{ t.packageId }}</span>
+                                                <span>{{ t.name }}</span> <span class="sub">{{ t.isLocal ? ( 'CK.Configurator.Editor.LocalCode' | translate: { assembly: t.packageId } ) : t.packageId }}</span>
                                                 @if ( hasProperty( a.appPath + ':' + t.name ) ) {
                                                     <a (click)="select( a.appPath + ':' + t.name )">{{ 'CK.Configurator.Editor.App.ItsSection' | translate }}</a>
                                                 } @else {
@@ -425,7 +425,7 @@
                             }
 
                             @if ( selectedType(); as t ) {
-                                <span class="header ck-editor-doc-title">{{ t.name }} <span class="sub">({{ t.packageId }})</span></span>
+                                <span class="header ck-editor-doc-title">{{ t.name }} <span class="sub">({{ t.isLocal ? ( 'CK.Configurator.Editor.LocalCode' | translate: { assembly: t.packageId } ) : t.packageId }})</span></span>
                                 <ck-markdown [text]="t.summary" />
                                 @if ( t.remarks ) {
                                     <ck-markdown class="ck-editor-remarks" [text]="t.remarks" />

@@ -97,6 +97,19 @@ runs the code of the engines), so it runs in a process whose folder holds exactl
 
 One source, one worker process: another source is another worker, nothing is unloaded.
 
+### The worker of the local code
+
+`CatalogWorker.AnalyzeLocalAsync` analyzes the local code of the Apps of an AppContext of a solution (the assemblies of
+its projects: they have no version, they are not in the cache). Its worker is a generated project per AppContext that
+references the App projects, as the Builder of the AppContext does (the same NuGet unification: never the Apps of
+another AppContext), and the analyzer (`CatalogWorker.WriteLocalProject`); its `nuget.config` has the package sources of
+the solution (`CatalogWorker.ReadSolutionSources`: the nuget.config files of its folder and of its parents, up to a
+`<clear />`) and the feeds of the source. It is built in Debug (the App projects are the ones of the check's build of
+the Builder) and run with `CatalogWorker.Arguments.Local` and `CatalogWorker.Arguments.Output`: it writes a
+`LocalCodeAnalysis` (the `AssemblyAnalysis` of each requested assembly, with its MVID, and the date). When the built
+assemblies have the MVIDs of the previous analysis, the worker is not run. `CatalogJson.WriteLocal` and
+`CatalogJson.ReadLocal` write and read it.
+
 ### The worker as a server
 
 `CatalogWorker.StartServerAsync` builds the worker of a source (when needed) and starts it as a server
@@ -118,7 +131,9 @@ A request that logs an error answers its errors (`WorkerResponse.Errors`) and no
 
 `Catalog.Load` reads the analyses of the catalog packages of a source from the cache (they must all be there) and
 indexes them in memory: `Catalog.FindType` by full name, `Catalog.FindConfigurable` by configuration name (case
-insensitive), `Catalog.ConfigurableNames`.
+insensitive), `Catalog.ConfigurableNames`. `Catalog.WithLocalCode` adds the local code of a solution: each local
+assembly is a pseudo package (its identifier is the assembly name, its version `PackageAnalysis.LocalVersion`:
+`PackageAnalysis.IsLocal`), after the packages of the source.
 
 ### The commands
 

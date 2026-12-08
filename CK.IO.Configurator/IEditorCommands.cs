@@ -920,6 +920,13 @@ public interface IEditorState : IPoco
     IList<IEditorApp> Apps { get; }
 
     /// <summary>
+    /// Gets the configurable types of the local code of the Apps (the projects of the solution, analyzed by the check of
+    /// the builders): the types of the catalog are the ones of its source (<see cref="IGetConfigurableTypesQCommand"/>).
+    /// Empty while the catalog is not opened or the local code is not analyzed.
+    /// </summary>
+    IList<IConfigurableTypeInfo> LocalTypes { get; }
+
+    /// <summary>
     /// Gets the files that the commands edit besides the views: the projects that they loaded (App projects, Builder
     /// projects) since the solution was opened or reloaded, and the development secrets once a command changed them.
     /// Saving writes the dirty ones with the views.

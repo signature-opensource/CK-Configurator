@@ -52,6 +52,19 @@ public sealed class PackageAnalysis
     public IReadOnlyList<PackageDependency> Dependencies { get => field ?? []; init; }
 
     /// <summary>
+    /// The <see cref="Version"/> of the pseudo package of an assembly of the local code of an App (see
+    /// <see cref="LocalCodeAnalysis"/>): its identifier is the assembly name.
+    /// </summary>
+    public const string LocalVersion = "local";
+
+    /// <summary>
+    /// Gets whether this is the pseudo package of an assembly of the local code of an App (a project of the solution,
+    /// not a package): its <see cref="Version"/> is <see cref="LocalVersion"/>.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsLocal => Version == LocalVersion;
+
+    /// <summary>
     /// Returns "PackageId@Version".
     /// </summary>
     /// <returns>The package instance.</returns>

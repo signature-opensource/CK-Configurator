@@ -583,6 +583,93 @@ public class EditorAppSetsTests
         else Should.Throw<CKException>( () => ConfiguratorEditorService.CheckTypeEntry( typeName ) );
     }
 
+    // The local code of an App: an assembly that declares configurable types.
+    static LocalCodeAnalysis LocalCode( string assembly, params (string FullName, string Kind, string Name)[] types )
+        => new()
+        {
+            Date = new DateTime( 2026, 12, 8, 10, 0, 0, DateTimeKind.Utc ),
+            Assemblies =
+            [
+                new LocalAssembly( Guid.NewGuid(), new AssemblyAnalysis
+                {
+                    Name = assembly,
+                    Role = AssemblyRole.Model,
+                    Types = types.Select( t => new TypeAnalysis
+                    {
+                        FullName = t.FullName,
+                        CSharpName = t.FullName,
+                        Configurable = new CK.Configurator.Catalog.ConfigurableType( t.Kind, t.Name, false ),
+                        Singleton = t.Kind == "ConfigurableSingleton" ? t.Name : null
+                    } ).ToList()
+                } )
+            ]
+        };
+
+    [Test]
+    public void the_local_code_of_an_App_is_in_its_set_only()
+    {
+        // A.App declares the "Demo" singleton and the "Local" feature (excluded by the App); B.App is the local code of $B.
+        var catalog = _catalog.WithLocalCode( TestHelper.Monitor,
+                                              [LocalCode( "A.App", ("Sample.Demo", "ConfigurableSingleton", "Demo"), ("Sample.Local", "PartyFeature", "Local") )] );
+        var demo = catalog.FindSingleton( "Demo" ).ShouldNotBeNull();
+        demo.Package.IsLocal.ShouldBeTrue();
+        demo.Package.PackageId.ShouldBe( "A.App" );
+        catalog.Packages.Count.ShouldBe( _catalog.Packages.Count + 1 );
+        // Again: the local pseudo packages are replaced.
+        catalog.WithLocalCode( TestHelper.Monitor, [] ).Packages.Count.ShouldBe( _catalog.Packages.Count );
+
+        var a = Set( ["A.App"], heads: ["CK.Mail"], references: ["CK.Mail"], excludedTypes: ["Sample.Local, A.App"] );
+        // The worker doesn't know the local code: the exclusion matches nothing for it.
+        a.Result = new AppSetResult { Models = ["CK.Mail"], Kept = ["CK.Mail"], UnmatchedExcludedTypes = ["Sample.Local, A.App"] };
+        a.ComputeTypes( catalog );
+        a.ConfigurableTypes.ShouldBe( ["Sample.Mail", "Sample.Demo"] );
+        a.ExcludedConfigurableTypes.ShouldBe( [new EditorExcludedType( "Sample.Local", "Sample.Local, A.App" )] );
+        var b = new EditorAppSet( "AppContexts:B:App", "$B", "B.App.csproj", ["B.App"], ["CK.Mail"], [], ["CK.Mail"],
+                                  new Dictionary<string, IReadOnlyList<string>>(), [], [], [] );
+        b.Result = new AppSetResult { Models = ["CK.Mail"], Kept = ["CK.Mail"] };
+        b.ComputeTypes( catalog );
+        b.ConfigurableTypes.ShouldBe( ["Sample.Mail"] );
+
+        EditorNodeData[] nodes =
+        [
+            new( $"{_app}:ExcludedTypes", "ExcludedTypes", 3, "Array", """[ "Sample.Local, A.App" ]""", null ),
+            new( $"{_app}:Demo", "Demo", 3, "Object", null, null, "Singleton", "Demo" ),
+            new( "AppContexts:B:App:Demo", "Demo", 3, "Object", null, null, "Singleton", "Demo" )
+        ];
+        var problems = new List<EditorProblemData>();
+        EditorAppSets.Check( [a, b], nodes, catalog, isCentral: true, problems );
+        foreach( var x in problems ) TestHelper.Monitor.Info( $"{x.Severity} {x.Path}: {x.Message} [{x.Fix} {x.FixArgument}]" );
+        // In its App, the local code is fine (its exclusion too); in another App, it is not in the set (no package to add).
+        var p = problems.ShouldHaveSingleItem();
+        p.Path.ShouldBe( "AppContexts:B:App:Demo" );
+        p.Severity.ShouldBe( "Warning" );
+        p.Message.ShouldBe( "'Demo' is not in the set of the App '$B': it is the local code 'A.App' of another App (a type of the local code exists only in its App)." );
+        p.Fix.ShouldBeNull();
+    }
+
+    [Test]
+    public void the_local_code_not_analyzed_yet_is_an_Info()
+    {
+        var a = Set( ["A.App", "A.Shared"], heads: ["CK.Mail"], references: ["CK.Mail"] );
+        var local = new EditorLocalCode();
+        var problems = new List<EditorProblemData>();
+        local.Check( [a], problems );
+        var p = problems.ShouldHaveSingleItem();
+        p.Path.ShouldBe( _app );
+        p.Severity.ShouldBe( "Info" );
+        p.Message.ShouldContain( "('A.App', 'A.Shared') is not analyzed yet" );
+        // A local project that the analysis doesn't have (added since).
+        local.Set( "A", LocalCode( "A.App" ) );
+        problems.Clear();
+        local.Check( [a], problems );
+        problems.ShouldHaveSingleItem().Message.ShouldContain( "('A.Shared') is not analyzed yet" );
+        local.Set( "A", new LocalCodeAnalysis { Date = DateTime.UtcNow, Assemblies = [.. LocalCode( "A.App" ).Assemblies, .. LocalCode( "A.Shared" ).Assemblies] } );
+        problems.Clear();
+        local.Check( [a], problems );
+        problems.ShouldBeEmpty();
+        EditorLocalCode.AppContextOf( a ).ShouldBe( "A" );
+    }
+
     [Test]
     public async Task the_editor_computes_the_sets_with_the_worker_of_the_catalog_Async()
     {
@@ -633,6 +720,70 @@ public class EditorAppSetsTests
         // The set is cached by what it depends on: the same configuration doesn't ask the worker again.
         (await editor.GetStateAsync()).Problems.Count.ShouldBe( s.Problems.Count );
         await editor.CloseAsync();
+    }
+
+    [Test]
+    public async Task the_local_code_of_an_App_types_its_sections_Async()
+    {
+        var stack = ConfiguratorCommandsTests.CreateStack();
+        await using var catalogs = new ConfiguratorCatalogService( new ConfiguratorConfiguration
+        {
+            CacheRoot = Path.Combine( TestHelper.TestProjectFolder, "bin", "Cache" ),
+            AnalyzerProject = "CK.Configurator.Catalog.Worker/CK.Configurator.Catalog.Worker.csproj"
+        } );
+        (await catalogs.OpenAsync( TestHelper.Monitor, stack, "2026.11.22-0.uc.0.ci.0" )).ShouldNotBeNull();
+
+        var root = Path.Combine( TestHelper.TestProjectFolder, "bin", "AppSets", "Local" );
+        if( Directory.Exists( root ) ) Directory.Delete( root, recursive: true );
+        Directory.CreateDirectory( root );
+        File.WriteAllText( Path.Combine( root, "ckonf.json" ), $$"""
+            {
+              "$configurator": { "World": {{System.Text.Json.JsonSerializer.Serialize( stack )}}, "Version": "2026.11.22-0.uc.0.ci.0" },
+              "AppContexts": {
+                "Front": {
+                  "App": {
+                    "Demo": { "Name": "x" }
+                  }
+                }
+              }
+            }
+            """ );
+        var folder = Path.Combine( root, "Front.App" );
+        Directory.CreateDirectory( folder );
+        File.WriteAllText( Path.Combine( folder, "Front.App.csproj" ), """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <ItemGroup>
+                <PackageReference Include="CK.AppIdentity.TransportLayer" Version="1.0.0" />
+              </ItemGroup>
+            </Project>
+            """ );
+        var editor = new ConfiguratorEditorService( catalogs );
+        var s = await editor.OpenAsync( TestHelper.Monitor, root );
+        // Not analyzed: "Demo" is unknown.
+        s.Problems.ShouldContain( p => p.Path == "AppContexts:Front:App" && p.Severity == "Info" && p.Message.Contains( "('Front.App') is not analyzed yet" ) );
+        s.Problems.ShouldContain( p => p.Path == "AppContexts:Front:App:Demo" && p.Message.Contains( "Unknown key 'Demo'" ) );
+
+        // Analyzed (by the check of the builders): "Demo" is the singleton of the local code, in the set of the App.
+        var analysis = LocalCode( "Front.App", ("Front.DemoConfiguration", "ConfigurableSingleton", "Demo") );
+        editor.LocalCode.Set( "Front", analysis );
+        s = await editor.GetStateAsync();
+        foreach( var p in s.Problems ) TestHelper.Monitor.Info( $"{p.Severity} {p.Path}: {p.Message} [{p.Fix} {p.FixArgument}]" );
+        s.Problems.ShouldNotContain( p => p.Path.StartsWith( "AppContexts:Front:App" ) );
+        var demo = s.Nodes.Single( n => n.Path == "AppContexts:Front:App:Demo" );
+        demo.Role.ShouldBe( "Singleton" );
+        demo.TypeName.ShouldBe( "Demo" );
+        s.Apps.ShouldHaveSingleItem().ConfigurableTypes.ShouldContain( "Front.DemoConfiguration" );
+        s.Catalog.ShouldNotBeNull().Packages.Where( p => p.IsLocal ).Select( p => p.PackageId ).ShouldBe( ["Front.App"] );
+
+        // The analysis is kept in the cache: the solution opened again has it.
+        await editor.CloseAsync();
+        var file = Path.Combine( EditorLocalCode.GetRoot( catalogs.Cache.Root, root ), $"Front.v{PackageAnalysis.Format}.json" );
+        Directory.CreateDirectory( Path.GetDirectoryName( file )! );
+        File.WriteAllBytes( file, CatalogJson.WriteLocal( analysis ) );
+        s = await editor.OpenAsync( TestHelper.Monitor, root );
+        s.Problems.ShouldNotContain( p => p.Path.StartsWith( "AppContexts:Front:App" ) );
+        await editor.CloseAsync();
+        File.Delete( file );
     }
 
     [Test]

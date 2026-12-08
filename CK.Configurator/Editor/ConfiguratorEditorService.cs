@@ -56,6 +56,13 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     // The sets of the Apps, computed by the worker of the catalog (with their monitor: the commands are serialized).
     readonly EditorAppSets _appSets = new();
     readonly IActivityMonitor _appSetsMonitor = new ActivityMonitor();
+    // The local code of the Apps, analyzed by the check of the builders: in the catalog of the solution.
+    readonly EditorLocalCode _localCode = new();
+
+    /// <summary>
+    /// Gets the local code of the opened solution (the tests set its analyses).
+    /// </summary>
+    internal EditorLocalCode LocalCode => _localCode;
     string? _folder;
     // The texts that the running (or last) check of the builders checked.
     string? _checkedTexts;
@@ -157,6 +164,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             _check.Reset();
             _checkedTexts = null;
             _appSets.Clear();
+            _localCode.Clear();
             return null;
         } );
     }
@@ -479,11 +487,34 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
 
     void StartCheck()
     {
-        var builders = EditorTree.Parse( GetCentral().Text ).Find( "AppContexts" )?.Children?
+        var centralTree = EditorTree.Parse( GetCentral().Text );
+        var builders = centralTree.Find( "AppContexts" )?.Children?
                        .Select( c => (c.Name, BuilderPath( c )) )
                        .ToList() ?? [];
         _checkedTexts = SavedTexts();
-        _check.Start( _folder!, builders );
+        // After the build of each Builder, its App projects are fresh: the local code of its Apps is analyzed (with the
+        // opened catalog of the solution: its feeds and its analyzer).
+        var (_, world, version) = GetCatalog( centralTree );
+        var opened = world != null && version != null ? _catalogs.TryGetOpened( world, version ) : null;
+        var folder = _folder!;
+        var local = new Dictionary<string, (List<string> Projects, List<string> Assemblies)>( StringComparer.OrdinalIgnoreCase );
+        foreach( var set in _appSets.Current )
+        {
+            if( set.ProjectFile == null || EditorLocalCode.AppContextOf( set ) is not string appContext ) continue;
+            if( !local.TryGetValue( appContext, out var l ) ) local.Add( appContext, l = ([], []) );
+            l.Projects.Add( set.ProjectFile );
+            foreach( var a in set.LocalProjects )
+            {
+                if( !l.Assemblies.Contains( a, StringComparer.OrdinalIgnoreCase ) ) l.Assemblies.Add( a );
+            }
+        }
+        _check.Start( folder,
+                      builders,
+                      opened == null || opened.Analyzer == null
+                        ? null
+                        : ( monitor, appContext, cancel ) => local.TryGetValue( appContext, out var l )
+                                                                ? _localCode.AnalyzeAsync( monitor, opened, folder, appContext, l.Projects, l.Assemblies, cancel )
+                                                                : Task.CompletedTask );
     }
 
     // The Builder of an AppContext is "{RootPath}/{Name}.Builder" (relative to the folder of the solution).
@@ -566,6 +597,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         _redo.Clear();
         _check.Reset();
         _checkedTexts = null;
+        _localCode.Open( _appSetsMonitor, _catalogs.Cache.Root, folder );
     }
 
     // Reads a document (a JSON one is checked).
@@ -1813,7 +1845,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         monitor.Info( $"{values.Count} value(s) per deployment written in '{d.Name}'." );
     }
 
-    // The catalog of the solution (its "$configurator"), when it is opened.
+    // The catalog of the solution (its "$configurator"), when it is opened: with the local code of its AppContexts.
     (Catalog.Catalog? Catalog, string? World, string? Version) GetCatalog( EditorTree centralTree )
     {
         string? world = null;
@@ -1824,6 +1856,11 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             version = ReadString( c.Find( "Version" ) );
         }
         var catalog = world != null && version != null ? _catalogs.TryGetOpened( world, version )?.Catalog : null;
+        if( catalog != null )
+        {
+            var appContexts = centralTree.Find( "AppContexts" )?.Children?.Select( a => a.Name ) ?? [];
+            catalog = _localCode.Combine( _appSetsMonitor, catalog, appContexts );
+        }
         return (catalog, world, version);
     }
 
@@ -1959,7 +1996,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     {
         if( _folder == null ) return Task.CompletedTask;
         var central = GetCentral();
-        var (_, world, version) = GetCatalog( EditorTree.Parse( central.Text ) );
+        var (catalog, world, version) = GetCatalog( EditorTree.Parse( central.Text ) );
         var opened = world != null && version != null ? _catalogs.TryGetOpened( world, version ) : null;
         // The layers of each deployment (a deployment whose "$BASE" chain is invalid has no sets: its checker says why).
         var deployments = new List<(string, IReadOnlyList<string>)>();
@@ -1968,7 +2005,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             if( d.Name == null || GetBases( d, null ) is not { } bases ) continue;
             deployments.Add( (d.Name, bases.Select( b => b.Base.Text ).Append( d.Text ).ToList()) );
         }
-        return _appSets.UpdateAsync( _appSetsMonitor, central.FilePath, central.Text, opened, ReadProjectText, deployments );
+        return _appSets.UpdateAsync( _appSetsMonitor, central.FilePath, central.Text, opened, catalog, ReadProjectText, deployments );
     }
 
     // A project file: the text of its document when a command loaded it, otherwise the file.
@@ -2052,6 +2089,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                                    nodes,
                                    problems )
         {
+            Catalog = catalog,
             DefaultedValues = defaulted,
             Apps = _appSets.For( current.Name ),
             AppContexts = CreateAppContexts( centralTree, central ),
@@ -2104,6 +2142,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                 (nodes, var p) = ConfigurationChecker.Check( nodes, catalog );
                 problems.AddRange( p );
                 EditorAppSets.Check( _appSets.Current, nodes, catalog, isCentral: true, problems );
+                _localCode.Check( _appSets.Current, problems );
                 CheckBuilderEngines( catalog, nodes, problems );
                 CheckPackageVersions( catalog, nodes, problems );
             }
@@ -2257,6 +2296,12 @@ public sealed record EditorSnapshot( string? Folder,
     /// The state when no solution is opened.
     /// </summary>
     public static readonly EditorSnapshot Closed = new( null, null, null, false, false, false, false, null, null, "None", false, [], [], [] );
+
+    /// <summary>
+    /// Gets the catalog of the solution when it is opened: the one of its source with the local code of its Apps (its
+    /// pseudo packages, <see cref="Catalog.PackageAnalysis.IsLocal"/>).
+    /// </summary>
+    public Catalog.Catalog? Catalog { get; init; }
 
     /// <summary>
     /// Gets the values that the absent keys of the modeled sections of the view take from another level (the "Defaults").

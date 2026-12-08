@@ -85,7 +85,13 @@ sealed class SolutionCheckRunner
     /// </summary>
     /// <param name="folder">The folder of the solution.</param>
     /// <param name="builders">The AppContexts and the paths of their Builder ("Front/Front.Builder").</param>
-    public void Start( string folder, IReadOnlyList<(string AppContext, string Builder)> builders )
+    /// <param name="afterBuild">
+    /// Optional work to do after the build of the Builder of an AppContext succeeded, when its projects are fresh (the
+    /// analysis of its local code): its failure is its own business, the check goes on.
+    /// </param>
+    public void Start( string folder,
+                       IReadOnlyList<(string AppContext, string Builder)> builders,
+                       Func<IActivityMonitor, string, CancellationToken, Task>? afterBuild = null )
     {
         CancellationTokenSource cts;
         int generation;
@@ -99,12 +105,16 @@ sealed class SolutionCheckRunner
         }
         if( builders.Count > 0 )
         {
-            var running = RunAsync( folder, builders, generation, cts.Token );
+            var running = RunAsync( folder, builders, afterBuild, generation, cts.Token );
             lock( _lock ) _running = running;
         }
     }
 
-    async Task RunAsync( string folder, IReadOnlyList<(string AppContext, string Builder)> builders, int generation, CancellationToken cancel )
+    async Task RunAsync( string folder,
+                         IReadOnlyList<(string AppContext, string Builder)> builders,
+                         Func<IActivityMonitor, string, CancellationToken, Task>? afterBuild,
+                         int generation,
+                         CancellationToken cancel )
     {
         var monitor = new ActivityMonitor( $"Checking the configuration of '{folder}'." );
         try
@@ -115,7 +125,7 @@ sealed class SolutionCheckRunner
                 await slots.WaitAsync( cancel ).ConfigureAwait( false );
                 try
                 {
-                    return await CheckBuilderAsync( monitor, folder, b.AppContext, b.Builder, cancel ).ConfigureAwait( false );
+                    return await CheckBuilderAsync( monitor, folder, b.AppContext, b.Builder, afterBuild, cancel ).ConfigureAwait( false );
                 }
                 finally
                 {
@@ -149,7 +159,12 @@ sealed class SolutionCheckRunner
         }
     }
 
-    static async Task<BuilderCheck> CheckBuilderAsync( IActivityMonitor monitor, string folder, string appContext, string builder, CancellationToken cancel )
+    static async Task<BuilderCheck> CheckBuilderAsync( IActivityMonitor monitor,
+                                                       string folder,
+                                                       string appContext,
+                                                       string builder,
+                                                       Func<IActivityMonitor, string, CancellationToken, Task>? afterBuild,
+                                                       CancellationToken cancel )
     {
         var projectFolder = Path.GetFullPath( Path.Combine( folder, builder ) );
         var project = Path.Combine( projectFolder, Path.GetFileName( builder.TrimEnd( '/' ) ) + ".csproj" );
@@ -187,6 +202,17 @@ sealed class SolutionCheckRunner
             var entries = d.RootElement.GetProperty( "Entries" ).EnumerateArray()
                            .Select( e => (e.GetProperty( "Level" ).GetString() ?? "Error", e.GetProperty( "Text" ).GetString() ?? "") )
                            .ToList();
+            if( afterBuild != null )
+            {
+                try
+                {
+                    await afterBuild( monitor, appContext, cancel ).ConfigureAwait( false );
+                }
+                catch( Exception ex ) when( ex is not OperationCanceledException )
+                {
+                    monitor.Error( $"After the build of the Builder of '{appContext}'.", ex );
+                }
+            }
             return new BuilderCheck( appContext, entries, null );
         }
         finally

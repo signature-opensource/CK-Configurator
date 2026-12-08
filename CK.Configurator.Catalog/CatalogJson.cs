@@ -61,11 +61,34 @@ public static class CatalogJson
         return JsonSerializer.Deserialize( utf8Json, (JsonTypeInfo<PackageAnalysis>)_options.GetTypeInfo( typeof( PackageAnalysis ) ) )
                ?? throw new InvalidDataException( "Null package analysis." );
     }
+
+    /// <summary>
+    /// Writes the analysis of a local code.
+    /// </summary>
+    /// <param name="analysis">The analysis.</param>
+    /// <returns>The utf-8 JSON.</returns>
+    public static byte[] WriteLocal( LocalCodeAnalysis analysis )
+    {
+        ArgumentNullException.ThrowIfNull( analysis );
+        return JsonSerializer.SerializeToUtf8Bytes( analysis, (JsonTypeInfo<LocalCodeAnalysis>)_options.GetTypeInfo( typeof( LocalCodeAnalysis ) ) );
+    }
+
+    /// <summary>
+    /// Reads the analysis of a local code.
+    /// </summary>
+    /// <param name="utf8Json">The utf-8 JSON.</param>
+    /// <returns>The analysis.</returns>
+    public static LocalCodeAnalysis ReadLocal( ReadOnlySpan<byte> utf8Json )
+    {
+        return JsonSerializer.Deserialize( utf8Json, (JsonTypeInfo<LocalCodeAnalysis>)_options.GetTypeInfo( typeof( LocalCodeAnalysis ) ) )
+               ?? throw new InvalidDataException( "Null local code analysis." );
+    }
 }
 
 [JsonSourceGenerationOptions( UseStringEnumConverter = true,
                               DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull )]
 [JsonSerializable( typeof( PackageAnalysis ) )]
+[JsonSerializable( typeof( LocalCodeAnalysis ) )]
 sealed partial class CatalogJsonContext : JsonSerializerContext
 {
 }

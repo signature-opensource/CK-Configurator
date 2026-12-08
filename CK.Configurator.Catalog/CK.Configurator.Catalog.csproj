@@ -10,5 +10,6 @@
   <ItemGroup>
     <!-- Catalog.Create: the tests of the editor build a catalog from analyses. -->
     <InternalsVisibleTo Include="CK.Configurator.Tests" />
+    <InternalsVisibleTo Include="CK.Configurator.Catalog.Tests" />
   </ItemGroup>
 </Project>

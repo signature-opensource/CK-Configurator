@@ -367,6 +367,15 @@ export class EditorPage {
     readonly folder = signal( readLastFolder() );
     /** The state of the document (null when no document is opened). */
     readonly state = signal<EditorState | undefined>( undefined );
+    /**
+     * The configurable types: the ones of the catalog and the ones of the local code of the Apps (the projects of the
+     * solution, analyzed by the check of the builders: in the state).
+     */
+    readonly types = computed<ReadonlyArray<ConfigurableTypeInfo>>( () => {
+        const local = this.state()?.localTypes ?? [];
+        const types = this.source.types();
+        return local.length === 0 ? types : [...types, ...local];
+    } );
     /** True while a command runs. */
     readonly busy = signal( false );
     readonly error = signal<string | null>( null );
@@ -640,7 +649,7 @@ export class EditorPage {
      */
     readonly palette = computed<ReadonlyArray<PaletteItem>>( () => {
         const n = this.selected();
-        const types = this.source.types();
+        const types = this.types();
         if( !n || types.length === 0 ) return [];
         const present = new Set( ( this.state()?.nodes ?? [] ).filter( c => c.path.startsWith( n.path + ':' ) && c.depth === n.depth + 1 ).map( c => c.name.toLowerCase() ) );
         let offered: ConfigurableTypeInfo[] = [];
@@ -968,7 +977,7 @@ export class EditorPage {
         const a = this.selectedApp();
         if( !a?.isComputed ) return [];
         const inSet = new Set( a.configurableTypes );
-        return this.source.types().filter( t => t.kind === 'ConfigurableSingleton' && inSet.has( t.typeName ) )
+        return this.types().filter( t => t.kind === 'ConfigurableSingleton' && inSet.has( t.typeName ) )
                                   .sort( ( x, y ) => x.name.localeCompare( y.name ) );
     } );
 
@@ -1003,7 +1012,7 @@ export class EditorPage {
         }
         // Only the answer of the last request is taken (the state may have changed meanwhile).
         if( request !== this.#levelRequest ) return;
-        const types = new Map( this.source.types().map( t => [t.typeName, t] ) );
+        const types = new Map( this.types().map( t => [t.typeName, t] ) );
         this.levelItems.set( items.flatMap( i => {
             const type = types.get( i.typeName );
             return type ? [{ type, state: i.state as LevelItem['state'], source: i.source as LevelItem['source'], from: i.from ?? null,
@@ -1144,7 +1153,7 @@ export class EditorPage {
                    : n.role === 'ClientFeature' ? 'PartyClientFeature'
                    : n.role === 'ClientFeatureOption' ? 'PartyClientFeatureOption'
                    : undefined;
-        return this.source.types().find( t => t.name === n.typeName && t.kind === kind );
+        return this.types().find( t => t.name === n.typeName && t.kind === kind );
     }
 
     isObject( n: EditorNode ): boolean {

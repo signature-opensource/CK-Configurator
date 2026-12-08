@@ -27,6 +27,10 @@ GitHub, GitLab or Gitea, at the tag of the package version (`v{Version}`) or at 
 The packages of the analyzer (`CatalogWorker.IsAnalyzerPackage`: CK.Configurator.Catalog and its worker) are never
 referenced at the version of the profile: the worker runs its own code, and analyzes its own assemblies for them.
 
+With `--local <file> --output <file>` (`CatalogWorker.Arguments.Local`), `WorkerProgram.Run` runs in the worker of the
+local code of an AppContext: it analyzes the assemblies of the file (one name per line) and writes their
+`LocalCodeAnalysis` (with the MVID of each one) in the output file.
+
 With `--serve` (`CatalogWorker.Arguments.Serve`), `WorkerProgram.Run` loads the assemblies once and answers the
 `WorkerRequest` lines of its standard input (its logs go to its standard error) until the input is closed. A
 `ClosureRequest` runs `ResPackageClosure.Compute` (CK.ResourceSpace) on the concrete resource groups of the models of

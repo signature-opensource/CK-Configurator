@@ -251,6 +251,141 @@ public class CatalogTests
         b.ExcludedBy.ShouldBe( "CK.Cris.ICrisCallResult, CK.Cris" );
     }
 
+    [Test]
+    public void the_package_sources_of_a_solution_are_read_up_to_a_clear()
+    {
+        var root = Path.Combine( TestHelper.TestProjectFolder, "bin", "SourcesTest" );
+        if( Directory.Exists( root ) ) Directory.Delete( root, true );
+        var solution = Path.Combine( root, "Parent", "Solution" );
+        Directory.CreateDirectory( solution );
+        File.WriteAllText( Path.Combine( root, "nuget.config" ), """
+            <configuration><packageSources><add key="Above" value="https://above/index.json" /></packageSources></configuration>
+            """ );
+        File.WriteAllText( Path.Combine( root, "Parent", "NuGet.Config" ), """
+            <configuration><packageSources><clear /><add key="Feed" value="https://parent/index.json" /><add key="Local" value="../Feed" /></packageSources></configuration>
+            """ );
+        File.WriteAllText( Path.Combine( solution, "nuget.config" ), """
+            <configuration><packageSources><add key="Feed" value="https://solution/index.json" /></packageSources></configuration>
+            """ );
+        CatalogWorker.ReadSolutionSources( solution ).ShouldBe( [("Feed", "https://solution/index.json"),
+                                                                 ("Local", Path.GetFullPath( Path.Combine( root, "Feed" ) ))] );
+    }
+
+    /// <summary>
+    /// The local code of an AppContext: a solution with an App project that references a local project, analyzed by the
+    /// worker of its local code (built with the analyzer project).
+    /// </summary>
+    [Test]
+    public async Task analyzing_the_local_code_of_an_AppContext_Async()
+    {
+        var bin = Path.Combine( TestHelper.TestProjectFolder, "bin" );
+        var solution = Path.Combine( bin, "LocalSolution" );
+        if( Directory.Exists( solution ) ) Directory.Delete( solution, recursive: true );
+        var source = CreateSource();
+        Directory.CreateDirectory( Path.Combine( solution, "LocalApp" ) );
+        Directory.CreateDirectory( Path.Combine( solution, "LocalLib" ) );
+        File.WriteAllText( Path.Combine( solution, "Directory.Build.props" ), "<Project />" );
+        File.WriteAllText( Path.Combine( solution, "Directory.Build.targets" ), "<Project />" );
+        File.WriteAllText( Path.Combine( solution, "nuget.config" ), $$"""
+            <configuration>
+              <packageSources>
+                <clear />
+            {{source.Feeds.Select( f => $"""    <add key="{f.Name}" value="{f.Url}" />""" ).Concatenate( System.Environment.NewLine )}}
+              </packageSources>
+            </configuration>
+            """ );
+        File.WriteAllText( Path.Combine( solution, "LocalLib", "LocalLib.csproj" ), $$"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup><TargetFramework>net10.0</TargetFramework><GenerateDocumentationFile>true</GenerateDocumentationFile></PropertyGroup>
+              <ItemGroup><PackageReference Include="CK.Globalization.Abstractions" Version="{{FixturePackages.GetVersion( "CK.Globalization.Abstractions" )}}" /></ItemGroup>
+            </Project>
+            """ );
+        File.WriteAllText( Path.Combine( solution, "LocalLib", "LibConfiguration.cs" ), """
+            using CK.Core;
+            namespace LocalLib;
+            /// <summary>
+            /// The settings of the library.
+            /// </summary>
+            [ConfigurableSingleton( "LibSettings" )]
+            public sealed class LibConfiguration : IConfigurableSingletonAutoService
+            {
+                /// <summary>
+                /// Gets the level.
+                /// </summary>
+                public int Level { get; init; }
+            }
+            """ );
+        File.WriteAllText( Path.Combine( solution, "LocalApp", "LocalApp.csproj" ), """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup><TargetFramework>net10.0</TargetFramework><CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies></PropertyGroup>
+              <ItemGroup><ProjectReference Include="..\LocalLib\LocalLib.csproj" /></ItemGroup>
+            </Project>
+            """ );
+        File.WriteAllText( Path.Combine( solution, "LocalApp", "DemoConfiguration.cs" ), """
+            using CK.Core;
+            namespace LocalApp;
+            [ConfigurableSingleton( "Demo" )]
+            public sealed class DemoConfiguration : IConfigurableSingletonAutoService
+            {
+                public string? Name { get; init; }
+            }
+            """ );
+        var analyzer = AnalyzerReference.FromProject( Path.Combine( TestHelper.SolutionFolder,
+                                                                    "CK.Configurator.Catalog.Worker",
+                                                                    "CK.Configurator.Catalog.Worker.csproj" ) );
+        var worker = Path.Combine( bin, "LocalWorker" );
+        string[] apps = [Path.Combine( solution, "LocalApp", "LocalApp.csproj" )];
+        string[] local = ["LocalApp", "LocalLib"];
+        var analysis = (await CatalogWorker.AnalyzeLocalAsync( TestHelper.Monitor, source, solution, apps, local, worker, analyzer )).ShouldNotBeNull();
+        analysis.Assemblies.Select( a => a.Analysis.Name ).ShouldBe( local );
+        analysis.Assemblies.ShouldAllBe( a => a.Analysis.Role == AssemblyRole.Model );
+
+        // The analysis round trips.
+        var back = CatalogJson.ReadLocal( CatalogJson.WriteLocal( analysis ) );
+        back.Assemblies.Select( a => a.Mvid ).ShouldBe( analysis.Assemblies.Select( a => a.Mvid ) );
+        back.Date.ShouldBe( analysis.Date );
+
+        // In a catalog, the local assemblies are pseudo packages.
+        var catalog = Catalog.Create( TestHelper.Monitor, source, [] ).WithLocalCode( TestHelper.Monitor, [back] );
+        var demo = catalog.FindSingleton( "Demo" ).ShouldNotBeNull();
+        demo.Package.IsLocal.ShouldBeTrue();
+        demo.Package.PackageId.ShouldBe( "LocalApp" );
+        var lib = catalog.FindSingleton( "LibSettings" ).ShouldNotBeNull();
+        lib.Package.PackageId.ShouldBe( "LocalLib" );
+        lib.Type.Summary.ShouldNotBeNull().ShouldContain( "The settings of the library." );
+        lib.Type.ConfigurationSchema.ShouldNotBeNull()["properties"]!["Level"].ShouldNotBeNull();
+
+        // Nothing changed: the worker is not run, the analysis is the previous one.
+        (await CatalogWorker.AnalyzeLocalAsync( TestHelper.Monitor, source, solution, apps, local, worker, analyzer, previous: back ))
+            .ShouldBeSameAs( back );
+    }
+
+    /// <summary>
+    /// Analyzes the local code of a real App: its project file is in the CK_LOCAL_APP environment variable, its local
+    /// assemblies in CK_LOCAL_ASSEMBLIES (separated by ';'). The solution is the parent folder of the App's folder with a
+    /// nuget.config (or its parents).
+    /// </summary>
+    [Test]
+    [Explicit]
+    public async Task analyzing_the_local_code_of_a_real_App_Async()
+    {
+        var app = System.Environment.GetEnvironmentVariable( "CK_LOCAL_APP" );
+        var assemblies = System.Environment.GetEnvironmentVariable( "CK_LOCAL_ASSEMBLIES" );
+        Assume.That( app != null && assemblies != null, "The CK_LOCAL_APP and CK_LOCAL_ASSEMBLIES environment variables are not set." );
+        var local = assemblies!.Split( ';', System.StringSplitOptions.RemoveEmptyEntries | System.StringSplitOptions.TrimEntries );
+        var analyzer = AnalyzerReference.FromProject( Path.Combine( TestHelper.SolutionFolder,
+                                                                    "CK.Configurator.Catalog.Worker",
+                                                                    "CK.Configurator.Catalog.Worker.csproj" ) );
+        var worker = Path.Combine( TestHelper.TestProjectFolder, "bin", "RealLocalWorker" );
+        var analysis = (await CatalogWorker.AnalyzeLocalAsync( TestHelper.Monitor, CreateSource(), Path.GetDirectoryName( Path.GetDirectoryName( app! ) )!, [app!], local, worker, analyzer ))
+                        .ShouldNotBeNull();
+        analysis.Assemblies.Select( a => a.Analysis.Name ).ShouldBe( local );
+        foreach( var a in analysis.Assemblies )
+        {
+            TestHelper.Monitor.Info( $"{a.Analysis.Name} ({a.Analysis.Role}): '{a.Analysis.Types.Where( t => t.Configurable != null ).Select( t => t.Configurable!.Name ).Concatenate( "', '" )}', {a.Analysis.Types.Count( t => t.Command != null )} command(s)." );
+        }
+    }
+
     /// <summary>
     /// Analyzes a whole published profile: its path is in the CK_CATALOG_PROFILE environment variable (a profile of
     /// the Published folder of a Stack). The analyses go to the default cache.

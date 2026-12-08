@@ -133,7 +133,7 @@ public sealed class ConfiguratorCatalogHandlers : ISingletonAutoService
 
     static readonly System.Text.Json.JsonSerializerOptions _indented = new() { WriteIndented = true };
 
-    static IConfigurableTypeInfo ToInfo( PocoDirectory pocos, Catalog.Catalog catalog, PackageAnalysis package, TypeAnalysis type )
+    internal static IConfigurableTypeInfo ToInfo( PocoDirectory pocos, Catalog.Catalog catalog, PackageAnalysis package, TypeAnalysis type )
     {
         var configurable = type.Configurable!;
         var declared = SchemaChecker.PropertyNames( type.ConfigurationSchema );
@@ -157,6 +157,7 @@ public sealed class ConfiguratorCatalogHandlers : ISingletonAutoService
             } ) ) );
             i.TypeName = type.FullName;
             i.PackageId = package.PackageId;
+            i.IsLocal = package.IsLocal;
             i.PerDeployment.AddRange( type.PerDeployment );
             i.Secrets.AddRange( type.Secrets );
             i.Locks.AddRange( type.Locks.Select( l => pocos.Create<ILockInfo>( x => { x.Path = l.Path; x.Level = l.Level; x.Value = l.Value; } ) ) );
@@ -179,7 +180,9 @@ public sealed class ConfiguratorCatalogHandlers : ISingletonAutoService
     static string? GetPageUrl( PackageAnalysis package, TypeAnalysis type, string? rawUrl )
     {
         if( !SourceFileUrl.TryParse( rawUrl, out var file ) ) return null;
-        bool sameCommit = SourceFileUrl.TryParse( type.SourceUrl, out var source )
+        // A local assembly has no version (no tag): the commit of its build.
+        bool sameCommit = !package.IsLocal
+                          && SourceFileUrl.TryParse( type.SourceUrl, out var source )
                           && source.Repository == file.Repository
                           && source.Commit == file.Commit;
         return file.GetPageUrl( sameCommit ? "v" + package.Version : null );

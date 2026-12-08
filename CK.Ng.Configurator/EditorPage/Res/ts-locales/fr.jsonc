@@ -21,6 +21,7 @@
     "CK.Configurator.Editor.UseCatalog": "Utiliser le profil {{version}} pour ce document",
     "CK.Configurator.Editor.CatalogMismatch": "Le catalogue ouvert n'est pas celui de ce document (le profil {{version}}).",
     "CK.Configurator.Editor.OpenItsCatalog": "Ouvrir son catalogue",
+    "CK.Configurator.Editor.LocalCode": "code local ({{assembly}})",
     "CK.Configurator.Editor.Profile.Change": "Passer la solution au profil {{version}}...",
     "CK.Configurator.Editor.Profile.Title": "Passer la solution au profil {{version}}",
     "CK.Configurator.Editor.Profile.From": "Le profil actuel est {{version}}. Seuls les packages qu'un profil produit changent : les autres (packages tiers) ne sont pas touchés.",

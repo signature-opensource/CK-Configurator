@@ -136,6 +136,9 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   the value can stay as the development default of the handle, which the form and the property panel show; the fix of
   a secret written as a value opens it with this choice). The form is driven by
   `ModelSchema` (`config-schema.ts`, shared with the catalog page's table of the keys, `schemaKeys`).
+- **The types** of the page are the ones of the opened catalog and the ones of the local code of the Apps
+  (`IEditorState.LocalTypes`, once the check by the builders analyzed it): a type of the local code shows "local code
+  (Assembly)" where a package type shows its package.
 - **The palette** (right): what the catalog offers at the selected property, added as `true`: the party features of a
   party, the client features of a client, the options of a feature or of a client feature (each one opt-in or
   opt-out), the configurable real objects of an AppContext, the configurable singletons of an App. The form of a real
