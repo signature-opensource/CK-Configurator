@@ -2204,7 +2204,15 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             if( !paths.Contains( appContextPath ) ) appContextPath = "";
             if( r.Failure != null )
             {
-                if( d.Name == null ) yield return new EditorProblemData( appContextPath, "Error", $"The Builder of '{r.AppContext}' can't check the configuration: {r.Failure}", "Build" );
+                if( d.Name == null )
+                {
+                    yield return new EditorProblemData( appContextPath,
+                                                        "Error",
+                                                        r.AppContext.Length > 0
+                                                            ? $"The Builder of '{r.AppContext}' can't check the configuration: {r.Failure}"
+                                                            : $"The check by the Builders failed: {r.Failure}",
+                                                        "Build" );
+                }
                 continue;
             }
             foreach( var (level, text) in r.Entries )

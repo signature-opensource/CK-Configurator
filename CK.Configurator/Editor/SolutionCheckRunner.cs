@@ -93,6 +93,14 @@ sealed class SolutionCheckRunner
                        IReadOnlyList<(string AppContext, string Builder)> builders,
                        Func<IActivityMonitor, string, CancellationToken, Task>? afterBuild = null )
     {
+        Start( folder, builders, ( monitor, appContext, builder, cancel ) => CheckBuilderAsync( monitor, folder, appContext, builder, afterBuild, cancel ) );
+    }
+
+    // Starts the check with the check of a Builder (the tests use another one).
+    internal void Start( string folder,
+                         IReadOnlyList<(string AppContext, string Builder)> builders,
+                         Func<IActivityMonitor, string, string, CancellationToken, Task<BuilderCheck>> checkBuilder )
+    {
         CancellationTokenSource cts;
         int generation;
         lock( _lock )
@@ -105,14 +113,14 @@ sealed class SolutionCheckRunner
         }
         if( builders.Count > 0 )
         {
-            var running = RunAsync( folder, builders, afterBuild, generation, cts.Token );
+            var running = RunAsync( folder, builders, checkBuilder, generation, cts.Token );
             lock( _lock ) _running = running;
         }
     }
 
     async Task RunAsync( string folder,
                          IReadOnlyList<(string AppContext, string Builder)> builders,
-                         Func<IActivityMonitor, string, CancellationToken, Task>? afterBuild,
+                         Func<IActivityMonitor, string, string, CancellationToken, Task<BuilderCheck>> checkBuilder,
                          int generation,
                          CancellationToken cancel )
     {
@@ -123,12 +131,21 @@ sealed class SolutionCheckRunner
             var checks = await Task.WhenAll( builders.Select( async b =>
             {
                 await slots.WaitAsync( cancel ).ConfigureAwait( false );
+                // The Builders are checked in parallel: each one has its own monitor (a monitor is not thread safe).
+                var builderMonitor = new ActivityMonitor( $"Checking the Builder of '{b.AppContext}' in '{folder}'." );
                 try
                 {
-                    return await CheckBuilderAsync( monitor, folder, b.AppContext, b.Builder, afterBuild, cancel ).ConfigureAwait( false );
+                    return await checkBuilder( builderMonitor, b.AppContext, b.Builder, cancel ).ConfigureAwait( false );
+                }
+                catch( Exception ex ) when( ex is not OperationCanceledException )
+                {
+                    // Its failure is its own: the other Builders are checked.
+                    builderMonitor.Error( ex );
+                    return new BuilderCheck( b.AppContext, [], $"The check failed: {ex.Message}" );
                 }
                 finally
                 {
+                    builderMonitor.MonitorEnd();
                     slots.Release();
                 }
             } ) ).ConfigureAwait( false );

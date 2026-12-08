@@ -1,7 +1,13 @@
+using CK.Core;
 using CK.Testing;
 using NUnit.Framework;
 using Shouldly;
+using System;
+using System.Collections.Concurrent;
 using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using static CK.Testing.MonitorTestHelper;
 
 namespace CK.Configurator.Tests;
@@ -39,5 +45,33 @@ public class SolutionCheckRunnerTests
             }
             """;
         SolutionCheckRunner.FindAppBuilderSupport( CreateBuilder( "old", assets ) ).ShouldNotBeNull().ShouldContain( "a newer version is needed" );
+    }
+
+    [Test]
+    public async Task the_Builders_are_checked_in_parallel_each_with_its_own_monitor_Async()
+    {
+        var runner = new SolutionCheckRunner();
+        var monitors = new ConcurrentBag<IActivityMonitor>();
+        // A and B are checked together (two at a time), C after them.
+        using var together = new Barrier( 2 );
+        runner.Start( "Solution",
+                      [("A", "A/A.Builder"), ("B", "B/B.Builder"), ("C", "C/C.Builder")],
+                      ( monitor, appContext, builder, cancel ) => Task.Run( () =>
+                      {
+                          monitors.Add( monitor );
+                          if( appContext == "C" ) throw new InvalidOperationException( "Boom." );
+                          together.SignalAndWait( TimeSpan.FromSeconds( 10 ) ).ShouldBeTrue();
+                          // The local code analysis after the build logs a lot (a monitor is not thread safe).
+                          for( int i = 0; i < 2000; ++i ) monitor.Info( $"{appContext} {i}" );
+                          return new SolutionCheckRunner.BuilderCheck( appContext, [], null );
+                      } ) );
+        var timeout = DateTime.UtcNow.AddSeconds( 30 );
+        while( runner.Get().Status == "Running" && DateTime.UtcNow < timeout ) await Task.Delay( 50 );
+
+        var (status, results) = runner.Get();
+        monitors.Distinct().Count().ShouldBe( 3 );
+        // The failure of a Builder's check is its own: the other ones are checked.
+        status.ShouldBe( "Failed" );
+        results.Select( r => (r.AppContext, r.Failure) ).ShouldBe( [("A", null), ("B", null), ("C", "The check failed: Boom.")] );
     }
 }
