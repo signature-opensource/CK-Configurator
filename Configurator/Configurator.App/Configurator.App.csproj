@@ -10,9 +10,9 @@
     <PackageReference Include="CK.AppIdentity" Version="4.0.0-0.uc.7.ci.35" />
     <PackageReference Include="CK.AspNet" Version="25.0.0-0.uc.7.ci.159" />
     <!-- The "/.cris" endpoint: the client application sends the commands of the configurator. -->
-    <PackageReference Include="CK.Cris.AspNet" Version="4.0.0-0.uc.2.ci.27" />
+    <PackageReference Include="CK.Cris.AspNet" Version="4.0.0-0.uc.2.ci.28" />
     <!-- Serves the client application (its dev server in Development, its "dist" otherwise). -->
-    <PackageReference Include="CK.TS.AspNet.Clients" Version="4.0.0-0.uc.2.ci.19" />
+    <PackageReference Include="CK.TS.AspNet.Clients" Version="4.0.0-0.uc.2.ci.20" />
     <!-- The catalog page and its backend. -->
     <ProjectReference Include="..\..\CK.Ng.Configurator\CK.Ng.Configurator.csproj" />
     <ProjectReference Include="..\..\CK.Configurator\CK.Configurator.csproj" />
