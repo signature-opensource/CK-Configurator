@@ -152,6 +152,28 @@ export interface NewSolutionDialog {
 }
 
 /**
+ * The paragraphs of a comment: its lines are wrapped in the source (the line comments of a JSON file), they are joined
+ * with a space; an empty line separates paragraphs and an item of a list ("- ", "* ", "1. ") starts on its own line.
+ */
+export function commentParagraphs( comment: string ): string[] {
+    const paragraphs: string[] = [];
+    let current = '';
+    for( const raw of comment.split( /\r?\n/ ) ) {
+        const line = raw.trim();
+        if( line.length === 0 ) {
+            if( current ) paragraphs.push( current );
+            current = '';
+        } else if( !current ) {
+            current = line;
+        } else {
+            current += /^([-*]|\d+\.)\s/.test( line ) ? '\n' + line : ' ' + line;
+        }
+    }
+    if( current ) paragraphs.push( current );
+    return paragraphs;
+}
+
+/**
  * The name of a repository: the last part of its URL (without ".git"), empty when the URL is invalid or names an owner
  * only ("https://github.com/Owner/"): the owner, then the name.
  */
@@ -1570,6 +1592,11 @@ export class EditorPage {
     /** A string input: its JSON text is a JSON string. */
     setStringAsync( path: string, text: string ): Promise<void> {
         return this.setValueAsync( path, JSON.stringify( text ) );
+    }
+
+    /** The paragraphs of a comment (see {@link commentParagraphs}). */
+    commentParagraphs( comment: string ): string[] {
+        return commentParagraphs( comment );
     }
 
     /** The text of a JSON string value, without its quotes. */

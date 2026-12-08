@@ -14,6 +14,9 @@
         @if ( !isHidden( keyPath ) ) {
             <div class="ck-model-form-row" [class.ck-model-form-absent]="!n" [class.ck-model-form-inherited]="!!n?.origin && n?.origin !== 'Deployment'">
                 <div class="ck-model-form-label">
+                    @if ( isFolded( p ) ) {
+                        <a class="ck-model-form-fold" (click)="toggleFold( keyPath )">{{ isOpened( keyPath ) ? '&#9660;' : '&#9654;' }}</a>
+                    }
                     <a (click)="n && selectPath.emit( n.path )" [class.ck-model-form-written]="!!n">{{ p.name }}</a>
                     @if ( p.required ) { <nz-tag nzColor="red">{{ 'CK.Configurator.ModelForm.Required' | translate }}</nz-tag> }
                     @if ( p.level ) { <nz-tag nz-tooltip [nzTooltipTitle]="('CK.Configurator.ModelForm.Level.' + p.level) | translate">{{ p.level }}</nz-tag> }
@@ -27,6 +30,7 @@
                     @if ( deploymentView() && n?.origin ) { <span class="ck-model-form-origin">{{ n!.origin }}</span> }
                 </div>
 
+                @if ( !isFolded( p ) || isOpened( keyPath ) ) {
                 <div class="ck-model-form-editor">
                     @if ( isHandle( keyPath ) ) {
                         <span class="sub">{{ 'CK.Configurator.Editor.SecretOf' | translate: { name: n!.secretName } }}</span>
@@ -95,6 +99,7 @@
                     </div>
                 }
                 @if ( p.description ) { <div class="ck-model-form-doc">{{ p.description }}</div> }
+                }
             </div>
 
             @if ( p.kind === 'model' && p.model ) {

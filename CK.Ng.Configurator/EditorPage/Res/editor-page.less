@@ -116,7 +116,9 @@
             .ck-editor-domain { display: flex; gap: 8px; align-items: center; }
         }
         .ck-editor-comment {
-            white-space: pre-wrap;
+            white-space: pre-line;
+            p { margin: 0 0 4px 0; }
+            p:last-child { margin-bottom: 0; }
             font-size: 12px;
             opacity: 0.8;
             margin: 0;

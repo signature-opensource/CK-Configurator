@@ -62,6 +62,9 @@ export class ModelForm {
     /** A key to select in the tree. */
     readonly selectPath = output<string>();
 
+    /** The paths of the folded rows that are opened (a folded row is closed by default, see {@link isFolded}). */
+    readonly #opened = signal<ReadonlySet<string>>( new Set() );
+
     /** The new name of an entry, by the path of its dictionary. */
     readonly newEntry = signal<ReadonlyMap<string, string>>( new Map() );
 
@@ -93,6 +96,27 @@ export class ModelForm {
     }
 
     /** Whether a key is not shown (the paths are case insensitive). */
+    /**
+     * Whether the row of a property is folded: a "Defaults" (the defaults of the sections below, rarely edited) shows
+     * only its label until it is opened.
+     */
+    isFolded( p: ModelProperty ): boolean {
+        return p.name === 'Defaults';
+    }
+
+    /** Whether a folded row is opened. */
+    isOpened( path: string ): boolean {
+        return this.#opened().has( path.toLowerCase() );
+    }
+
+    /** Opens or closes a folded row. */
+    toggleFold( path: string ): void {
+        const key = path.toLowerCase();
+        const opened = new Set( this.#opened() );
+        if( !opened.delete( key ) ) opened.add( key );
+        this.#opened.set( opened );
+    }
+
     isHidden( path: string ): boolean {
         return this.#hidden().has( path.toLowerCase() );
     }
