@@ -34,6 +34,7 @@ public sealed class ConfiguratorCatalogService : ISingletonAutoService, IAsyncDi
     readonly CatalogCache _cache;
     readonly CatalogSources _sources;
     readonly AnalyzerReference? _analyzer;
+    readonly ConfiguratorActivity _activity;
 
     /// <summary>
     /// Initializes the service with its configuration.
@@ -43,6 +44,7 @@ public sealed class ConfiguratorCatalogService : ISingletonAutoService, IAsyncDi
     {
         Throw.CheckNotNullArgument( configuration );
         _gate = new SemaphoreSlim( 1, 1 );
+        _activity = new ConfiguratorActivity();
         _catalogs = new System.Collections.Concurrent.ConcurrentDictionary<string, OpenedCatalog>( StringComparer.OrdinalIgnoreCase );
         _cache = new CatalogCache( configuration.CacheRoot ?? CatalogCache.DefaultRoot );
         _sources = CreateSources( _cache );
@@ -197,6 +199,11 @@ public sealed class ConfiguratorCatalogService : ISingletonAutoService, IAsyncDi
         public CatalogModel Catalog { get; }
 
         /// <summary>
+        /// Gets the activities of the backend (<see cref="ConfiguratorCatalogService.Activity"/>).
+        /// </summary>
+        public ConfiguratorActivity Activity => _service._activity;
+
+        /// <summary>
         /// Gets how the workers of this catalog reference the analyzer (the worker of its source, the workers of the
         /// local code of the solutions).
         /// </summary>
@@ -220,8 +227,13 @@ public sealed class ConfiguratorCatalogService : ISingletonAutoService, IAsyncDi
                     await _server.DisposeAsync().ConfigureAwait( false );
                     _server = null;
                 }
-                return _server ??= await CatalogWorker.StartServerAsync( monitor, Catalog.Source, _workerFolder, _analyzer, cancel )
-                                                      .ConfigureAwait( false );
+                if( _server == null )
+                {
+                    using var activity = _service._activity.Start( "CK.Configurator.Activity.StartWorker" );
+                    _server = await CatalogWorker.StartServerAsync( monitor, Catalog.Source, _workerFolder, _analyzer, activity.OnWorkerStep, cancel )
+                                                 .ConfigureAwait( false );
+                }
+                return _server;
             }
             finally
             {
@@ -231,6 +243,11 @@ public sealed class ConfiguratorCatalogService : ISingletonAutoService, IAsyncDi
 
         internal ValueTask DisposeAsync() => _server?.DisposeAsync() ?? ValueTask.CompletedTask;
     }
+
+    /// <summary>
+    /// Gets the long activities that run now (the client shows them while it waits).
+    /// </summary>
+    public ConfiguratorActivity Activity => _activity;
 
     /// <summary>
     /// Registers a catalog as opened, without a worker (the tests: the sets of the Apps are not computed).
@@ -280,11 +297,14 @@ public sealed class ConfiguratorCatalogService : ISingletonAutoService, IAsyncDi
         try
         {
             if( _catalogs.TryGetValue( key, out var opened ) ) return opened;
+            using var activity = _activity.Start( "CK.Configurator.Activity.OpenCatalog", ("version", v.ToString()) );
+            activity.Step = "CK.Configurator.Activity.Step.Resolving";
             var source = await _sources.ResolveAsync( monitor, w, v, cancel: cancel ).ConfigureAwait( false );
             if( source == null ) return null;
             var workerFolder = Path.Combine( _cache.Root, "sources", source.Profile.World.FullName, source.Profile.Version.ToString() );
-            var analyzer = await AnalyzeAsync( monitor, source, workerFolder, cancel ).ConfigureAwait( false );
+            var analyzer = await AnalyzeAsync( monitor, source, workerFolder, activity, cancel ).ConfigureAwait( false );
             if( analyzer == null ) return null;
+            activity.Step = "CK.Configurator.Activity.Step.LoadingCatalog";
             var catalog = CatalogModel.Load( monitor, source, _cache );
             if( catalog == null ) return null;
             opened = new OpenedCatalog( this, catalog, workerFolder, analyzer );
@@ -301,7 +321,11 @@ public sealed class ConfiguratorCatalogService : ISingletonAutoService, IAsyncDi
     // it analyzes), unless the analyzer is a project (a development build: the analyzer being developed is used) or the
     // worker is known to write another format of the analyses. The Analyzer (the worker of this version) otherwise, or
     // when the worker of the profile fails.
-    async Task<AnalyzerReference?> AnalyzeAsync( IActivityMonitor monitor, CatalogSource source, string workerFolder, CancellationToken cancel )
+    async Task<AnalyzerReference?> AnalyzeAsync( IActivityMonitor monitor,
+                                                 CatalogSource source,
+                                                 string workerFolder,
+                                                 ConfiguratorActivity.Entry activity,
+                                                 CancellationToken cancel )
     {
         var fallback = Analyzer;
         var worker = source.Worker;
@@ -315,7 +339,7 @@ public sealed class ConfiguratorCatalogService : ISingletonAutoService, IAsyncDi
             else
             {
                 var profileAnalyzer = AnalyzerReference.FromPackage( workerVersion );
-                if( await CatalogWorker.AnalyzeAsync( monitor, source, _cache, workerFolder, profileAnalyzer, cancel ).ConfigureAwait( false ) )
+                if( await CatalogWorker.AnalyzeAsync( monitor, source, _cache, workerFolder, profileAnalyzer, activity.OnWorkerStep, cancel ).ConfigureAwait( false ) )
                 {
                     return profileAnalyzer;
                 }
@@ -335,7 +359,7 @@ public sealed class ConfiguratorCatalogService : ISingletonAutoService, IAsyncDi
             monitor.Error( "The analyzer of the workers is unknown (a development build): \"Configurator\": { \"AnalyzerProject\": \"...\" } must configure it (ConfiguratorConfiguration.AnalyzerProject)." );
             return null;
         }
-        return await CatalogWorker.AnalyzeAsync( monitor, source, _cache, workerFolder, fallback, cancel ).ConfigureAwait( false )
+        return await CatalogWorker.AnalyzeAsync( monitor, source, _cache, workerFolder, fallback, activity.OnWorkerStep, cancel ).ConfigureAwait( false )
                 ? fallback
                 : null;
     }

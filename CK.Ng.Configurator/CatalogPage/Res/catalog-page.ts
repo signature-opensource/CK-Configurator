@@ -10,7 +10,7 @@ import { NzTableModule } from 'ng-zorro-antd/table';
 import { NzTabsModule } from 'ng-zorro-antd/tabs';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
-import { CatalogSource, CatalogSourcePicker, ConfigurableTypeInfo, GetClosureQCommand, GetPackageQCommand, HttpCrisEndpoint, MarkdownComponent, PackageInfo, schemaKeys, SchemaKey } from '@local/ck-gen';
+import { ActivityIndicator, CatalogSource, CatalogSourcePicker, ConfigurableTypeInfo, GetClosureQCommand, GetPackageQCommand, HttpCrisEndpoint, MarkdownComponent, PackageInfo, schemaKeys, SchemaKey } from '@local/ck-gen';
 
 /** A configurable type and its depth in the list: an option is shown under its owner. */
 export interface CatalogRow {
@@ -52,6 +52,7 @@ function levelOf( kind: string ): string {
         NzInputModule,
         NzModalModule,
         MarkdownComponent,
+        ActivityIndicator,
         CatalogSourcePicker,
         NzTableModule,
         NzTabsModule,

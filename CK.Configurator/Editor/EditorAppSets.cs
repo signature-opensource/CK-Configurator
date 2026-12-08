@@ -412,6 +412,7 @@ sealed class EditorAppSets
             else
             {
                 using( monitor.OpenInfo( $"Computing the set of the App '{set.AppName}'." ) )
+                using( opened.Activity.Start( "CK.Configurator.Activity.ComputeSet", ("app", set.AppName) ) )
                 {
                     (set.Result, set.Error) = await ComputeAsync( monitor, opened, new AppSetRequest
                     {

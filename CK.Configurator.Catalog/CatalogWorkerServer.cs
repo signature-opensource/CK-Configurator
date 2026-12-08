@@ -22,6 +22,7 @@ public sealed class CatalogWorkerServer : IAsyncDisposable
     readonly Process _process;
     readonly SemaphoreSlim _gate;
     readonly ConcurrentQueue<string> _logs;
+    readonly TaskCompletionSource<bool> _ready;
     int _nextId;
 
     CatalogWorkerServer( Process process )
@@ -29,6 +30,7 @@ public sealed class CatalogWorkerServer : IAsyncDisposable
         _process = process;
         _gate = new SemaphoreSlim( 1, 1 );
         _logs = new ConcurrentQueue<string>();
+        _ready = new TaskCompletionSource<bool>( TaskCreationOptions.RunContinuationsAsynchronously );
     }
 
     internal static CatalogWorkerServer? Start( IActivityMonitor monitor, string workingDirectory, string fileName, string[] args )
@@ -42,7 +44,7 @@ public sealed class CatalogWorkerServer : IAsyncDisposable
             UseShellExecute = false,
             CreateNoWindow = true
         };
-        var process = new Process { StartInfo = info };
+        var process = new Process { StartInfo = info, EnableRaisingEvents = true };
         try
         {
             process.Start();
@@ -54,10 +56,39 @@ public sealed class CatalogWorkerServer : IAsyncDisposable
             return null;
         }
         var server = new CatalogWorkerServer( process );
-        process.ErrorDataReceived += ( _, e ) => { if( e.Data != null ) server._logs.Enqueue( e.Data ); };
+        process.ErrorDataReceived += ( _, e ) =>
+        {
+            if( e.Data != null )
+            {
+                server._logs.Enqueue( e.Data );
+                // The worker logs "Ready." once its packages are loaded (WorkerServer.Run).
+                if( e.Data.TrimEnd().EndsWith( "] Ready.", StringComparison.Ordinal ) ) server._ready.TrySetResult( true );
+            }
+        };
+        process.Exited += ( _, _ ) => server._ready.TrySetResult( false );
         process.BeginErrorReadLine();
+        // Exited is not raised for a process that exited before it was subscribed.
+        if( process.HasExited ) server._ready.TrySetResult( false );
         monitor.Info( $"Worker server started (process {process.Id})." );
         return server;
+    }
+
+    /// <summary>
+    /// Waits for the worker to be ready: it has loaded its packages (the first launch after a build is the slow one, see
+    /// CK.Configurator.Catalog.Worker's PreOpenAssemblies). Its logs are relayed to the monitor.
+    /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
+    /// <param name="cancel">Optional cancellation token.</param>
+    /// <returns>True when the worker is ready, false when it has exited.</returns>
+    public async Task<bool> WaitReadyAsync( IActivityMonitor monitor, CancellationToken cancel = default )
+    {
+        var ready = await _ready.Task.WaitAsync( cancel ).ConfigureAwait( false );
+        if( !ready )
+        {
+            monitor.Error( $"The worker has exited before being ready (code {_process.ExitCode})." );
+        }
+        RelayLogs( monitor );
+        return ready;
     }
 
     /// <summary>

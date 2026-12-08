@@ -181,6 +181,7 @@ sealed class EditorLocalCode
             previous = _analyses.GetValueOrDefault( appContext );
         }
         LocalCodeAnalysis? analysis = null;
+        using var activity = opened.Activity.Start( "CK.Configurator.Activity.AnalyzeLocalCode", ("appContext", appContext) );
         try
         {
             analysis = await CatalogWorker.AnalyzeLocalAsync( monitor,
@@ -191,6 +192,7 @@ sealed class EditorLocalCode
                                                               Path.Combine( root, appContext ),
                                                               opened.Analyzer,
                                                               previous,
+                                                              activity.OnWorkerStep,
                                                               cancel ).ConfigureAwait( false );
             if( analysis != null && analysis != previous )
             {

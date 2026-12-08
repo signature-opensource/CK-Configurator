@@ -26,6 +26,7 @@ published before the profiles carried their feeds has none: a catalog can't be o
 | Command | Result |
 |---|---|
 | `IOpenCatalogCommand` | `ICatalogInfo`: the numbers of packages, configurable types and commands. The packages that are not analyzed yet are analyzed first (about a minute when nothing is). |
+| `IGetActivitiesQCommand` | `IList<IConfiguratorActivity>`: the long activities that the backend runs now, the oldest first (an activity can run inside another one). An activity has a `Key` and its `Arguments` (a locale key of the client and its parameters), its current `Step` (a locale key) and the `Seconds` since it started. It is answered while the other commands run: the client shows them while it waits. |
 | `IGetConfigurableTypesQCommand` | `IList<IConfigurableTypeInfo>`: the name, kind, opt-in or opt-out (`OptOut`), type and package of each configurable type, the specializations of a configurable real object (`IRealObjectSpecializationInfo`: their type, package and own keys), its section, its values per deployment, its secrets, its restrictions (`ILockInfo`), the capabilities of its properties (`IPropertyLevelInfo`) and the owners of an option. |
 | `IGetClosureQCommand` | `IList<string>`: what a selection brings in, the packages that a ResourceSpace keeps from the resource groups of the `Packages` when the `Roots` are required. |
 | `IGetCommandsQCommand` | `IList<ICommandInfo>`: the commands, their exposure, their primary interface and the packages of their interfaces. |

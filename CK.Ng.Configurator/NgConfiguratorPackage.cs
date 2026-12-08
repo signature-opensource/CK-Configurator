@@ -25,6 +25,7 @@ namespace CK.Ng.Configurator;
 [RegisterTypeScriptType( typeof( IGetBranchesQCommand ) )]
 [RegisterTypeScriptType( typeof( IGetProfilesQCommand ) )]
 [RegisterTypeScriptType( typeof( IOpenCatalogCommand ) )]
+[RegisterTypeScriptType( typeof( IGetActivitiesQCommand ) )]
 [RegisterTypeScriptType( typeof( IGetConfigurableTypesQCommand ) )]
 [RegisterTypeScriptType( typeof( IGetClosureQCommand ) )]
 [RegisterTypeScriptType( typeof( IGetCommandsQCommand ) )]

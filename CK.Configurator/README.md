@@ -6,7 +6,10 @@ the catalogs of [CK.Configurator.Catalog](../CK.Configurator.Catalog/README.md).
 - `ConfiguratorCatalogService` (a singleton) keeps the opened catalogs by their source (a World and a profile version):
   `ConfiguratorCatalogService.OpenAsync` resolves the source, analyzes what is missing and loads the catalog once;
   `OpenedCatalog.GetServerAsync` starts its worker server on the first request that needs it (a closure). The workers
-  stop when the service is disposed. `ConfiguratorCatalogService.GetWorldsAsync`, `ConfiguratorCatalogService.GetBranchesAsync` and
+  stop when the service is disposed. `ConfiguratorCatalogService.Activity` (`ConfiguratorActivity`) holds the long
+  activities that run now, with their current step: opening a catalog, starting its worker, computing the set of an
+  App (`EditorAppSets`), analyzing the local code (`EditorLocalCode`). Their keys and steps are locale keys of the
+  client ("CK.Configurator.Activity.*"); `IGetActivitiesQCommand` returns them. `ConfiguratorCatalogService.GetWorldsAsync`, `ConfiguratorCatalogService.GetBranchesAsync` and
   `ConfiguratorCatalogService.GetProfilesAsync` list what a World published (the profiles read are kept in the
   `profiles` folder of the cache). Its configuration is `ConfiguratorConfiguration`, the "Configurator" configurable
   singleton of the App: its section is the root key `"Configurator"` (in the App's `ckonf.json` and in the host's

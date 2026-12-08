@@ -23,6 +23,7 @@
             </span>
             <button nz-button (click)="checkAsync()" [disabled]="busy() || state()!.checkStatus === 'Running'">{{ 'CK.Configurator.Editor.Check' | translate }}</button>
         }
+        <ck-activity-indicator [active]="busy() || source.opening() || state()?.checkStatus === 'Running'" />
     </div>
 
     @if ( error() ) {
@@ -44,7 +45,7 @@
                     }
                 </div>
             } @else if ( source.opening() ) {
-                <span class="sub">{{ 'CK.Configurator.Catalog.Opening' | translate }}</span>
+                <span class="sub">{{ 'CK.Configurator.Catalog.OpeningShort' | translate }}</span>
             } @else if ( catalogFailed() ) {
                 <nz-alert nzType="error" nzShowIcon [nzMessage]="'CK.Configurator.Editor.CatalogFailed' | translate: { version: s.catalogVersion }" [nzDescription]="source.error()!" [nzAction]="failedActions" />
                 <ng-template #failedActions>

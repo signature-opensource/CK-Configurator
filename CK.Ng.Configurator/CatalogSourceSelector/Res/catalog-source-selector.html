@@ -13,9 +13,7 @@
           nzWidth="640px" [nzFooter]="null">
     <ng-container *nzModalContent>
         <ck-catalog-source-picker />
-        @if ( source.opening() ) {
-            <p class="sub">{{ 'CK.Configurator.Catalog.Opening' | translate }}</p>
-        }
+        <ck-activity-indicator [active]="source.opening()" />
         @if ( source.error() ) {
             <p class="ck-catalog-source-error">{{ source.error() }}</p>
         }

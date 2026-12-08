@@ -29,6 +29,13 @@ source on a command.
 a catalog is opened). The shell of an application shows it in its header and sets `CatalogSource.pickerInShell`;
 otherwise the pages show the picker.
 
+`<ck-activity-indicator [active]="...">` (`ActivityIndicatorComponent`) shows a spinner with the long activities of the
+backend (`IGetActivitiesQCommand`), their step and their elapsed seconds ("Computing the set of the App $Auth3 (12 s)",
+"Starting the worker of the catalog - the worker loads its packages... (11 s)"). While `active` is true, it queries them
+after half a second, then every second; it shows nothing when the backend runs none. The catalog page and the dialog of
+the selector show it while a catalog is opened; the editor page in its bar, while a command runs, a catalog is opened
+or the builders check the solution.
+
 ## The catalog page
 
 `CatalogPageComponent` is routed at `ckomposable/catalog` (the `ckomposable/` prefix leaves the other routes to the

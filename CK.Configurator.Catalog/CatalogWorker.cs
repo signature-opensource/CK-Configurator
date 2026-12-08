@@ -71,6 +71,7 @@ public static class CatalogWorker
     /// <param name="cache">The cache of the analyses.</param>
     /// <param name="workerFolder">The folder of the worker project (one per source).</param>
     /// <param name="analyzer">How the worker project references the analyzer.</param>
+    /// <param name="onStep">Optional callback of the steps (<see cref="CatalogWorkerStep.Building"/>, <see cref="CatalogWorkerStep.Analyzing"/>).</param>
     /// <param name="cancel">Optional cancellation token.</param>
     /// <returns>True on success, false on error.</returns>
     public static async Task<bool> AnalyzeAsync( IActivityMonitor monitor,
@@ -78,6 +79,7 @@ public static class CatalogWorker
                                                  CatalogCache cache,
                                                  string workerFolder,
                                                  AnalyzerReference analyzer,
+                                                 Action<CatalogWorkerStep>? onStep = null,
                                                  CancellationToken cancel = default )
     {
         var packages = source.CatalogPackages.ToList();
@@ -90,9 +92,12 @@ public static class CatalogWorker
         using( monitor.OpenInfo( $"Analyzing {missing.Count} packages (out of {packages.Count}) of '{source.Profile}' in '{workerFolder}'." ) )
         {
             workerFolder = Path.GetFullPath( workerFolder );
-            if( !await BuildAsync( monitor, source, workerFolder, analyzer, cancel ).ConfigureAwait( false ) ) return false;
+            // Always built: the analysis reads the metadata of the packages in the global packages folder (that may
+            // have been cleared since the last build).
+            if( !await BuildAsync( monitor, source, workerFolder, analyzer, reuse: false, onStep, cancel ).ConfigureAwait( false ) ) return false;
             var packagesFile = Path.Combine( workerFolder, "packages.txt" );
             File.WriteAllLines( packagesFile, missing.Select( p => $"{p.PackageId}@{p.Version}" ) );
+            onStep?.Invoke( CatalogWorkerStep.Analyzing );
             if( !await RunAsync( monitor,
                                  workerFolder,
                                  GetExecutablePath( workerFolder ),
@@ -113,43 +118,114 @@ public static class CatalogWorker
     }
 
     /// <summary>
-    /// Starts the worker of a source as a server: the worker project is generated and built (when needed), the worker
-    /// process loads the packages once and answers the requests until the returned server is disposed.
+    /// Starts the worker of a source as a server: the worker project is generated and built (when its generated files
+    /// changed since its last build, see <see cref="BuildStampFileName"/>), the worker process loads the packages once
+    /// (the returned server is ready) and answers the requests until the returned server is disposed.
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
     /// <param name="source">The source.</param>
     /// <param name="workerFolder">The folder of the worker project (one per source).</param>
     /// <param name="analyzer">How the worker project references the analyzer.</param>
+    /// <param name="onStep">Optional callback of the steps (<see cref="CatalogWorkerStep.Building"/> when the project is built, <see cref="CatalogWorkerStep.Loading"/>).</param>
     /// <param name="cancel">Optional cancellation token.</param>
     /// <returns>The server or null on error.</returns>
     public static async Task<CatalogWorkerServer?> StartServerAsync( IActivityMonitor monitor,
                                                                     CatalogSource source,
                                                                     string workerFolder,
                                                                     AnalyzerReference analyzer,
+                                                                    Action<CatalogWorkerStep>? onStep = null,
                                                                     CancellationToken cancel = default )
     {
         workerFolder = Path.GetFullPath( workerFolder );
-        if( !await BuildAsync( monitor, source, workerFolder, analyzer, cancel ).ConfigureAwait( false ) ) return null;
-        return CatalogWorkerServer.Start( monitor,
-                                          workerFolder,
-                                          GetExecutablePath( workerFolder ),
-                                          [Arguments.Serve, Arguments.Assets, GetAssetsPath( workerFolder )] );
+        if( !await BuildAsync( monitor, source, workerFolder, analyzer, reuse: true, onStep, cancel ).ConfigureAwait( false ) ) return null;
+        onStep?.Invoke( CatalogWorkerStep.Loading );
+        var server = CatalogWorkerServer.Start( monitor,
+                                                workerFolder,
+                                                GetExecutablePath( workerFolder ),
+                                                [Arguments.Serve, Arguments.Assets, GetAssetsPath( workerFolder )] );
+        if( server != null && !await server.WaitReadyAsync( monitor, cancel ).ConfigureAwait( false ) )
+        {
+            await server.DisposeAsync().ConfigureAwait( false );
+            return null;
+        }
+        return server;
     }
 
+    /// <summary>
+    /// The name of the file, in the "obj" folder of a worker project, that holds the hash of the generated files of its
+    /// last successful build (see <see cref="StartServerAsync"/>).
+    /// </summary>
+    public const string BuildStampFileName = "ck-worker-build.stamp";
+
+    // Builds the worker project. When reuse is true and the analyzer is a package, a project whose generated files are
+    // the ones of its last successful build (its stamp) and whose outputs are there is not built again (a no-op build
+    // costs 3 seconds): its packages have exact versions. The analyzer as a project (the development of the analyzer)
+    // can change without the generated files: it is always built.
     static async Task<bool> BuildAsync( IActivityMonitor monitor,
                                         CatalogSource source,
                                         string workerFolder,
                                         AnalyzerReference analyzer,
+                                        bool reuse,
+                                        Action<CatalogWorkerStep>? onStep,
                                         CancellationToken cancel )
     {
         Directory.CreateDirectory( workerFolder );
         WriteProject( workerFolder, source, source.CatalogPackages.Select( p => (p.PackageId, p.Version.ToString()) ), analyzer );
+        if( reuse && IsUpToDate( workerFolder, analyzer ) )
+        {
+            monitor.Info( "The worker project didn't change since its last build: it is not built again." );
+            return true;
+        }
+        onStep?.Invoke( CatalogWorkerStep.Building );
+        File.Delete( Path.Combine( workerFolder, "obj", BuildStampFileName ) );
         if( !await RunAsync( monitor, workerFolder, "dotnet", ["build", "-c", "Release", "-nologo", "-v:q"], cancel ).ConfigureAwait( false ) )
         {
             monitor.Error( "The worker project failed to build." );
             return false;
         }
+        WriteBuildStamp( workerFolder );
         return true;
+    }
+
+    // Whether the last successful build of a worker project (WriteBuildStamp) is the one of its generated files and its
+    // outputs are there. Never with the analyzer as a project.
+    internal static bool IsUpToDate( string workerFolder, AnalyzerReference analyzer )
+    {
+        var stampPath = Path.Combine( workerFolder, "obj", BuildStampFileName );
+        return analyzer.ProjectPath == null
+               && IsBuilt( workerFolder )
+               && File.Exists( stampPath )
+               && File.ReadAllText( stampPath ) == ComputeBuildStamp( workerFolder );
+    }
+
+    // Records that the generated files of a worker project are built.
+    internal static void WriteBuildStamp( string workerFolder )
+    {
+        File.WriteAllText( Path.Combine( workerFolder, "obj", BuildStampFileName ), ComputeBuildStamp( workerFolder ) );
+    }
+
+    // The hash of the generated files of a worker project (WriteProject).
+    static string ComputeBuildStamp( string workerFolder )
+    {
+        using var hash = System.Security.Cryptography.IncrementalHash.CreateHash( System.Security.Cryptography.HashAlgorithmName.SHA256 );
+        foreach( var name in (string[])["CatalogWorker.csproj", "Program.cs", "nuget.config", "Directory.Build.props", "Directory.Build.targets"] )
+        {
+            hash.AppendData( Encoding.UTF8.GetBytes( name ) );
+            hash.AppendData( File.ReadAllBytes( Path.Combine( workerFolder, name ) ) );
+        }
+        return Convert.ToHexString( hash.GetHashAndReset() );
+    }
+
+    // Whether the outputs that the worker needs to run are there (a clean removes some of them).
+    static bool IsBuilt( string workerFolder )
+    {
+        var exe = GetExecutablePath( workerFolder );
+        var bin = Path.GetDirectoryName( exe )!;
+        return File.Exists( exe )
+               && File.Exists( Path.Combine( bin, "CatalogWorker.dll" ) )
+               && File.Exists( Path.Combine( bin, "CatalogWorker.runtimeconfig.json" ) )
+               && File.Exists( Path.Combine( bin, "CatalogWorker.deps.json" ) )
+               && File.Exists( GetAssetsPath( workerFolder ) );
     }
 
     /// <summary>
@@ -171,6 +247,7 @@ public static class CatalogWorker
     /// <param name="workerFolder">The folder of the worker project (one per AppContext).</param>
     /// <param name="analyzer">How the worker project references the analyzer.</param>
     /// <param name="previous">The previous analysis, if any.</param>
+    /// <param name="onStep">Optional callback of the steps (<see cref="CatalogWorkerStep.Building"/>, <see cref="CatalogWorkerStep.Analyzing"/> when the assemblies changed).</param>
     /// <param name="cancel">Optional cancellation token.</param>
     /// <returns>The analysis or null on error.</returns>
     public static async Task<LocalCodeAnalysis?> AnalyzeLocalAsync( IActivityMonitor monitor,
@@ -181,6 +258,7 @@ public static class CatalogWorker
                                                                     string workerFolder,
                                                                     AnalyzerReference analyzer,
                                                                     LocalCodeAnalysis? previous = null,
+                                                                    Action<CatalogWorkerStep>? onStep = null,
                                                                     CancellationToken cancel = default )
     {
         using( monitor.OpenInfo( $"Analyzing the local code '{localAssemblies.Concatenate( "', '" )}' in '{workerFolder}'." ) )
@@ -188,6 +266,7 @@ public static class CatalogWorker
             workerFolder = Path.GetFullPath( workerFolder );
             Directory.CreateDirectory( workerFolder );
             WriteLocalProject( workerFolder, source, solutionFolder, appProjects, analyzer );
+            onStep?.Invoke( CatalogWorkerStep.Building );
             if( !await RunAsync( monitor,
                                  workerFolder,
                                  "dotnet",
@@ -210,6 +289,7 @@ public static class CatalogWorker
             var output = Path.Combine( workerFolder, "local.json" );
             File.WriteAllLines( namesFile, localAssemblies );
             File.Delete( output );
+            onStep?.Invoke( CatalogWorkerStep.Analyzing );
             if( !await RunAsync( monitor,
                                  workerFolder,
                                  Path.Combine( bin, OperatingSystem.IsWindows() ? "LocalWorker.exe" : "LocalWorker" ),

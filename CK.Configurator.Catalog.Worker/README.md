@@ -4,7 +4,8 @@ The analyzer of the catalog: it runs in the worker of a source (see [CK.Configur
 whose generated `Program.cs` is `return CK.Configurator.Catalog.Worker.WorkerProgram.Run( args );`.
 
 `WorkerProgram.Run` loads every assembly of the worker's base directory with the TypeCache (`AssemblyCache.Run`, the
-discover mode on `AppContext.BaseDirectory`), maps each requested package to its runtime assemblies
+discover mode on `AppContext.BaseDirectory`; the assemblies are opened in parallel first: an antivirus scans a new file
+when it is first opened, and the first launch after a build waited for 400 scans in a row, 17 s instead of 5 s), maps each requested package to its runtime assemblies
 (`WorkerProgram.ReadPackageAssemblies` reads the `project.assets.json`) and saves the `PackageAnalysis` of each one in
 the `CatalogCache`.
 

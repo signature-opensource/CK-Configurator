@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, signal } from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzModalModule } from 'ng-zorro-antd/modal';
-import { CatalogSource, CatalogSourcePicker } from '@local/ck-gen';
+import { ActivityIndicator, CatalogSource, CatalogSourcePicker } from '@local/ck-gen';
 
 /**
  * The opened catalog of the {@link CatalogSource} on one line: "[Stack url - World - profile]" (or "<no catalog>"), and
@@ -14,6 +14,7 @@ import { CatalogSource, CatalogSourcePicker } from '@local/ck-gen';
         TranslatePipe,
         NzButtonModule,
         NzModalModule,
+        ActivityIndicator,
         CatalogSourcePicker
     ],
     templateUrl: './catalog-source-selector.html'

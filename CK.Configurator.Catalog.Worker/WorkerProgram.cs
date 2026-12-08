@@ -204,6 +204,7 @@ public static class WorkerProgram
     /// <returns>The assembly cache result or null on error.</returns>
     internal static AssemblyCache.Result? LoadTypes( IActivityMonitor monitor )
     {
+        PreOpenAssemblies( monitor, AppContext.BaseDirectory );
         var config = new EngineConfiguration();
         config.FirstBinPath.Path = AppContext.BaseDirectory;
         config.FirstBinPath.DiscoverAssembliesFromPath = true;
@@ -214,6 +215,38 @@ public static class WorkerProgram
             return null;
         }
         return result;
+    }
+
+    /// <summary>
+    /// Opens the assemblies of a folder in parallel, before they are loaded one at a time. An antivirus scans a new file
+    /// when it is first opened: on the first launch of a worker (after its build), the sequential load of its 400
+    /// assemblies waited for 400 scans in a row (17 s); opened in parallel, they are scanned concurrently (5 s). Once
+    /// scanned, opening them costs nothing.
+    /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
+    /// <param name="folder">The folder of the assemblies.</param>
+    internal static void PreOpenAssemblies( IActivityMonitor monitor, string folder )
+    {
+        var start = System.Diagnostics.Stopwatch.GetTimestamp();
+        var files = Directory.GetFiles( folder, "*.dll" );
+        System.Threading.Tasks.Parallel.ForEach( files,
+                                                 new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 16 },
+                                                 f =>
+                                                 {
+                                                     try
+                                                     {
+                                                         using var s = File.OpenRead( f );
+                                                         s.ReadByte();
+                                                     }
+                                                     catch( IOException )
+                                                     {
+                                                         // The load reports it.
+                                                     }
+                                                     catch( UnauthorizedAccessException )
+                                                     {
+                                                     }
+                                                 } );
+        monitor.Trace( $"Opened the {files.Length} assemblies in {System.Diagnostics.Stopwatch.GetElapsedTime( start ).TotalMilliseconds:0} ms." );
     }
 
     // Analyzes the local assemblies (their simple names) and writes their LocalCodeAnalysis.

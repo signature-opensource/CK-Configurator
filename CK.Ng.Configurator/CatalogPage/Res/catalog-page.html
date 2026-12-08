@@ -3,9 +3,7 @@
     @if ( !source.pickerInShell() ) {
         <ck-catalog-source-picker />
     }
-    @if ( source.opening() ) {
-        <span class="sub">{{ 'CK.Configurator.Catalog.Opening' | translate }}</span>
-    }
+    <ck-activity-indicator [active]="source.opening()" />
     @if ( source.error() ) {
         <nz-alert nzType="error" [nzMessage]="source.error()!" nzShowIcon />
     }

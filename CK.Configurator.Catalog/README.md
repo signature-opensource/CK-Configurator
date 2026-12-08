@@ -97,6 +97,9 @@ runs the code of the engines), so it runs in a process whose folder holds exactl
 
 One source, one worker process: another source is another worker, nothing is unloaded.
 
+The methods of `CatalogWorker` take an optional `onStep` callback: the steps that take time (`CatalogWorkerStep`:
+`Building` the project, `Loading` the packages in the worker server, `Analyzing`), shown to the user while they wait.
+
 ### The worker of the local code
 
 `CatalogWorker.AnalyzeLocalAsync` analyzes the local code of the Apps of an AppContext of a solution (the assemblies of
@@ -113,7 +116,12 @@ assemblies have the MVIDs of the previous analysis, the worker is not run. `Cata
 ### The worker as a server
 
 `CatalogWorker.StartServerAsync` builds the worker of a source (when needed) and starts it as a server
-(`CatalogWorker.Arguments.Serve`): the packages are loaded once and the rules run on their real types. The returned
+(`CatalogWorker.Arguments.Serve`): the packages are loaded once and the rules run on their real types. It returns once
+the worker is ready (`CatalogWorkerServer.WaitReadyAsync`: its "Ready." log). The project is not built again when its
+generated files are the ones of its last successful build and its outputs are there (the hash of the generated files
+is in `obj/ck-worker-build.stamp`, `CatalogWorker.BuildStampFileName`): a no-op build costs 3 seconds. With the analyzer
+as a project, the project is always built (the analyzer can change without the generated files); the analysis of
+packages (`CatalogWorker.AnalyzeAsync`) always builds it too (it reads the global packages folder). The returned
 `CatalogWorkerServer` sends the requests one at a time: a `WorkerRequest` is a JSON line on the standard input of the
 worker, its `WorkerResponse` a JSON line on its standard output (`WorkerProtocol`); the logs of the worker are its
 standard error, relayed to the monitor of the request. Disposing the server closes the input: the worker exits. This

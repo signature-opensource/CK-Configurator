@@ -1,0 +1,11 @@
+{
+    "CK.Configurator.Activity.OpenCatalog": "Ouverture du catalogue du profil {{version}}",
+    "CK.Configurator.Activity.StartWorker": "Démarrage du worker du catalogue",
+    "CK.Configurator.Activity.ComputeSet": "Calcul de l'ensemble de l'App {{app}}",
+    "CK.Configurator.Activity.AnalyzeLocalCode": "Analyse du code local de {{appContext}}",
+    "CK.Configurator.Activity.Step.Resolving": "lecture de son profil",
+    "CK.Configurator.Activity.Step.Building": "construction du worker",
+    "CK.Configurator.Activity.Step.Loading": "le worker charge ses packages (le premier lancement après une mise à jour est le plus lent : l'antivirus analyse ses assemblies)",
+    "CK.Configurator.Activity.Step.Analyzing": "le worker analyse (la première fois, environ une minute)",
+    "CK.Configurator.Activity.Step.LoadingCatalog": "chargement des analyses"
+}

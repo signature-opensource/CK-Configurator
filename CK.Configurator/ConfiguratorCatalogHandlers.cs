@@ -34,6 +34,28 @@ public sealed class ConfiguratorCatalogHandlers : ISingletonAutoService
     }
 
     /// <summary>
+    /// Gets the long activities that run now.
+    /// </summary>
+    /// <param name="command">The query.</param>
+    /// <param name="service">The opened catalogs (their activities).</param>
+    /// <param name="pocos">The poco directory.</param>
+    /// <returns>The activities, the oldest first.</returns>
+    [CommandHandler]
+    public IList<IConfiguratorActivity> Handle( IGetActivitiesQCommand command, ConfiguratorCatalogService service, PocoDirectory pocos )
+    {
+        var now = System.DateTime.UtcNow;
+        return service.Activity.Current
+                      .Select( e => pocos.Create<IConfiguratorActivity>( a =>
+                      {
+                          a.Key = e.Key;
+                          foreach( var (name, value) in e.Arguments ) a.Arguments[name] = value;
+                          a.Step = e.Step;
+                          a.Seconds = (int)(now - e.Started).TotalSeconds;
+                      } ) )
+                      .ToList();
+    }
+
+    /// <summary>
     /// Lists the Worlds of a Stack.
     /// </summary>
     /// <param name="monitor">The monitor.</param>

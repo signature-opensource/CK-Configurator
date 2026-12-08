@@ -1,7 +1,6 @@
 {
     "CK.Configurator.Catalog.Title": "Le catalogue",
     "CK.Configurator.Catalog.NoReadme": "Ce package n'a pas de readme.",
-    "CK.Configurator.Catalog.Opening": "Ouverture du catalogue : la première fois, ses packages sont analysés (environ une minute).",
     "CK.Configurator.Catalog.Info": "Profil {{version}} : {{packages}} packages, {{types}} types configurables, {{commands}} commandes.",
     "CK.Configurator.Catalog.Types": "Types configurables",
     "CK.Configurator.Catalog.Commands": "Commandes",

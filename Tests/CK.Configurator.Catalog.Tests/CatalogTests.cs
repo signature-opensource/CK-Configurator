@@ -140,6 +140,46 @@ public class CatalogTests
         new CatalogCache( root ).IsIncompatibleWorker( "1.2.3-ci.4" ).ShouldBeTrue();
     }
 
+    [Test]
+    public void a_built_worker_project_is_not_built_again_until_its_generated_files_change()
+    {
+        var folder = Path.Combine( TestHelper.TestProjectFolder, "bin", "StampedWorker" );
+        if( Directory.Exists( folder ) ) Directory.Delete( folder, recursive: true );
+        var source = CreateSource();
+        var analyzer = AnalyzerReference.FromPackage( "1.0.0" );
+        Directory.CreateDirectory( folder );
+        CatalogWorker.WriteProject( folder, source, [("Some.Package", "1.0.0")], analyzer );
+        // The outputs of a build.
+        var bin = Path.Combine( folder, "bin", "Release", "net10.0" );
+        Directory.CreateDirectory( bin );
+        Directory.CreateDirectory( Path.Combine( folder, "obj" ) );
+        foreach( var o in (string[])[System.OperatingSystem.IsWindows() ? "CatalogWorker.exe" : "CatalogWorker",
+                                     "CatalogWorker.dll", "CatalogWorker.runtimeconfig.json", "CatalogWorker.deps.json"] )
+        {
+            File.WriteAllText( Path.Combine( bin, o ), "" );
+        }
+        File.WriteAllText( Path.Combine( folder, "obj", "project.assets.json" ), "{}" );
+        CatalogWorker.IsUpToDate( folder, analyzer ).ShouldBeFalse( "Never built." );
+
+        CatalogWorker.WriteBuildStamp( folder );
+        CatalogWorker.IsUpToDate( folder, analyzer ).ShouldBeTrue();
+        // The analyzer as a project can change without the generated files: it is always built.
+        CatalogWorker.IsUpToDate( folder, AnalyzerReference.FromProject( "Some/Worker.csproj" ) ).ShouldBeFalse();
+
+        // A clean removes outputs that the worker needs.
+        var deps = Path.Combine( bin, "CatalogWorker.deps.json" );
+        File.Delete( deps );
+        CatalogWorker.IsUpToDate( folder, analyzer ).ShouldBeFalse();
+        File.WriteAllText( deps, "" );
+        CatalogWorker.IsUpToDate( folder, analyzer ).ShouldBeTrue();
+
+        // Another version of a package (or of the analyzer) is another project.
+        CatalogWorker.WriteProject( folder, source, [("Some.Package", "1.0.1")], analyzer );
+        CatalogWorker.IsUpToDate( folder, analyzer ).ShouldBeFalse();
+        CatalogWorker.WriteProject( folder, source, [("Some.Package", "1.0.0")], AnalyzerReference.FromPackage( "1.0.1" ) );
+        CatalogWorker.IsUpToDate( folder, AnalyzerReference.FromPackage( "1.0.1" ) ).ShouldBeFalse();
+    }
+
     /// <summary>
     /// Restores the packages from the public feeds, builds the worker (with the analyzer project) and runs it.
     /// </summary>
