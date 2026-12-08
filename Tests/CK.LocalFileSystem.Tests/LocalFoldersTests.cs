@@ -45,7 +45,10 @@ public class LocalFoldersTests
         l.Parent.ShouldBe( Path.GetDirectoryName( root ) );
         l.Matches.ShouldBe( ["root.slnx"] );
         l.Folders.Select( f => f.Name ).ShouldBe( [".dotted", "deep", "Empty", "Hidden", "OnlySlnx", "Solution"] );
-        l.Folders.Where( f => f.IsHidden ).Select( f => f.Name ).ShouldBe( ["Hidden"] );
+        // Outside Windows, .NET gives the hidden attribute to a dotted name and ignores the one set on "Hidden".
+        bool windows = OperatingSystem.IsWindows();
+        string[] hidden = windows ? ["Hidden"] : [".dotted"];
+        l.Folders.Where( f => f.IsHidden ).Select( f => f.Name ).ShouldBe( hidden );
         l.Folders.Single( f => f.Name == "Solution" ).Matches.ShouldBe( ["ckonf.json", "Solution.slnx"] );
         l.Folders.Single( f => f.Name == "OnlySlnx" ).Matches.ShouldBe( ["A.slnx"] );
         l.Folders.Single( f => f.Name == "deep" ).Matches.ShouldBeEmpty();
@@ -53,9 +56,12 @@ public class LocalFoldersTests
         l.Roots.ShouldNotBeEmpty();
         l.Home.ShouldBe( Environment.GetFolderPath( Environment.SpecialFolder.UserProfile ) );
         // A dotted name can be hidden, and the hidden folders can be ignored.
-        LocalFolders.List( root, [], dottedNamesAreHidden: true ).Folders.Where( f => f.IsHidden ).Select( f => f.Name ).ShouldBe( [".dotted", "Hidden"] );
-        LocalFolders.List( root, [], ignoreHiddenFolders: true ).Folders.Select( f => f.Name ).ShouldBe( [".dotted", "deep", "Empty", "OnlySlnx", "Solution"] );
-        LocalFolders.List( root, [], dottedNamesAreHidden: true, ignoreHiddenFolders: true ).Folders.Select( f => f.Name ).ShouldBe( ["deep", "Empty", "OnlySlnx", "Solution"] );
+        string[] dottedHidden = windows ? [".dotted", "Hidden"] : [".dotted"];
+        string[] notHidden = windows ? [".dotted", "deep", "Empty", "OnlySlnx", "Solution"] : ["deep", "Empty", "Hidden", "OnlySlnx", "Solution"];
+        string[] notDottedNorHidden = windows ? ["deep", "Empty", "OnlySlnx", "Solution"] : ["deep", "Empty", "Hidden", "OnlySlnx", "Solution"];
+        LocalFolders.List( root, [], dottedNamesAreHidden: true ).Folders.Where( f => f.IsHidden ).Select( f => f.Name ).ShouldBe( dottedHidden );
+        LocalFolders.List( root, [], ignoreHiddenFolders: true ).Folders.Select( f => f.Name ).ShouldBe( notHidden );
+        LocalFolders.List( root, [], dottedNamesAreHidden: true, ignoreHiddenFolders: true ).Folders.Select( f => f.Name ).ShouldBe( notDottedNorHidden );
         // Without pattern, nothing matches.
         LocalFolders.List( root, [] ).Folders.ShouldAllBe( f => f.Matches.Count == 0 );
         // The home folder by default.
