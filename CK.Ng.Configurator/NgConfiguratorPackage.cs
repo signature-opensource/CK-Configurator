@@ -36,6 +36,7 @@ namespace CK.Ng.Configurator;
 [RegisterTypeScriptType( typeof( ICloseSolutionCommand ) )]
 [RegisterTypeScriptType( typeof( ISetValueCommand ) )]
 [RegisterTypeScriptType( typeof( IGetValueTextQCommand ) )]
+[RegisterTypeScriptType( typeof( IGetAppCommandsQCommand ) )]
 [RegisterTypeScriptType( typeof( IAddPropertyCommand ) )]
 [RegisterTypeScriptType( typeof( IRemovePropertyCommand ) )]
 [RegisterTypeScriptType( typeof( IRevertPropertyCommand ) )]

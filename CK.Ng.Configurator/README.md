@@ -172,6 +172,13 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   are buttons on the problems of the selected property and links in the problems pane. The App panel lists
   the configurable singletons of the set too: they come with their package (no checkbox), configured by their section
   ("its section" selects it) or their defaults.
+- **The commands of an App** (an App selected, in any view): "Its commands", closed by default, read when the App is
+  selected (`IGetAppCommandsQCommand`): the `architecture.json` of its host as its last build wrote it (in a deployment
+  view, the one of the host that the build of the deployment generates), "as of its last build (date)", and a note when
+  its configuration changed since. The commands handled here first (their handler `Type.Method`), then the others, each
+  with its exposure, its package and its summary (from the catalog); a command opens on the rest of what the build says
+  (result, ambient values, validators, restorers, post handlers, route); a filter; the events when the App has some. The
+  configurator never computes whether a command is handled: not built, it says so.
 - **An AppContext** (the AppContext selected) starts with the folder of its Builder ("{RootPath}/{Name}.Builder",
   `IEditorState.AppContexts`; "not found" when it doesn't exist) and its project file, links too.
 - **"Rename..."** (central view: on an AppContext, on an App, and in their contextual menu) opens a dialog: the name

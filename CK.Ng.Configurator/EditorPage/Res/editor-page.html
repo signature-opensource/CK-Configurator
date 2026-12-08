@@ -385,6 +385,59 @@
                                     }
                                 </div>
                             }
+                            @if ( commandsAppPath() ) {
+                                <!-- D1: the commands of the App as its last build describes them (its architecture.json): the Cris
+                                     engine says whether the App handles each one, the configurator never computes it. -->
+                                <details class="ck-editor-commands" [open]="commandsOpen()" (toggle)="commandsOpen.set( $any( $event.target ).open )">
+                                    <summary>{{ commandsTitle().key | translate: commandsTitle() }}</summary>
+                                    @if ( appCommands(); as ac ) {
+                                        @if ( ac.error ) {
+                                            <nz-alert nzType="warning" nzShowIcon [nzMessage]="ac.error" />
+                                        } @else if ( !ac.builtAt ) {
+                                            <span class="sub">{{ 'CK.Configurator.Editor.Commands.NotBuilt' | translate }}</span>
+                                        } @else {
+                                            <span class="sub">{{ 'CK.Configurator.Editor.Commands.AsOf' | translate: { date: buildDate( ac.builtAt ) } }}</span>
+                                            @if ( ac.changedSince ) {
+                                                <nz-alert nzType="info" nzShowIcon [nzMessage]="'CK.Configurator.Editor.Commands.ChangedSince' | translate" />
+                                            }
+                                            <input nz-input nzSize="small" [placeholder]="'CK.Configurator.Editor.Commands.Filter' | translate" [ngModel]="commandsFilter()" (ngModelChange)="commandsFilter.set( $event )" />
+                                            @for ( g of commandGroups(); track g.key ) {
+                                                <span class="header">{{ g.key | translate: { count: g.commands.length } }}</span>
+                                                @for ( c of g.commands; track c.name ) {
+                                                    <details class="ck-editor-command">
+                                                        <summary>
+                                                            <span [title]="c.name">{{ shortName( c.name ) }}</span>
+                                                            <nz-tag>{{ c.exposure }}</nz-tag>
+                                                            @if ( c.handler ) { <code>{{ c.handler }}</code> }
+                                                            @if ( c.package ) {
+                                                                <span class="sub">{{ c.isLocal ? ( 'CK.Configurator.Editor.LocalCode' | translate: { assembly: c.package } ) : c.package }}</span>
+                                                            }
+                                                        </summary>
+                                                        @if ( c.summary ) { <ck-markdown class="sub" [text]="c.summary" /> }
+                                                        <dl>
+                                                            @for ( f of commandFacts( c ); track f.key ) {
+                                                                <dt>{{ f.key | translate }}</dt>
+                                                                @if ( f.value ) { <dd><code>{{ f.value }}</code></dd> }
+                                                            }
+                                                        </dl>
+                                                    </details>
+                                                }
+                                            }
+                                            @if ( ac.events.length > 0 ) {
+                                                <span class="header">{{ 'CK.Configurator.Editor.Commands.Events' | translate: { count: ac.events.length } }}</span>
+                                                @for ( e of ac.events; track e.name ) {
+                                                    <div class="ck-editor-command">
+                                                        <span [title]="e.name">{{ shortName( e.name ) }}</span> <nz-tag>{{ e.exposure }}</nz-tag>
+                                                        @if ( e.handlers.length > 0 ) { <code>{{ e.handlers.join( ', ' ) }}</code> }
+                                                    </div>
+                                                }
+                                            }
+                                        }
+                                    } @else {
+                                        <span class="sub">{{ 'CK.Configurator.Editor.Commands.Loading' | translate }}</span>
+                                    }
+                                </details>
+                            }
                             @if ( n.comment ) {
                                 <div class="ck-editor-comment">
                                     @for ( p of commentParagraphs( n.comment ); track $index ) { <p>{{ p }}</p> }

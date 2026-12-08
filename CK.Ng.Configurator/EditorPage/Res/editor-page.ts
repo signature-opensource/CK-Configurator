@@ -20,6 +20,7 @@ import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
 import {
     AddAppCommand, AddAppContextCommand, AddRemoteCommand, AlignPackageVersionsCommand, ChangeProfileCommand, GetProfileChangeImpactQCommand, ProfileImpact, ProfileChange, AddAppPackageCommand, AddAppTypeCommand, SyncBuilderEnginesCommand, GetAppTypeCandidatesQCommand, AddPropertyCommand, CKliStacks, CKliWorld, CreateCKliSolutionCommand, CreateSolutionCommand,
+    AppCommand, AppCommands, GetAppCommandsQCommand,
     GetCKliStacksQCommand, GetCKliWorldQCommand, RemoveAppCommand, RemoveAppContextCommand, EditorAppProjects, GetRenameImpactQCommand, GetDomainRenameImpactQCommand, GetValueTextQCommand, OpenSolutionItemCommand, RenameCommand, RenameDomainCommand, RenameImpact, AppPackageCandidate, AppPackageImpact, AddAppPackagesCommand, GetAppPackagesImpactQCommand, CatalogSource,
     ActivityIndicator, Breadcrumb, BreadcrumbItem, CatalogSourcePicker, CheckSolutionCommand, CloseSolutionCommand, ConfigurableTypeInfo, CreateDeploymentCommand, EditorApp,
     EditorDocument, EditorNode, EditorParty, EditorProblem, EditorState, ExcludeAppPackageCommand, ExclusionImpact, GetExclusionImpactQCommand, GetAppPackageCandidatesQCommand, GetLevelItemsQCommand, EditorLevelItem,
@@ -1012,6 +1013,80 @@ export class EditorPage {
                                   .sort( ( x, y ) => x.name.localeCompare( y.name ) );
     } );
 
+    /** The App whose commands are shown (D1): the selected App, in any view. */
+    readonly commandsAppPath = computed( () => {
+        const p = this.selectedPath()?.toLowerCase();
+        if( !p ) return undefined;
+        return this.state()?.appContexts.flatMap( c => c.apps ).find( a => a.path.toLowerCase() === p )?.path;
+    } );
+    /** The commands of the App as its last build describes them (IGetAppCommandsQCommand), null until they are read. */
+    readonly appCommands = signal<AppCommands | null>( null );
+    /** Whether the commands section is opened (closed by default). */
+    readonly commandsOpen = signal( false );
+    /** The text filter of the commands (on their name, their handler, their package). */
+    readonly commandsFilter = signal( '' );
+    #commandsRequest = 0;
+
+    /** The title of the commands section: with the counts once they are read. */
+    readonly commandsTitle = computed( () => {
+        const c = this.appCommands();
+        if( !c?.builtAt || c.error ) return { key: 'CK.Configurator.Editor.Commands.Title', count: 0, handled: 0 };
+        return { key: 'CK.Configurator.Editor.Commands.TitleCounts', count: c.commands.length, handled: c.commands.filter( x => x.handler ).length };
+    } );
+
+    /** The commands that pass the filter, handled here first. */
+    readonly commandGroups = computed( () => {
+        const all = this.appCommands()?.commands ?? [];
+        const f = this.commandsFilter().trim().toLowerCase();
+        const shown = f ? all.filter( c => [c.name, c.handler, c.package].some( s => s?.toLowerCase().includes( f ) ) ) : all;
+        return [
+            { key: 'CK.Configurator.Editor.Commands.HandledHere', commands: shown.filter( c => c.handler ) },
+            { key: 'CK.Configurator.Editor.Commands.NotHandledHere', commands: shown.filter( c => !c.handler ) }
+        ].filter( g => g.commands.length > 0 );
+    } );
+
+    async #readAppCommandsAsync( appPath: string ): Promise<void> {
+        const request = ++this.#commandsRequest;
+        const c = new GetAppCommandsQCommand();
+        c.appPath = appPath;
+        c.deployment = this.view() ?? undefined;
+        try {
+            const r = await this.#cris.sendOrThrowAsync( c ) as AppCommands;
+            if( request === this.#commandsRequest ) this.appCommands.set( r );
+        } catch( e ) {
+            if( request === this.#commandsRequest ) this.error.set( String( e ) );
+        }
+    }
+
+    /** The short name of a command (its namespace is in its tooltip). */
+    shortName( name: string ): string {
+        return name.substring( name.lastIndexOf( '.' ) + 1 );
+    }
+
+    /** The date of a build, in the culture of the browser. */
+    buildDate( iso: string ): string {
+        return new Date( iso ).toLocaleString();
+    }
+
+    /** What the build says of a command beyond its handler: its non-empty facts (translation key, value). */
+    commandFacts( c: AppCommand ): ReadonlyArray<{ key: string, value: string }> {
+        const facts: Array<{ key: string, value: string }> = [];
+        const add = ( key: string, value: string | readonly string[] | null | undefined ) => {
+            const v = typeof value === 'string' ? value : value?.join( ', ' );
+            if( v ) facts.push( { key: 'CK.Configurator.Editor.Commands.' + key, value: v } );
+        };
+        add( 'Result', c.result );
+        add( 'AmbientValues', c.ambientValues );
+        if( c.sensitive ) facts.push( { key: 'CK.Configurator.Editor.Commands.Sensitive', value: '' } );
+        add( 'IncomingValidators', c.incomingValidators );
+        add( 'HandlingValidators', c.handlingValidators );
+        add( 'Configurators', c.configurators );
+        add( 'Restorers', c.restorers );
+        add( 'PostHandlers', c.postHandlers );
+        add( 'Route', c.route );
+        return facts;
+    }
+
     /** The App of the modal of a level. */
     readonly levelApp = computed( () => {
         const d = this.levelDialog();
@@ -1121,6 +1196,23 @@ export class EditorPage {
             untracked( () => {
                 this.jsonSource.set( null );
                 if( open && n && jsonKinds.has( n.kind ) ) void this.#readJsonSourceAsync( n );
+            } );
+        } );
+        // The commands of the selected App (D1): read when it is selected (the counts of the title), again when the view
+        // changes and when the section opens (a build may have written them since).
+        let commandsOf: string | undefined;
+        effect( () => {
+            const p = this.commandsAppPath();
+            const view = this.view();
+            this.commandsOpen();
+            untracked( () => {
+                const key = p ? `${view ?? ''}|${p}` : undefined;
+                if( key !== commandsOf ) {
+                    commandsOf = key;
+                    this.appCommands.set( null );
+                    this.commandsFilter.set( '' );
+                }
+                if( p ) void this.#readAppCommandsAsync( p );
             } );
         } );
         // The items of the modal of a level follow the state (S18).

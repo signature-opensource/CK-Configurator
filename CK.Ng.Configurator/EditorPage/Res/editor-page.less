@@ -142,6 +142,16 @@
         // The full name of the party of an App ("AppIdentity") and its names.
         .ck-editor-party { display: flex; gap: 8px; align-items: baseline; }
         .ck-editor-app-set { font-size: 12px; }
+        // The commands of an App (D1), as its last build describes them.
+        .ck-editor-commands {
+            font-size: 12px; margin-top: 8px;
+            > input { margin: 4px 0; }
+            .header { display: block; margin-top: 6px; }
+            .ck-editor-command { padding-left: 16px; }
+            .ck-editor-command summary { display: flex; gap: 8px; align-items: baseline; cursor: pointer; }
+            dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 8px; margin: 2px 0 6px 16px; }
+            dd { margin: 0; }
+        }
         .ck-editor-app-cut { text-decoration: line-through; }
         .ck-editor-app-brought code { opacity: 0.55; }
         // The packages of an AppContext (Q5).

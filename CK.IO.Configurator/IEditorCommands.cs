@@ -91,6 +91,167 @@ public interface IGetValueTextQCommand : ICommand<string?>, ICommandEditorView
 }
 
 /// <summary>
+/// Gets the commands of an App as its last build describes them: the <c>"architecture.json"</c> of its host, written by
+/// the build after the engine run (the Cris engine says whether the App handles a command; the configurator never
+/// computes it). In the view of a deployment, the one of the host that the build of the deployment generates.
+/// </summary>
+public interface IGetAppCommandsQCommand : ICommand<IAppCommands>, ICommandEditorView
+{
+    /// <summary>
+    /// Gets or sets the path of the App ("AppContexts:Front:App").
+    /// </summary>
+    string AppPath { get; set; }
+}
+
+/// <summary>
+/// The commands of an App as its last build describes them (<see cref="IGetAppCommandsQCommand"/>).
+/// </summary>
+public interface IAppCommands : IPoco
+{
+    /// <summary>
+    /// Gets or sets the "architecture.json" read (or expected).
+    /// </summary>
+    string File { get; set; }
+
+    /// <summary>
+    /// Gets or sets the write time of the file (UTC, ISO 8601), null when the App has never been built (no file).
+    /// </summary>
+    string? BuiltAt { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the configuration of the App (its saved documents, its App project) changed since its build.
+    /// </summary>
+    bool ChangedSince { get; set; }
+
+    /// <summary>
+    /// Gets or sets the reason why the file can't be read, null when it is read.
+    /// </summary>
+    string? Error { get; set; }
+
+    /// <summary>
+    /// Gets the commands of the App, handled or not, ordered by name.
+    /// </summary>
+    IList<IAppCommand> Commands { get; }
+
+    /// <summary>
+    /// Gets the events of the App, ordered by name.
+    /// </summary>
+    IList<IAppEvent> Events { get; }
+}
+
+/// <summary>
+/// A command of an App (<see cref="IAppCommands.Commands"/>): what its build says, and what the catalog says of it.
+/// </summary>
+public interface IAppCommand : IPoco
+{
+    /// <summary>
+    /// Gets or sets the name of the command.
+    /// </summary>
+    string Name { get; set; }
+
+    /// <summary>
+    /// Gets or sets its kind: "Command", "CommandWithResult"...
+    /// </summary>
+    string Kind { get; set; }
+
+    /// <summary>
+    /// Gets or sets who may send it: "Public", "Internal" or "Private".
+    /// </summary>
+    string Exposure { get; set; }
+
+    /// <summary>
+    /// Gets or sets the C# name of its result type, null for a command without result.
+    /// </summary>
+    string? Result { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether it carries sensitive data.
+    /// </summary>
+    bool Sensitive { get; set; }
+
+    /// <summary>
+    /// Gets its ambient value fields.
+    /// </summary>
+    IList<string> AmbientValues { get; }
+
+    /// <summary>
+    /// Gets or sets its handler in the App ("Type.Method"), null when the App doesn't handle it.
+    /// </summary>
+    string? Handler { get; set; }
+
+    /// <summary>
+    /// Gets its incoming validators ("Type.Method").
+    /// </summary>
+    IList<string> IncomingValidators { get; }
+
+    /// <summary>
+    /// Gets its handling validators ("Type.Method").
+    /// </summary>
+    IList<string> HandlingValidators { get; }
+
+    /// <summary>
+    /// Gets its ambient service configurators ("Type.Method").
+    /// </summary>
+    IList<string> Configurators { get; }
+
+    /// <summary>
+    /// Gets its ambient service restorers ("Type.Method").
+    /// </summary>
+    IList<string> Restorers { get; }
+
+    /// <summary>
+    /// Gets its post handlers ("Type.Method").
+    /// </summary>
+    IList<string> PostHandlers { get; }
+
+    /// <summary>
+    /// Gets or sets the route that receives it from the clients, null when the App has none.
+    /// </summary>
+    string? Route { get; set; }
+
+    /// <summary>
+    /// Gets or sets the summary of its primary interface (Markdown), null when the catalog doesn't know it.
+    /// </summary>
+    string? Summary { get; set; }
+
+    /// <summary>
+    /// Gets or sets the package of its primary interface, null when the catalog doesn't know it.
+    /// </summary>
+    string? Package { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether its package is the local code of an App.
+    /// </summary>
+    bool IsLocal { get; set; }
+}
+
+/// <summary>
+/// An event of an App (<see cref="IAppCommands.Events"/>).
+/// </summary>
+public interface IAppEvent : IPoco
+{
+    /// <summary>
+    /// Gets or sets the name of the event.
+    /// </summary>
+    string Name { get; set; }
+
+    /// <summary>
+    /// Gets or sets its kind: "LocalEvent", "RoutedEvent"...
+    /// </summary>
+    string Kind { get; set; }
+
+    /// <summary>
+    /// Gets or sets who may receive it: "Public", "Internal" or "Private".
+    /// </summary>
+    string Exposure { get; set; }
+
+    /// <summary>
+    /// Gets its handlers ("Type.Method").
+    /// </summary>
+    IList<string> Handlers { get; }
+}
+
+/// <summary>
 /// Adds a property at the end of an object, with the indentation of its siblings (an error if it exists). Enabling an
 /// option or a feature is adding its key (<c>true</c> or a section). In the view of a deployment, it is written in its
 /// overlay.

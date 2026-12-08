@@ -58,6 +58,8 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     readonly IActivityMonitor _appSetsMonitor = new ActivityMonitor();
     // The local code of the Apps, analyzed by the check of the builders: in the catalog of the solution.
     readonly EditorLocalCode _localCode = new();
+    // The commands of the Apps, as their last build describes them (read on demand).
+    readonly EditorAppCommands _appCommands = new();
 
     /// <summary>
     /// Gets the local code of the opened solution (the tests set its analyses).
@@ -215,6 +217,50 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             var code = new JsonAnalyzer().ParseOrThrow( d.Text );
             var p = code.FindJsonProperty( path, _comparison );
             return p != null ? code.GetJsonValueText( p, withLeadingComments: true ).Replace( "\r\n", "\n" ) : null;
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Gets the commands of an App as its last build describes them: the <c>"architecture.json"</c> of its host (in the
+    /// view of a deployment, the one of the host that the build of the deployment generates, see
+    /// <see cref="CentralDeployment.GetGeneratedHostFolder"/>). The catalog of the solution, when it is opened, gives the
+    /// summary and the package of each command.
+    /// </summary>
+    /// <param name="view">The deployment of the view, null for the central configuration.</param>
+    /// <param name="appPath">The path of the App ("AppContexts:Front:App").</param>
+    /// <returns>The commands.</returns>
+    public async Task<AppCommandsData> GetAppCommandsAsync( string? view, string appPath )
+    {
+        await _lock.WaitAsync().ConfigureAwait( false );
+        try
+        {
+            var d = GetDocument( view );
+            var centralDocument = GetCentral();
+            var central = TryParseCentral( centralDocument.Text, out var error )
+                          ?? Throw.CKException<CentralConfiguration>( $"The central configuration is invalid: {error}" );
+            var app = central.AllApps.FirstOrDefault( a => DocumentPath( a ).Equals( appPath, _comparison ) )
+                      ?? Throw.CKException<CentralApp>( $"'{appPath}' is not an App of the solution." );
+            var hostFolder = Full( d.Name == null ? app.HostProjectFolder : CentralDeployment.GetGeneratedHostFolder( d.Name, app ) );
+            var file = Path.Combine( hostFolder, EditorAppCommands.FileName );
+            var description = _appCommands.Read( hostFolder );
+            if( description == null ) return new AppCommandsData( file, null, false, null, [], [] );
+            // What its build read and that changed since: the saved configuration of the view, the App project.
+            var sources = new[] { centralDocument.FilePath, d.FilePath, ProjectFile( app.AppProjectFolder ) };
+            var changedSince = sources.Any( f => File.Exists( f ) && File.GetLastWriteTimeUtc( f ) > description.Date );
+            var catalog = GetCatalog( EditorTree.Parse( centralDocument.Text ) ).Catalog;
+            var commands = description.Commands
+                                      .Select( c =>
+                                      {
+                                          var f = catalog?.Commands.GetValueOrDefault( c.Name )
+                                                  ?? catalog?.Commands.Values.FirstOrDefault( x => x.Primary.Type.FullName == c.Name );
+                                          return new AppCommandData( c, f?.Primary.Type.Summary, f?.Primary.Package.PackageId, f?.Primary.Package.IsLocal ?? false );
+                                      } )
+                                      .ToList();
+            return new AppCommandsData( file, description.Date, changedSince, description.Error, commands, description.Events );
         }
         finally
         {
@@ -2350,6 +2396,31 @@ public sealed record EditorAppContextData( string Path, string BuilderFolder, bo
 /// <param name="HostProject">The full path of its ".Host" project file.</param>
 /// <param name="HostExists">Whether the ".Host" project file exists.</param>
 public sealed record EditorAppProjectsData( string Path, string AppProject, bool AppExists, string HostProject, bool HostExists );
+
+/// <summary>
+/// The commands of an App as its last build describes them (<see cref="ConfiguratorEditorService.GetAppCommandsAsync"/>).
+/// </summary>
+/// <param name="File">The "architecture.json" read (or expected).</param>
+/// <param name="BuiltAt">The write time of the file (UTC), null when the App has never been built (no file).</param>
+/// <param name="ChangedSince">Whether the configuration of the App (a saved document, its App project) changed since.</param>
+/// <param name="Error">The reason why the file can't be read, null when it is read.</param>
+/// <param name="Commands">The commands, ordered by name.</param>
+/// <param name="Events">The events, ordered by name.</param>
+public sealed record AppCommandsData( string File,
+                                      DateTime? BuiltAt,
+                                      bool ChangedSince,
+                                      string? Error,
+                                      IReadOnlyList<AppCommandData> Commands,
+                                      IReadOnlyList<EditorAppCommands.Event> Events );
+
+/// <summary>
+/// A command of an App (<see cref="AppCommandsData.Commands"/>): its description and what the catalog says of it.
+/// </summary>
+/// <param name="Command">What the build says.</param>
+/// <param name="Summary">The summary of its primary interface, null when the catalog doesn't know it.</param>
+/// <param name="Package">The package of its primary interface, null when the catalog doesn't know it.</param>
+/// <param name="IsLocal">Whether its package is the local code of an App.</param>
+public sealed record AppCommandData( EditorAppCommands.Command Command, string? Summary, string? Package, bool IsLocal );
 
 /// <summary>
 /// A file that the commands edit besides the views: a project (loaded by the first command that edits it) or the

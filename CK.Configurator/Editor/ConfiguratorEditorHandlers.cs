@@ -407,6 +407,48 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
         => editor.GetValueTextAsync( command.Deployment, command.Path );
 
     /// <summary>
+    /// Gets the commands of an App as its last build describes them.
+    /// </summary>
+    [CommandHandler]
+    public async Task<IAppCommands> HandleAsync( IGetAppCommandsQCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+    {
+        var d = await editor.GetAppCommandsAsync( command.Deployment, command.AppPath ).ConfigureAwait( false );
+        return pocos.Create<IAppCommands>( r =>
+        {
+            r.File = d.File;
+            r.BuiltAt = d.BuiltAt?.ToString( "o", System.Globalization.CultureInfo.InvariantCulture );
+            r.ChangedSince = d.ChangedSince;
+            r.Error = d.Error;
+            r.Commands.AddRange( d.Commands.Select( x => pocos.Create<IAppCommand>( c =>
+            {
+                c.Name = x.Command.Name;
+                c.Kind = x.Command.Kind;
+                c.Exposure = x.Command.Exposure;
+                c.Result = x.Command.Result;
+                c.Sensitive = x.Command.Sensitive;
+                c.AmbientValues.AddRange( x.Command.AmbientValues );
+                c.Handler = x.Command.Handler;
+                c.IncomingValidators.AddRange( x.Command.IncomingValidators );
+                c.HandlingValidators.AddRange( x.Command.HandlingValidators );
+                c.Configurators.AddRange( x.Command.Configurators );
+                c.Restorers.AddRange( x.Command.Restorers );
+                c.PostHandlers.AddRange( x.Command.PostHandlers );
+                c.Route = x.Command.Route;
+                c.Summary = x.Summary;
+                c.Package = x.Package;
+                c.IsLocal = x.IsLocal;
+            } ) ) );
+            r.Events.AddRange( d.Events.Select( x => pocos.Create<IAppEvent>( e =>
+            {
+                e.Name = x.Name;
+                e.Kind = x.Kind;
+                e.Exposure = x.Exposure;
+                e.Handlers.AddRange( x.Handlers );
+            } ) ) );
+        } );
+    }
+
+    /// <summary>
     /// Adds a property.
     /// </summary>
     [CommandHandler]
