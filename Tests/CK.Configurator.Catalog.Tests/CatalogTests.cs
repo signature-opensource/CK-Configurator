@@ -189,6 +189,9 @@ public class CatalogTests
         var bin = Path.Combine( TestHelper.TestProjectFolder, "bin" );
         var cacheRoot = Path.Combine( bin, "Cache" );
         if( Directory.Exists( cacheRoot ) ) Directory.Delete( cacheRoot, recursive: true );
+        // A fresh worker folder (a source opened for the first time): it has no "obj" folder yet.
+        var workerFolder = Path.Combine( bin, "Worker" );
+        if( Directory.Exists( workerFolder ) ) Directory.Delete( workerFolder, recursive: true );
         var cache = new CatalogCache( cacheRoot );
         var source = CreateSource();
         var analyzer = AnalyzerReference.FromProject( Path.Combine( TestHelper.SolutionFolder,

@@ -177,7 +177,9 @@ public static class CatalogWorker
             return true;
         }
         onStep?.Invoke( CatalogWorkerStep.Building );
-        File.Delete( Path.Combine( workerFolder, "obj", BuildStampFileName ) );
+        // A fresh worker folder has no "obj" folder yet (File.Delete throws on a missing folder).
+        var stampPath = Path.Combine( workerFolder, "obj", BuildStampFileName );
+        if( File.Exists( stampPath ) ) File.Delete( stampPath );
         if( !await RunAsync( monitor, workerFolder, "dotnet", ["build", "-c", "Release", "-nologo", "-v:q"], cancel ).ConfigureAwait( false ) )
         {
             monitor.Error( "The worker project failed to build." );
