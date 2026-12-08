@@ -1,18 +1,16 @@
 <div class="ck-editor-page">
+    <!-- No solution: the selector of its folder. A solution: the edition commands (the home has the rest). -->
     <div class="ck-editor-open">
-        <input nz-input class="ck-editor-folder" [placeholder]="'CK.Configurator.Editor.Folder' | translate"
-               [ngModel]="folder()" (ngModelChange)="folder.set( $event )" (keyup.enter)="openAsync()" />
-        @if ( canPickFolder() ) {
+        @if ( !isOpened() ) {
+            <input nz-input class="ck-editor-folder" [placeholder]="'CK.Configurator.Editor.Folder' | translate"
+                   [ngModel]="folder()" (ngModelChange)="folder.set( $event )" (keyup.enter)="openAsync()" />
             <button nz-button (click)="pickFolderAsync()" [disabled]="busy()">{{ 'CK.Configurator.Editor.Browse' | translate }}</button>
-        }
-        <button nz-button nzType="primary" (click)="openAsync()" [disabled]="busy() || !folder().trim()">{{ 'CK.Configurator.Editor.Open' | translate }}</button>
-        <button nz-button (click)="startNewSolution()" [disabled]="busy()">{{ 'CK.Configurator.Editor.Structure.NewSolution' | translate }}</button>
-        @if ( isOpened() ) {
-            <span class="ck-editor-sep"></span>
+            <button nz-button nzType="primary" (click)="openAsync()" [disabled]="busy() || !folder().trim()">{{ 'CK.Configurator.Editor.Open' | translate }}</button>
+            <button nz-button (click)="startNewSolution()" [disabled]="busy()">{{ 'CK.Configurator.Editor.Structure.NewSolution' | translate }}</button>
+        } @else {
             <button nz-button (click)="undoAsync()" [disabled]="busy() || !state()!.canUndo">{{ 'CK.Configurator.Editor.Undo' | translate }}</button>
             <button nz-button (click)="redoAsync()" [disabled]="busy() || !state()!.canRedo">{{ 'CK.Configurator.Editor.Redo' | translate }}</button>
             <button nz-button nzType="primary" (click)="saveAsync( false )" [disabled]="busy() || !state()!.isDirty">{{ 'CK.Configurator.Editor.Save' | translate }}</button>
-            <button nz-button (click)="closeAsync()" [disabled]="busy()">{{ 'CK.Configurator.Editor.Close' | translate }}</button>
             @if ( state()!.isDirty ) {
                 <nz-tag nzColor="orange">{{ 'CK.Configurator.Editor.Dirty' | translate }}</nz-tag>
             }
@@ -33,57 +31,6 @@
 
     @if ( state(); as s ) {
         @if ( s.folder ) {
-            <div class="ck-editor-views">
-                <span>{{ 'CK.Configurator.Editor.View' | translate }}</span>
-                <nz-select class="ck-editor-view-select" [ngModel]="view() ?? ''" (ngModelChange)="selectViewAsync( $event || null )" [nzDisabled]="busy()">
-                    @for ( d of documents(); track d.name ) {
-                        <nz-option nzCustomContent [nzValue]="d.name ?? ''" [nzLabel]="d.name ?? ('CK.Configurator.Editor.Development' | translate)">
-                            <span [class.ck-editor-dirty-doc]="d.isDirty">{{ d.name ?? ('CK.Configurator.Editor.Development' | translate) }}</span>
-                            @if ( d.isNew ) { <nz-tag nzColor="blue">{{ 'CK.Configurator.Editor.New' | translate }}</nz-tag> }
-                            @if ( d.errors > 0 ) { <nz-badge nzStandalone [nzCount]="d.errors" /> }
-                            @if ( d.warnings > 0 ) { <nz-badge nzStandalone [nzCount]="d.warnings" [nzStyle]="{ backgroundColor: '#faad14' }" /> }
-                        </nz-option>
-                    }
-                </nz-select>
-                @if ( newDeployment(); as f ) {
-                    <input nz-input class="ck-editor-deployment-name" [placeholder]="'CK.Configurator.Editor.DeploymentName' | translate"
-                           [ngModel]="f.name" (ngModelChange)="newDeployment.set( { name: $event, base: f.base, writeValues: f.writeValues } )" (keyup.enter)="createDeploymentAsync()" />
-                    <nz-select class="ck-editor-view-select" [ngModel]="f.base ?? ''" (ngModelChange)="newDeployment.set( { name: f.name, base: $event || null, writeValues: f.writeValues } )">
-                        <nz-option nzValue="" [nzLabel]="'CK.Configurator.Editor.NoBase' | translate" />
-                        @for ( d of deployments(); track d.name ) {
-                            <nz-option [nzValue]="d.name" [nzLabel]="'CK.Configurator.Editor.BaseOf' | translate: { name: d.name }" />
-                        }
-                    </nz-select>
-                    <label nz-checkbox [ngModel]="f.writeValues" (ngModelChange)="newDeployment.set( { name: f.name, base: f.base, writeValues: $event } )">
-                        {{ 'CK.Configurator.Editor.WriteValuesPerDeployment' | translate }}
-                    </label>
-                    <button nz-button nzType="primary" (click)="createDeploymentAsync()" [disabled]="busy() || f.name.trim().length < 2">{{ 'CK.Configurator.Editor.Create' | translate }}</button>
-                    <button nz-button (click)="newDeployment.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
-                } @else {
-                    <button nz-button (click)="startNewDeployment()" [disabled]="busy()">{{ 'CK.Configurator.Editor.NewDeployment' | translate }}</button>
-                }
-                @if ( !isDeploymentView() ) {
-                    <button nz-button (click)="startAddAppContext()" [disabled]="busy() || !s.catalogVersion">{{ 'CK.Configurator.Editor.Structure.AddAppContext' | translate }}</button>
-                }
-            </div>
-            <span class="sub">{{ s.filePath }}</span>
-            @if ( s.files.length > 0 ) {
-                <div class="ck-editor-files sub">
-                    <span>{{ 'CK.Configurator.Editor.Files' | translate }}</span>
-                    @for ( f of s.files; track f.filePath ) {
-                        <span [class.ck-editor-dirty-doc]="f.isDirty" [title]="f.filePath">{{ f.name }}</span>
-                        @if ( f.isNew ) { <nz-tag nzColor="blue">{{ 'CK.Configurator.Editor.New' | translate }}</nz-tag> }
-                        @if ( f.changedOnDisk ) { <nz-tag nzColor="orange">{{ 'CK.Configurator.Editor.FileChangedOnDisk' | translate }}</nz-tag> }
-                    }
-                </div>
-            }
-            @if ( s.changedOnDisk ) {
-                <nz-alert nzType="warning" nzShowIcon [nzMessage]="'CK.Configurator.Editor.ChangedOnDisk' | translate" [nzAction]="changedActions" />
-                <ng-template #changedActions>
-                    <button nz-button nzSize="small" (click)="reloadAsync()">{{ 'CK.Configurator.Editor.Reload' | translate }}</button>
-                    <button nz-button nzSize="small" nzDanger (click)="saveAsync( true )">{{ 'CK.Configurator.Editor.Overwrite' | translate }}</button>
-                </ng-template>
-            }
             @if ( !s.catalogVersion ) {
                 <div class="ck-editor-catalog">
                     <span>{{ 'CK.Configurator.Editor.NoCatalog' | translate }}</span>
@@ -110,359 +57,507 @@
                 </ng-template>
             }
 
-            <div class="ck-editor-panes">
-                <!-- The tree. -->
-                <div class="ck-editor-tree" tabindex="0" (keydown)="onTreeKeydown( $event, rowMenu )">
-                    @for ( r of rows(); track r.node.path ) {
-                        <div class="ck-editor-row" [class.ck-editor-selected]="selectedPath() === r.node.path"
-                             [class.ck-editor-inherited]="isInherited( r.node )" [class.ck-editor-written]="r.node.origin === 'Deployment'"
-                             [class.ck-editor-removed]="r.node.origin === 'Removed'" [class.ck-editor-absent]="isAbsent( r.node )"
-                             [style.padding-left.px]="4 + r.node.depth * 16" (click)="select( r.node.path )"
-                             (contextmenu)="openMenu( $event, r.node, rowMenu )">
-                            @if ( isObject( r.node ) ) {
-                                <span class="ck-editor-toggle" (click)="toggleCollapsed( r.node ); $event.stopPropagation()">{{ collapsed().has( r.node.path ) ? '▸' : '▾' }}</span>
-                            } @else {
-                                <span class="ck-editor-toggle"></span>
-                            }
-                            <span class="ck-editor-name" [class.ck-editor-typed]="!!r.node.role">{{ displayName( r.node ) }}</span>
-                            @if ( r.node.role ) {
-                                <span class="ck-editor-role">{{ ('CK.Configurator.Editor.Role.' + r.node.role) | translate }}</span>
-                            }
-                            @if ( !isObject( r.node ) ) {
-                                <span class="ck-editor-value">{{ r.node.value }}</span>
-                            }
-                            @if ( r.node.secretName ) {
-                                <span class="ck-editor-secret" nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.SecretOf' | translate: { name: r.node.secretName }">&#128273;</span>
-                            }
-                            @if ( isAbsent( r.node ) ) {
-                                <span class="ck-editor-value">{{ 'CK.Configurator.Editor.Absent' | translate }}</span>
-                            }
-                            @if ( r.node.lockLevel ) {
-                                <span class="ck-editor-lock" nz-tooltip [nzTooltipTitle]="lockTitle( r.node )">&#128274;</span>
-                            }
-                            @if ( lockEntries().get( r.node.path ); as entries ) {
-                                <span class="ck-editor-lock-count" nz-tooltip [nzTooltipTitle]="lockEntriesTitle( r.node.path )">&#128274; {{ entries.length }}</span>
-                            }
-                            @if ( r.node.origin && r.node.origin !== 'Deployment' && r.node.origin !== 'Removed' && r.node.origin !== 'Central' ) {
-                                <span class="ck-editor-origin">{{ r.node.origin }}</span>
-                            }
-                            @if ( r.errors > 0 ) {
-                                <nz-badge nzStandalone [nzCount]="r.errors" />
-                            }
-                            @if ( r.warnings > 0 ) {
-                                <nz-badge nzStandalone [nzCount]="r.warnings" [nzStyle]="{ backgroundColor: '#faad14' }" />
-                            }
-                        </div>
-                    }
-                </div>
+            @if ( s.changedOnDisk ) {
+                <nz-alert nzType="warning" nzShowIcon [nzMessage]="'CK.Configurator.Editor.ChangedOnDisk' | translate" [nzAction]="changedActions" />
+                <ng-template #changedActions>
+                    <button nz-button nzSize="small" (click)="reloadAsync()">{{ 'CK.Configurator.Editor.Reload' | translate }}</button>
+                    <button nz-button nzSize="small" nzDanger (click)="saveAsync( true )">{{ 'CK.Configurator.Editor.Overwrite' | translate }}</button>
+                </ng-template>
+            }
 
-                <!-- The selected property. -->
-                <div class="ck-editor-detail">
-                    @if ( selected(); as n ) {
-                        <span class="header">{{ displayName( n ) }}</span>
-                        <span class="sub">{{ shortPath( n.path ) }}</span>
-                        @if ( n.role ) {
-                            <span>{{ ('CK.Configurator.Editor.Role.' + n.role) | translate }} @if ( n.typeName ) { <b>{{ n.typeName }}</b> }</span>
-                        }
-                        @if ( levelKind( n ); as k ) {
-                            <div><button nz-button nzSize="small" (click)="openLevel( n )" [disabled]="busy()">{{ ('CK.Configurator.Editor.Level.Edit.' + k) | translate }}</button></div>
-                        }
-                        @if ( n.lockLevel ) {
-                            <span class="ck-editor-origin-line">
-                                &#128274; {{ 'CK.Configurator.Editor.Locked' | translate: { level: n.lockLevel, source: n.lockSource } }}
-                                @if ( n.canUnlock && !isDeploymentView() ) {
-                                    <button nz-button nzSize="small" (click)="unlockAsync( n.path )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Menu.Unlock' | translate }}</button>
-                                }
-                            </span>
-                        }
-                        @if ( selectedLocks().length > 0 ) {
-                            <div class="ck-editor-locks">
-                                <span>&#128274; {{ 'CK.Configurator.Editor.LocksHere' | translate }}</span>
-                                @for ( l of selectedLocks(); track l.pattern ) {
-                                    <div class="ck-editor-lock-entry">
-                                        <code>{{ l.pattern }}</code> <b>{{ l.level }}</b>
-                                        @if ( !isDeploymentView() ) {
-                                            <a (click)="removeLockEntryAsync( n.path, l.pattern )">{{ 'CK.Configurator.Editor.Remove' | translate }}</a>
-                                        }
-                                    </div>
-                                }
-                            </div>
-                        }
-                        @if ( n.secretName ) {
-                            <span class="ck-editor-origin-line">
-                                &#128273; {{ 'CK.Configurator.Editor.SecretOf' | translate: { name: n.secretName } }}
-                                @if ( n.secretStatus ) {
-                                    <span [class.ck-editor-missing]="n.secretStatus !== 'Set' && n.secretStatus !== 'Default'">{{ ('CK.Configurator.Editor.SecretStatus.' + n.secretStatus) | translate }}</span>
-                                }
-                            </span>
-                            @if ( n.secretDevDefault !== undefined && n.secretDevDefault !== null ) {
-                                <span class="ck-editor-origin-line">{{ 'CK.Configurator.Editor.SecretDevDefaultOf' | translate: { value: n.secretDevDefault } }}</span>
-                            }
-                        }
-                        @if ( n.origin ) {
-                            <span class="ck-editor-origin-line">
-                                @if ( isInherited( n ) ) {
-                                    {{ 'CK.Configurator.Editor.OriginOf' | translate: { name: n.origin === 'Central' ? ('CK.Configurator.Editor.Origin.Central' | translate) : n.origin } }}
-                                    @if ( n.value ) {
-                                        <button nz-button nzSize="small" (click)="writeHereAsync( n.path )" [disabled]="busy()">{{ 'CK.Configurator.Editor.WriteHere' | translate }}</button>
-                                    }
+            <!-- The path of the selected property, after the toggle of the tree. -->
+            <div class="ck-editor-path">
+                <button nz-button nzType="text" nzSize="small" (click)="toggleTree()"
+                        nz-tooltip [nzTooltipTitle]="(treeCollapsed() ? 'CK.Configurator.Editor.ShowTree' : 'CK.Configurator.Editor.HideTree') | translate">
+                    <fa-icon [icon]="treeToggleIcon" />
+                </button>
+                <ck-backoffice-breadcrumb [breadcrumbItems]="breadcrumb()" />
+            </div>
+
+            <!-- The panes: the tree (resizable, collapsible), the selected property, the palette and the problems. -->
+            <nz-splitter class="ck-editor-panes" (nzResize)="onPanesResize( $event )" (nzResizeEnd)="savePanes()">
+                <nz-splitter-panel [nzDefaultSize]="defaultPaneSizes[0]" [nzSize]="paneSizes()?.[0]" [nzMin]="160" [nzCollapsible]="{ end: true }">
+                    <!-- The tree. -->
+                    <div class="ck-editor-tree" tabindex="0" (keydown)="onTreeKeydown( $event, rowMenu )">
+                        @for ( r of rows(); track r.node.path ) {
+                            <div class="ck-editor-row" [class.ck-editor-selected]="selectedPath() === r.node.path"
+                                 [class.ck-editor-inherited]="isInherited( r.node )" [class.ck-editor-written]="r.node.origin === 'Deployment'"
+                                 [class.ck-editor-removed]="r.node.origin === 'Removed'" [class.ck-editor-absent]="isAbsent( r.node )"
+                                 [style.padding-left.px]="4 + r.node.depth * 16" (click)="select( r.node.path )"
+                                 (contextmenu)="openMenu( $event, r.node, rowMenu )">
+                                @if ( isObject( r.node ) ) {
+                                    <span class="ck-editor-toggle" (click)="toggleCollapsed( r.node ); $event.stopPropagation()">{{ collapsed().has( r.node.path ) ? '▸' : '▾' }}</span>
                                 } @else {
-                                    {{ ('CK.Configurator.Editor.Origin.' + n.origin) | translate }}
-                                    <button nz-button nzSize="small" (click)="revertAsync( n.path )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Revert' | translate }}</button>
+                                    <span class="ck-editor-toggle"></span>
                                 }
-                            </span>
-                        }
-                        @for ( p of selectedProblems(); track $index ) {
-                            <nz-alert [nzType]="p.severity === 'Error' ? 'error' : p.severity === 'Warning' ? 'warning' : 'info'" [nzMessage]="p.message" nzShowIcon />
-                            @if ( isAppFix( p ) ) {
-                                <div><button nz-button nzSize="small" (click)="applyFixAsync( p )" [disabled]="busy()">{{ ('CK.Configurator.Editor.Fix.' + p.fix) | translate: { arg: p.fixArgument } }}</button></div>
-                            } @else if ( p.fix === 'MakeSecret' ) {
-                                <div><button nz-button nzSize="small" (click)="startSecretFix( p )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Fix.MakeSecret' | translate: { arg: p.fixArgument } }}</button></div>
-                            }
-                        }
-                        @if ( selectedAppContext(); as ctx ) {
-                            <!-- Q5: the packages of the AppContext, one column per App; an empty cell adds the package to its
-                                 App (the Add dialog, preselected, with its preview). Nothing is written at the AppContext level. -->
-                            <div class="ck-editor-app">
-                                <span class="header">{{ 'CK.Configurator.Editor.AppContext.Packages' | translate }}</span>
-                                <span class="sub">{{ 'CK.Configurator.Editor.AppContext.PackagesHelp' | translate }}</span>
-                                <table class="ck-editor-context-packages">
-                                    <thead>
-                                        <tr>
-                                            <th></th>
-                                            @for ( a of ctx.apps; track a.appPath ) {
-                                                <th><a (click)="select( a.appPath )">{{ a.appName }}</a></th>
-                                            }
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        @for ( r of appContextPackages(); track r.packageId; let i = $index ) {
-                                            @if ( i === 0 || appContextPackages()[i - 1].inEvery !== r.inEvery ) {
-                                                <tr><td class="sub" [attr.colspan]="ctx.apps.length + 1">{{ (r.inEvery ? 'CK.Configurator.Editor.AppContext.InEvery' : 'CK.Configurator.Editor.AppContext.InSome') | translate }}</td></tr>
-                                            }
-                                            <tr>
-                                                <td><code>{{ r.packageId }}</code></td>
-                                                @for ( c of r.cells; track c.app.appPath ) {
-                                                    <td [class]="'ck-editor-context-' + c.state">
-                                                        @switch ( c.state ) {
-                                                            @case ( 'head' ) { {{ 'CK.Configurator.Editor.AppContext.Head' | translate }} }
-                                                            @case ( 'brought' ) { <span nz-tooltip [nzTooltipTitle]="c.by.join( ', ' )">{{ 'CK.Configurator.Editor.AppContext.Brought' | translate }}</span> }
-                                                            @case ( 'excluded' ) { {{ 'CK.Configurator.Editor.AppContext.Excluded' | translate }} }
-                                                            @case ( 'cut' ) { {{ 'CK.Configurator.Editor.AppContext.Cut' | translate }} }
-                                                            @default {
-                                                                <a (click)="startAddPackageAsync( c.app, r.packageId )">{{ 'CK.Configurator.Editor.AppContext.AddTo' | translate: { name: c.app.appName } }}</a>
-                                                            }
-                                                        }
-                                                    </td>
-                                                }
-                                            </tr>
-                                        }
-                                    </tbody>
-                                </table>
+                                <span class="ck-editor-name" [class.ck-editor-typed]="!!r.node.role">{{ displayName( r.node ) }}</span>
+                                @if ( r.node.role ) {
+                                    <span class="ck-editor-role">{{ ('CK.Configurator.Editor.Role.' + r.node.role) | translate }}</span>
+                                }
+                                @if ( !isObject( r.node ) ) {
+                                    <span class="ck-editor-value">{{ r.node.value }}</span>
+                                }
+                                @if ( r.node.secretName ) {
+                                    <span class="ck-editor-secret" nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.SecretOf' | translate: { name: r.node.secretName }">&#128273;</span>
+                                }
+                                @if ( isAbsent( r.node ) ) {
+                                    <span class="ck-editor-value">{{ 'CK.Configurator.Editor.Absent' | translate }}</span>
+                                }
+                                @if ( r.node.lockLevel ) {
+                                    <span class="ck-editor-lock" nz-tooltip [nzTooltipTitle]="lockTitle( r.node )">&#128274;</span>
+                                }
+                                @if ( lockEntries().get( r.node.path ); as entries ) {
+                                    <span class="ck-editor-lock-count" nz-tooltip [nzTooltipTitle]="lockEntriesTitle( r.node.path )">&#128274; {{ entries.length }}</span>
+                                }
+                                @if ( r.node.origin && r.node.origin !== 'Deployment' && r.node.origin !== 'Removed' && r.node.origin !== 'Central' ) {
+                                    <span class="ck-editor-origin">{{ r.node.origin }}</span>
+                                }
+                                @if ( r.errors > 0 ) {
+                                    <nz-badge nzStandalone [nzCount]="r.errors" />
+                                }
+                                @if ( r.warnings > 0 ) {
+                                    <nz-badge nzStandalone [nzCount]="r.warnings" [nzStyle]="{ backgroundColor: '#faad14' }" />
+                                }
                             </div>
                         }
-                        @if ( selectedApp(); as a ) {
-                            <!-- The packages of the App (central view): the references of its App project (its heads) and what
-                                 they bring (grayed), its "ExcludedTypes" and its computed set. -->
-                            <div class="ck-editor-app">
-                                <span class="header">{{ 'CK.Configurator.Editor.App.Packages' | translate: { name: a.appName } }}</span>
-                                <span class="sub">{{ a.projectFile ?? ('CK.Configurator.Editor.App.NoProject' | translate) }}</span>
-                                <span class="sub">{{ 'CK.Configurator.Editor.App.HeadsHelp' | translate }}</span>
-                                @for ( h of a.heads; track h ) {
-                                    <div class="ck-editor-app-entry">
-                                        <code>{{ h }}</code>
-                                        @if ( broughtBy( a, h ).length > 0 ) {
-                                            <nz-tag>{{ 'CK.Configurator.Editor.App.Redundant' | translate: { by: broughtBy( a, h ).join( ', ' ) } }}</nz-tag>
-                                        }
-                                        <a (click)="startRemovePackageAsync( a, h )">{{ 'CK.Configurator.Editor.Remove' | translate }}</a>
-                                    </div>
+                    </div>
+                </nz-splitter-panel>
+                <nz-splitter-panel [nzSize]="paneSizes()?.[1]" [nzMin]="240">
+                    <!-- The selected property. -->
+                    <div class="ck-editor-detail">
+                        @if ( selected(); as n ) {
+                            <!-- No header: the path above the panes names the property (the tree gives its role, the
+                                 documentation its type). An App starts with its App project. -->
+                            @if ( selectedAppProjects(); as p ) {
+                                <span class="ck-editor-label">{{ 'CK.Configurator.Editor.App.Folder' | translate }}</span>
+                                <ng-container *ngTemplateOutlet="projectPaths; context: { file: p.appProject, exists: p.appExists, folderItem: 'App', fileItem: 'AppProject', path: p.path }" />
+                                <span class="ck-editor-label">{{ 'CK.Configurator.Editor.App.HostFolder' | translate }}</span>
+                                <ng-container *ngTemplateOutlet="projectPaths; context: { file: p.hostProject, exists: p.hostExists, folderItem: 'Host', fileItem: 'HostProject', path: p.path }" />
+                                @if ( !isDeploymentView() && p.path === n.path ) {
+                                    <div><button nz-button nzSize="small" (click)="startRename( p.path )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Rename.Button' | translate }}</button></div>
                                 }
-                                @for ( l of a.localHeads; track l ) {
-                                    <div class="ck-editor-app-entry">
-                                        <code>{{ l }}</code> <nz-tag>{{ 'CK.Configurator.Editor.App.Local' | translate }}</nz-tag>
-                                    </div>
+                            }
+                            @if ( selectedAppContextInfo(); as c ) {
+                                <span class="ck-editor-label">{{ 'CK.Configurator.Editor.AppContext.BuilderFolder' | translate }}</span>
+                                <ng-container *ngTemplateOutlet="projectPaths; context: { file: c.builderFolder + '/' + nameOf( c.builderFolder ) + '.csproj', exists: c.builderExists, folderItem: 'Builder', fileItem: 'BuilderProject', path: c.path }" />
+                                @if ( !isDeploymentView() ) {
+                                    <div><button nz-button nzSize="small" (click)="startRename( c.path )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Rename.Button' | translate }}</button></div>
                                 }
-                                @for ( b of broughtOnly( a ); track b.packageId ) {
-                                    <div class="ck-editor-app-entry ck-editor-app-brought">
-                                        <code>{{ b.packageId }}</code>
-                                        <span class="sub">{{ 'CK.Configurator.Editor.App.BroughtBy' | translate: { by: b.broughtBy.join( ', ' ) } }}</span>
-                                        <a (click)="startExcludeAsync( a, '*, ' + b.packageId )">{{ 'CK.Configurator.Editor.App.Exclude' | translate }}</a>
-                                        @if ( canRemoveBringers( a, b ) ) {
-                                            <a (click)="startRemovePackageAsync( a, b.packageId, true )">{{ 'CK.Configurator.Editor.App.RemoveBringers' | translate }}</a>
-                                        } @else {
-                                            <span class="sub">{{ 'CK.Configurator.Editor.App.BroughtByLocal' | translate }}</span>
-                                        }
-                                    </div>
-                                }
-                                <div>
-                                    <button nz-button nzSize="small" (click)="startAddPackageAsync( a )" [disabled]="busy()">{{ 'CK.Configurator.Editor.App.Add' | translate }}</button>
-                                    <button nz-button nzSize="small" (click)="startAddTypeAsync( a )" [disabled]="busy()">{{ 'CK.Configurator.Editor.App.AddType' | translate }}</button>
+                            }
+                            @if ( selectedIdentity(); as id ) {
+                                <!-- The "AppIdentity" of an App: the full name of its party (its names behind "Names..."), its
+                                     clients, its remotes and its tenants (their names select them). -->
+                                <span class="ck-editor-label">{{ 'CK.Configurator.Editor.Identity.FullName' | translate }}</span>
+                                <div class="ck-editor-party">
+                                    <code>{{ id.party.fullName ?? id.party.party }}</code>
+                                    <button nz-button nzSize="small" (click)="startNames( id )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Identity.Names' | translate }}</button>
                                 </div>
-                                @if ( excludedEntries( a ).length > 0 ) {
-                                    <span class="sub">{{ 'CK.Configurator.Editor.App.Excluded' | translate }}</span>
-                                    @for ( e of excludedEntries( a ); track e ) {
-                                        <div class="ck-editor-app-entry">
-                                            <code>{{ e }}</code>
-                                            <a (click)="startIncludeAgainAsync( a, e, excludedPackageId( a, e ) )">{{ 'CK.Configurator.Editor.App.IncludeAgain' | translate }}</a>
+                                <span class="sub">{{ (id.party.isDerived ? 'CK.Configurator.Editor.Identity.FullNameDerived' : id.party.fullName ? 'CK.Configurator.Editor.Identity.FullNameWritten' : 'CK.Configurator.Editor.Identity.NoDomain') | translate }}</span>
+                                <ng-container *ngTemplateOutlet="identityEntries; context: { title: 'Clients', entries: id.clients }" />
+                                @if ( !isDeploymentView() ) {
+                                    <div><button nz-button nzSize="small" (click)="startAddClient( id.path )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Identity.AddClient' | translate }}</button></div>
+                                }
+                                <ng-container *ngTemplateOutlet="identityEntries; context: { title: 'Remotes', entries: id.remotes }" />
+                                @if ( !isDeploymentView() ) {
+                                    <div><button nz-button nzSize="small" (click)="startAddRemote( id )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Identity.AddRemote' | translate }}</button></div>
+                                }
+                                <ng-container *ngTemplateOutlet="identityEntries; context: { title: 'Tenants', entries: id.tenants }" />
+                            }
+                            <!-- The entries of a dictionary of an "AppIdentity" (clients, remotes, tenants): their names and their keys. -->
+                            <ng-template #identityEntries let-title="title" let-entries="entries">
+                                <span class="ck-editor-label">{{ ('CK.Configurator.Editor.Identity.' + title) | translate }}</span>
+                                @for ( e of entries; track e.path ) {
+                                    <div class="ck-editor-app-entry">
+                                        <a (click)="select( e.path )"><b>{{ e.name }}</b></a>
+                                        @if ( e.app; as app ) {
+                                            <!-- A remote that is an App of the solution: the App is selected. -->
+                                            <nz-tag nzColor="blue" class="ck-editor-remote-app" (click)="selectParty( app )"
+                                                    nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.Identity.RemoteIsAppInfo' | translate">{{ 'CK.Configurator.Editor.Identity.RemoteIsApp' | translate: { party: app.party } }}</nz-tag>
+                                        }
+                                        @for ( k of e.keys; track k.path ) { <a class="sub" (click)="select( k.path )">{{ k.name }}</a> }
+                                    </div>
+                                } @empty {
+                                    <span class="sub ck-editor-app-entry">{{ 'CK.Configurator.Editor.Identity.None' | translate }}</span>
+                                }
+                            </ng-template>
+                            <!-- A project: its folder and its file, opened by the operating system (the file manager, the IDE). -->
+                            <ng-template #projectPaths let-file="file" let-exists="exists" let-folderItem="folderItem" let-fileItem="fileItem" let-path="path">
+                                @if ( exists ) {
+                                    <span class="ck-editor-paths">
+                                        <a class="ck-editor-os-open" (click)="openItemAsync( folderItem, path )" [title]="'CK.Configurator.Editor.OpenFolder' | translate">{{ folderOf( file ) }}</a>
+                                        (<a class="ck-editor-os-open" (click)="openItemAsync( fileItem, path )" [title]="'CK.Configurator.Editor.OpenFile' | translate">{{ nameOf( file ) }}</a>)
+                                    </span>
+                                } @else {
+                                    <span class="ck-editor-paths">
+                                        {{ folderOf( file ) }} ({{ nameOf( file ) }})
+                                        <nz-tag nzColor="orange">{{ 'CK.Configurator.Editor.AppContext.BuilderNotFound' | translate }}</nz-tag>
+                                    </span>
+                                }
+                            </ng-template>
+                            @if ( selectedFeature() && featureOpened().length > 0 ) {
+                                <!-- J3: the packages that the declared feature opens (they require its package). -->
+                                <div class="ck-editor-party">
+                                    <span>{{ 'CK.Configurator.Editor.Opened.Available' | translate: { count: featureAvailableCount() } }}</span>
+                                    <button nz-button nzSize="small" (click)="startOpenedPicker()" [disabled]="busy()">{{ 'CK.Configurator.Editor.Opened.Button' | translate }}</button>
+                                </div>
+                            }
+                            @if ( levelKind( n ); as k ) {
+                                <div><button nz-button nzSize="small" (click)="openLevel( n )" [disabled]="busy()">{{ ('CK.Configurator.Editor.Level.Edit.' + k) | translate }}</button></div>
+                            }
+                            @if ( n.lockLevel ) {
+                                <span class="ck-editor-origin-line">
+                                    &#128274; {{ 'CK.Configurator.Editor.Locked' | translate: { level: n.lockLevel, source: n.lockSource } }}
+                                    @if ( n.canUnlock && !isDeploymentView() ) {
+                                        <button nz-button nzSize="small" (click)="unlockAsync( n.path )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Menu.Unlock' | translate }}</button>
+                                    }
+                                </span>
+                            }
+                            @if ( selectedLocks().length > 0 ) {
+                                <div class="ck-editor-locks">
+                                    <span>&#128274; {{ 'CK.Configurator.Editor.LocksHere' | translate }}</span>
+                                    @for ( l of selectedLocks(); track l.pattern ) {
+                                        <div class="ck-editor-lock-entry">
+                                            <code>{{ l.pattern }}</code> <b>{{ l.level }}</b>
+                                            @if ( !isDeploymentView() ) {
+                                                <a (click)="removeLockEntryAsync( n.path, l.pattern )">{{ 'CK.Configurator.Editor.Remove' | translate }}</a>
+                                            }
                                         </div>
                                     }
-                                }
-                                <div class="ck-editor-add">
-                                    <input nz-input [placeholder]="'CK.Configurator.Editor.App.ExcludePlaceholder' | translate" [ngModel]="excludeEntry()"
-                                           (ngModelChange)="excludeEntry.set( $event )" (keyup.enter)="excludeEntry().trim() && startExcludeAsync( a, excludeEntry().trim() )" />
-                                    <button nz-button nzSize="small" (click)="startExcludeAsync( a, excludeEntry().trim() )" [disabled]="busy() || !excludeEntry().trim()">{{ 'CK.Configurator.Editor.App.Exclude' | translate }}</button>
                                 </div>
-                                @if ( a.error ) {
-                                    <nz-alert nzType="warning" nzShowIcon [nzMessage]="a.error" />
+                            }
+                            @if ( n.secretName ) {
+                                <span class="ck-editor-origin-line">
+                                    &#128273; {{ 'CK.Configurator.Editor.SecretOf' | translate: { name: n.secretName } }}
+                                    @if ( n.secretStatus ) {
+                                        <span [class.ck-editor-missing]="n.secretStatus !== 'Set' && n.secretStatus !== 'Default'">{{ ('CK.Configurator.Editor.SecretStatus.' + n.secretStatus) | translate }}</span>
+                                    }
+                                </span>
+                                @if ( n.secretDevDefault !== undefined && n.secretDevDefault !== null ) {
+                                    <span class="ck-editor-origin-line">{{ 'CK.Configurator.Editor.SecretDevDefaultOf' | translate: { value: n.secretDevDefault } }}</span>
                                 }
-                                @if ( a.isComputed ) {
-                                    <details class="ck-editor-app-set" open>
-                                        <summary>{{ 'CK.Configurator.Editor.App.Set' | translate: { count: a.kept.length } }}</summary>
-                                        @for ( k of a.kept; track k.assembly ) {
-                                            <!-- Q1: why it is in the set: the local code, a head, or the heads that bring its package. -->
+                            }
+                            @if ( n.origin ) {
+                                <span class="ck-editor-origin-line">
+                                    @if ( isInherited( n ) ) {
+                                        {{ 'CK.Configurator.Editor.OriginOf' | translate: { name: n.origin === 'Central' ? ('CK.Configurator.Editor.Origin.Central' | translate) : n.origin } }}
+                                        @if ( n.value ) {
+                                            <button nz-button nzSize="small" (click)="writeHereAsync( n.path )" [disabled]="busy()">{{ 'CK.Configurator.Editor.WriteHere' | translate }}</button>
+                                        }
+                                    } @else {
+                                        {{ ('CK.Configurator.Editor.Origin.' + n.origin) | translate }}
+                                        <button nz-button nzSize="small" (click)="revertAsync( n.path )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Revert' | translate }}</button>
+                                    }
+                                </span>
+                            }
+                            @for ( p of selectedProblems(); track $index ) {
+                                <nz-alert [nzType]="p.severity === 'Error' ? 'error' : p.severity === 'Warning' ? 'warning' : 'info'" [nzMessage]="p.message" nzShowIcon />
+                                @if ( isAppFix( p ) ) {
+                                    <div><button nz-button nzSize="small" (click)="applyFixAsync( p )" [disabled]="busy()">{{ ('CK.Configurator.Editor.Fix.' + p.fix) | translate: { arg: p.fixArgument } }}</button></div>
+                                } @else if ( p.fix === 'MakeSecret' ) {
+                                    <div><button nz-button nzSize="small" (click)="startSecretFix( p )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Fix.MakeSecret' | translate: { arg: p.fixArgument } }}</button></div>
+                                } @else if ( p.fix === 'Remove' ) {
+                                    <div><button nz-button nzSize="small" (click)="removeAsync( p.path )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Fix.Remove' | translate }}</button></div>
+                                } @else if ( p.fix === 'Declare' ) {
+                                    <div><button nz-button nzSize="small" (click)="declareAsync( p )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Fix.Declare' | translate: { arg: declaredName( p ) } }}</button></div>
+                                }
+                            }
+                            @if ( selectedAppContext(); as ctx ) {
+                                <!-- Q5: the packages of the AppContext, one column per App; an empty cell adds the package to its
+                                     App (the Add dialog, preselected, with its preview). Nothing is written at the AppContext level. -->
+                                <div class="ck-editor-app">
+                                    <span class="header">{{ 'CK.Configurator.Editor.AppContext.Packages' | translate }}</span>
+                                    <span class="sub">{{ 'CK.Configurator.Editor.AppContext.PackagesHelp' | translate }}</span>
+                                    <table class="ck-editor-context-packages">
+                                        <thead>
+                                            <tr>
+                                                <th></th>
+                                                @for ( a of ctx.apps; track a.appPath ) {
+                                                    <th><a (click)="select( a.appPath )">{{ a.appName }}</a></th>
+                                                }
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @for ( r of appContextPackages(); track r.packageId ) {
+                                                <tr>
+                                                    <td><code>{{ r.packageId }}</code></td>
+                                                    @for ( c of r.cells; track c.app.appPath ) {
+                                                        <td [class]="'ck-editor-context-' + c.state">
+                                                            @switch ( c.state ) {
+                                                                @case ( 'head' ) {
+                                                                    <fa-icon [icon]="packageIcons.head" nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.Package.Head' | translate" />
+                                                                }
+                                                                @case ( 'brought' ) {
+                                                                    <fa-icon [icon]="packageIcons.transitive" nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.Package.TransitiveBy' | translate: { by: c.by.join( ', ' ) }" />
+                                                                }
+                                                                @case ( 'excluded' ) { {{ 'CK.Configurator.Editor.AppContext.Excluded' | translate }} }
+                                                                @case ( 'cut' ) { {{ 'CK.Configurator.Editor.AppContext.Cut' | translate }} }
+                                                                @default {
+                                                                    <a (click)="startAddPackageAsync( c.app, r.packageId )">{{ 'CK.Configurator.Editor.AppContext.AddTo' | translate: { name: c.app.appName } }}</a>
+                                                                }
+                                                            }
+                                                        </td>
+                                                    }
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                            }
+                            @if ( selectedApp(); as a ) {
+                                <!-- The packages of the App (central view): its App project, its computed set (a head can be
+                                     removed, a brought package excluded) and its "ExcludedTypes". -->
+                                <div class="ck-editor-app">
+                                    <div>
+                                        <button nz-button nzSize="small" (click)="startAddPackageAsync( a )" [disabled]="busy()">{{ 'CK.Configurator.Editor.App.Add' | translate }}</button>
+                                        <button nz-button nzSize="small" (click)="startAddTypeAsync( a )" [disabled]="busy()">{{ 'CK.Configurator.Editor.App.AddType' | translate }}</button>
+                                    </div>
+                                    @if ( a.error ) {
+                                        <nz-alert nzType="warning" nzShowIcon [nzMessage]="a.error" />
+                                    }
+                                    @if ( a.isComputed ) {
+                                        <details class="ck-editor-app-set" open>
+                                            <summary>{{ 'CK.Configurator.Editor.App.Set' | translate: { count: a.kept.length } }}</summary>
+                                            @for ( k of a.kept; track k.assembly ) {
+                                                <!-- Q1: why it is in the set: the local code, a head, or the heads that bring its package. -->
+                                                <div class="ck-editor-app-entry">
+                                                    <code>{{ k.assembly }}</code>
+                                                    @if ( k.packageId == null ) {
+                                                        <nz-tag>{{ 'CK.Configurator.Editor.App.Local' | translate }}</nz-tag>
+                                                    } @else {
+                                                        @if ( k.packageId.toLowerCase() !== k.assembly.toLowerCase() ) {
+                                                            <span class="sub">{{ 'CK.Configurator.Editor.App.InPackage' | translate: { package: k.packageId } }}</span>
+                                                        }
+                                                        @if ( k.isHead ) {
+                                                            <fa-icon [icon]="packageIcons.head" nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.Package.Head' | translate" />
+                                                        }
+                                                        @if ( k.broughtBy.length > 0 ) {
+                                                            <fa-icon [icon]="packageIcons.transitive" nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.Package.Transitive' | translate" />
+                                                            <span class="sub">{{ 'CK.Configurator.Editor.App.BroughtBy' | translate: { by: k.broughtBy.join( ', ' ) } }}</span>
+                                                        }
+                                                        @if ( k.isHead ) {
+                                                            <a (click)="startRemovePackageAsync( a, k.packageId! )">{{ 'CK.Configurator.Editor.Remove' | translate }}</a>
+                                                        } @else {
+                                                            <a (click)="startExcludeAsync( a, '*, ' + k.assembly )">{{ 'CK.Configurator.Editor.App.Exclude' | translate }}</a>
+                                                        }
+                                                    }
+                                                </div>
+                                            }
+                                            @if ( a.cut.length > 0 ) {
+                                                <span class="sub">{{ 'CK.Configurator.Editor.App.Cut' | translate }}</span>
+                                                @for ( k of a.cut; track k ) {
+                                                    <div class="ck-editor-app-entry"><code class="ck-editor-app-cut">{{ k }}</code></div>
+                                                }
+                                            }
+                                        </details>
+                                    }
+                                    @if ( excludedEntries( a ).length > 0 ) {
+                                        <span class="sub">{{ 'CK.Configurator.Editor.App.Excluded' | translate }}</span>
+                                        @for ( e of excludedEntries( a ); track e ) {
                                             <div class="ck-editor-app-entry">
-                                                <code>{{ k.assembly }}</code>
-                                                @if ( k.packageId == null ) {
-                                                    <nz-tag>{{ 'CK.Configurator.Editor.App.Local' | translate }}</nz-tag>
+                                                <code>{{ e }}</code>
+                                                <a (click)="startIncludeAgainAsync( a, e, excludedPackageId( a, e ) )">{{ 'CK.Configurator.Editor.App.IncludeAgain' | translate }}</a>
+                                            </div>
+                                        }
+                                    }
+                                    <div class="ck-editor-add">
+                                        <input nz-input [placeholder]="'CK.Configurator.Editor.App.ExcludePlaceholder' | translate" [ngModel]="excludeEntry()"
+                                               (ngModelChange)="excludeEntry.set( $event )" (keyup.enter)="excludeEntry().trim() && startExcludeAsync( a, excludeEntry().trim() )" />
+                                        <button nz-button nzSize="small" (click)="startExcludeAsync( a, excludeEntry().trim() )" [disabled]="busy() || !excludeEntry().trim()">{{ 'CK.Configurator.Editor.App.Exclude' | translate }}</button>
+                                    </div>
+                                    @if ( selectedAppSingletons().length > 0 ) {
+                                        <!-- M4: a singleton comes with its package (no checkbox), configured by its section or its defaults. -->
+                                        <span class="sub">{{ 'CK.Configurator.Editor.App.Singletons' | translate }}</span>
+                                        @for ( t of selectedAppSingletons(); track t.typeName ) {
+                                            <div class="ck-editor-app-entry" nz-tooltip [nzTooltipTitle]="t.summary">
+                                                <span>{{ t.name }}</span> <span class="sub">{{ t.packageId }}</span>
+                                                @if ( hasProperty( a.appPath + ':' + t.name ) ) {
+                                                    <a (click)="select( a.appPath + ':' + t.name )">{{ 'CK.Configurator.Editor.App.ItsSection' | translate }}</a>
                                                 } @else {
-                                                    @if ( k.packageId.toLowerCase() !== k.assembly.toLowerCase() ) {
-                                                        <span class="sub">{{ 'CK.Configurator.Editor.App.InPackage' | translate: { package: k.packageId } }}</span>
-                                                    }
-                                                    @if ( k.isHead ) {
-                                                        <nz-tag>{{ 'CK.Configurator.Editor.App.Head' | translate }}</nz-tag>
-                                                    }
-                                                    @if ( k.broughtBy.length > 0 ) {
-                                                        <span class="sub">{{ 'CK.Configurator.Editor.App.Via' | translate: { by: k.broughtBy.join( ', ' ) } }}</span>
-                                                    }
-                                                    @if ( !k.isHead ) {
-                                                        <a (click)="startExcludeAsync( a, '*, ' + k.assembly )">{{ 'CK.Configurator.Editor.App.Exclude' | translate }}</a>
-                                                    }
+                                                    <span class="sub">{{ 'CK.Configurator.Editor.App.ItsDefaults' | translate }}</span>
                                                 }
                                             </div>
                                         }
-                                        @if ( a.cut.length > 0 ) {
-                                            <span class="sub">{{ 'CK.Configurator.Editor.App.Cut' | translate }}</span>
-                                            @for ( k of a.cut; track k ) {
-                                                <div class="ck-editor-app-entry"><code class="ck-editor-app-cut">{{ k }}</code></div>
-                                            }
-                                        }
-                                    </details>
+                                    }
+                                    @if ( a.localProjects.length > 0 ) {
+                                        <span class="sub">{{ 'CK.Configurator.Editor.App.LocalCode' | translate: { projects: a.localProjects.join( ', ' ) } }}</span>
+                                    }
+                                </div>
+                            }
+                            @if ( n.comment ) {
+                                <pre class="ck-editor-comment">{{ n.comment }}</pre>
+                            }
+                            @if ( selectedSchema(); as schema ) {
+                                <ck-model-form [schema]="schema" [path]="n.path" [nodes]="s.nodes" [defaulted]="s.defaultedValues" [hidden]="identityHidden()"
+                                               [deploymentView]="isDeploymentView()" [disabled]="busy()"
+                                               (write)="writeKeyAsync( $event )" (reset)="resetKeyAsync( $event )"
+                                               (makeSecret)="startSecret( $event )" (selectPath)="select( $event )" />
+                            }
+
+                            @if ( isAbsent( n ) ) {
+                                <nz-alert nzType="info" nzShowIcon [nzMessage]="('CK.Configurator.Editor.AbsentLocked.' + n.lockLevel) | translate" />
+                            }
+                            @switch ( n.kind ) {
+                                @case ( 'Absent' ) { }
+                                @case ( 'Boolean' ) {
+                                    <div><nz-switch [ngModel]="n.value === 'true'" (ngModelChange)="setValueAsync( n.path, $event ? 'true' : 'false' )" [nzDisabled]="busy()" /></div>
                                 }
-                                @if ( selectedAppSingletons().length > 0 ) {
-                                    <!-- M4: a singleton comes with its package (no checkbox), configured by its section or its defaults. -->
-                                    <span class="sub">{{ 'CK.Configurator.Editor.App.Singletons' | translate }}</span>
-                                    @for ( t of selectedAppSingletons(); track t.typeName ) {
-                                        <div class="ck-editor-app-entry" nz-tooltip [nzTooltipTitle]="t.summary">
-                                            <span>{{ t.name }}</span> <span class="sub">{{ t.packageId }}</span>
-                                            @if ( hasProperty( a.appPath + ':' + t.name ) ) {
-                                                <a (click)="select( a.appPath + ':' + t.name )">{{ 'CK.Configurator.Editor.App.ItsSection' | translate }}</a>
-                                            } @else {
-                                                <span class="sub">{{ 'CK.Configurator.Editor.App.ItsDefaults' | translate }}</span>
-                                            }
+                                @case ( 'String' ) {
+                                    <input nz-input [ngModel]="stringValue( n )" #s (keyup.enter)="setStringAsync( n.path, s.value )" (blur)="s.value !== stringValue( n ) && setStringAsync( n.path, s.value )" />
+                                }
+                                @case ( 'Object' ) { }
+                                @default {
+                                    <textarea nz-input rows="3" [ngModel]="valueText()" (ngModelChange)="valueText.set( $event )"></textarea>
+                                    <div><button nz-button (click)="setValueAsync( n.path, valueText() )" [disabled]="busy() || valueText() === n.value">{{ 'CK.Configurator.Editor.Apply' | translate }}</button></div>
+                                }
+                            }
+                            @if ( n.kind === 'Boolean' || n.kind === 'String' || n.kind === 'Object' ) {
+                                <!-- An object is edited as its source text (comments included): any edit of its content. -->
+                                <details class="ck-editor-json" [open]="jsonOpen()" (toggle)="jsonOpen.set( $any( $event.target ).open )">
+                                    <summary>{{ 'CK.Configurator.Editor.AsJson' | translate }}</summary>
+                                    <textarea nz-input [rows]="n.kind === 'Object' ? 12 : 3" [ngModel]="valueText()" (ngModelChange)="valueText.set( $event )"></textarea>
+                                    <button nz-button (click)="setValueAsync( n.path, valueText() )"
+                                            [disabled]="busy() || !valueText().trim() || (n.kind === 'Object' && (objectText() === null || valueText() === objectText()))">{{ 'CK.Configurator.Editor.Apply' | translate }}</button>
+                                </details>
+                            }
+                            @if ( n.origin !== 'Removed' && !isAbsent( n ) ) {
+                                <div><button nz-button nzDanger (click)="startDestroy( n )" [disabled]="busy()">{{ destroyKey( n ) | translate }}</button></div>
+                            }
+
+                            @if ( selectedType(); as t ) {
+                                <span class="header ck-editor-doc-title">{{ t.name }} <span class="sub">({{ t.packageId }})</span></span>
+                                <ck-markdown [text]="t.summary" />
+                                @if ( t.remarks ) {
+                                    <ck-markdown class="ck-editor-remarks" [text]="t.remarks" />
+                                }
+                                @if ( t.specializations.length > 0 ) {
+                                    <span class="header">{{ 'CK.Configurator.Editor.Specializations' | translate }}</span>
+                                    <span class="sub">{{ 'CK.Configurator.Editor.SpecializationsNote' | translate }}</span>
+                                    @for ( s of t.specializations; track s.typeName ) {
+                                        <div class="ck-editor-specialization">
+                                            {{ s.typeName }} <nz-tag>{{ s.packageId }}</nz-tag>
+                                            @for ( k of s.keys; track k ) { <code>{{ k }}</code> }
                                         </div>
                                     }
                                 }
-                                @if ( a.localProjects.length > 0 ) {
-                                    <span class="sub">{{ 'CK.Configurator.Editor.App.LocalCode' | translate: { projects: a.localProjects.join( ', ' ) } }}</span>
-                                }
-                            </div>
-                        }
-                        @if ( n.comment ) {
-                            <pre class="ck-editor-comment">{{ n.comment }}</pre>
-                        }
-                        @if ( selectedSchema(); as schema ) {
-                            <ck-model-form [schema]="schema" [path]="n.path" [nodes]="s.nodes" [defaulted]="s.defaultedValues"
-                                           [deploymentView]="isDeploymentView()" [disabled]="busy()"
-                                           (write)="writeKeyAsync( $event )" (reset)="resetKeyAsync( $event )"
-                                           (makeSecret)="startSecret( $event )" (selectPath)="select( $event )" />
-                        }
-
-                        @if ( isAbsent( n ) ) {
-                            <nz-alert nzType="info" nzShowIcon [nzMessage]="('CK.Configurator.Editor.AbsentLocked.' + n.lockLevel) | translate" />
-                        }
-                        @switch ( n.kind ) {
-                            @case ( 'Absent' ) { }
-                            @case ( 'Boolean' ) {
-                                <div><nz-switch [ngModel]="n.value === 'true'" (ngModelChange)="setValueAsync( n.path, $event ? 'true' : 'false' )" [nzDisabled]="busy()" /></div>
                             }
-                            @case ( 'String' ) {
-                                <input nz-input [ngModel]="stringValue( n )" #s (keyup.enter)="setStringAsync( n.path, s.value )" (blur)="s.value !== stringValue( n ) && setStringAsync( n.path, s.value )" />
-                            }
-                            @case ( 'Object' ) {
-                                <div class="ck-editor-add">
-                                    <input nz-input [placeholder]="'CK.Configurator.Editor.NewName' | translate" [ngModel]="newName()" (ngModelChange)="newName.set( $event )" />
-                                    <input nz-input [placeholder]="'CK.Configurator.Editor.NewValue' | translate" [ngModel]="newValue()" (ngModelChange)="newValue.set( $event )" />
-                                    <button nz-button (click)="addAsync( n.path, newName().trim(), newValue() )" [disabled]="busy() || !newName().trim()">{{ 'CK.Configurator.Editor.Add' | translate }}</button>
-                                </div>
-                            }
-                            @default {
-                                <textarea nz-input rows="3" [ngModel]="valueText()" (ngModelChange)="valueText.set( $event )"></textarea>
-                                <div><button nz-button (click)="setValueAsync( n.path, valueText() )" [disabled]="busy() || valueText() === n.value">{{ 'CK.Configurator.Editor.Apply' | translate }}</button></div>
-                            }
-                        }
-                        @if ( n.kind === 'Boolean' || n.kind === 'String' || n.kind === 'Object' ) {
-                            <details class="ck-editor-json">
-                                <summary>{{ 'CK.Configurator.Editor.AsJson' | translate }}</summary>
-                                <textarea nz-input rows="3" [ngModel]="valueText()" (ngModelChange)="valueText.set( $event )"></textarea>
-                                <button nz-button (click)="setValueAsync( n.path, valueText() )" [disabled]="busy() || !valueText().trim()">{{ 'CK.Configurator.Editor.Apply' | translate }}</button>
-                            </details>
-                        }
-                        @if ( n.origin !== 'Removed' && !isAbsent( n ) ) {
-                            <div><button nz-button nzDanger (click)="removeAsync( n.path )" [disabled]="busy()">{{ (isDeploymentView() ? 'CK.Configurator.Editor.RemoveHere' : 'CK.Configurator.Editor.Remove') | translate }}</button></div>
-                        }
-
-                        @if ( selectedType(); as t ) {
-                            <span class="header ck-editor-doc-title">{{ t.name }} <span class="sub">({{ t.packageId }})</span></span>
-                            <ck-markdown [text]="t.summary" />
-                            @if ( t.remarks ) {
-                                <ck-markdown class="ck-editor-remarks" [text]="t.remarks" />
-                            }
-                            @if ( t.specializations.length > 0 ) {
-                                <span class="header">{{ 'CK.Configurator.Editor.Specializations' | translate }}</span>
-                                <span class="sub">{{ 'CK.Configurator.Editor.SpecializationsNote' | translate }}</span>
-                                @for ( s of t.specializations; track s.typeName ) {
-                                    <div class="ck-editor-specialization">
-                                        {{ s.typeName }} <nz-tag>{{ s.packageId }}</nz-tag>
-                                        @for ( k of s.keys; track k ) { <code>{{ k }}</code> }
+                        } @else {
+                            <!-- The home: the views, the solution, its structure (shortcuts to its AppContexts, Apps, parties and clients). -->
+                            <div class="ck-editor-home">
+                                <span class="ck-editor-label">{{ 'CK.Configurator.Editor.Home.Folder' | translate }}</span>
+                                <span class="ck-editor-paths">
+                                    <a class="ck-editor-os-open" (click)="openItemAsync( 'Folder' )" [title]="'CK.Configurator.Editor.OpenFolder' | translate">{{ s.folder }}</a>
+                                    (<a class="ck-editor-os-open" (click)="openItemAsync( 'ViewFile' )" [title]="'CK.Configurator.Editor.OpenFile' | translate">{{ viewFile() }}</a>)
+                                </span>
+                                @if ( domainInfo(); as di ) {
+                                    <!-- The domain of the solution: the prefix of the names of the projects of the Apps, and the full names of the parties. -->
+                                    <div class="ck-editor-domain">
+                                        <span>{{ 'CK.Configurator.Editor.Home.Domain' | translate }}</span>
+                                        <code>{{ di.domain }}</code>
+                                        <span class="sub">{{ (di.projects ? 'CK.Configurator.Editor.Home.Projects' : 'CK.Configurator.Editor.Home.NoProjectPrefix') | translate: { prefix: di.projects } }}</span>
+                                        @if ( !isDeploymentView() ) {
+                                            <button nz-button nzSize="small" (click)="startRenameDomain()" [disabled]="busy()">{{ 'CK.Configurator.Editor.Rename.Button' | translate }}</button>
+                                        }
                                     </div>
                                 }
+                                <div class="ck-editor-views">
+                                    <span>{{ 'CK.Configurator.Editor.View' | translate }}</span>
+                                    <nz-select class="ck-editor-view-select" [ngModel]="view() ?? ''" (ngModelChange)="selectViewAsync( $event || null )" [nzDisabled]="busy()">
+                                        @for ( d of documents(); track d.name ) {
+                                            <nz-option nzCustomContent [nzValue]="d.name ?? ''" [nzLabel]="d.name ?? ('CK.Configurator.Editor.Development' | translate)">
+                                                <span [class.ck-editor-dirty-doc]="d.isDirty">{{ d.name ?? ('CK.Configurator.Editor.Development' | translate) }}</span>
+                                                @if ( d.isNew ) { <nz-tag nzColor="blue">{{ 'CK.Configurator.Editor.New' | translate }}</nz-tag> }
+                                                @if ( d.errors > 0 ) { <nz-badge nzStandalone [nzCount]="d.errors" /> }
+                                                @if ( d.warnings > 0 ) { <nz-badge nzStandalone [nzCount]="d.warnings" [nzStyle]="{ backgroundColor: '#faad14' }" /> }
+                                            </nz-option>
+                                        }
+                                    </nz-select>
+                                    @if ( newDeployment(); as f ) {
+                                        <input nz-input class="ck-editor-deployment-name" [placeholder]="'CK.Configurator.Editor.DeploymentName' | translate"
+                                               [ngModel]="f.name" (ngModelChange)="newDeployment.set( { name: $event, base: f.base, writeValues: f.writeValues } )" (keyup.enter)="createDeploymentAsync()" />
+                                        <nz-select class="ck-editor-view-select" [ngModel]="f.base ?? ''" (ngModelChange)="newDeployment.set( { name: f.name, base: $event || null, writeValues: f.writeValues } )">
+                                            <nz-option nzValue="" [nzLabel]="'CK.Configurator.Editor.NoBase' | translate" />
+                                            @for ( d of deployments(); track d.name ) {
+                                                <nz-option [nzValue]="d.name" [nzLabel]="'CK.Configurator.Editor.BaseOf' | translate: { name: d.name }" />
+                                            }
+                                        </nz-select>
+                                        <label nz-checkbox [ngModel]="f.writeValues" (ngModelChange)="newDeployment.set( { name: f.name, base: f.base, writeValues: $event } )">
+                                            {{ 'CK.Configurator.Editor.WriteValuesPerDeployment' | translate }}
+                                        </label>
+                                        <button nz-button nzType="primary" (click)="createDeploymentAsync()" [disabled]="busy() || f.name.trim().length < 2">{{ 'CK.Configurator.Editor.Create' | translate }}</button>
+                                        <button nz-button (click)="newDeployment.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
+                                    } @else {
+                                        <button nz-button (click)="startNewDeployment()" [disabled]="busy()">{{ 'CK.Configurator.Editor.NewDeployment' | translate }}</button>
+                                    }
+                                </div>
+                                @if ( s.files.length > 0 ) {
+                                    <div class="ck-editor-files sub">
+                                        <span>{{ 'CK.Configurator.Editor.Files' | translate }}</span>
+                                        @for ( f of s.files; track f.filePath ) {
+                                            <span [class.ck-editor-dirty-doc]="f.isDirty" [title]="f.filePath">{{ f.name }}</span>
+                                            @if ( f.isNew ) { <nz-tag nzColor="blue">{{ 'CK.Configurator.Editor.New' | translate }}</nz-tag> }
+                                            @if ( f.changedOnDisk ) { <nz-tag nzColor="orange">{{ 'CK.Configurator.Editor.FileChangedOnDisk' | translate }}</nz-tag> }
+                                        }
+                                    </div>
+                                }
+                                <span class="ck-editor-label">{{ 'CK.Configurator.Editor.Home.Structure' | translate }}</span>
+                                <div class="ck-editor-home-structure">
+                                    @for ( i of structure(); track i.node.path ) {
+                                        <div class="ck-editor-home-item" [class.ck-editor-removed]="i.node.origin === 'Removed'"
+                                             [style.padding-left.px]="4 + i.level * 16" (click)="select( i.node.path )">
+                                            <span class="ck-editor-typed">{{ displayName( i.node ) }}</span>
+                                            <span class="ck-editor-role">{{ ('CK.Configurator.Editor.Role.' + i.node.role) | translate }}</span>
+                                        </div>
+                                    } @empty {
+                                        <!-- The roles come from the check of the document by its catalog. -->
+                                        <span class="sub">{{ (s.catalogVersion && !source.opening() && !catalogFailed() ? 'CK.Configurator.Editor.Home.NoAppContext' : 'CK.Configurator.Editor.Home.NeedsCatalog') | translate }}</span>
+                                    }
+                                </div>
+                                <div class="ck-editor-home-actions">
+                                    @if ( !isDeploymentView() ) {
+                                        <button nz-button (click)="startAddAppContext()" [disabled]="busy() || !s.catalogVersion">{{ 'CK.Configurator.Editor.Structure.AddAppContext' | translate }}</button>
+                                    }
+                                    <button nz-button (click)="closeConfirm.set( true )" [disabled]="busy()">{{ 'CK.Configurator.Editor.CloseEllipsis' | translate }}</button>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </nz-splitter-panel>
+                <nz-splitter-panel [nzDefaultSize]="defaultPaneSizes[2]" [nzSize]="paneSizes()?.[2]" [nzMin]="160">
+                    <!-- The palette and the problems. -->
+                    <div class="ck-editor-side">
+                        @if ( palette().length > 0 ) {
+                            <span class="header">{{ 'CK.Configurator.Editor.Palette' | translate }}</span>
+                            @for ( item of palette(); track item.type.typeName ) {
+                                <div class="ck-editor-palette-item" nz-tooltip [nzTooltipTitle]="item.type.summary">
+                                    <span [class.ck-editor-present]="item.present">{{ item.type.name }}</span>
+                                    <span class="sub">{{ activationKey( item.type ) | translate }}</span>
+                                    @if ( !item.present ) {
+                                        <a (click)="addFromPaletteAsync( item )">{{ 'CK.Configurator.Editor.Add' | translate }}</a>
+                                    }
+                                </div>
                             }
                         }
-                    } @else {
-                        <span class="sub">{{ 'CK.Configurator.Editor.SelectProperty' | translate }}</span>
-                    }
-                </div>
-
-                <!-- The palette and the problems. -->
-                <div class="ck-editor-side">
-                    @if ( palette().length > 0 ) {
-                        <span class="header">{{ 'CK.Configurator.Editor.Palette' | translate }}</span>
-                        @for ( item of palette(); track item.type.typeName ) {
-                            <div class="ck-editor-palette-item" nz-tooltip [nzTooltipTitle]="item.type.summary">
-                                <span [class.ck-editor-present]="item.present">{{ item.type.name }}</span>
-                                <span class="sub">{{ activationKey( item.type ) | translate }}</span>
-                                @if ( !item.present ) {
-                                    <a (click)="addFromPaletteAsync( item )">{{ 'CK.Configurator.Editor.Add' | translate }}</a>
+                        <span class="header">{{ 'CK.Configurator.Editor.Problems' | translate: { count: problems().length } }}</span>
+                        @for ( p of problems(); track $index ) {
+                            <div class="ck-editor-problem" [class]="'ck-editor-' + p.severity" (click)="p.path && select( p.path )">
+                                <b>{{ p.severity }}</b> @if ( p.layer === 'Build' ) { <nz-tag>{{ 'CK.Configurator.Editor.Layer.Build' | translate }}</nz-tag> } @if ( p.path ) { <span class="sub">{{ shortPath( p.path ) }}</span> }
+                                <div>{{ p.message }}</div>
+                                @if ( p.fix === 'WriteHere' ) {
+                                    <a (click)="writeHereAsync( p.path ); $event.stopPropagation()">{{ 'CK.Configurator.Editor.WriteHere' | translate }}</a>
+                                } @else if ( p.fix === 'MakeSecret' ) {
+                                    <a (click)="startSecretFix( p ); $event.stopPropagation()">{{ 'CK.Configurator.Editor.Fix.MakeSecret' | translate: { arg: p.fixArgument } }}</a>
+                                } @else if ( p.fix === 'Remove' ) {
+                                    <a (click)="removeAsync( p.path ); $event.stopPropagation()">{{ 'CK.Configurator.Editor.Fix.Remove' | translate }}</a>
+                                } @else if ( p.fix === 'Declare' ) {
+                                    <a (click)="declareAsync( p ); $event.stopPropagation()">{{ 'CK.Configurator.Editor.Fix.Declare' | translate: { arg: declaredName( p ) } }}</a>
+                                } @else if ( isAppFix( p ) ) {
+                                    <a (click)="applyFixAsync( p ); $event.stopPropagation()">{{ ('CK.Configurator.Editor.Fix.' + p.fix) | translate: { arg: p.fixArgument } }}</a>
                                 }
                             </div>
                         }
-                    }
-                    <span class="header">{{ 'CK.Configurator.Editor.Problems' | translate: { count: problems().length } }}</span>
-                    @for ( p of problems(); track $index ) {
-                        <div class="ck-editor-problem" [class]="'ck-editor-' + p.severity" (click)="p.path && select( p.path )">
-                            <b>{{ p.severity }}</b> @if ( p.layer === 'Build' ) { <nz-tag>{{ 'CK.Configurator.Editor.Layer.Build' | translate }}</nz-tag> } @if ( p.path ) { <span class="sub">{{ shortPath( p.path ) }}</span> }
-                            <div>{{ p.message }}</div>
-                            @if ( p.fix === 'WriteHere' ) {
-                                <a (click)="writeHereAsync( p.path ); $event.stopPropagation()">{{ 'CK.Configurator.Editor.WriteHere' | translate }}</a>
-                            } @else if ( p.fix === 'MakeSecret' ) {
-                                <a (click)="startSecretFix( p ); $event.stopPropagation()">{{ 'CK.Configurator.Editor.Fix.MakeSecret' | translate: { arg: p.fixArgument } }}</a>
-                            } @else if ( isAppFix( p ) ) {
-                                <a (click)="applyFixAsync( p ); $event.stopPropagation()">{{ ('CK.Configurator.Editor.Fix.' + p.fix) | translate: { arg: p.fixArgument } }}</a>
-                            }
-                        </div>
-                    }
-                </div>
-            </div>
+                    </div>
+                </nz-splitter-panel>
+            </nz-splitter>
 
             <!-- The contextual menu of a row of the tree. -->
             <nz-dropdown-menu #rowMenu="nzDropdownMenu">
@@ -476,14 +571,14 @@
                                 <li nz-menu-item (click)="startAddAppContext()">{{ 'CK.Configurator.Editor.Structure.AddAppContext' | translate }}</li>
                             } @else if ( m.role === 'AppContext' ) {
                                 <li nz-menu-item (click)="startAddApp( m.name )">{{ 'CK.Configurator.Editor.Structure.AddApp' | translate }}</li>
-                                <li nz-menu-item nzDanger (click)="removeStructure.set( { kind: 'AppContext', name: m.name } )">{{ 'CK.Configurator.Editor.Structure.RemoveAppContext' | translate }}</li>
-                            } @else if ( appNodeApp( m ); as a ) {
-                                <li nz-menu-item nzDanger (click)="removeStructure.set( { kind: 'App', name: a.appName } )">{{ 'CK.Configurator.Editor.Structure.RemoveApp' | translate }}</li>
+                                <li nz-menu-item (click)="startRename( m.path )">{{ 'CK.Configurator.Editor.Rename.Button' | translate }}</li>
+                            } @else if ( m.role === 'App' ) {
+                                <li nz-menu-item (click)="startRename( m.path )">{{ 'CK.Configurator.Editor.Rename.Button' | translate }}</li>
                             }
                         }
                         @if ( isObject( m ) ) {
                             <li nz-menu-item (click)="toggleCollapsed( m )">{{ (collapsed().has( m.path ) ? 'CK.Configurator.Editor.Menu.Expand' : 'CK.Configurator.Editor.Menu.Collapse') | translate }}</li>
-                            <li nz-menu-item (click)="select( m.path )">{{ 'CK.Configurator.Editor.Menu.Add' | translate }}</li>
+                            <li nz-menu-item (click)="editAsJson( m.path )">{{ 'CK.Configurator.Editor.Menu.EditAsJson' | translate }}</li>
                         }
                         @if ( isInherited( m ) && m.value ) {
                             <li nz-menu-item (click)="writeHereAsync( m.path )">{{ 'CK.Configurator.Editor.WriteHere' | translate }}</li>
@@ -507,7 +602,7 @@
                             }
                         }
                         @if ( m.origin !== 'Removed' && !isAbsent( m ) ) {
-                            <li nz-menu-item nzDanger (click)="removeAsync( m.path )">{{ (isDeploymentView() ? 'CK.Configurator.Editor.RemoveHere' : 'CK.Configurator.Editor.Remove') | translate }}</li>
+                            <li nz-menu-item nzDanger (click)="startDestroy( m )">{{ destroyKey( m ) | translate }}</li>
                         }
                         <li nz-menu-divider></li>
                         <li nz-menu-item (click)="copyPathAsync( m.path )">{{ 'CK.Configurator.Editor.Menu.CopyPath' | translate }}</li>
@@ -561,6 +656,9 @@
                                 <div class="ck-editor-level-item" [class.ck-editor-level-excluded]="i.state === 'Excluded'" nz-tooltip [nzTooltipTitle]="i.type.summary">
                                     <label nz-checkbox [ngModel]="i.state === 'On'" (ngModelChange)="toggleItemAsync( i, $event )" [nzDisabled]="busy() || i.state === 'Excluded'">{{ i.type.name }}</label>
                                     <span class="sub">{{ activationKey( i.type ) | translate }}</span>
+                                    @if ( i.requires.length > 0 ) {
+                                        <nz-tag>{{ 'CK.Configurator.Editor.Level.Requires' | translate: { names: i.requires.join( ', ' ) } }}</nz-tag>
+                                    }
                                     @if ( i.state === 'Excluded' ) {
                                         <nz-tag [nzColor]="i.type.optOut ? 'orange' : 'default'">{{ 'CK.Configurator.Editor.Level.Excluded' | translate }}</nz-tag>
                                         @if ( i.excludedBy ) {
@@ -620,6 +718,9 @@
                                 @if ( c.missingRequirements.length > 0 ) {
                                     <span>{{ 'CK.Configurator.Editor.App.Missing' | translate: { packages: c.missingRequirements.join( ', ' ) } }}</span>
                                 }
+                                @for ( r of c.closedBy; track r.packageId ) {
+                                    <span>{{ 'CK.Configurator.Editor.App.Unopened' | translate: { package: r.packageId, features: r.features.join( ', ' ) } }}</span>
+                                }
                                 @if ( c.cutBy.length > 0 ) {
                                     <nz-alert nzType="warning" nzShowIcon [nzMessage]="'CK.Configurator.Editor.App.CutByHelp' | translate: { package: c.packageId, by: c.cutBy.join( ', ' ) }" />
                                 }
@@ -631,25 +732,7 @@
                                     } @else {
                                         <span>{{ 'CK.Configurator.Editor.App.NothingWritten' | translate }}</span>
                                     }
-                                    @if ( i.optimizedOut.length > 0 ) {
-                                        <span>{{ 'CK.Configurator.Editor.App.OptimizesOut' | translate: { packages: i.optimizedOut.join( ', ' ) } }}</span>
-                                    }
-                                    <span>{{ 'CK.Configurator.Editor.App.NewPackages' | translate: { count: i.newPackages.length } }}</span>
-                                    @for ( p of i.newPackages; track p ) {
-                                        <code>{{ p }}</code>
-                                    }
-                                    @if ( i.optOutComponents.length > 0 ) {
-                                        <span>{{ 'CK.Configurator.Editor.App.OptOut' | translate: { names: i.optOutComponents.join( ', ' ) } }}</span>
-                                    }
-                                    @if ( i.optInTypes.length > 0 ) {
-                                        <span>{{ 'CK.Configurator.Editor.App.OptIn' | translate: { names: i.optInTypes.join( ', ' ) } }}</span>
-                                    }
-                                    @if ( i.otherApps.length > 0 ) {
-                                        <span>{{ 'CK.Configurator.Editor.App.OtherApps' | translate: { names: i.otherApps.join( ', ' ) } }}</span>
-                                    }
-                                    @for ( p of i.problems; track $index ) {
-                                        <nz-alert nzType="error" nzShowIcon [nzMessage]="p" />
-                                    }
+                                    <ng-container *ngTemplateOutlet="impactDetails; context: { $implicit: i }" />
                                 }
                             } @else {
                                 <span class="sub">{{ 'CK.Configurator.Editor.App.SelectCandidate' | translate }}</span>
@@ -660,6 +743,83 @@
                 <ng-template #addFooter>
                     <button nz-button (click)="addDialog.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
                     <button nz-button nzType="primary" (click)="addSelectedPackageAsync()" [disabled]="busy() || !selectedCandidate() || selectedCandidate()!.cutBy.length > 0">{{ 'CK.Configurator.Editor.Add' | translate }}</button>
+                </ng-template>
+            </nz-modal>
+
+            <!-- What adding packages brings (the "Add a package" dialog and the "Add packages..." picker of a feature). -->
+            <ng-template #impactDetails let-i>
+                @if ( i.optimizedOut.length > 0 ) {
+                    <span>{{ 'CK.Configurator.Editor.App.OptimizesOut' | translate: { packages: i.optimizedOut.join( ', ' ) } }}</span>
+                }
+                <span>{{ 'CK.Configurator.Editor.App.NewPackages' | translate: { count: i.newPackages.length } }}</span>
+                @for ( p of i.newPackages; track p ) {
+                    <code>{{ p }}</code>
+                }
+                @if ( i.optOutComponents.length > 0 ) {
+                    <span>{{ 'CK.Configurator.Editor.App.OptOut' | translate: { names: i.optOutComponents.join( ', ' ) } }}</span>
+                }
+                @if ( i.optInTypes.length > 0 ) {
+                    <span>{{ 'CK.Configurator.Editor.App.OptIn' | translate: { names: i.optInTypes.join( ', ' ) } }}</span>
+                }
+                @if ( i.otherApps.length > 0 ) {
+                    <span>{{ 'CK.Configurator.Editor.App.OtherApps' | translate: { names: i.otherApps.join( ', ' ) } }}</span>
+                }
+                @for ( p of i.problems; track $index ) {
+                    <nz-alert nzType="error" nzShowIcon [nzMessage]="p" />
+                }
+            </ng-template>
+
+            <!-- "Add packages..." of a declared feature (J3-J5): the packages that it opens, checked ones open theirs (J4);
+                 the ones that no other brings become heads (J5), in one edit. -->
+            <nz-modal [nzVisible]="!!picker()" [nzTitle]="'CK.Configurator.Editor.Opened.Title' | translate: { feature: picker()?.feature }"
+                      nzWidth="900px" (nzOnCancel)="picker.set( null )" [nzFooter]="pickerFooter">
+                <ng-container *nzModalContent>
+                    @if ( picker() ) {
+                        <div class="ck-editor-add-package">
+                            <div class="ck-editor-candidates">
+                                @for ( r of pickerRows(); track r.candidate.packageId ) {
+                                    <div class="ck-editor-picked" [style.padding-left.px]="4 + r.depth * 24" [class.ck-editor-unavailable]="!r.available"
+                                         nz-tooltip [nzTooltipTitle]="r.candidate.description">
+                                        <label nz-checkbox [ngModel]="r.available && isPicked( r.candidate.packageId )" [nzDisabled]="!r.available || busy()"
+                                               (ngModelChange)="togglePicked( r.candidate.packageId, $event )">{{ r.candidate.packageId }}</label>
+                                        @if ( r.candidate.isReferenced ) {
+                                            <nz-tag nzColor="green">{{ 'CK.Configurator.Editor.App.Referenced' | translate }}</nz-tag>
+                                        }
+                                        @if ( r.candidate.cutBy.length > 0 ) {
+                                            <nz-tag nzColor="orange">{{ 'CK.Configurator.Editor.App.CutBy' | translate: { by: r.candidate.cutBy.join( ', ' ) } }}</nz-tag>
+                                        }
+                                        @if ( r.candidate.configurableTypes.length > 0 ) {
+                                            <span class="sub">{{ r.candidate.configurableTypes.join( ', ' ) }}</span>
+                                        }
+                                        @if ( r.missing.length > 0 ) {
+                                            <span class="sub">{{ 'CK.Configurator.Editor.Opened.Missing' | translate: { packages: r.missing.join( ', ' ) } }}</span>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                            <div class="ck-editor-impact">
+                                @if ( pickedIds().length === 0 ) {
+                                    <span class="sub">{{ 'CK.Configurator.Editor.Opened.CheckSome' | translate }}</span>
+                                } @else if ( pickerImpactLoading() ) {
+                                    <span class="sub">{{ 'CK.Configurator.Editor.App.Computing' | translate }}</span>
+                                } @else if ( pickerImpact(); as i ) {
+                                    @if ( i.newHeads.length > 0 ) {
+                                        <span>{{ 'CK.Configurator.Editor.Opened.NewHeads' | translate: { packages: i.newHeads.join( ', ' ) } }}</span>
+                                    } @else {
+                                        <span>{{ 'CK.Configurator.Editor.App.NothingWritten' | translate }}</span>
+                                    }
+                                    @if ( pickedBrought( i ).length > 0 ) {
+                                        <span>{{ 'CK.Configurator.Editor.Opened.Brought' | translate: { packages: pickedBrought( i ).join( ', ' ) } }}</span>
+                                    }
+                                    <ng-container *ngTemplateOutlet="impactDetails; context: { $implicit: i }" />
+                                }
+                            </div>
+                        </div>
+                    }
+                </ng-container>
+                <ng-template #pickerFooter>
+                    <button nz-button (click)="picker.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
+                    <button nz-button nzType="primary" (click)="addPickedAsync()" [disabled]="busy() || pickedIds().length === 0">{{ 'CK.Configurator.Editor.Add' | translate }}</button>
                 </ng-template>
             </nz-modal>
 
@@ -742,15 +902,12 @@
 
             <!-- "Remove a head": its PackageReference leaves the App project, the preview shows what leaves the set. -->
             <nz-modal [nzVisible]="!!removeDialog()"
-                      [nzTitle]="(removeDialog()?.bringers ? 'CK.Configurator.Editor.App.RemoveBringersTitle' : 'CK.Configurator.Editor.App.RemoveTitle') | translate: { package: removeDialog()?.packageId, name: removeDialog()?.appName }"
+                      [nzTitle]="'CK.Configurator.Editor.App.RemoveTitle' | translate: { package: removeDialog()?.packageId, name: removeDialog()?.appName }"
                       (nzOnCancel)="removeDialog.set( null )" [nzFooter]="removeFooter">
                 <ng-container *nzModalContent>
                     <div class="ck-editor-impact">
                         @if ( removeImpact(); as i ) {
-                            @if ( removeDialog()?.bringers ) {
-                                <span>{{ 'CK.Configurator.Editor.App.RemovedHeads' | translate: { names: i.removedHeads.join( ', ' ) } }}</span>
-                            }
-                            @if ( i.removedHeads.length > 0 && i.removedHeads.length === removeDialog()?.headCount ) {
+                            @if ( removeDialog()?.headCount === 1 ) {
                                 <nz-alert nzType="warning" nzShowIcon [nzMessage]="'CK.Configurator.Editor.App.NoPackageLeft' | translate" />
                             }
                             @if ( i.leavingPackages.length > 0 ) {
@@ -806,6 +963,83 @@
         </ng-template>
     </nz-modal>
 
+    <!-- The closing of the solution: its unsaved edits are lost, unless they are saved first. -->
+    <nz-modal [nzVisible]="closeConfirm()" [nzTitle]="'CK.Configurator.Editor.CloseTitle' | translate" (nzOnCancel)="closeConfirm.set( false )" [nzFooter]="closeFooter">
+        <ng-container *nzModalContent>
+            <span>{{ (state()?.isDirty ? 'CK.Configurator.Editor.CloseDirtyText' : 'CK.Configurator.Editor.CloseText') | translate }}</span>
+        </ng-container>
+        <ng-template #closeFooter>
+            <button nz-button (click)="closeConfirm.set( false )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
+            @if ( state()?.isDirty ) {
+                <button nz-button nzDanger (click)="confirmCloseAsync( false )" [disabled]="busy()">{{ 'CK.Configurator.Editor.CloseWithoutSaving' | translate }}</button>
+                <button nz-button nzType="primary" (click)="confirmCloseAsync( true )" [disabled]="busy()">{{ 'CK.Configurator.Editor.SaveAndClose' | translate }}</button>
+            } @else {
+                <button nz-button nzType="primary" (click)="confirmCloseAsync( false )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Close' | translate }}</button>
+            }
+        </ng-template>
+    </nz-modal>
+
+    <!-- The rename of an AppContext or of an App: what it changes is computed as the name is typed (git is the undo). -->
+    <nz-modal [nzVisible]="!!renameDialog()" nzWidth="760px"
+              [nzTitle]="('CK.Configurator.Editor.Rename.' + (renameDialog()?.kind ?? 'App') + 'Title') | translate: { name: renameDialog()?.name }"
+              (nzOnCancel)="cancelRename()" [nzFooter]="renameFooter">
+        <ng-container *nzModalContent>
+            @if ( renameDialog(); as d ) {
+                <div class="ck-editor-structure ck-editor-rename">
+                    @if ( d.kind === 'Domain' ) {
+                        <div class="ck-editor-rename-domain">
+                            <span>{{ 'CK.Configurator.Editor.Rename.Domain' | translate }}</span>
+                            <input nz-input [ngModel]="d.newName" (ngModelChange)="onRenameInput( $event )" (keydown.enter)="confirmRenameAsync()" />
+                            <span>{{ 'CK.Configurator.Editor.Rename.GlobalDomainPrefix' | translate }}</span>
+                            <input nz-input [ngModel]="d.newPrefix" [placeholder]="'CK.Configurator.Editor.Rename.NoPrefix' | translate"
+                                   (ngModelChange)="onRenamePrefixInput( $event )" (keydown.enter)="confirmRenameAsync()" />
+                        </div>
+                        <span class="sub">{{ (renameProjectPrefix( d ) ? 'CK.Configurator.Editor.Home.Projects' : 'CK.Configurator.Editor.Home.NoProjectPrefix') | translate: { prefix: renameProjectPrefix( d ) } }}</span>
+                    } @else {
+                        <nz-input-wrapper [nzAddonBefore]="d.kind === 'App' ? (d.prefix || '$') : undefined" [nzAddonAfter]="d.suffix">
+                            <input nz-input [ngModel]="d.newName" (ngModelChange)="onRenameInput( $event )" (keydown.enter)="confirmRenameAsync()" />
+                        </nz-input-wrapper>
+                    }
+                    @if ( d.prefix ) { <span class="sub">{{ 'CK.Configurator.Editor.Rename.Prefix' | translate: { prefix: d.prefix } }}</span> }
+                    @if ( d.withApp ) { <span class="sub">{{ 'CK.Configurator.Editor.Rename.WithApp' | translate: { name: d.name } }}</span> }
+                    @if ( renameImpact(); as i ) {
+                        @if ( i.error ) {
+                            <nz-alert nzType="error" [nzMessage]="i.error" />
+                        } @else {
+                            @if ( i.canRenameFolder ) {
+                                <label nz-checkbox [ngModel]="d.renameFolder" (ngModelChange)="onRenameFolder( $event )">{{ 'CK.Configurator.Editor.Rename.Folder' | translate: { name: d.name } }}</label>
+                            }
+                            @if ( i.fullNameChanges > 0 ) {
+                                <nz-alert nzType="warning" [nzMessage]="'CK.Configurator.Editor.Rename.FullNames' | translate: { count: i.fullNameChanges }" />
+                            }
+                            @if ( i.party ) {
+                                <nz-alert nzType="warning" [nzMessage]="'CK.Configurator.Editor.Rename.Party' | translate: { party: i.party, newParty: i.newParty }" />
+                            }
+                            <div class="ck-editor-rename-changes">
+                                @for ( c of i.changes; track $index ) {
+                                    <div class="ck-editor-rename-change">
+                                        <span class="ck-editor-rename-kind">{{ ('CK.Configurator.Editor.Rename.Kind.' + c.kind) | translate }}</span>
+                                        @switch ( c.kind ) {
+                                            @case ( 'Move' ) { <span>{{ relative( c.from ) }} &rarr; {{ relative( c.to! ) }}</span> }
+                                            @case ( 'Entry' ) { <span>{{ c.from }}: {{ c.to }}</span> }
+                                            @case ( 'Kept' ) { <span>{{ relative( c.from ) }} ({{ c.to }})</span> }
+                                            @default { <span>{{ relative( c.from ) }}</span> }
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        }
+                    }
+                    <span class="sub">{{ 'CK.Configurator.Editor.Structure.GitUndo' | translate }}</span>
+                </div>
+            }
+        </ng-container>
+        <ng-template #renameFooter>
+            <button nz-button (click)="cancelRename()">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
+            <button nz-button nzType="primary" (click)="confirmRenameAsync()" [disabled]="busy() || !renameImpact() || !!renameImpact()?.error">{{ 'CK.Configurator.Editor.Rename.Confirm' | translate }}</button>
+        </ng-template>
+    </nz-modal>
+
     <!-- The removal of an AppContext or of an App: their projects are deleted (git is the undo). -->
     <nz-modal [nzVisible]="!!removeStructure()" [nzTitle]="'CK.Configurator.Editor.Structure.RemoveTitle' | translate: { name: removeStructure()?.name }"
               (nzOnCancel)="removeStructure.set( null )" [nzFooter]="removeStructureFooter">
@@ -819,7 +1053,134 @@
         </ng-container>
         <ng-template #removeStructureFooter>
             <button nz-button (click)="removeStructure.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
-            <button nz-button nzType="primary" nzDanger (click)="removeStructureAsync()" [disabled]="busy()">{{ 'CK.Configurator.Editor.Remove' | translate }}</button>
+            <button nz-button nzType="primary" nzDanger (click)="removeStructureAsync()" [disabled]="busy()">{{ 'CK.Configurator.Editor.Destroy.Confirm' | translate }}</button>
+        </ng-template>
+    </nz-modal>
+
+    <!-- "Names..." of the "AppIdentity" of an App: the parts of the full name of its party, where they come from and how to
+         change them (N3). -->
+    <nz-modal [nzVisible]="!!namesDialog()" nzWidth="640px" [nzTitle]="'CK.Configurator.Editor.Names.Title' | translate: { name: namesDialog()?.identity?.party?.party }"
+              (nzOnCancel)="namesDialog.set( null )" [nzFooter]="namesFooter">
+        <ng-container *nzModalContent>
+            @if ( namesDialog(); as d ) {
+                @let party = d.identity.party;
+                <div class="ck-editor-names">
+                    <span class="ck-editor-label">{{ 'CK.Configurator.Editor.Names.Domain' | translate }}</span>
+                    <div class="ck-editor-party">
+                        @if ( party.domain ) { <code>{{ party.domain }}</code> }
+                        @if ( !isDeploymentView() && domainInfo() && party.domain ) {
+                            <button nz-button nzSize="small" (click)="renameDomainFromNames()" [disabled]="busy()">{{ 'CK.Configurator.Editor.Names.RenameDomain' | translate }}</button>
+                        }
+                    </div>
+                    @let ds = domainSource( party );
+                    <span class="sub">{{ ds.key | translate: { segments: ds.segments } }}</span>
+
+                    <span class="ck-editor-label">{{ 'CK.Configurator.Editor.Names.Party' | translate }}</span>
+                    <div class="ck-editor-party">
+                        <code>{{ party.party }}</code>
+                        @if ( !isDeploymentView() ) {
+                            <button nz-button nzSize="small" (click)="renamePartyFromNames()" [disabled]="busy()">{{ 'CK.Configurator.Editor.Rename.Button' | translate }}</button>
+                        }
+                    </div>
+                    <span class="sub">{{ (isSingleApp( party.appPath ) ? 'CK.Configurator.Editor.Names.PartyFromAppContext' : 'CK.Configurator.Editor.Names.PartyFromApp') | translate }}</span>
+
+                    <span class="ck-editor-label">{{ 'CK.Configurator.Editor.Names.Environment' | translate }}</span>
+                    <div class="ck-editor-party"><code>{{ party.environment }}</code></div>
+                    <span class="sub">{{ environmentSource() | translate }}</span>
+
+                    <span class="ck-editor-label">{{ 'CK.Configurator.Editor.Identity.FullName' | translate }}</span>
+                    @if ( isFullNameEditable( party ) ) {
+                        <input nz-input [(ngModel)]="d.fullName" [placeholder]="party.isFleet && party.isDerived ? (party.fullName ?? '') : ''" (keyup.enter)="applyFullNameAsync()" />
+                        <span class="sub">{{ (party.isFleet ? 'CK.Configurator.Editor.Names.FullNameFleet' : 'CK.Configurator.Editor.Names.FullNameNoDomain') | translate }}</span>
+                    } @else {
+                        <div class="ck-editor-party"><code>{{ party.fullName }}</code></div>
+                        <span class="sub">{{ 'CK.Configurator.Editor.Identity.FullNameDerived' | translate }}</span>
+                    }
+                </div>
+            }
+        </ng-container>
+        <ng-template #namesFooter>
+            @if ( namesDialog(); as d ) {
+                @if ( isFullNameEditable( d.identity.party ) ) {
+                    <button nz-button (click)="namesDialog.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
+                    <button nz-button nzType="primary" (click)="applyFullNameAsync()" [disabled]="busy()">{{ 'CK.Configurator.Editor.Apply' | translate }}</button>
+                } @else {
+                    <button nz-button nzType="primary" (click)="namesDialog.set( null )">{{ 'CK.Configurator.Editor.Close' | translate }}</button>
+                }
+            }
+        </ng-template>
+    </nz-modal>
+
+    <!-- "Add a client..." of the "AppIdentity" of an App: "Local:PartyClient:{Name}" (N4). -->
+    <nz-modal [nzVisible]="!!addClientDialog()" [nzTitle]="'CK.Configurator.Editor.Identity.AddClientTitle' | translate"
+              (nzOnCancel)="addClientDialog.set( null )" [nzFooter]="addClientFooter">
+        <ng-container *nzModalContent>
+            @if ( addClientDialog(); as d ) {
+                <div class="ck-editor-structure">
+                    <input nz-input [ngModel]="d.name" (ngModelChange)="addClientDialog.set( { identityPath: d.identityPath, name: $event } )"
+                           [placeholder]="'CK.Configurator.Editor.Identity.ClientName' | translate" (keyup.enter)="confirmAddClientAsync()" />
+                    <span class="sub">{{ 'CK.Configurator.Editor.Identity.ClientNameInfo' | translate }}</span>
+                </div>
+            }
+        </ng-container>
+        <ng-template #addClientFooter>
+            <button nz-button (click)="addClientDialog.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
+            <button nz-button nzType="primary" (click)="confirmAddClientAsync()" [disabled]="busy() || !addClientValid()">{{ 'CK.Configurator.Editor.Identity.AddClientConfirm' | translate }}</button>
+        </ng-template>
+    </nz-modal>
+
+    <!-- "Add a remote..." of the "AppIdentity" of an App: "Remotes:{Name}"; a remote that is an App can get its reverse (LK6). -->
+    <nz-modal [nzVisible]="!!addRemoteDialog()" [nzTitle]="'CK.Configurator.Editor.Identity.AddRemoteTitle' | translate"
+              (nzOnCancel)="addRemoteDialog.set( null )" [nzFooter]="addRemoteFooter">
+        <ng-container *nzModalContent>
+            @if ( addRemoteDialog(); as d ) {
+                <div class="ck-editor-structure">
+                    <input nz-input [ngModel]="d.name" (ngModelChange)="addRemoteDialog.set( { identity: d.identity, name: $event, reverse: d.reverse } )"
+                           [placeholder]="'CK.Configurator.Editor.Identity.RemoteName' | translate" (keyup.enter)="confirmAddRemoteAsync()" />
+                    <span class="sub">{{ 'CK.Configurator.Editor.Identity.RemoteNameInfo' | translate }}</span>
+                    @if ( addRemoteApps().length > 0 ) {
+                        <div class="ck-editor-party">
+                            <span class="sub">{{ 'CK.Configurator.Editor.Identity.RemoteApps' | translate }}</span>
+                            @for ( p of addRemoteApps(); track p.appPath ) {
+                                <a (click)="addRemoteDialog.set( { identity: d.identity, name: p.remoteKey, reverse: d.reverse } )">{{ p.remoteKey }}</a>
+                            }
+                        </div>
+                    }
+                    @if ( addRemoteTarget(); as t ) {
+                        @if ( addRemoteHasReverse() ) {
+                            <span class="sub">{{ 'CK.Configurator.Editor.Identity.ReverseExists' | translate: { app: t.party, party: d.identity.party.party } }}</span>
+                        } @else {
+                            <label nz-checkbox [ngModel]="d.reverse" (ngModelChange)="addRemoteDialog.set( { identity: d.identity, name: d.name, reverse: $event } )">
+                                {{ 'CK.Configurator.Editor.Identity.Reverse' | translate: { app: t.party, party: d.identity.party.party } }}
+                            </label>
+                        }
+                    }
+                </div>
+            }
+        </ng-container>
+        <ng-template #addRemoteFooter>
+            <button nz-button (click)="addRemoteDialog.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
+            <button nz-button nzType="primary" (click)="confirmAddRemoteAsync()" [disabled]="busy() || !addRemoteValid()">{{ 'CK.Configurator.Editor.Identity.AddRemoteConfirm' | translate }}</button>
+        </ng-template>
+    </nz-modal>
+
+    <!-- "Destroy this..." of a property (Undo restores it); in a deployment, "Remove here...". -->
+    <nz-modal [nzVisible]="!!destroyConfirm()"
+              [nzTitle]="(isDeploymentView() ? 'CK.Configurator.Editor.Destroy.HereTitle' : 'CK.Configurator.Editor.Destroy.Title') | translate: { name: shortPath( destroyConfirm()?.path ?? '' ) }"
+              (nzOnCancel)="destroyConfirm.set( null )" [nzFooter]="destroyFooter">
+        <ng-container *nzModalContent>
+            @if ( destroyConfirm(); as d ) {
+                <div class="ck-editor-structure">
+                    <span>{{ (isDeploymentView() ? 'CK.Configurator.Editor.Destroy.HereText' : 'CK.Configurator.Editor.Destroy.Text') | translate: { name: shortPath( d.path ) } }}</span>
+                    <span class="sub">{{ 'CK.Configurator.Editor.Destroy.Undo' | translate }}</span>
+                </div>
+            }
+        </ng-container>
+        <ng-template #destroyFooter>
+            <button nz-button (click)="destroyConfirm.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
+            <button nz-button nzType="primary" nzDanger (click)="confirmDestroyAsync()" [disabled]="busy()">
+                {{ (isDeploymentView() ? 'CK.Configurator.Editor.Destroy.ConfirmHere' : 'CK.Configurator.Editor.Destroy.Confirm') | translate }}
+            </button>
         </ng-template>
     </nz-modal>
 
@@ -874,7 +1235,10 @@
                         }
                     } @else {
                         <span>{{ 'CK.Configurator.Editor.Structure.SolutionFolder' | translate }}</span>
-                        <input nz-input [ngModel]="d.folder" (ngModelChange)="updateNewSolution( { folder: $event } )" />
+                        <div class="ck-editor-add">
+                            <input nz-input [ngModel]="d.folder" (ngModelChange)="updateNewSolution( { folder: $event } )" />
+                            <button nz-button (click)="pickNewSolutionFolderAsync()">{{ 'CK.Configurator.Editor.Browse' | translate }}</button>
+                        </div>
                     }
                     <span>{{ 'CK.Configurator.Editor.Structure.Domain' | translate }}</span>
                     <input nz-input [ngModel]="d.domain" (ngModelChange)="updateNewSolution( { domain: $event } )" />

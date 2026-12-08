@@ -67,11 +67,17 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
   (the App, for a singleton), its value is checked against the schema of each of them (an error when none accepts it),
   a key in none is an error. Then the configurable types known by the catalog (a key of a party that is no feature is a warning: the
   build leaves it to the run time), an option under another owner, a configurable type that is not `true`, `false` or a
-  section, `false` on an opt-in type of a local party or a client (redundant, a warning, unless it turns off a
-  declaration of a `"Defaults"` above), the syntax of `"$LOCK"`, `"$PER_DEPLOYMENT"` and `{ "$SECRET": "..." }` (with its
+  section (`false` turns it off, on an opt-in type too: it is what the switch of the form writes), the syntax of `"$LOCK"`, `"$PER_DEPLOYMENT"` and `{ "$SECRET": "..." }` (with its
   optional `"$DEV_DEFAULT"`, a warning in a deployment that never uses it), a secret written as a plain value (in the
-  central view, its fix `EditorProblemData.MakeSecretFix` makes it a handle whose development default is the value), and the required types of the options ("only with it": an explicit option that requires a disabled type
-  is an error, an opt-out option that is not declared is disabled with it, an Info). The view of a deployment is checked the same
+  central view, its fix `EditorProblemData.MakeSecretFix` makes it a handle whose development default is the value), the requirements of a declared feature
+  ([`EditorRequirements`](Editor/EditorRequirements.cs): its `[Requires]`, a feature or an abstraction that features
+  implement; as the build and the run time check them, a required feature or abstraction is in its scope, a client or
+  a party, and for a client its party too: a missing one is an error with the fix `EditorProblemData.DeclareFix`, the
+  path where it is declared, when it is a feature or an abstraction that one feature implements), and the required types of the options ("only with it": an explicit option that requires a disabled type
+  is an error, an opt-out option that is not declared is disabled with it, an Info). The parties are the local party
+  of an App, its tenant domains and their remotes: each one is a scope, a remote has its own features (never a feature
+  of the local parties only, `ParentSectionKind` "Local"; the two sides of an asymmetric feature read "XXX" on a local
+  party and "XXXRemote" on a remote). The view of a deployment is checked the same
   way, then by [`DeploymentChecker`](Editor/DeploymentChecker.cs): the keys that an overlay can't write, its `"$BASE"`,
   the builders of its `"Deployment"` settings, and the values per deployment that it inherits
   (`CentralDeployment.FindInheritedValues`: the `"$PER_DEPLOYMENT"` markers and the `[ConfigurationPerDeployment]` of the
@@ -79,7 +85,20 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
   the configurable real objects of the AppContexts), one problem per property that an overlay
   writes as a whole (an array, not its items), with the fix `EditorProblemData.WriteHereFix` (its inherited value
   written in the overlay). A deployment can be created with them written (`CreateDeploymentAsync`'s
-  `writeValuesPerDeployment`). Without its catalog, a document has an Info
+  `writeValuesPerDeployment`). The parties of the Apps ([`EditorParties`](Editor/EditorParties.cs), CK.AppIdentity):
+  the full name of an App is derived from its name (its party, after the segments of its domain), the `"Domain"` and the
+  environment (a deployment's path gives both), as the projection of the central configuration writes it. Its
+  `"AppIdentity:FullName"` is then derived (written: a warning when it is the same, an error otherwise) and its
+  `"PartyName"`, `"DomainName"` and `"EnvironmentName"` can't be written (the run time refuses them), with the fix
+  `EditorProblemData.RemoveFix`; without a domain nothing is derived, and a fleet writes its `"FullName"` (the pattern of
+  its party name). A remote whose party name is the one of an App (its `"PartyName"`, the party of its `"FullName"`, or
+  `"$"` and its key; a fleet by its pattern, `EditorPartyData.RemoteKey`) is that App unless it writes another domain, as
+  the build reads it (CK.AppIdentity.Engine): `EditorPartyData.RemotePaths` lists the remotes of the view that are an
+  App, in the `"Remotes"` of the Apps and of their tenant domains. Such a remote that is the App itself, that writes a
+  fleet key (`"InstanceCount"`, `"Instances"`, `"MaxInstanceCount"`: the build copies the App's, the fix removes it) or
+  that is in the central `"Defaults:App"` (every App would have it, the App itself included) is an error.
+  `AddRemoteAsync` adds a remote to an App and, for a remote that is an App, its reverse (this App as a remote of the
+  other one) in the same edit. Without its catalog, a document has an Info
   problem that says so. The keys of a section are free.
 - **The sets of the Apps** ([`EditorAppSets`](Editor/EditorAppSets.cs)): the set of each App of the central
   configuration is computed by the worker of the catalog (`CatalogWorkerServer.GetAppSetAsync`, started by the first
@@ -110,17 +129,25 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
   `AddAppPackageAsync` (nothing is written in the App project when the App references the package already; otherwise
   its `PackageReference` at the version of the catalog, and the heads that it brings are optimized out; its exclusions
   and its entries in the `"Types"` are removed; a package that an exclusion cuts, without being excluded itself, is
-  refused: `EditorAppCandidate.CutBy` names the exclusions), `RemoveAppPackageAsync` (a head: its `PackageReference`; or the heads that bring a package, when they are all package heads),
+  refused: `EditorAppCandidate.CutBy` names the exclusions), `AddAppPackagesAsync` (several packages in one edit, J5:
+  the ones that no other of them brings become heads, `GetAppPackagesImpactAsync` and `EditorAppPackageImpact.NewHeads`
+  tell them before), `RemoveAppPackageAsync` (a head: its `PackageReference`; or the heads that bring a package, when they are all package heads),
   `AddAppTypeAsync` (a single type in the `"Types"`: an assembly qualified name, `GetAppTypeCandidatesAsync` lists
   the public types of the assemblies of the App's catalog packages with the worker), `RemoveAppTypeAsync` (an entry of the `"Types"`), `ExcludeAppPackageAsync` (a package or a single type in
   `"ExcludedTypes"`, with the types that require it when they are given) and `IncludeAgainAsync`. Their path is the App or a property in it (the path of a problem). The App project becomes a document of the solution (undo, save, change on
   disk), listed in the files of the state (`EditorSnapshot.Files`: not a view, every project loaded since the solution
-  was opened or reloaded); [`ProjectFileEditor`](Editor/ProjectFileEditor.cs) edits its `PackageReference`s as text (the whitespace and
-  the comments are kept, an `ItemGroup` left empty is removed). One command is one edit of the two documents. A package
+  was opened or reloaded); [`ProjectFileEditor`](Editor/ProjectFileEditor.cs) edits its `PackageReference`s with the XML language of
+  [CK.Xml.Transform](https://github.com/signature-opensource/CK-Transform/blob/stable/CK.Xml.Transform/README.md), like
+  the `ProjectReference`s and the `.slnx` entries (the whitespace and the comments are kept, an `ItemGroup` or a `.slnx`
+  folder left empty is removed). One command is one edit of the two documents. A package
   is its identifier, never the name of one of its assemblies (an unknown identifier is an error). `GetAppPackageCandidatesAsync` ranks the packages
   that can be added (`EditorAppCandidate`: the ones of a configurable singleton or real object, then by their
   requirements, the first Model packages of the catalog that its dependencies reach through the packages without
   one, in the set, partly, not);
+  a package of the set opens the packages that require it (J1, `EditorAppCandidate.OpenedBy`): by its presence or, when
+  it brings features (party features, client features), once one of them is declared in the App or in the central
+  `"Defaults"` (`EditorAppSets.ClosedPackages`; an opt-out feature is declared unless turned off); the requirements in
+  the set that don't open a candidate make it "Unopened" (`EditorAppCandidate.ClosedBy`, below the "Satisfied" ones);
   `GetAppPackageImpactAsync` computes the set with a candidate (`EditorAppPackageImpact`), `GetExclusionImpactAsync` the
   set with an exclusion (`EditorExclusionImpact`: the assemblies and the configurable types that leave it, the
   requirements it breaks and the types that require what it excludes, found round after round until nothing breaks,
@@ -167,6 +194,27 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
     deployments) delete the projects, the `.slnx` entries and the references. They need a git repository and commit
     the changes first when there are any, so that a removal can be undone with git. In a repository of a CKli World (in
     a stack, with the root branch `stable`), this commit is made on a `dev/` (or `fix/`) branch only.
+  - `RenameAsync` renames an AppContext (its Builder, and its "RootPath" folder when it is named after it and holds
+    no other AppContext) or an App (its `.App` and `.Host` projects, named `{RelativeDomain}.{party}`; a project of
+    its own `"AppProject"`/`"HostProject"` is kept): the folders and the project files move, the `.slnx`, the
+    `ProjectReference`s of the projects of the solution and the launch profile of the host follow, the build outputs
+    (`obj` and `bin`: the old assemblies would stay next to the new ones, and a Builder loads its folder) and the party
+    manifest of the host (`#Dev/Parties`) are deleted. The documents (the central configuration
+    and the deployments) are edited with the JSON language (`RenameJsonProperty`, `ReplaceJsonStrings`): the key of
+    the AppContext or of the App, its `"RootPath"`, the AppContexts that a deployment deploys, and the keys and values
+    that name a renamed party (`"$Front"`), and the remotes that are a renamed App keyed by its remote key (`"Front"`, a
+    fleet `"Front-{Name}"`: `EditorPartyData.RemotePaths` in the view of each document). The single App of an AppContext, named after it, is renamed with it (its
+    party too). Like a removal, it commits the changes first; a move that fails (a file held by a process) reverts the
+    moves done. `GetRenameImpactAsync` computes the same plan without doing it: the dialog shows it.
+  - `RenameDomainAsync` renames the domain of the solution: its `"Domain"` and `"GlobalDomainPrefix"` (removed when
+    there is none). When the prefix of the projects of the Apps (`RelativeDomain`) changes, their `.App` and `.Host`
+    projects move with their references, as `RenameAsync` moves the projects of an App; the AppContexts and their
+    Builders don't move. The full name of every party changes with the domain (`EditorRenameImpact.FullNameChanges`)
+    and their development state (`#Dev/Store/#Dev/{domain}`) is left as is. A deployment folder whose domain would be
+    the new one is an error. `GetDomainRenameImpactAsync` computes the plan without doing it.
+  - `OpenItemAsync` opens an item of the solution with the operating system (the shell on Windows, `open` or
+    `xdg-open` elsewhere): only the items that it resolves itself (the folder of the solution, the file of the view,
+    the folders and the project files of the Builders, Apps and Hosts), never a path sent by the client.
 - **The development secrets** (`#Dev/Secrets.json`) are a document of the solution (not a view: their values are never
   shown; in the files of the state once a command changed them): `MakeSecretAsync` moves a value of the central configuration there and writes its handle
   (`{ "$SECRET": "<name>" }`, or `"$SECRET?"`), one edit of the two documents; a secret of the same name with another

@@ -47,6 +47,8 @@ export class ModelForm {
     readonly nodes = input.required<ReadonlyArray<EditorNode>>();
     /** The values that the absent keys take from a "Defaults" level. */
     readonly defaulted = input<ReadonlyArray<EditorDefaultedValue>>( [] );
+    /** The paths of the keys that the form doesn't show (the page edits them elsewhere). */
+    readonly hidden = input<ReadonlyArray<string>>( [] );
     /** Whether the view is a deployment (an edit is written in its overlay; "Reset" reverts to the inherited value). */
     readonly deploymentView = input( false );
     readonly disabled = input( false );
@@ -71,6 +73,8 @@ export class ModelForm {
         return m;
     } );
 
+    readonly #hidden = computed( () => new Set( this.hidden().map( p => p.toLowerCase() ) ) );
+
     readonly #defaultedByPath = computed( () => {
         const m = new Map<string, EditorDefaultedValue>();
         for( const d of this.defaulted() ) m.set( d.path.toLowerCase(), d );
@@ -86,6 +90,11 @@ export class ModelForm {
     node( path: string ): EditorNode | undefined {
         const n = this.#byPath().get( path.toLowerCase() );
         return n && n.origin !== 'Removed' && n.kind !== 'Absent' ? n : undefined;
+    }
+
+    /** Whether a key is not shown (the paths are case insensitive). */
+    isHidden( path: string ): boolean {
+        return this.#hidden().has( path.toLowerCase() );
     }
 
     defaultedValue( path: string ): EditorDefaultedValue | undefined {

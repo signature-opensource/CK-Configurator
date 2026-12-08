@@ -735,6 +735,59 @@ sealed class EditorAppSets
     }
 
     /// <summary>
+    /// Gets the feature types of a package: its party features and client features (J1).
+    /// </summary>
+    /// <param name="package">The package.</param>
+    /// <returns>Its feature types.</returns>
+    internal static IEnumerable<Catalog.TypeAnalysis> FeatureTypes( Catalog.PackageAnalysis package )
+        => package.Assemblies.SelectMany( a => a.Types ).Where( t => t.Configurable?.Kind is "PartyFeature" or "PartyClientFeature" );
+
+    /// <summary>
+    /// Gets the packages of the set of an App that don't open the packages that require them (J1): the ones that bring
+    /// features (<see cref="FeatureTypes"/>) none of which is declared in the App (a declaration that is not <c>false</c>,
+    /// in the App or in the central <c>"Defaults"</c>; an opt-out feature is declared unless turned off). A package without
+    /// features opens them by its presence.
+    /// </summary>
+    /// <param name="appPath">The path of the App.</param>
+    /// <param name="catalog">The catalog.</param>
+    /// <param name="kept">The Model assemblies of the set of the App.</param>
+    /// <param name="nodes">The annotated properties of the central configuration (their roles and type names).</param>
+    /// <param name="comparison">The comparison of the paths.</param>
+    /// <returns>The closed packages and the names of their features (one of them to declare).</returns>
+    internal static Dictionary<string, IReadOnlyList<string>> ClosedPackages( string appPath,
+                                                                               Catalog.Catalog catalog,
+                                                                               IReadOnlySet<string> kept,
+                                                                               IReadOnlyList<EditorNodeData> nodes,
+                                                                               StringComparison comparison )
+    {
+        var declared = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
+        var off = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
+        foreach( var n in nodes )
+        {
+            if( n.TypeName == null || n.Role is not ("PartyFeature" or "ClientFeature") ) continue;
+            if( !n.Path.StartsWith( appPath + ":", comparison ) && !n.Path.StartsWith( "Defaults:", comparison ) ) continue;
+            var key = $"{(n.Role == "ClientFeature" ? "PartyClientFeature" : "PartyFeature")}:{n.TypeName}";
+            if( n.Kind == "Null" || (n.Kind == "Boolean" && n.Value == "false") ) off.Add( key );
+            else declared.Add( key );
+        }
+        var result = new Dictionary<string, IReadOnlyList<string>>( StringComparer.OrdinalIgnoreCase );
+        foreach( var p in catalog.Packages )
+        {
+            var models = p.Assemblies.Where( a => a.Role == Catalog.AssemblyRole.Model ).Select( a => a.Name ).ToList();
+            if( models.Count == 0 || !models.All( kept.Contains ) ) continue;
+            var features = FeatureTypes( p ).ToList();
+            if( features.Count == 0 ) continue;
+            bool open = features.Any( t =>
+            {
+                var key = $"{t.Configurable!.Kind}:{t.Configurable.Name}";
+                return declared.Contains( key ) || (t.Configurable.OptOut && !off.Contains( key ));
+            } );
+            if( !open ) result.Add( p.PackageId, features.Select( t => t.Configurable!.Name ).Distinct().Order( StringComparer.Ordinal ).ToList() );
+        }
+        return result;
+    }
+
+    /// <summary>
     /// Gets the requirements of a package (C4/C5): the first packages of the catalog with a Model assembly that its
     /// dependencies reach, through the packages without one (an ".Abstractions" package that depends on a Model package);
     /// a Model package stops the walk (its own requirements are its business), a package outside the catalog is not

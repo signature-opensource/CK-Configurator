@@ -1,9 +1,10 @@
 # CK.Ng.Configurator
 
 The Angular side of the configurator: the TypeScript package `NgConfiguratorPackage` (it requires the Cris endpoint of
-CK.Ng.Cris.AspNet, the ng-zorro components of CK.Ng.Zorro and the Markdown component of CK.Ng.Markdown, and registers the commands of
-[CK.IO.Configurator](../CK.IO.Configurator/README.md) and the folder dialog of CK.IO.AppHost.Desktop): the opened
-catalog of the application, its picker, the catalog page and the editor page.
+CK.Ng.Cris.AspNet, the ng-zorro components of CK.Ng.Zorro, the Markdown component of CK.Ng.Markdown and the folder
+browser of [CK.Ng.LocalFileSystemBrowser](../CK.Ng.LocalFileSystemBrowser/README.md), and registers the commands of
+[CK.IO.Configurator](../CK.IO.Configurator/README.md)): the opened catalog of the application, its picker, the catalog
+page and the editor page.
 
 ## The opened catalog: `CatalogSource` and its picker
 
@@ -58,21 +59,32 @@ pages: "CK.Configurator.CatalogPage", "CK.Configurator.EditorPage"), default and
 solution and its deployments, held by the backend: every action is an editor command that returns the whole state of
 a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md#the-editor)).
 
-- **Opening:** the folder of the solution is typed (the last one is remembered in the browser) or chosen with the
-  folder dialog of a desktop window ("Browse...", `IPickFolderCommand`: hidden when the command fails, in a browser).
+- **Opening:** without an opened solution, the page shows only the selector of its folder ("Open", "Browse",
+  "New solution..."); it is hidden once a solution is opened. The folder of the solution is typed (the last one is remembered in the browser) or chosen with "Browse"
+  (`FolderPicker.pickFolderAsync`, the same dialog in a browser and in a desktop window): the folders that hold a
+  `ckonf.json` or a `*.slnx` are marked, the hidden folders (and the names that start with a dot) are not shown unless
+  "Show hidden folders" is checked, a folder can be created, and the chosen one is opened. A folder that is not a
+  solution (it has no `ckonf.json`) is refused with this message.
 - **The catalog of the document** (its `"$configurator"`) is opened with `CatalogSource.openSourceAsync`: it types and
   checks the document. Without one, the opened catalog of the picker can be used for the document
   (`ISetCatalogSourceCommand`: written in the document); an opened catalog that is not the one of the document is a
   warning.
-- **The view:** the central configuration ("Development") or a deployment, each with its counts of errors and warnings
-  and its "new" tag; "New deployment" creates one (its name, the deployment it overlays and "Write its values per
+- **The home** (the house of the path, or its view; it is shown when a solution is opened or closed): the folder
+  of the solution (the file of the view relative to it; both are links that the operating system opens:
+  `IOpenSolutionItemCommand`), the view selector and "New deployment", the files edited
+  besides the views, the structure of the solution (its AppContexts, Apps, parties and clients, nested as in the
+  document; an item selects its property; the roles come from the check of the document by its catalog: without it,
+  the structure says so), "Add an AppContext..." (in the central view) and "Close...". Close is confirmed: with unsaved
+  edits, "Save and close" (a failed save doesn't close) or "Close without saving".
+- **The view:** the central configuration ("Development", "#Dev" in the path) or a deployment, each with its counts of
+  errors and warnings and its "new" tag; "New deployment" creates one (its name, the deployment it overlays and "Write its values per
   deployment", checked by default). In the view of a deployment, what it inherits is dimmed (the name of the base it
   comes from), what its overlay writes is marked and what it removes is struck through; the selected property says its
-  origin and offers "Write it here" (inherited) or "Revert to inherited" (written), and "Remove" is "Remove here". An
+  origin and offers "Write it here" (inherited) or "Revert to inherited" (written), and "Destroy this..." is "Remove here...". An
   inherited value per deployment has "Write it here" in the problems too. An undo shows the view of the document it changed.
 - **The contextual menu** of a row of the tree (a right click, or Shift+F10 and the menu key on the selected row): the
-  actions that apply to it: Collapse/Expand, Add a property, Write it here, Revert to inherited, Make it a secret...,
-  Lock (the levels up to the capability of the code) and Unlock, Remove (or Remove here), Copy the path. "Make it a
+  actions that apply to it: Collapse/Expand, Edit as JSON..., Write it here, Revert to inherited, Make it a secret...,
+  Lock (the levels up to the capability of the code) and Unlock, Destroy this... (or Remove here...), Copy the path. "Make it a
   secret..." proposes the last two names of the path as the name of the secret, "Optional", and asks before replacing
   a development secret of the same name.
 - **The tree** (left): the properties in document order, the objects collapsible, the typed ones (an AppContext,
@@ -81,19 +93,41 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   one (an App, a real object) has a lock counter (its patterns and levels in a tooltip) and lists its entries
   (pattern, level, "Remove") in the detail pane. An absent value that a literal pattern locks is an "(absent)" row in
   italic at its place (its detail says what its lock means), with Unlock. The paths are shown
-  without their "AppContexts:" prefix; the keys of the document don't change. The three panes take the
-  height of the window and scroll on their own.
-- **The selected property** (centre): its path, its role and its configurable type, its problems, the comment written
-  above it, its value (a switch for a boolean, a text for a string, JSON text otherwise; "Edit as JSON" replaces it by
-  any value), the addition of a property to an object, its removal, and the documentation of its type (its summary
-  and remarks, in Markdown).
+  without their "AppContexts:" prefix; the keys of the document don't change. The three panes are the panels of a
+  splitter (`nz-splitter`): they take the height of the window, scroll on their own and are resized by their bars; the
+  tree collapses (the button before the path, or the arrows of its bar). Their sizes are kept in the local storage.
+- **The path** of the selected property, above the panes (`ck-backoffice-breadcrumb`, CK.Ng.Zorro.Breadcrumb): the
+  home (the separator after it lists the views: one is selected there), the view ("#Dev" or the name of the deployment:
+  the separator after it lists the top of the document, the AppContexts instead of "AppContexts"), then the ancestors
+  of the property without "AppContexts" and itself. The home and the view select the home, an item selects its
+  property; the separator after an item lists its children.
+- **The selected property** (centre): no header (the path names it, the tree gives its role, its documentation its
+  configurable type); an App starts with its "Application folder" and its "Host folder" (each one with its project
+  file, `IEditorAppContext.Apps`; links that the operating system opens, the IDE for a project file). The
+  `"AppIdentity"` of an App (an object or `true`) starts with its "Full name" (`IEditorState.Parties`: derived from the
+  name of the App, the domain and the environment of the view, or written: no domain, a fleet) and "Names...": its
+  domain, its party and its environment, where each one comes from and how to change it ("Rename the domain...",
+  "Rename..." of the App, or of the AppContext of a single App; a deployment's path can't be changed there), and the
+  full name when it is written (no domain, the pattern of a fleet). Then its clients ("Add a client..." writes
+  `"Local:PartyClient:{Name}": {}` and selects it), its remotes and its tenants, each with its keys (its features), all
+  of them selectable. A remote that is an App of the solution (`IEditorParty.RemotePaths`) has a tag "The App $X" that
+  selects the App; "Add a remote..." writes `"Remotes:{Name}": {}` and selects it (`IAddRemoteCommand`): it lists the
+  Apps that the App doesn't have as remotes yet (their `RemoteKey`), and for a remote that is an App, "$Y also gets $X as
+  a remote" (checked by default) writes the other side of the connection in the same edit, unless $Y has it already (a
+  one-sided connection is valid); its form doesn't show these keys nor the names. Then its problems, the comment written above it, its value (a switch for a boolean, a text for a string, JSON text otherwise; "Edit as JSON" replaces it by
+  any value: for an object, its source text with its comments, read when the section opens, `IGetValueTextQCommand`;
+  in a deployment, the text that its overlay writes), "Destroy this {role}..." ("Destroy this AppContext...", "Destroy
+  this option...", "Destroy this property..." without a role; "Remove here..." in a deployment) that asks for a
+  confirmation (Undo restores the property; an AppContext or an App is destroyed with its projects, see below), and the
+  documentation of its type (its summary and remarks, in Markdown). The properties are added by the form of the model
+  and the palette, or in the JSON text of their object.
 - **The form of a modeled section** (`ck-model-form`, `ModelFormComponent`: the selected section's type has a
   configuration model, its JSON Schema in the catalog): every property of the model, present or not, its editor by
   kind (a switch, a number, a select for an `enum`, tags for a list of strings, a text for a string, a time span, a uuid
   or an uri, a fieldset for a nested model, one fieldset per entry of a dictionary and "Add an entry", the JSON editor
   for another list and an opaque section with a link to its schema), "required", its level (a Compile key is burnt in
   the binary, a Compile secret's value included), secret and per deployment flags, its lock and its origin, its documentation, and for an absent key the value that it takes from a `Defaults`
-  level or the default of the model. An edit writes the key (`ISetValueCommand` with `CreatePath`); "Reset to default"
+  level or the default of the model; the page can hide keys (`hidden`: the ones that it edits elsewhere). An edit writes the key (`ISetValueCommand` with `CreatePath`); "Reset to default"
   removes it ("Revert to inherited" in a deployment); a secret property offers "Make it a secret" (in the central view,
   the value can stay as the development default of the handle, which the form and the property panel show; the fix of
   a secret written as a value opens it with this choice). The form is driven by
@@ -103,15 +137,16 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   opt-out), the configurable real objects of an AppContext, the configurable singletons of an App. The form of a real
   object or of a singleton has the keys of the type that declares it; its documentation lists the keys of its specializations in the catalog, each with its
   package (a key of a specialization is valid only if the AppContext holds it: a warning). Then **the problems** of the document: a click selects the property.
-- **The packages of an App** (central view: the App, its `"Types"` or its `"ExcludedTypes"` selected): its project file,
-  its heads (the references of its App project: "Remove", a dialog that shows what leaves the set; "brought by" when
-  another head brings it; "local" for a local project), then what they bring, grayed ("brought by", "Exclude", and "Remove what brings it" when
-  only package heads bring it: the same dialog, that names the removed heads and says when the App has no package left), "Add a
-  package...", "Add a type..." (a dialog: an assembly qualified name for the `"Types"`, the public types of the
-  assemblies of its packages suggested as it is typed, `IGetAppTypeCandidatesQCommand`), its exclusions ("Include again": a single type at once; a package opens "Add a package" with it selected and its impact, what comes back and the opt-out types that come on, before its "Add" includes it again), "Exclude" (a package `"*, Assembly"` or a type name; every "Exclude"
+- **The packages of an App** (central view: the App, its `"Types"` or its `"ExcludedTypes"` selected): its project file
+  (the first line of the pane), "Add a package...", "Add a type..." (a dialog: an assembly qualified name for the `"Types"`, the public types of the
+  assemblies of its packages suggested as it is typed, `IGetAppTypeCandidatesQCommand`), its computed set (below), its exclusions ("Include again": a single type at once; a package opens "Add a package" with it selected and its impact, what comes back and the opt-out types that come on, before its "Add" includes it again), "Exclude" (a package `"*, Assembly"` or a type name; every "Exclude"
   opens a dialog, `IGetExclusionImpactQCommand`: what leaves the set and the requirements it breaks, then "Exclude it
-  alone" or "Exclude with what requires it"), its computed
-  set (the assemblies kept, each with why: "local", "head", "via" the heads that bring its package, "Exclude" on the ones that are not heads; the cut ones) and its local code
+  alone" or "Exclude with what requires it") and its local code. Its computed
+  set lists the assemblies kept, each with why ("local", the head icon, or the transitive icon and "brought by" the
+  heads that bring its package; the icons have their tooltip), "Remove"
+  on a head (the `PackageReference` of its App project: a dialog that shows what leaves the set and says when the App has
+  no package left), "Exclude" on the others,
+  then the cut ones
   (`IEditorState.Apps`). "Add a package..." is a dialog: the ranked candidates (`IGetAppPackageCandidatesQCommand`,
   filtered by a package or a configurable type name) and, for the selected one, what it brings
   (`IGetAppPackageImpactQCommand`: its `PackageReference` or nothing, the heads optimized out, the packages that enter
@@ -122,13 +157,37 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   are buttons on the problems of the selected property and links in the problems pane. The App panel lists
   the configurable singletons of the set too: they come with their package (no checkbox), configured by their section
   ("its section" selects it) or their defaults.
+- **An AppContext** (the AppContext selected) starts with the folder of its Builder ("{RootPath}/{Name}.Builder",
+  `IEditorState.AppContexts`; "not found" when it doesn't exist) and its project file, links too.
+- **"Rename..."** (central view: on an AppContext, on an App, and in their contextual menu) opens a dialog: the name
+  with the fixed parts of the project name around it (the prefix that the domain of the solution gives, ".App" or
+  ".Builder", explained under it), then what the rename changes, computed as the name is typed
+  (`IGetRenameImpactQCommand`): why it is impossible, or the moves, the updated references, the entries of the
+  documents, what is deleted (generated), kept (a project of its own path) or left as is (the development state of the
+  party). "Also rename the folder" when the "RootPath" is named after the AppContext (checked by default). When a party
+  is renamed, a warning says that its identity changes. The single App of an AppContext, named after it, opens the
+  dialog of its AppContext. Once renamed (`IRenameCommand`), the renamed item is selected.
+- **The domain** (the home: the domain and the prefix that it gives to the project names) has its own "Rename..."
+  (central view): the domain and its "GlobalDomainPrefix" (empty for none), the resulting project prefix, then what
+  the rename changes (`IGetDomainRenameImpactQCommand`): a warning when the full names of the parties change, and the
+  moves of the projects of the Apps when their prefix changes (`IRenameDomainCommand`).
 - **The packages of an AppContext** (central view, the AppContext selected): one row per package that one of its Apps
-  references, one column per App (head, brought (grayed, its bringers in a tooltip), excluded or cut, or empty); the
-  packages in every App first, then the ones in some Apps. An empty cell has "Add to $X...": the "Add a package..."
+  references, one column per App (the head icon: "head"; the transitive icon, grayed: "Transitive (brought by ...)" in
+  its tooltip; excluded or cut; or empty); the heads (in any App) first, then the transitive ones. An empty cell has "Add to $X...": the "Add a package..."
   dialog of that App, the package selected and its impact computed. Nothing is written at the AppContext level.
+- **The packages that a feature opens** (J3-J5): a declared feature (a party feature or a client feature, not `false`)
+  shows, in the central view, the number of the packages that it opens (the candidates of its App that require its
+  package, `IAppPackageCandidate.OpenedBy`) and "Add packages...": a picker of them, nothing checked. A checked package
+  without features shows below it the packages that it opens in turn (one with features opens them once one of them is
+  declared); a package that needs something else is greyed with what it misses. The impact of the checked packages
+  (`IGetAppPackagesImpactQCommand`) says which ones become heads and which come with them; "Add" adds them in one edit
+  (`IAddAppPackagesCommand`). In "Add a package...", an "Unopened" candidate says which package of the set doesn't open
+  it and the features to declare.
 - **The modal of a level** ("Edit features..." on a party, a remote, a `"Defaults"` of parties or a client; "Edit
   options..." on a feature or a client feature; also in the contextual menu): the configurable types of its kind in
-  the set of the App (every type of the catalog when the set is not computed) and the excluded ones. Each is on, off
+  the set of the App (every type of the catalog when the set is not computed) and the excluded ones, each with what it
+  requires ("requires TypeScript"). A declared feature whose requirement is missing has an error with "Declare
+  TypeScript", that declares it (`true`) where its scope has it. Each is on, off
   or excluded, with where its state comes from: written here, a `"Defaults"` above (the property that gives it), or the
   type (an opt-out one is on, an opt-in one off). The backend computes them (`IGetLevelItemsQCommand`), as the run time
   finds what a level inherits (the central `"Defaults:App"` too, and the options of a feature in a `"Defaults"`); they
@@ -139,13 +198,14 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
 - **The structure of the solution:** "New solution..." (by "Open") creates the solution "In a CKli stack" (offered when
   CKli is available: the stack, the folder of the repository in its World, its URL whose last part is its name, a name
   that the World has is refused, and the confirmation that a remote repository is created) or in an "Independent
-  folder" (a new or empty folder), with the domain and the optional global domain prefix, and the catalog to use. "Add an AppContext..." (in the views bar, and on the
-  `"AppContexts"` node), "Add an App..." and "Remove" (the contextual menu of an AppContext or an App) are dialogs:
+  folder" (a new or empty folder, typed or chosen with "Browse"), with the domain and the optional global domain prefix, and the catalog to use. "Add an AppContext..." (in the home, and on the
+  `"AppContexts"` node), "Add an App..." and "Destroy this AppContext..."/"Destroy this App..." (the detail pane and
+  the contextual menu of an AppContext or an App) are dialogs:
   a name and the packages of the first App (CK.AppIdentity preselected), or a confirmation. They need the edits
   saved first.
-- **Undo, Redo, Save, Close**, the "Not saved" tag; a file that changed on disk offers "Reload" or "Overwrite". Under
-  the view selector, the files that the commands edited besides the views (the projects, the development secrets) are
-  listed: an unsaved one ends with `*`.
+- **Undo, Redo, Save**, the "Not saved" tag (the bar above the path); a file that changed on disk offers "Reload" or
+  "Overwrite" (above the path, whatever is selected). The home lists the files that the commands edited besides the
+  views (the projects, the development secrets): an unsaved one ends with `*`.
 - **The check by the builders:** its status after a save (running, checked, problems found, "changed since") and
   "Check"; the state is polled while it runs, and its problems are tagged "build".
 

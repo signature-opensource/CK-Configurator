@@ -1,0 +1,71 @@
+<div class="ck-folder-browser">
+    <div class="ck-folder-browser-bar">
+        <button nz-button nzSize="small" (click)="navigateAsync( listing()?.parent )" [disabled]="loading() || !listing()?.parent"
+                nz-tooltip [nzTooltipTitle]="'CK.LocalFileSystem.Browser.Parent' | translate">
+            <fa-icon [icon]="icons.up" />
+        </button>
+        <button nz-button nzSize="small" (click)="navigateAsync( listing()?.home )" [disabled]="loading()"
+                nz-tooltip [nzTooltipTitle]="'CK.LocalFileSystem.Browser.Home' | translate">
+            <fa-icon [icon]="icons.home" />
+        </button>
+        @if ( (listing()?.roots?.length ?? 0) > 1 ) {
+            <nz-select nzSize="small" class="ck-folder-browser-roots" [ngModel]="null" (ngModelChange)="navigateAsync( $event )"
+                       [nzPlaceHolder]="'CK.LocalFileSystem.Browser.Roots' | translate" [nzDisabled]="loading()">
+                @for ( r of listing()!.roots; track r ) {
+                    <nz-option [nzValue]="r" [nzLabel]="r" />
+                }
+            </nz-select>
+        }
+        <input nz-input nzSize="small" class="ck-folder-browser-path" [ngModel]="pathText()" (ngModelChange)="pathText.set( $event )"
+               (keyup.enter)="navigateAsync( pathText() )" [placeholder]="'CK.LocalFileSystem.Browser.Path' | translate" />
+        <button nz-button nzSize="small" (click)="navigateAsync( pathText() )" [disabled]="loading() || !pathText().trim()">{{ 'CK.LocalFileSystem.Browser.Go' | translate }}</button>
+    </div>
+
+    @if ( listing(); as l ) {
+        <div class="ck-folder-browser-current">
+            @if ( currentIsMarked() ) {
+                <fa-icon class="ck-folder-browser-mark" [icon]="icons.mark" nz-tooltip [nzTooltipTitle]="l.matches.join( ', ' )" />
+            }
+            <span>{{ l.folder }}</span>
+        </div>
+    }
+    @if ( error() ) {
+        <div class="ck-folder-browser-error">{{ error() }}</div>
+    }
+
+    <div class="ck-folder-browser-list" [class.ck-folder-browser-loading]="loading()">
+        @for ( f of listing()?.folders ?? []; track f.path ) {
+            <div class="ck-folder-browser-item" [class.ck-folder-browser-hidden]="f.isHidden" (click)="navigateAsync( f.path )" (dblclick)="chosen.emit( f.path )">
+                <fa-icon class="ck-folder-browser-icon" [icon]="icons.folder" />
+                <span class="ck-folder-browser-name">{{ f.name }}</span>
+                @if ( marked( f ) ) {
+                    <fa-icon class="ck-folder-browser-mark" [icon]="icons.mark" nz-tooltip [nzTooltipTitle]="f.matches.join( ', ' )" />
+                }
+            </div>
+        } @empty {
+            @if ( listing() ) {
+                <span class="ck-folder-browser-empty">{{ 'CK.LocalFileSystem.Browser.NoSubfolder' | translate }}</span>
+            }
+        }
+    </div>
+
+    <div class="ck-folder-browser-foot">
+        <label nz-checkbox [ngModel]="showHidden()" (ngModelChange)="showHiddenAsync( $event )" [nzDisabled]="loading()">
+            {{ 'CK.LocalFileSystem.Browser.ShowHidden' | translate }}
+        </label>
+    @if ( allowCreate() && listing() ) {
+        <div class="ck-folder-browser-create">
+            @if ( newName() === null ) {
+                <button nz-button nzSize="small" (click)="newName.set( '' )" [disabled]="loading()">
+                    <fa-icon [icon]="icons.create" /> {{ 'CK.LocalFileSystem.Browser.NewFolder' | translate }}
+                </button>
+            } @else {
+                <input nz-input nzSize="small" [ngModel]="newName()" (ngModelChange)="newName.set( $event )" (keyup.enter)="createAsync()"
+                       (keyup.escape)="newName.set( null )" [placeholder]="'CK.LocalFileSystem.Browser.NewFolderName' | translate" />
+                <button nz-button nzSize="small" nzType="primary" (click)="createAsync()" [disabled]="loading() || !newName()?.trim()">{{ 'CK.LocalFileSystem.Browser.Create' | translate }}</button>
+                <button nz-button nzSize="small" (click)="newName.set( null )">{{ 'CK.LocalFileSystem.Browser.Cancel' | translate }}</button>
+            }
+        </div>
+    }
+    </div>
+</div>

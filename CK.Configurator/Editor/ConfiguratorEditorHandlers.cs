@@ -39,6 +39,21 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
                     dv.From = v.From;
                 } ) );
             }
+            foreach( var p in s.Parties )
+            {
+                state.Parties.Add( pocos.Create<IEditorParty>( party =>
+                {
+                    party.AppPath = p.AppPath;
+                    party.Party = p.Party;
+                    party.Domain = p.Domain;
+                    party.Environment = p.Environment;
+                    party.FullName = p.FullName;
+                    party.IsDerived = p.IsDerived;
+                    party.IsFleet = p.IsFleet;
+                    party.RemoteKey = p.RemoteKey;
+                    party.RemotePaths.AddRange( p.RemotePaths );
+                } ) );
+            }
             foreach( var f in s.Files )
             {
                 state.Files.Add( pocos.Create<IEditorFile>( file =>
@@ -48,6 +63,26 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
                     file.IsDirty = f.IsDirty;
                     file.IsNew = f.IsNew;
                     file.ChangedOnDisk = f.ChangedOnDisk;
+                } ) );
+            }
+            foreach( var c in s.AppContexts )
+            {
+                state.AppContexts.Add( pocos.Create<IEditorAppContext>( ctx =>
+                {
+                    ctx.Path = c.Path;
+                    ctx.BuilderFolder = c.BuilderFolder;
+                    ctx.BuilderExists = c.BuilderExists;
+                    foreach( var a in c.Apps )
+                    {
+                        ctx.Apps.Add( pocos.Create<IEditorAppProjects>( p =>
+                        {
+                            p.Path = a.Path;
+                            p.AppProject = a.AppProject;
+                            p.AppExists = a.AppExists;
+                            p.HostProject = a.HostProject;
+                            p.HostExists = a.HostExists;
+                        } ) );
+                    }
                 } ) );
             }
             foreach( var a in s.Apps )
@@ -151,6 +186,18 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     }
 
     /// <summary>
+    /// Checks the folder of an <see cref="IOpenSolutionCommand"/> (<see cref="ConfiguratorEditorService.CheckSolutionFolder"/>):
+    /// a folder that is not a solution is a validation error, its message is shown as is.
+    /// </summary>
+    /// <param name="c">The message collector.</param>
+    /// <param name="command">The command.</param>
+    [CommandHandlingValidator]
+    public void Validate( UserMessageCollector c, IOpenSolutionCommand command )
+    {
+        if( ConfiguratorEditorService.CheckSolutionFolder( command.Folder ) is string error ) c.Error( error, "Configurator.Editor.NotASolution" );
+    }
+
+    /// <summary>
     /// Opens a solution.
     /// </summary>
     [CommandHandler]
@@ -237,6 +284,13 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
         => ToState( pocos, await editor.AddAppContextAsync( monitor, command.Name, command.Packages.ToList() ).ConfigureAwait( false ) );
 
     /// <summary>
+    /// Adds a remote to an App (and its reverse, when it is an App).
+    /// </summary>
+    [CommandHandler]
+    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IAddRemoteCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => ToState( pocos, await editor.AddRemoteAsync( monitor, command.AppPath, command.Name, command.Reverse ).ConfigureAwait( false ) );
+
+    /// <summary>
     /// Adds an App to an AppContext.
     /// </summary>
     [CommandHandler]
@@ -258,6 +312,63 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
         => ToState( pocos, await editor.RemoveAppContextAsync( monitor, command.Name ).ConfigureAwait( false ) );
 
     /// <summary>
+    /// Opens an item of the solution with the operating system.
+    /// </summary>
+    [CommandHandler]
+    public Task HandleAsync( IActivityMonitor monitor, IOpenSolutionItemCommand command, ConfiguratorEditorService editor )
+        => editor.OpenItemAsync( monitor, command.Deployment, command.Item, command.Path );
+
+    /// <summary>
+    /// Gets what a rename changes.
+    /// </summary>
+    [CommandHandler]
+    public async Task<IRenameImpact> HandleAsync( IActivityMonitor monitor, IGetRenameImpactQCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => ToImpact( pocos, await editor.GetRenameImpactAsync( monitor, command.Path, command.NewName, command.RenameFolder ).ConfigureAwait( false ) );
+
+    /// <summary>
+    /// Gets what a rename of the domain changes.
+    /// </summary>
+    [CommandHandler]
+    public async Task<IRenameImpact> HandleAsync( IActivityMonitor monitor, IGetDomainRenameImpactQCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => ToImpact( pocos, await editor.GetDomainRenameImpactAsync( monitor, command.Domain, command.GlobalDomainPrefix ).ConfigureAwait( false ) );
+
+    static IRenameImpact ToImpact( PocoDirectory pocos, EditorRenameImpact i )
+    {
+        return pocos.Create<IRenameImpact>( r =>
+        {
+            r.Error = i.Error;
+            r.NewPath = i.NewPath;
+            r.CanRenameFolder = i.CanRenameFolder;
+            r.Party = i.Party;
+            r.NewParty = i.NewParty;
+            r.FullNameChanges = i.FullNameChanges;
+            foreach( var c in i.Changes )
+            {
+                r.Changes.Add( pocos.Create<IRenameChange>( p =>
+                {
+                    p.Kind = c.Kind;
+                    p.From = c.From;
+                    p.To = c.To;
+                } ) );
+            }
+        } );
+    }
+
+    /// <summary>
+    /// Renames an AppContext or an App.
+    /// </summary>
+    [CommandHandler]
+    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IRenameCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => ToState( pocos, await editor.RenameAsync( monitor, command.Path, command.NewName, command.RenameFolder ).ConfigureAwait( false ) );
+
+    /// <summary>
+    /// Renames the domain of the solution.
+    /// </summary>
+    [CommandHandler]
+    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IRenameDomainCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => ToState( pocos, await editor.RenameDomainAsync( monitor, command.Domain, command.GlobalDomainPrefix ).ConfigureAwait( false ) );
+
+    /// <summary>
     /// Gets the state.
     /// </summary>
     [CommandHandler]
@@ -277,6 +388,13 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     [CommandHandler]
     public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, ISetValueCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
         => ToState( pocos, await editor.SetValueAsync( monitor, command.Deployment, command.Path, command.Json, command.CreatePath ).ConfigureAwait( false ) );
+
+    /// <summary>
+    /// Gets the source text of a value ("Edit as JSON" of an object).
+    /// </summary>
+    [CommandHandler]
+    public Task<string?> HandleAsync( IGetValueTextQCommand command, ConfiguratorEditorService editor )
+        => editor.GetValueTextAsync( command.Deployment, command.Path );
 
     /// <summary>
     /// Adds a property.
@@ -342,6 +460,7 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
             p.From = i.From;
             p.InheritedOn = i.InheritedOn;
             p.ExcludedBy = i.ExcludedBy;
+            p.Requires.AddRange( i.Requires );
         } ) ).ToList();
     }
 
@@ -362,6 +481,17 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
             p.ConfigurableTypes.AddRange( c.ConfigurableTypes );
             p.MissingRequirements.AddRange( c.MissingRequirements );
             p.CutBy.AddRange( c.CutBy );
+            p.Requirements.AddRange( c.Requirements );
+            p.OpenedBy.AddRange( c.OpenedBy );
+            foreach( var r in c.ClosedBy )
+            {
+                p.ClosedBy.Add( pocos.Create<IAppPackageClosedRequirement>( x =>
+                {
+                    x.PackageId = r.PackageId;
+                    x.Features.AddRange( r.Features );
+                } ) );
+            }
+            p.HasFeatures = c.HasFeatures;
         } ) ).ToList();
     }
 
@@ -370,8 +500,17 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     /// </summary>
     [CommandHandler]
     public async Task<IAppPackageImpact> HandleAsync( IActivityMonitor monitor, IGetAppPackageImpactQCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => ToImpact( pocos, await editor.GetAppPackageImpactAsync( monitor, command.AppPath, command.PackageId, command.Removal ).ConfigureAwait( false ) );
+
+    /// <summary>
+    /// Computes the impact of adding several packages to an App.
+    /// </summary>
+    [CommandHandler]
+    public async Task<IAppPackageImpact> HandleAsync( IActivityMonitor monitor, IGetAppPackagesImpactQCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => ToImpact( pocos, await editor.GetAppPackagesImpactAsync( monitor, command.AppPath, command.PackageIds.ToList() ).ConfigureAwait( false ) );
+
+    static IAppPackageImpact ToImpact( PocoDirectory pocos, EditorAppPackageImpact i )
     {
-        var i = await editor.GetAppPackageImpactAsync( monitor, command.AppPath, command.PackageId, command.Removal, command.Bringers ).ConfigureAwait( false );
         return pocos.Create<IAppPackageImpact>( p =>
         {
             p.PackageId = i.PackageId;
@@ -383,7 +522,7 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
             p.Problems.AddRange( i.Problems );
             p.OptInTypes.AddRange( i.OptInTypes );
             p.OtherApps.AddRange( i.OtherApps );
-            p.RemovedHeads.AddRange( i.RemovedHeads );
+            p.NewHeads.AddRange( i.NewHeads );
         } );
     }
 
@@ -395,11 +534,18 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
         => ToState( pocos, await editor.AddAppPackageAsync( monitor, command.Deployment, command.AppPath, command.PackageId ).ConfigureAwait( false ) );
 
     /// <summary>
+    /// Adds several packages to an App.
+    /// </summary>
+    [CommandHandler]
+    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IAddAppPackagesCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => ToState( pocos, await editor.AddAppPackagesAsync( monitor, command.Deployment, command.AppPath, command.PackageIds.ToList() ).ConfigureAwait( false ) );
+
+    /// <summary>
     /// Removes a head of an App (a PackageReference of its App project).
     /// </summary>
     [CommandHandler]
     public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IRemoveAppPackageCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.RemoveAppPackageAsync( monitor, command.Deployment, command.AppPath, command.PackageId, command.Bringers ).ConfigureAwait( false ) );
+        => ToState( pocos, await editor.RemoveAppPackageAsync( monitor, command.Deployment, command.AppPath, command.PackageId ).ConfigureAwait( false ) );
 
     /// <summary>
     /// Synchronizes the engines of the Builder of an AppContext.

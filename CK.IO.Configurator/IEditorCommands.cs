@@ -1,5 +1,6 @@
 using CK.Core;
 using CK.Cris;
+using CK.IO.LocalFileSystem;
 using System.Collections.Generic;
 
 namespace CK.IO.Configurator;
@@ -66,6 +67,19 @@ public interface ISetValueCommand : ICommand<IEditorState>, ICommandEditorView
     /// <c>true</c> becomes an object): the form of a model writes any of its keys. Always the case in a deployment.
     /// </summary>
     bool CreatePath { get; set; }
+}
+
+/// <summary>
+/// Gets the source text of the value of a property, comments included, with a zero base indentation: "Edit as JSON" of an
+/// object (an <see cref="IEditorNode"/> of an object has no value). In the view of a deployment, it is the text that its
+/// overlay writes (a <see cref="ISetValueCommand"/> writes there). Null when the document doesn't write the property.
+/// </summary>
+public interface IGetValueTextQCommand : ICommand<string?>, ICommandEditorView
+{
+    /// <summary>
+    /// Gets or sets the path of the property.
+    /// </summary>
+    string Path { get; set; }
 }
 
 /// <summary>
@@ -257,22 +271,28 @@ public interface IAddAppPackageCommand : ICommand<IEditorState>, ICommandEditorV
 }
 
 /// <summary>
+/// Adds several packages to an App (J5), in one edit: the ones that no other of them brings become heads (their
+/// <c>PackageReference</c>, <see cref="IGetAppPackagesImpactQCommand"/> tells them before), the others come with them. The
+/// central configuration only.
+/// </summary>
+public interface IAddAppPackagesCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
+{
+    /// <summary>
+    /// Gets the package identifiers.
+    /// </summary>
+    IList<string> PackageIds { get; }
+}
+
+/// <summary>
 /// Removes a head of an App: the <c>PackageReference</c> of its App project. What only it brings leaves the set
 /// (<see cref="IGetAppPackageImpactQCommand"/> with <see cref="IGetAppPackageImpactQCommand.Removal"/> tells it before).
 /// </summary>
 public interface IRemoveAppPackageCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
 {
     /// <summary>
-    /// Gets or sets the package identifier: a <c>PackageReference</c> of the App project, or a brought package with
-    /// <see cref="Bringers"/>.
+    /// Gets or sets the package identifier: a <c>PackageReference</c> of the App project.
     /// </summary>
     string PackageId { get; set; }
-
-    /// <summary>
-    /// Gets or sets whether the heads that bring the package are removed instead ("Remove what brings it"): they must
-    /// all be package heads.
-    /// </summary>
-    bool Bringers { get; set; }
 }
 
 /// <summary>
@@ -516,6 +536,30 @@ public interface IAddAppCommand : ICommand<IEditorState>
 }
 
 /// <summary>
+/// Adds a remote to an App of the central configuration: its entry <c>"AppIdentity:Remotes:{Name}": {}</c>. A remote whose
+/// key is the <see cref="IEditorParty.RemoteKey"/> of another App is that App: with <see cref="Reverse"/>, this App gets the
+/// App as a remote too (when it doesn't have it), the two sides of a connection in one edit (one undo). Each side is a remote
+/// of its own: a connection with one side is valid.
+/// </summary>
+public interface IAddRemoteCommand : ICommand<IEditorState>
+{
+    /// <summary>
+    /// Gets or sets the path of the App ("AppContexts:Front:App").
+    /// </summary>
+    string AppPath { get; set; }
+
+    /// <summary>
+    /// Gets or sets the key of the remote ("Auth3", the party name of an App without its '$', or the name of another party).
+    /// </summary>
+    string Name { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the App that the remote is gets this App as a remote too. Ignored when the remote is not an App.
+    /// </summary>
+    bool Reverse { get; set; }
+}
+
+/// <summary>
 /// Removes an App: its entry (and its entries in the deployments), its ".App" and ".Host" projects (their folders are deleted), their entries in the ".slnx" and
 /// the reference of the Builder. The single App of an AppContext is removed with the AppContext. A commit point is made
 /// first when the repository is dirty: git is the undo.
@@ -539,6 +583,166 @@ public interface IRemoveAppContextCommand : ICommand<IEditorState>
     /// Gets or sets the name of the AppContext.
     /// </summary>
     string Name { get; set; }
+}
+
+/// <summary>
+/// Opens an item of the solution with the operating system: a folder in its file manager, a file with its application
+/// (a ".csproj" in the IDE, a "ckonf.json" in the JSON editor). The backend resolves the path of the item: an arbitrary
+/// path is never opened (a program would run).
+/// </summary>
+public interface IOpenSolutionItemCommand : ICommand, ICommandLocalCallerOnly, ICommandEditorView
+{
+    /// <summary>
+    /// Gets or sets the item: "Folder" (the folder of the solution), "ViewFile" (the file of the view), "Builder" and
+    /// "BuilderProject" (of an AppContext), "App", "AppProject", "Host" and "HostProject" (of an App): a folder or its
+    /// project file.
+    /// </summary>
+    string Item { get; set; }
+
+    /// <summary>
+    /// Gets or sets the path of the AppContext ("AppContexts:Front") or of the App ("AppContexts:Front:App") of the item.
+    /// </summary>
+    string? Path { get; set; }
+}
+
+/// <summary>
+/// Gets what renaming an AppContext or an App changes (<see cref="IRenameCommand"/>), without changing anything.
+/// </summary>
+public interface IGetRenameImpactQCommand : ICommand<IRenameImpact>, ICommandRename
+{
+}
+
+/// <summary>
+/// Renames an AppContext or an App: the folders and the files of its projects, their references (the ".slnx", the
+/// "ProjectReference"s, the launch profile of a host), its entries in the central configuration and in the deployments
+/// and, when the name of a party changes, the references to it ("$Front" values and keys, the remotes that are the App
+/// keyed by its party name: "Front"). The documents must be saved. A
+/// commit point is made first when the repository is dirty: git is the undo.
+/// </summary>
+public interface IRenameCommand : ICommand<IEditorState>, ICommandRename
+{
+}
+
+/// <summary>
+/// What is renamed (<see cref="IGetRenameImpactQCommand"/>, <see cref="IRenameCommand"/>).
+/// </summary>
+public interface ICommandRename : ICommandPart
+{
+    /// <summary>
+    /// Gets or sets the path of the AppContext ("AppContexts:Front") or of the App ("AppContexts:Back:Apps:$Jobs").
+    /// The single App of an AppContext, named after it, is renamed with its AppContext.
+    /// </summary>
+    string Path { get; set; }
+
+    /// <summary>
+    /// Gets or sets the new name: letters, digits, '_' and '-' (the party name of an App, without its '$').
+    /// </summary>
+    string NewName { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the "RootPath" folder of an AppContext is renamed too, when it is named after it
+    /// (<see cref="IRenameImpact.CanRenameFolder"/>).
+    /// </summary>
+    bool RenameFolder { get; set; }
+}
+
+/// <summary>
+/// Gets what renaming the domain of the solution changes (<see cref="IRenameDomainCommand"/>), without changing anything.
+/// </summary>
+public interface IGetDomainRenameImpactQCommand : ICommand<IRenameImpact>, ICommandDomainRename
+{
+}
+
+/// <summary>
+/// Renames the domain of the solution: its "Domain" and "GlobalDomainPrefix" in the central configuration and, when the
+/// prefix of the projects of the Apps changes, their projects and their references (as <see cref="IRenameCommand"/> moves
+/// the projects of an App). The full name of every party changes with the domain. The documents must be saved. A commit
+/// point is made first when the repository is dirty: git is the undo.
+/// </summary>
+public interface IRenameDomainCommand : ICommand<IEditorState>, ICommandDomainRename
+{
+}
+
+/// <summary>
+/// The new domain of the solution (<see cref="IGetDomainRenameImpactQCommand"/>, <see cref="IRenameDomainCommand"/>).
+/// </summary>
+public interface ICommandDomainRename : ICommandPart
+{
+    /// <summary>
+    /// Gets or sets the new "Domain": '/' separated names (letters, digits, '_' and '-'), "Acme/Europe/Paris".
+    /// </summary>
+    string Domain { get; set; }
+
+    /// <summary>
+    /// Gets or sets the new "GlobalDomainPrefix": the <see cref="Domain"/> or its first names ("Acme/Europe"), that the
+    /// names of the projects of the Apps leave out. Null for none.
+    /// </summary>
+    string? GlobalDomainPrefix { get; set; }
+}
+
+/// <summary>
+/// What a rename changes (<see cref="IGetRenameImpactQCommand"/>, <see cref="IGetDomainRenameImpactQCommand"/>).
+/// </summary>
+public interface IRenameImpact : IPoco
+{
+    /// <summary>
+    /// Gets or sets why the rename is impossible (an invalid or existing name, a folder that exists), null when it can be done.
+    /// </summary>
+    string? Error { get; set; }
+
+    /// <summary>
+    /// Gets or sets the path of the renamed item once renamed (the editor selects it).
+    /// </summary>
+    string? NewPath { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the "RootPath" folder of the AppContext is named after it (its last folder): it can be renamed with it.
+    /// </summary>
+    bool CanRenameFolder { get; set; }
+
+    /// <summary>
+    /// Gets or sets the party whose name changes ("$Front"), null when no party is renamed: its identity changes.
+    /// </summary>
+    string? Party { get; set; }
+
+    /// <summary>
+    /// Gets or sets the new name of the <see cref="Party"/> ("$Shop").
+    /// </summary>
+    string? NewParty { get; set; }
+
+    /// <summary>
+    /// Gets or sets the number of parties whose full name changes (a rename of the domain): their identity changes.
+    /// </summary>
+    int FullNameChanges { get; set; }
+
+    /// <summary>
+    /// Gets the changes, in the order they are made.
+    /// </summary>
+    IList<IRenameChange> Changes { get; }
+}
+
+/// <summary>
+/// A change of a rename (<see cref="IRenameImpact.Changes"/>).
+/// </summary>
+public interface IRenameChange : IPoco
+{
+    /// <summary>
+    /// Gets or sets the kind: "Move" (a folder or a file, <see cref="From"/> to <see cref="To"/>), "Entry" (a key of a
+    /// document: <see cref="From"/> is the document, <see cref="To"/> the change), "References" (the file whose references
+    /// are updated), "Delete" (a generated folder or file), "Kept" (a project that doesn't follow the naming convention:
+    /// not moved), "Left" (the development state of the party, not renamed).
+    /// </summary>
+    string Kind { get; set; }
+
+    /// <summary>
+    /// Gets or sets the path (a folder, a file, a document).
+    /// </summary>
+    string From { get; set; }
+
+    /// <summary>
+    /// Gets or sets the new path or the change, when the kind has one.
+    /// </summary>
+    string? To { get; set; }
 }
 
 /// <summary>
@@ -639,6 +843,76 @@ public interface IEditorState : IPoco
     /// Saving writes the dirty ones with the views.
     /// </summary>
     IList<IEditorFile> Files { get; }
+
+    /// <summary>
+    /// Gets the AppContexts of the solution (of its central configuration), in document order.
+    /// </summary>
+    IList<IEditorAppContext> AppContexts { get; }
+
+    /// <summary>
+    /// Gets the parties of the Apps of the view (CK.AppIdentity): the name of an App is its party name, its full name is
+    /// <c>"{Domain}[/{segments}]/{Party}/{Environment}"</c> (the environment and the domain of a deployment come from its
+    /// path).
+    /// </summary>
+    IList<IEditorParty> Parties { get; }
+}
+
+/// <summary>
+/// An AppContext of the solution (<see cref="IEditorState.AppContexts"/>): its Builder is the folder
+/// "{RootPath}/{Name}.Builder" of the solution.
+/// </summary>
+public interface IEditorAppContext : IPoco
+{
+    /// <summary>
+    /// Gets or sets the path of the AppContext ("AppContexts:Front").
+    /// </summary>
+    string Path { get; set; }
+
+    /// <summary>
+    /// Gets or sets the full path of the folder of its Builder.
+    /// </summary>
+    string BuilderFolder { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the folder of its Builder exists.
+    /// </summary>
+    bool BuilderExists { get; set; }
+
+    /// <summary>
+    /// Gets the projects of its Apps (from the central configuration: without the catalog).
+    /// </summary>
+    IList<IEditorAppProjects> Apps { get; }
+}
+
+/// <summary>
+/// The projects of an App (<see cref="IEditorAppContext.Apps"/>): its ".App" and ".Host" project files.
+/// </summary>
+public interface IEditorAppProjects : IPoco
+{
+    /// <summary>
+    /// Gets or sets the path of the App ("AppContexts:Front:App").
+    /// </summary>
+    string Path { get; set; }
+
+    /// <summary>
+    /// Gets or sets the full path of the ".App" project file.
+    /// </summary>
+    string AppProject { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the ".App" project file exists.
+    /// </summary>
+    bool AppExists { get; set; }
+
+    /// <summary>
+    /// Gets or sets the full path of the ".Host" project file.
+    /// </summary>
+    string HostProject { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the ".Host" project file exists.
+    /// </summary>
+    bool HostExists { get; set; }
 }
 
 /// <summary>
@@ -857,6 +1131,12 @@ public interface IEditorLevelItem : IPoco
     /// (or it is not excluded).
     /// </summary>
     string? ExcludedBy { get; set; }
+
+    /// <summary>
+    /// Gets what the type requires (R4): the names of the required features, or of the required abstractions with the
+    /// features that implement them ("IWebAppBuild (NgApp)").
+    /// </summary>
+    IList<string> Requires { get; }
 }
 
 /// <summary>
@@ -889,7 +1169,8 @@ public interface IAppPackageCandidate : IPoco
     string? Description { get; set; }
 
     /// <summary>
-    /// Gets or sets the rank: "Aspect", "Satisfied", "PartlySatisfied" or "Other".
+    /// Gets or sets the rank: "Aspect", "Satisfied" (its requirements are in the set and open it), "Unopened" (they are in
+    /// the set, but one of them brings features none of which is declared), "PartlySatisfied" or "Other".
     /// </summary>
     string Rank { get; set; }
 
@@ -913,6 +1194,55 @@ public interface IAppPackageCandidate : IPoco
     /// their types instead). Empty when it is not cut.
     /// </summary>
     IList<string> CutBy { get; }
+
+    /// <summary>
+    /// Gets its requirements: the first packages of the catalog with a Model assembly that its dependencies reach.
+    /// </summary>
+    IList<string> Requirements { get; }
+
+    /// <summary>
+    /// Gets its requirements that are in the set of the App and open it (J1): a package opens the packages that require
+    /// it by its presence or, when it brings features, once one of them is declared in the App.
+    /// </summary>
+    IList<string> OpenedBy { get; }
+
+    /// <summary>
+    /// Gets its requirements that are in the set of the App but don't open it: none of their features is declared.
+    /// </summary>
+    IList<IAppPackageClosedRequirement> ClosedBy { get; }
+
+    /// <summary>
+    /// Gets or sets whether it brings features (party features, client features): it opens the packages that require it
+    /// once one of them is declared, not by its presence.
+    /// </summary>
+    bool HasFeatures { get; set; }
+}
+
+/// <summary>
+/// A requirement of a candidate that is in the set of the App but doesn't open it (J1): none of its features is declared.
+/// </summary>
+public interface IAppPackageClosedRequirement : IPoco
+{
+    /// <summary>
+    /// Gets or sets the package of the requirement.
+    /// </summary>
+    string PackageId { get; set; }
+
+    /// <summary>
+    /// Gets the names of its features, one of them to declare.
+    /// </summary>
+    IList<string> Features { get; }
+}
+
+/// <summary>
+/// Computes what adding several packages to an App brings (J5, <see cref="IAddAppPackagesCommand"/>), before doing it.
+/// </summary>
+public interface IGetAppPackagesImpactQCommand : ICommand<IAppPackageImpact>, ICommandAppPath
+{
+    /// <summary>
+    /// Gets the package identifiers.
+    /// </summary>
+    IList<string> PackageIds { get; }
 }
 
 /// <summary>
@@ -929,11 +1259,6 @@ public interface IGetAppPackageImpactQCommand : ICommand<IAppPackageImpact>, ICo
     /// Gets or sets whether this is the removal of a head (<see cref="IRemoveAppPackageCommand"/>).
     /// </summary>
     bool Removal { get; set; }
-
-    /// <summary>
-    /// Gets or sets whether the removal is the one of the heads that bring the package (<see cref="IRemoveAppPackageCommand.Bringers"/>).
-    /// </summary>
-    bool Bringers { get; set; }
 }
 
 /// <summary>
@@ -989,9 +1314,10 @@ public interface IAppPackageImpact : IPoco
     IList<string> OtherApps { get; }
 
     /// <summary>
-    /// Gets, for a removal, the heads whose <c>PackageReference</c> is removed: the head, or the heads that bring the package.
+    /// Gets the packages whose <c>PackageReference</c> is added (several packages: the ones that no other of them
+    /// brings). Empty for a removal.
     /// </summary>
-    IList<string> RemovedHeads { get; }
+    IList<string> NewHeads { get; }
 }
 
 /// <summary>
@@ -1171,6 +1497,62 @@ public interface IEditorNode : IPoco
     /// risk-free value, not a secret. Null otherwise.
     /// </summary>
     string? SecretDevDefault { get; set; }
+}
+
+/// <summary>
+/// The party of an App in the view (<see cref="IEditorState.Parties"/>).
+/// </summary>
+public interface IEditorParty : IPoco
+{
+    /// <summary>
+    /// Gets or sets the path of the App ("AppContexts:Front:App").
+    /// </summary>
+    string AppPath { get; set; }
+
+    /// <summary>
+    /// Gets or sets its party name ("$Front").
+    /// </summary>
+    string Party { get; set; }
+
+    /// <summary>
+    /// Gets or sets its domain: the <c>"Domain"</c> of the view (a deployment's path can give it) and the segments of its
+    /// name ("Customers.$Acme"); null without a domain.
+    /// </summary>
+    string? Domain { get; set; }
+
+    /// <summary>
+    /// Gets or sets the environment of the view: the <c>"Environment"</c> of the central configuration ("#Dev" by
+    /// default), or the last part of the path of a deployment.
+    /// </summary>
+    string Environment { get; set; }
+
+    /// <summary>
+    /// Gets or sets its full name ("Sample/$Front/#Dev"), null when it has no domain and doesn't write it.
+    /// </summary>
+    string? FullName { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the full name is derived (otherwise it is written: no domain, a fleet).
+    /// </summary>
+    bool IsDerived { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the App is a fleet ("InstanceCount", "Instances" or "MaxInstanceCount"): its written
+    /// <c>"AppIdentity:FullName"</c> chooses the pattern of its party name ("$Trolley-{Name}" by default).
+    /// </summary>
+    bool IsFleet { get; set; }
+
+    /// <summary>
+    /// Gets or sets the key of a remote that is the App in a <c>"Remotes"</c>: its party name without its '$' ("Front";
+    /// a fleet: "Trolley-{Name}"). A remote with this key is the App (unless it writes another domain).
+    /// </summary>
+    string RemoteKey { get; set; }
+
+    /// <summary>
+    /// Gets the paths of the remotes of the view that are this App (in the "Remotes" of the other Apps and of their tenant
+    /// domains).
+    /// </summary>
+    IList<string> RemotePaths { get; }
 }
 
 /// <summary>

@@ -1,0 +1,15 @@
+{
+    "CK.LocalFileSystem.Browser.Parent": "Parent folder",
+    "CK.LocalFileSystem.Browser.Home": "Home folder",
+    "CK.LocalFileSystem.Browser.Roots": "Drive",
+    "CK.LocalFileSystem.Browser.Path": "A folder",
+    "CK.LocalFileSystem.Browser.Go": "Go",
+    "CK.LocalFileSystem.Browser.NoSubfolder": "No subfolder.",
+    "CK.LocalFileSystem.Browser.NewFolder": "New folder...",
+    "CK.LocalFileSystem.Browser.NewFolderName": "The name of the new folder",
+    "CK.LocalFileSystem.Browser.Create": "Create",
+    "CK.LocalFileSystem.Browser.ShowHidden": "Show hidden folders",
+    "CK.LocalFileSystem.Browser.Cancel": "Cancel",
+    "CK.LocalFileSystem.Browser.Title": "Choose a folder",
+    "CK.LocalFileSystem.Browser.Select": "Select this folder"
+}

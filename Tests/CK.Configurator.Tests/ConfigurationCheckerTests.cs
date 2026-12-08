@@ -152,7 +152,7 @@ public class ConfigurationCheckerTests
               "Domain": "CK/Sample",
               "GlobalDomainPrefix": "CK",
               "Environment": "#Dev",
-              "$PER_DEPLOYMENT": [ "Links:[*]:Link:KeyManagement:AutoTrustKey" ],
+              "$PER_DEPLOYMENT": [ "Defaults:App:AppIdentity:Remotes:*:KeyManagement:AutoTrustKey" ],
               "Defaults": { "App": { "Logging": {}, "Globalization": { "ActiveCultures": "en" }, "$LOCK": { "Logging": "Init" } } },
               "AppContexts": {
                 "App": {
@@ -223,8 +223,6 @@ public class ConfigurationCheckerTests
     [TestCase( """{ "Defaults": { "App": { "Globalization": { "ActiveCultures": 3 } } } }""", "Defaults:App:Globalization:ActiveCultures", "Error", "ActiveCultures" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "Aspects": {} } } } }""", "AppContexts:B:App:Aspects", "Warning", "Unknown key 'Aspects' of the App" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "Nope": true } } } } } }""", "AppContexts:B:App:AppIdentity:Local:Nope", "Warning", "'Nope' is not a party feature of the catalog" )]
-    [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "HttpEndpoint": false } } } } } }""", "AppContexts:B:App:AppIdentity:Local:HttpEndpoint", "Warning", "'HttpEndpoint' is opt-in: false is redundant (it is off unless declared)." )]
-    [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "HttpEndpoint": { "InProcess": false } } } } } } }""", "AppContexts:B:App:AppIdentity:Local:HttpEndpoint:InProcess", "Warning", "'InProcess' is opt-in: false is redundant (it is off unless declared)." )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "HttpEndpoint": "yes" } } } } } }""", "AppContexts:B:App:AppIdentity:Local:HttpEndpoint", "Error", "'HttpEndpoint' must be true, false or a section." )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "HttpEndpoint": { "Oidc": true } } } } } } }""", "AppContexts:B:App:AppIdentity:Local:HttpEndpoint:Oidc", "Warning", "'Oidc' is an option of 'AuthCenter', not of 'HttpEndpoint'." )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "AuthCenter": { "Oidc": { "G": { "ClientSecret": "s3cr3t" } } } } } } } } }""", "AppContexts:B:App:AppIdentity:Local:AuthCenter:Oidc:G:ClientSecret", "Warning", "'ClientSecret' is a secret" )]
@@ -308,6 +306,178 @@ public class ConfigurationCheckerTests
             Relations = targets.Select( r => new TypeRelation( "Requires", r, IsOptional: false ) ).ToList()
         };
 
+    // The features of the web clients: NgApp requires TypeScript and implements IWebAppBuild; Hosting requires the party
+    // feature HttpEndpoint and an IWebAppBuild.
+    static readonly CatalogModel _features = CatalogModel.Create( TestHelper.Monitor, null!,
+    [
+        new PackageAnalysis
+        {
+            PackageId = "Sample",
+            Version = "1.0.0",
+            Assemblies =
+            [
+                new AssemblyAnalysis
+                {
+                    Name = "Sample",
+                    Types =
+                    [
+                        TestAppIdentity.Type,
+                        Configurable( "Sample.PartyClient", "PartyFeature", "PartyClient", schema: TestAppIdentity.PartyClientSchema ),
+                        Configurable( "Sample.HttpEndpoint", "PartyFeature", "HttpEndpoint" ),
+                        Configurable( "Sample.TypeScript", "PartyClientFeature", "TypeScript" ),
+                        new TypeAnalysis
+                        {
+                            FullName = "Sample.NgApp",
+                            CSharpName = "Sample.NgApp",
+                            Configurable = new ConfigurableType( "PartyClientFeature", "NgApp", false, "Client" ),
+                            Relations = [new TypeRelation( "Requires", "Sample.TypeScript", IsOptional: false )],
+                            Abstractions = ["Sample.IWebAppBuild"]
+                        },
+                        Requiring( Configurable( "Sample.Hosting", "PartyClientFeature", "Hosting" ), "Sample.HttpEndpoint", "Sample.IWebAppBuild" )
+                    ]
+                }
+            ]
+        }
+    ] );
+
+    static EditorProblemData[] CheckFeatures( string client, string local = "" )
+    {
+        var text = $$"""
+            {
+              "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { {{local}} "PartyClient": { "Admin": {{client}} } } } } } }
+            }
+            """;
+        return ConfigurationChecker.Check( ConfiguratorEditorService.ReadNodes( text ), _features ).Problems.ToArray();
+    }
+
+    [Test]
+    public void a_feature_requires_its_requirements_in_its_scope()
+    {
+        const string admin = "AppContexts:B:App:AppIdentity:Local:PartyClient:Admin";
+        // NgApp without TypeScript: the error of the build, the fix declares TypeScript next to it.
+        var p = CheckFeatures( """{ "NgApp": true }""" ).ShouldHaveSingleItem();
+        p.Path.ShouldBe( $"{admin}:NgApp" );
+        p.Severity.ShouldBe( "Error" );
+        p.Message.ShouldBe( "The client feature 'NgApp' requires the client feature 'TypeScript' that the client 'Admin' doesn't have." );
+        p.Fix.ShouldBe( EditorProblemData.DeclareFix );
+        p.FixArgument.ShouldBe( $"{admin}:TypeScript" );
+        CheckFeatures( """{ "NgApp": true, "TypeScript": true }""" ).ShouldBeEmpty();
+        // Turned off, it is missing; a feature turned off is not checked.
+        CheckFeatures( """{ "NgApp": true, "TypeScript": false }""" ).ShouldHaveSingleItem().Severity.ShouldBe( "Error" );
+        CheckFeatures( """{ "NgApp": false }""" ).ShouldBeEmpty();
+
+        // Hosting requires the party feature HttpEndpoint (its party has it) and an IWebAppBuild (a feature of the client
+        // implements it: NgApp, the only one, is the fix).
+        var problems = CheckFeatures( """{ "Hosting": true }""" );
+        problems.Select( x => (x.Message, x.FixArgument) ).ShouldBe(
+        [
+            ("The client feature 'Hosting' requires the party feature 'HttpEndpoint' that the client 'Admin' doesn't have.", "AppContexts:B:App:AppIdentity:Local:HttpEndpoint"),
+            ("The client feature 'Hosting' requires IWebAppBuild (NgApp) that the client 'Admin' doesn't have: a feature that implements it.", $"{admin}:NgApp")
+        ], ignoreOrder: true );
+        CheckFeatures( """{ "Hosting": true, "NgApp": true, "TypeScript": true }""", local: """ "HttpEndpoint": true, """ ).ShouldBeEmpty();
+    }
+
+    // The party features of the parties: Audit requires Mail; Probe requires Http, a feature of the local parties only;
+    // Center is asymmetric (its Local side requires Mail, its Remote side is "CenterRemote"); Sender has the option Notify
+    // that requires Mail.
+    static readonly CatalogModel _parties = CatalogModel.Create( TestHelper.Monitor, null!,
+    [
+        new PackageAnalysis
+        {
+            PackageId = "Sample",
+            Version = "1.0.0",
+            Assemblies =
+            [
+                new AssemblyAnalysis
+                {
+                    Name = "Sample",
+                    Types =
+                    [
+                        TestAppIdentity.Type,
+                        Configurable( "Sample.Mail", "PartyFeature", "Mail" ),
+                        Requiring( Configurable( "Sample.Audit", "PartyFeature", "Audit" ), "Sample.Mail" ),
+                        new TypeAnalysis { FullName = "Sample.Http", CSharpName = "Sample.Http", Configurable = new ConfigurableType( "PartyFeature", "Http", false, "Local" ) },
+                        Requiring( Configurable( "Sample.Probe", "PartyFeature", "Probe" ), "Sample.Http" ),
+                        new TypeAnalysis
+                        {
+                            FullName = "Sample.Center",
+                            CSharpName = "Sample.Center",
+                            Configurable = new ConfigurableType( "PartyFeature", "Center", false, "Local" ),
+                            Relations = [new TypeRelation( "Requires", "Sample.Mail", IsOptional: false )]
+                        },
+                        new TypeAnalysis { FullName = "Sample.CenterRemote", CSharpName = "Sample.CenterRemote", Configurable = new ConfigurableType( "PartyFeature", "CenterRemote", false, "Remote" ) },
+                        Configurable( "Sample.Sender", "PartyFeature", "Sender" ),
+                        Requiring( Configurable( "Sample.Notify", "PartyFeatureOption", "Notify", owners: ["Sample.Sender"] ), "Sample.Mail" )
+                    ]
+                }
+            ]
+        }
+    ] );
+
+    const string _identity = "AppContexts:B:App:AppIdentity";
+
+    static EditorProblemData[] CheckParties( string appIdentity )
+    {
+        var text = $$"""{ "AppContexts": { "B": { "App": { "AppIdentity": {{appIdentity}} } } } }""";
+        return ConfigurationChecker.Check( ConfiguratorEditorService.ReadNodes( text ), _parties ).Problems.Where( p => p.Severity != "Info" ).ToArray();
+    }
+
+    [Test]
+    public void a_remote_is_a_scope_of_its_own()
+    {
+        // The Mail of the local party is not the remote's.
+        var p = CheckParties( """{ "Local": { "Mail": true }, "Remotes": { "Other": { "Audit": true } } }""" ).ShouldHaveSingleItem();
+        p.Path.ShouldBe( $"{_identity}:Remotes:Other:Audit" );
+        p.Severity.ShouldBe( "Error" );
+        p.Message.ShouldBe( "The party feature 'Audit' requires the party feature 'Mail' that the remote 'Other' doesn't have." );
+        p.Fix.ShouldBe( EditorProblemData.DeclareFix );
+        p.FixArgument.ShouldBe( $"{_identity}:Remotes:Other:Mail" );
+        CheckParties( """{ "Remotes": { "Other": { "Audit": true, "Mail": true } } }""" ).ShouldBeEmpty();
+        // The "Defaults" of the remotes.
+        CheckParties( """{ "Remotes": { "Defaults": { "Mail": true }, "Other": { "Audit": true } } }""" ).ShouldBeEmpty();
+        CheckParties( """{ "Defaults": { "Mail": true }, "Remotes": { "Other": { "Audit": true } } }""" ).ShouldBeEmpty();
+
+        // A feature of the local parties only is never on a remote, a "Defaults" doesn't give it: no fix.
+        p = CheckParties( """{ "Defaults": { "Http": true }, "Remotes": { "Other": { "Probe": true } } }""" ).ShouldHaveSingleItem();
+        p.Message.ShouldBe( "The party feature 'Probe' requires the party feature 'Http' that the remote 'Other' doesn't have." );
+        p.Fix.ShouldBeNull();
+        CheckParties( """{ "Local": { "Probe": true, "Http": true } }""" ).ShouldBeEmpty();
+    }
+
+    [Test]
+    public void the_two_sides_of_an_asymmetric_feature_read_their_key_in_each_party()
+    {
+        // On a remote, "CenterRemote" is the key of the two sides: the requirement of the Local side applies.
+        var p = CheckParties( """{ "Remotes": { "Other": { "CenterRemote": true } } }""" ).ShouldHaveSingleItem();
+        p.Message.ShouldBe( "The party feature 'CenterRemote' requires the party feature 'Mail' that the remote 'Other' doesn't have." );
+        p.FixArgument.ShouldBe( $"{_identity}:Remotes:Other:Mail" );
+        CheckParties( """{ "Remotes": { "Other": { "CenterRemote": true, "Mail": true } } }""" ).ShouldBeEmpty();
+        // On the local party, "Center"; "CenterRemote" is a key of the remotes only.
+        CheckParties( """{ "Local": { "Center": true } }""" ).ShouldHaveSingleItem().Path.ShouldBe( $"{_identity}:Local:Center" );
+        CheckParties( """{ "Defaults": { "CenterRemote": true } }""" ).ShouldBeEmpty();
+    }
+
+    [Test]
+    public void the_options_of_a_feature_of_a_remote_require_the_features_of_the_remote()
+    {
+        var p = CheckParties( """{ "Local": { "Mail": true }, "Remotes": { "Other": { "Sender": { "Notify": true } } } }""" ).ShouldHaveSingleItem();
+        p.Path.ShouldBe( $"{_identity}:Remotes:Other:Sender:Notify" );
+        p.Message.ShouldBe( "The option 'Notify' requires the party feature 'Mail' that is disabled." );
+        CheckParties( """{ "Remotes": { "Other": { "Mail": true, "Sender": { "Notify": true } } } }""" ).ShouldBeEmpty();
+    }
+
+    [Test]
+    public void the_parties_of_a_tenant_are_scopes_too()
+    {
+        var problems = CheckParties( """{ "Tenants": { "T1": { "Local": { "Audit": true }, "Remotes": { "R": { "Audit": true } } } } }""" );
+        problems.Select( x => (x.Path, x.Message) ).ShouldBe(
+        [
+            ($"{_identity}:Tenants:T1:Local:Audit", "The party feature 'Audit' requires the party feature 'Mail' that the tenant 'T1' doesn't have."),
+            ($"{_identity}:Tenants:T1:Remotes:R:Audit", "The party feature 'Audit' requires the party feature 'Mail' that the remote 'R' of the tenant 'T1' doesn't have.")
+        ], ignoreOrder: true );
+        CheckParties( """{ "Tenants": { "Defaults": { "Mail": true }, "T1": { "Local": { "Audit": true }, "Remotes": { "R": { "Audit": true } } } } }""" ).ShouldBeEmpty();
+    }
+
     static EditorProblemData[] CheckRequirements( string local, string defaults = "{}" )
     {
         var text = $$"""
@@ -335,9 +505,8 @@ public class ConfigurationCheckerTests
         // ...unless the party disables it.
         CheckRequirements( """{ "MailSender": false, "AuthCenter": { "Password": true, "PasswordLost": true } }""", defaults: """{ "MailSender": {} }""" )
             .ShouldHaveSingleItem().Severity.ShouldBe( "Error" );
-        // A disabled owner: its options are not checked (false on an opt-in feature is redundant: a warning).
-        CheckRequirements( """{ "AuthCenter": false }""" ).ShouldHaveSingleItem()
-            .Message.ShouldBe( "'AuthCenter' is opt-in: false is redundant (it is off unless declared)." );
+        // A disabled owner: its options are not checked (false on an opt-in feature turns it off: nothing to say).
+        CheckRequirements( """{ "AuthCenter": false }""" ).ShouldBeEmpty();
     }
 
     [Test]
@@ -354,17 +523,14 @@ public class ConfigurationCheckerTests
     }
 
     [Test]
-    public void false_turns_an_opt_out_type_off_and_is_redundant_on_an_opt_in_one()
+    public void false_turns_a_type_off_with_nothing_to_say()
     {
-        // An opt-out option turned off: nothing to say (AutoLost and Audit are opt-out).
+        // An opt-out option turned off (AutoLost and Audit are opt-out).
         CheckRequirements( """{ "AuthCenter": { "AutoLost": false, "Audit": false } }""" ).ShouldBeEmpty();
-        // An opt-in option: redundant.
-        CheckRequirements( """{ "AuthCenter": { "Password": false } }""" ).Select( p => (p.Path, p.Severity, p.Message) ).ShouldContain(
-            ("AppContexts:B:App:AppIdentity:Local:AuthCenter:Password", "Warning", "'Password' is opt-in: false is redundant (it is off unless declared).") );
-        // ...unless it turns off a declaration of the "Defaults" above.
+        // An opt-in feature or option: it is what the switch of the form writes ("Destroy this..." removes it).
+        CheckRequirements( """{ "MailSender": false, "AuthCenter": { "AutoLost": false, "Audit": false, "Password": false } }""" ).ShouldBeEmpty();
+        // It turns off a declaration of the "Defaults" above.
         CheckRequirements( """{ "MailSender": false }""", defaults: """{ "MailSender": true }""" ).ShouldBeEmpty();
-        CheckRequirements( """{ "AuthCenter": { "Password": false } }""", defaults: """{ "AuthCenter": { "Password": true } }""" )
-            .ShouldNotContain( p => p.Message.Contains( "redundant" ) );
     }
 
     static EditorProblemData[] CheckSqlServer( string section )

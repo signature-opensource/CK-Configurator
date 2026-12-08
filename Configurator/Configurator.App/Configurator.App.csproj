@@ -16,5 +16,7 @@
     <!-- The catalog page and its backend. -->
     <ProjectReference Include="..\..\CK.Ng.Configurator\CK.Ng.Configurator.csproj" />
     <ProjectReference Include="..\..\CK.Configurator\CK.Configurator.csproj" />
+    <!-- The handlers of the folder browser of the editor page (CK.Ng.LocalFileSystemBrowser), for a local caller only. -->
+    <ProjectReference Include="..\..\CK.LocalFileSystem\CK.LocalFileSystem.csproj" />
   </ItemGroup>
 </Project>

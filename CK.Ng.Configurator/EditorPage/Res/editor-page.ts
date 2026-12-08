@@ -1,6 +1,9 @@
 import { Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslatePipe } from '@ngx-translate/core';
+import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
+import { faBars, faHouse, faLink, faThumbtack } from '@fortawesome/free-solid-svg-icons';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { NzAlertModule } from 'ng-zorro-antd/alert';
 import { NzBadgeModule } from 'ng-zorro-antd/badge';
 import { NzButtonModule } from 'ng-zorro-antd/button';
@@ -11,16 +14,17 @@ import { NzModalModule } from 'ng-zorro-antd/modal';
 import { NzRadioModule } from 'ng-zorro-antd/radio';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzSelectModule } from 'ng-zorro-antd/select';
+import { NzSplitterModule } from 'ng-zorro-antd/splitter';
 import { NzSwitchModule } from 'ng-zorro-antd/switch';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
 import {
-    AddAppCommand, AddAppContextCommand, AddAppPackageCommand, AddAppTypeCommand, SyncBuilderEnginesCommand, GetAppTypeCandidatesQCommand, AddPropertyCommand, CKliStacks, CKliWorld, CreateCKliSolutionCommand, CreateSolutionCommand,
-    GetCKliStacksQCommand, GetCKliWorldQCommand, RemoveAppCommand, RemoveAppContextCommand, AppPackageCandidate, AppPackageImpact, CatalogSource,
-    CatalogSourcePicker, CheckSolutionCommand, CloseSolutionCommand, ConfigurableTypeInfo, CreateDeploymentCommand, EditorApp,
-    EditorBroughtPackage, EditorDocument, EditorNode, EditorProblem, EditorState, ExcludeAppPackageCommand, ExclusionImpact, GetExclusionImpactQCommand, GetAppPackageCandidatesQCommand, GetLevelItemsQCommand, EditorLevelItem,
+    AddAppCommand, AddAppContextCommand, AddRemoteCommand, AddAppPackageCommand, AddAppTypeCommand, SyncBuilderEnginesCommand, GetAppTypeCandidatesQCommand, AddPropertyCommand, CKliStacks, CKliWorld, CreateCKliSolutionCommand, CreateSolutionCommand,
+    GetCKliStacksQCommand, GetCKliWorldQCommand, RemoveAppCommand, RemoveAppContextCommand, EditorAppProjects, GetRenameImpactQCommand, GetDomainRenameImpactQCommand, GetValueTextQCommand, OpenSolutionItemCommand, RenameCommand, RenameDomainCommand, RenameImpact, AppPackageCandidate, AppPackageImpact, AddAppPackagesCommand, GetAppPackagesImpactQCommand, CatalogSource,
+    Breadcrumb, BreadcrumbItem, CatalogSourcePicker, CheckSolutionCommand, CloseSolutionCommand, ConfigurableTypeInfo, CreateDeploymentCommand, EditorApp,
+    EditorDocument, EditorNode, EditorParty, EditorProblem, EditorState, ExcludeAppPackageCommand, ExclusionImpact, GetExclusionImpactQCommand, GetAppPackageCandidatesQCommand, GetLevelItemsQCommand, EditorLevelItem,
     GetAppPackageImpactQCommand, GetEditorStateQCommand, HttpCrisEndpoint, IncludeAgainCommand, LockPropertyCommand, MakeSecretCommand,
-    MarkdownComponent, ModelForm, OpenSolutionCommand, PickFolderCommand, RedoCommand, ReloadCommand, RemoveAppPackageCommand,
+    MarkdownComponent, ModelForm, OpenSolutionCommand, FolderPicker, RedoCommand, ReloadCommand, RemoveAppPackageCommand,
     RemoveAppTypeCommand, RemoveLockEntryCommand, RemovePropertyCommand, RevertPropertyCommand, SaveCommand, SetCatalogSourceCommand, SetValueCommand, UndoCommand,
     UnlockPropertyCommand
 } from '@local/ck-gen';
@@ -43,6 +47,18 @@ function isInLock( n: EditorNode ): boolean {
     return n.path.split( ':' ).includes( '$LOCK' );
 }
 
+/** The name of the central configuration in the path: the development deployment (a deployment can't be named so). */
+const developmentName = '#Dev';
+
+/** The roles of the structure of a solution that its home shows. */
+const structureRoles: ReadonlySet<string> = new Set( ['AppContext', 'App', 'Party', 'Client'] );
+
+/** An item of the structure of the home: a node and its level among the items. */
+interface StructureItem {
+    readonly node: EditorNode;
+    readonly level: number;
+}
+
 /** What the palette offers at the selected property: a configurable type that can be added. */
 export interface PaletteItem {
     readonly type: ConfigurableTypeInfo;
@@ -51,6 +67,8 @@ export interface PaletteItem {
 }
 
 const lastFolderKey = 'ck-configurator-editor-folder';
+/** The local storage key of the sizes of the panes (percentages) and of the width of the tree before it was collapsed. */
+const panesKey = 'ck-configurator-editor-panes';
 /** The levels of a lock, the lowest first. */
 const levels = ['Compile', 'Init', 'Run'];
 
@@ -73,16 +91,12 @@ export interface AddPackageDialog {
     readonly appName: string;
 }
 
-/**
- * The "Remove a head" dialog of an App: what leaves its set. With bringers, the package is a brought one and the heads
- * that bring it are removed (Q3, "Remove what brings it").
- */
+/** The "Remove a head" dialog of an App: what leaves its set. */
 export interface RemovePackageDialog {
     readonly appPath: string;
     readonly appName: string;
     readonly packageId: string;
-    readonly bringers: boolean;
-    /** The number of heads of the App: when they are all removed, the App has no package left. */
+    /** The number of heads of the App: when its last one is removed, the App has no package left. */
     readonly headCount: number;
 }
 
@@ -101,8 +115,8 @@ export interface AppContextCell {
 export interface AppContextPackageRow {
     readonly packageId: string;
     readonly cells: ReadonlyArray<AppContextCell>;
-    /** Whether every App of the AppContext has it (head or brought). */
-    readonly inEvery: boolean;
+    /** Whether it is a head in one of the Apps of the AppContext (the heads come first). */
+    readonly hasHead: boolean;
 }
 
 /** The "Add a type" dialog of an App (Q6): an assembly qualified name for its "Types". */
@@ -163,6 +177,92 @@ export interface StructureDialog {
 }
 
 /** The confirmation of the removal of an AppContext or of an App ("$Jobs"). */
+/** The "Rename" dialog of an AppContext or of an App. */
+/**
+ * The prefix of the names of the projects of the Apps: the domain without its "GlobalDomainPrefix", '/' mapped to '.'
+ * ("Demo."), empty when the prefix is the whole domain.
+ */
+function projectPrefix( domain: string, globalDomainPrefix: string | undefined ): string {
+    let relative = domain;
+    if( globalDomainPrefix ) {
+        const lower = domain.toLowerCase();
+        const p = globalDomainPrefix.toLowerCase();
+        if( lower === p ) relative = '';
+        else if( lower.startsWith( p + '/' ) ) relative = domain.substring( p.length + 1 );
+    }
+    return relative ? relative.replace( /\//g, '.' ) + '.' : '';
+}
+
+/** An entry of the "AppIdentity" of an App (a client, a remote, a tenant) and its keys (its features). */
+export interface IdentityEntry {
+    name: string;
+    path: string;
+    keys: ReadonlyArray<{ name: string, path: string }>;
+    /** The App of the solution that a remote is (its party name is the one of the App), undefined otherwise. */
+    app?: EditorParty;
+}
+
+/** The selected "AppIdentity" of an App: the party of the App, its clients, its remotes and its tenants. */
+export interface SelectedIdentity {
+    path: string;
+    party: EditorParty;
+    clients: ReadonlyArray<IdentityEntry>;
+    remotes: ReadonlyArray<IdentityEntry>;
+    tenants: ReadonlyArray<IdentityEntry>;
+}
+
+/**
+ * Whether a candidate can be added now: its requirements open it (or are among the opening packages of a picker) and no
+ * exclusion cuts it.
+ */
+function isAddable( c: AppPackageCandidate, opening?: ReadonlySet<string> ): boolean {
+    if( c.cutBy.length > 0 ) return false;
+    const opened = new Set( c.openedBy.map( r => r.toLowerCase() ) );
+    return c.requirements.every( r => opened.has( r.toLowerCase() ) || !!opening?.has( r.toLowerCase() ) );
+}
+
+/** A row of the "Add packages..." picker of a declared feature (J4): a candidate, its depth, whether it can be checked, what it misses. */
+export interface OpenedPackageRow {
+    candidate: AppPackageCandidate;
+    depth: number;
+    available: boolean;
+    missing: ReadonlyArray<string>;
+}
+
+/** The "Add packages..." picker of a declared feature (J3): the candidates of its App and the checked ones (lower case). */
+export interface OpenedPackagesPicker {
+    appPath: string;
+    feature: string;
+    packageId: string;
+    candidates: ReadonlyArray<AppPackageCandidate>;
+    checked: ReadonlySet<string>;
+}
+
+/** The keys of the "AppIdentity" of an App that its form doesn't show: its names, and the entries that its header lists. */
+const identityHiddenKeys = ['FullName', 'DomainName', 'PartyName', 'EnvironmentName', 'Remotes', 'Tenants'];
+
+export interface RenameDialog {
+    /** The path of the renamed AppContext or App (an AppContext for its single App named after it), empty for the domain. */
+    readonly path: string;
+    readonly kind: 'AppContext' | 'App' | 'Domain';
+    /** The current name (the party of an App without its '$'). */
+    readonly name: string;
+    /** The fixed parts of the project name around the name ("Demo." and ".App", or ".Builder"). */
+    readonly prefix: string;
+    readonly suffix: string;
+    /** Whether the single App of the AppContext is named after it: its party is renamed with it. */
+    readonly withApp: boolean;
+    readonly newName: string;
+    readonly renameFolder: boolean;
+    /** The domain: its current "GlobalDomainPrefix" and the new one ('' for none). */
+    readonly prefixName?: string;
+    readonly newPrefix?: string;
+}
+
+/** The roles that "Destroy this..." names (any other property is "Destroy this property..."). */
+const destroyRoles = new Set( ['AppContext', 'RealObject', 'App', 'Singleton', 'Party', 'PartyDefaults', 'PartyFeature',
+                               'PartyFeatureOption', 'Client', 'Remote', 'HostSection', 'ClientFeature', 'ClientFeatureOption'] );
+
 export interface RemoveStructureDialog {
     readonly kind: 'AppContext' | 'App';
     readonly name: string;
@@ -193,17 +293,35 @@ export interface LevelItem {
     readonly inheritedOn: boolean;
     /** The entry of the "ExcludedTypes" that excludes it (null when its package is cut by another exclusion). */
     readonly excludedBy?: string | null;
+    /** What the type requires (R4): required features, abstractions with the features that implement them. */
+    readonly requires: ReadonlyArray<string>;
 }
 
 /** The configurable kinds that a level edits. */
 /** The fixes of the problems of the set of an App: applied by the App package commands (the path of the problem designates the App). */
 const appFixes = ['AddPackage', 'MakeReference', 'OptimizeOut', 'RemoveReference', 'RemoveTypesEntry', 'RemoveExclusion', 'Exclude', 'SyncEngines'];
 
+/** The files that mark the folder of a solution in the folder browser: its central configuration or its solution file. */
+const solutionMarkers = ['ckonf.json', '*.slnx'];
+
 /** The polling of the state while the builders check the configuration. */
 const checkPollingMs = 2000;
 
 function readLastFolder(): string {
     try { return localStorage.getItem( lastFolderKey ) ?? ''; } catch { return ''; }
+}
+
+/** The sizes of the panes (the tree, the selected property, the side), in percent, and the width of the collapsed tree. */
+interface PanesState {
+    readonly sizes: ReadonlyArray<number>;
+    readonly treeBeforeCollapse: number;
+}
+
+function readPanes(): PanesState | undefined {
+    try {
+        const p = JSON.parse( localStorage.getItem( panesKey ) ?? 'null' ) as PanesState | null;
+        return p && Array.isArray( p.sizes ) && p.sizes.length === 3 && p.sizes.every( v => typeof v === 'number' && v >= 0 ) ? p : undefined;
+    } catch { return undefined; }
 }
 
 /**
@@ -214,6 +332,7 @@ function readLastFolder(): string {
     selector: 'ck-editor-page',
     imports: [
         FormsModule,
+        NgTemplateOutlet,
         TranslatePipe,
         NzAlertModule,
         NzBadgeModule,
@@ -225,9 +344,12 @@ function readLastFolder(): string {
         NzRadioModule,
         NzInputModule,
         NzSelectModule,
+        NzSplitterModule,
         NzSwitchModule,
         NzTagModule,
         NzTooltipModule,
+        FontAwesomeModule,
+        Breadcrumb,
         CatalogSourcePicker,
         MarkdownComponent,
         ModelForm
@@ -237,12 +359,12 @@ function readLastFolder(): string {
 export class EditorPage {
     readonly #cris = inject( HttpCrisEndpoint );
     readonly #contextMenu = inject( NzContextMenuService );
+    readonly #folderPicker = inject( FolderPicker );
+    readonly #translate = inject( TranslateService );
     readonly source = inject( CatalogSource );
 
     /** The folder input. */
     readonly folder = signal( readLastFolder() );
-    /** Whether the folder dialog of the desktop is available (it is hidden once it failed). */
-    readonly canPickFolder = signal( true );
     /** The state of the document (null when no document is opened). */
     readonly state = signal<EditorState | undefined>( undefined );
     /** True while a command runs. */
@@ -252,11 +374,22 @@ export class EditorPage {
     readonly selectedPath = signal<string | undefined>( undefined );
     /** The collapsed objects (their path). */
     readonly collapsed = signal<ReadonlySet<string>>( new Set() );
+    /** The sizes of the panes before the user resizes them: the selected property takes the rest. */
+    readonly defaultPaneSizes = ['30%', undefined, '25%'] as const;
+    /** The sizes of the panes (percentages), undefined until they are resized; a collapsed tree is "0%". */
+    readonly paneSizes = signal<ReadonlyArray<string> | undefined>( readPanes()?.sizes.map( v => `${v}%` ) );
+    readonly treeCollapsed = computed( () => this.paneSizes()?.[0] === '0%' );
+    #treeBeforeCollapse = readPanes()?.treeBeforeCollapse ?? 30;
+    readonly treeToggleIcon = faBars;
+    /** The icons of a package of an App: a head (a reference of its App project), a transitive one (brought by a head). */
+    readonly packageIcons = { head: faThumbtack, transitive: faLink };
     /** The JSON text of the value being edited. */
     readonly valueText = signal( '' );
-    /** The property to add to the selected object. */
-    readonly newName = signal( '' );
-    readonly newValue = signal( 'true' );
+    /** The text that "Edit as JSON" of an object starts from (its source text, null until it is read). */
+    readonly objectText = signal<string | null>( null );
+    /** Whether "Edit as JSON" is opened: the text of a selected object is read then. */
+    readonly jsonOpen = signal( false );
+    #objectTextRequest = 0;
     /** The deployment of the view (null for the central configuration). */
     readonly view = signal<string | null>( null );
     /** The form of a new deployment (shown when not null): its name, its base, whether its values per deployment are written. */
@@ -316,8 +449,30 @@ export class EditorPage {
     } );
     /** The "Add an AppContext" or "Add an App" dialog (shown when not null). */
     readonly structureDialog = signal<StructureDialog | null>( null );
+    /** The confirmation of "Destroy this..." (or "Remove here..." in a deployment) of a property (shown when not null). */
+    readonly destroyConfirm = signal<{ path: string } | null>( null );
     /** The confirmation of a removal of an AppContext or of an App (shown when not null). */
     readonly removeStructure = signal<RemoveStructureDialog | null>( null );
+    /** The confirmation of the closing of the solution (shown when true). */
+    readonly closeConfirm = signal( false );
+    /** The "Rename" dialog (shown when not null) and what the rename changes (null while it is computed). */
+    readonly renameDialog = signal<RenameDialog | null>( null );
+    /** The "Names..." dialog of the "AppIdentity" of an App (shown when not null): the parts of its full name. */
+    readonly namesDialog = signal<{ identity: SelectedIdentity, fullName: string } | null>( null );
+    /** The "Add a client..." dialog of the "AppIdentity" of an App (shown when not null). */
+    readonly addClientDialog = signal<{ identityPath: string, name: string } | null>( null );
+    readonly addRemoteDialog = signal<{ identity: SelectedIdentity, name: string, reverse: boolean } | null>( null );
+    /** The candidates of the App of the selected declared feature (J3): the packages that it opens are among them. */
+    readonly featureCandidates = signal<{ appPath: string, candidates: ReadonlyArray<AppPackageCandidate> } | null>( null );
+    #featureQuery = 0;
+    /** The "Add packages..." picker of a declared feature (shown when not null) and what the checked packages bring. */
+    readonly picker = signal<OpenedPackagesPicker | null>( null );
+    readonly pickerImpact = signal<AppPackageImpact | null>( null );
+    readonly pickerImpactLoading = signal( false );
+    #pickerQuery = 0;
+    readonly renameImpact = signal<RenameImpact | null>( null );
+    #renameQuery = 0;
+    #renameTimer: ReturnType<typeof setTimeout> | undefined;
     /** The packages of the catalog that the dialog of an App offers. */
     readonly packageIds = computed( () => this.source.packages().map( p => p.packageId ) );
 
@@ -325,6 +480,12 @@ export class EditorPage {
     readonly documents = computed<ReadonlyArray<EditorDocument>>( () => this.state()?.documents ?? [] );
     readonly deployments = computed( () => this.documents().filter( d => d.name != null ) );
     readonly isDeploymentView = computed( () => this.view() != null );
+    /** The file of the view, relative to the folder of the solution ("ckonf.json", "Deployment/#Production/ckonf.json"). */
+    readonly viewFile = computed( () => {
+        const s = this.state();
+        if( !s?.folder || !s.filePath ) return null;
+        return s.filePath.startsWith( s.folder ) ? s.filePath.substring( s.folder.length ).replace( /^[\\/]+/, '' ) : s.filePath;
+    } );
     readonly problems = computed<ReadonlyArray<EditorProblem>>( () => this.state()?.problems ?? [] );
 
     /** The visible rows of the tree (the children of a collapsed object are hidden). */
@@ -349,6 +510,60 @@ export class EditorPage {
     readonly selected = computed( () => {
         const path = this.selectedPath();
         return path ? this.state()?.nodes.find( n => n.path === path ) : undefined;
+    } );
+
+    /**
+     * The path of the selected property: the home (its separator lists the views), the view ("#Dev" or the name of the
+     * deployment: its separator lists the top of the document, the AppContexts instead of "AppContexts"), then the
+     * ancestors of the property (without "AppContexts", like shortPath) and itself. An item selects its property (the
+     * home and the view select the home); the children of an item are the dropdown of its separator.
+     */
+    readonly breadcrumb = computed<BreadcrumbItem[]>( () => {
+        if( !this.isOpened() ) return [];
+        const nodes = (this.state()?.nodes ?? []).filter( x => !isInLock( x ) );
+        const childrenOf = ( a: EditorNode | null ) => nodes.filter( c => a
+                                                                        ? c.depth === a.depth + 1 && c.path.startsWith( a.path + ':' )
+                                                                        : c.depth === 0 );
+        const toItem = ( c: EditorNode ): BreadcrumbItem => ( { name: this.displayName( c ), onClick: () => this.select( c.path ) } );
+        const views = this.documents().map( d => ( {
+            name: d.name ?? developmentName,
+            disabled: (d.name ?? null) === this.view(),
+            onClick: () => { this.selectViewAsync( d.name ?? null ); }
+        } ) );
+        const top = childrenOf( null ).flatMap( c => c.path === 'AppContexts' ? childrenOf( c ) : [c] ).map( toItem );
+        const items: BreadcrumbItem[] = [
+            { name: '', icon: faHouse, onClick: () => this.goHome(), children: views },
+            { name: this.view() ?? developmentName, onClick: () => this.goHome(), children: top.length > 0 ? top : undefined }
+        ];
+        const n = this.selected();
+        if( !n ) return items;
+        const byPath = new Map( nodes.map( x => [x.path, x] ) );
+        const segments = n.path.split( ':' );
+        for( let i = 1; i <= segments.length; ++i ) {
+            const path = segments.slice( 0, i ).join( ':' );
+            if( path === 'AppContexts' ) continue;
+            const a = byPath.get( path );
+            if( !a ) continue;
+            const children = childrenOf( a ).map( toItem );
+            items.push( { ...toItem( a ), children: children.length > 0 ? children : undefined } );
+        }
+        return items;
+    } );
+
+    /**
+     * The structure of the solution that its home shows: its AppContexts, Apps, parties and clients, nested as in the
+     * document (the other properties are skipped, and so are the "Defaults").
+     */
+    readonly structure = computed<ReadonlyArray<StructureItem>>( () => {
+        const result: StructureItem[] = [];
+        const ancestors: string[] = [];
+        for( const n of this.state()?.nodes ?? [] ) {
+            if( !n.role || !structureRoles.has( n.role ) || !n.path.startsWith( 'AppContexts:' ) || isInLock( n ) ) continue;
+            while( ancestors.length > 0 && !n.path.startsWith( ancestors[ancestors.length - 1] + ':' ) ) ancestors.pop();
+            result.push( { node: n, level: ancestors.length } );
+            ancestors.push( n.path );
+        }
+        return result;
     } );
 
     /** The entries of the "$LOCK" by the path of the object that holds it (an App, a configurable real object...): not rows of the tree. */
@@ -474,7 +689,8 @@ export class EditorPage {
 
     /**
      * The packages of the selected AppContext (Q5): one row per package that one of its Apps references (a head or
-     * brought), its state in each App; the ones in every App first. Nothing is written at the AppContext level.
+     * brought), its state in each App; the heads (in any App) first, then the transitive ones. Nothing is written at the
+     * AppContext level.
      */
     readonly appContextPackages = computed<ReadonlyArray<AppContextPackageRow>>( () => {
         const ctx = this.selectedAppContext();
@@ -496,10 +712,223 @@ export class EditorPage {
                                                     : 'none';
                 return { app, state, by: brought?.broughtBy ?? [] };
             } );
-            return { packageId, cells, inEvery: cells.every( c => c.state === 'head' || c.state === 'brought' ) };
+            return { packageId, cells, hasHead: cells.some( c => c.state === 'head' ) };
         } );
-        return rows.sort( ( x, y ) => (x.inEvery === y.inEvery ? 0 : x.inEvery ? -1 : 1)
+        return rows.sort( ( x, y ) => (x.hasHead === y.hasHead ? 0 : x.hasHead ? -1 : 1)
                                       || x.packageId.localeCompare( y.packageId ) );
+    } );
+
+    /** The projects of the selected App (any view), from the central configuration: the App, its "Types" or its "ExcludedTypes". */
+    readonly selectedAppProjects = computed<EditorAppProjects | undefined>( () => {
+        const p = this.selectedPath()?.toLowerCase();
+        if( !p ) return undefined;
+        for( const c of this.state()?.appContexts ?? [] ) {
+            const a = c.apps.find( a => {
+                const app = a.path.toLowerCase();
+                return p === app || p === app + ':types' || p === app + ':excludedtypes';
+            } );
+            if( a ) return a;
+        }
+        return undefined;
+    } );
+
+    /** The folder of a file. */
+    folderOf( file: string ): string {
+        return file.replace( /[\\/][^\\/]*$/, '' );
+    }
+
+    /** A path relative to the folder of the solution (the path itself when it is outside). */
+    relative( path: string ): string {
+        const f = this.state()?.folder;
+        return f && path.toLowerCase().startsWith( f.toLowerCase() ) && /^[\\/]/.test( path.substring( f.length ) )
+                ? path.substring( f.length + 1 )
+                : path;
+    }
+
+    /** The name of a file or of a folder. */
+    nameOf( path: string ): string {
+        return path.replace( /^.*[\\/]/, '' );
+    }
+
+    /** Opens an item of the solution with the operating system: a folder in its file manager, a file with its application. */
+    async openItemAsync( item: string, path?: string ): Promise<void> {
+        const c = new OpenSolutionItemCommand();
+        c.item = item;
+        c.path = path;
+        c.deployment = this.view() ?? undefined;
+        try {
+            await this.#cris.sendOrThrowAsync( c );
+        } catch( e ) {
+            this.error.set( String( e ) );
+        }
+    }
+
+    /**
+     * Opens the "Rename" dialog of an AppContext or of an App. The single App of an AppContext, named after it, is
+     * renamed with its AppContext.
+     */
+    startRename( path: string ): void {
+        const s = this.state();
+        if( !s ) return;
+        const lower = path.toLowerCase();
+        let ctx = s.appContexts.find( c => c.path.toLowerCase() === lower );
+        let app: EditorAppProjects | undefined;
+        if( !ctx ) {
+            ctx = s.appContexts.find( c => c.apps.some( a => a.path.toLowerCase() === lower ) );
+            app = ctx?.apps.find( a => a.path.toLowerCase() === lower );
+            if( !ctx || !app ) return;
+        }
+        const single = ctx.apps.length === 1 && /:app$/i.test( ctx.apps[0].path ) && !this.hasProperty( ctx.apps[0].path + ':Name' );
+        if( app && single ) app = undefined;
+        const ctxName = ctx.path.substring( ctx.path.indexOf( ':' ) + 1 );
+        let d: RenameDialog;
+        if( !app ) {
+            d = { path: ctx.path, kind: 'AppContext', name: ctxName, prefix: '', suffix: '.Builder', withApp: single, newName: ctxName, renameFolder: true };
+        } else {
+            // The party: the key in "Apps", or the "Name" of the single App.
+            const iApps = app.path.toLowerCase().indexOf( ':apps:' );
+            const nameNode = this.#nodesByPath().get( (app.path + ':Name').toLowerCase() );
+            const party = iApps >= 0 ? app.path.substring( iApps + 6 ) : (nameNode?.value ? JSON.parse( nameNode.value ) as string : '');
+            const bare = party.substring( party.indexOf( '$' ) + 1 );
+            // The prefix of the project name: the domain of the solution ("Demo.").
+            const project = this.nameOf( app.appProject ).replace( /\.App\.csproj$/i, '' );
+            const prefix = project.toLowerCase().endsWith( bare.toLowerCase() ) ? project.substring( 0, project.length - bare.length ) : '';
+            d = { path: app.path, kind: 'App', name: bare, prefix, suffix: '.App', withApp: false, newName: bare, renameFolder: false };
+        }
+        this.renameImpact.set( null );
+        this.renameDialog.set( d );
+    }
+
+    /** The domain of the solution, its "GlobalDomainPrefix" and the prefix of the names of the projects of the Apps ("Demo."). */
+    readonly domainInfo = computed( () => {
+        const domain = this.#stringValue( 'Domain' );
+        if( domain == null ) return undefined;
+        const prefix = this.#stringValue( 'GlobalDomainPrefix' );
+        return { domain, prefix, projects: projectPrefix( domain, prefix ) };
+    } );
+
+    #stringValue( path: string ): string | undefined {
+        const v = this.#nodesByPath().get( path.toLowerCase() )?.value;
+        if( v == null ) return undefined;
+        try {
+            const s = JSON.parse( v );
+            return typeof s === 'string' ? s : undefined;
+        } catch {
+            return undefined;
+        }
+    }
+
+    /** Opens the "Rename" dialog of the domain of the solution: its "Domain" and its "GlobalDomainPrefix". */
+    startRenameDomain(): void {
+        const i = this.domainInfo();
+        if( !i ) return;
+        this.renameImpact.set( null );
+        this.renameDialog.set( { path: '', kind: 'Domain', name: i.domain, prefix: '', suffix: '', withApp: false, newName: i.domain, renameFolder: false,
+                                 prefixName: i.prefix ?? '', newPrefix: i.prefix ?? '' } );
+    }
+
+    /** The "GlobalDomainPrefix" of the "Rename" dialog of the domain changed. */
+    onRenamePrefixInput( newPrefix: string ): void {
+        const d = this.renameDialog();
+        if( !d ) return;
+        this.renameDialog.set( { ...d, newPrefix } );
+        clearTimeout( this.#renameTimer );
+        this.#renameTimer = setTimeout( () => this.#updateRenameImpactAsync(), 250 );
+    }
+
+    /** The prefix of the names of the projects of the Apps with the domain of the "Rename" dialog ("Demo."). */
+    renameProjectPrefix( d: RenameDialog ): string {
+        return projectPrefix( d.newName.trim(), d.newPrefix?.trim() || undefined );
+    }
+
+    /** The name of the "Rename" dialog changed: what the rename changes is computed again (after a pause in the typing). */
+    onRenameInput( newName: string ): void {
+        const d = this.renameDialog();
+        if( !d ) return;
+        this.renameDialog.set( { ...d, newName } );
+        clearTimeout( this.#renameTimer );
+        this.#renameTimer = setTimeout( () => this.#updateRenameImpactAsync(), 250 );
+    }
+
+    onRenameFolder( renameFolder: boolean ): void {
+        const d = this.renameDialog();
+        if( !d ) return;
+        this.renameDialog.set( { ...d, renameFolder } );
+        this.#updateRenameImpactAsync();
+    }
+
+    cancelRename(): void {
+        clearTimeout( this.#renameTimer );
+        ++this.#renameQuery;
+        this.renameDialog.set( null );
+        this.renameImpact.set( null );
+    }
+
+    async #updateRenameImpactAsync(): Promise<void> {
+        const d = this.renameDialog();
+        if( !d ) return;
+        const q = ++this.#renameQuery;
+        const newName = d.newName.trim();
+        if( d.kind === 'Domain' ) {
+            if( !newName || (newName === d.name && (d.newPrefix ?? '').trim() === d.prefixName) ) {
+                this.renameImpact.set( null );
+                return;
+            }
+            const dc = new GetDomainRenameImpactQCommand();
+            dc.domain = newName;
+            dc.globalDomainPrefix = d.newPrefix?.trim() || undefined;
+            try {
+                const i = await this.#cris.sendOrThrowAsync( dc ) as RenameImpact;
+                if( q === this.#renameQuery ) this.renameImpact.set( i );
+            } catch( e ) {
+                if( q === this.#renameQuery ) this.error.set( String( e ) );
+            }
+            return;
+        }
+        if( !newName || newName === d.name ) {
+            this.renameImpact.set( null );
+            return;
+        }
+        const c = new GetRenameImpactQCommand();
+        c.path = d.path;
+        c.newName = newName;
+        c.renameFolder = d.renameFolder;
+        try {
+            const i = await this.#cris.sendOrThrowAsync( c ) as RenameImpact;
+            if( q === this.#renameQuery ) this.renameImpact.set( i );
+        } catch( e ) {
+            if( q === this.#renameQuery ) this.error.set( String( e ) );
+        }
+    }
+
+    /** Renames the AppContext or the App of the dialog, then selects it. */
+    async confirmRenameAsync(): Promise<void> {
+        const d = this.renameDialog();
+        const i = this.renameImpact();
+        if( !d || !i || i.error || this.busy() ) return;
+        if( d.kind === 'Domain' ) {
+            const dc = new RenameDomainCommand();
+            dc.domain = d.newName.trim();
+            dc.globalDomainPrefix = d.newPrefix?.trim() || undefined;
+            await this.runAsync( dc );
+            if( !this.error() ) this.cancelRename();
+            return;
+        }
+        const c = new RenameCommand();
+        c.path = d.path;
+        c.newName = d.newName.trim();
+        c.renameFolder = d.renameFolder;
+        await this.runAsync( c );
+        if( !this.error() ) {
+            this.cancelRename();
+            if( i.newPath ) this.select( i.newPath );
+        }
+    }
+
+    /** The selected AppContext (any view): the folder of its Builder. */
+    readonly selectedAppContextInfo = computed( () => {
+        const path = this.selectedPath()?.toLowerCase();
+        return path ? this.state()?.appContexts.find( c => c.path.toLowerCase() === path ) : undefined;
     } );
 
     /** The properties of the view by their path in lower case (the paths are case insensitive); a removed one is absent. */
@@ -571,7 +1000,7 @@ export class EditorPage {
         this.levelItems.set( items.flatMap( i => {
             const type = types.get( i.typeName );
             return type ? [{ type, state: i.state as LevelItem['state'], source: i.source as LevelItem['source'], from: i.from ?? null,
-                             inheritedOn: i.inheritedOn, excludedBy: i.excludedBy ?? null }] : [];
+                             inheritedOn: i.inheritedOn, excludedBy: i.excludedBy ?? null, requires: i.requires }] : [];
         } ) );
     }
 
@@ -637,6 +1066,15 @@ export class EditorPage {
             const n = this.selected();
             untracked( () => this.valueText.set( n?.value ?? '' ) );
         } );
+        // "Edit as JSON" of an object: its source text (an object node has no value), read again after each edit.
+        effect( () => {
+            const n = this.selected();
+            const open = this.jsonOpen();
+            untracked( () => {
+                this.objectText.set( null );
+                if( open && n?.kind === 'Object' ) void this.#readObjectTextAsync( n.path );
+            } );
+        } );
         // The items of the modal of a level follow the state (S18).
         effect( () => {
             const d = this.levelDialog();
@@ -646,6 +1084,18 @@ export class EditorPage {
                 return;
             }
             untracked( () => void this.#loadLevelItemsAsync( d ) );
+        } );
+        // The packages that the selected declared feature opens (J3) follow the selection and the state.
+        effect( () => {
+            const f = this.selectedFeature();
+            this.state();
+            untracked( () => void this.#loadFeatureCandidatesAsync( f?.appPath ) );
+        } );
+        // What the checked packages of the picker bring (J5).
+        effect( () => {
+            const ids = this.pickedIds();
+            const p = untracked( () => this.picker() );
+            untracked( () => void this.#loadPickerImpactAsync( p?.appPath, ids ) );
         } );
         // While the builders check the saved configuration, the state is polled.
         effect( () => {
@@ -702,6 +1152,42 @@ export class EditorPage {
 
     select( path: string ): void {
         this.selectedPath.set( path );
+    }
+
+    /** The splitter resized the panes (a drag or its collapse arrows): their sizes become percentages. */
+    onPanesResize( px: number[] ): void {
+        const total = px.reduce( ( a, v ) => a + v, 0 );
+        if( total <= 0 || px.length !== 3 ) return;
+        const before = this.#currentPanes();
+        if( px[0] === 0 && before[0] > 0 ) this.#treeBeforeCollapse = before[0];
+        this.paneSizes.set( px.map( v => `${v === 0 ? 0 : v * 100 / total}%` ) );
+    }
+
+    /** Collapses the tree (its width goes to the selected property) or restores it. */
+    toggleTree(): void {
+        const s = this.#currentPanes();
+        if( s[0] > 0 ) {
+            this.#treeBeforeCollapse = s[0];
+            s[1] += s[0];
+            s[0] = 0;
+        } else {
+            const t = Math.max( 5, Math.min( this.#treeBeforeCollapse, s[1] - 10 ) );
+            s[0] = t;
+            s[1] -= t;
+        }
+        this.paneSizes.set( s.map( v => `${v}%` ) );
+        this.savePanes();
+    }
+
+    /** Remembers the sizes of the panes. */
+    savePanes(): void {
+        const p: PanesState = { sizes: this.#currentPanes(), treeBeforeCollapse: this.#treeBeforeCollapse };
+        try { localStorage.setItem( panesKey, JSON.stringify( p ) ); } catch { }
+    }
+
+    /** The sizes of the panes in percent (the default ones until they are resized). */
+    #currentPanes(): number[] {
+        return this.paneSizes()?.map( v => parseFloat( v ) ) ?? [30, 45, 25];
     }
 
     async #sendAsync<T>( command: any ): Promise<T | undefined> {
@@ -772,6 +1258,17 @@ export class EditorPage {
     /** A key reset by the form of a model: removed (in a deployment: back to the inherited value). */
     resetKeyAsync( n: EditorNode ): Promise<void> {
         return this.isDeploymentView() ? this.revertAsync( n.path ) : this.removeAsync( n.path );
+    }
+
+    /** The "Declare" fix (R2): the required feature is declared (true) at the path of the fix, with the missing objects. */
+    declareAsync( p: EditorProblem ): Promise<void> {
+        return p.fixArgument ? this.writeKeyAsync( { path: p.fixArgument, json: 'true' } ) : Promise.resolve();
+    }
+
+    /** The name of the feature that the "Declare" fix declares: the last key of its path. */
+    declaredName( p: EditorProblem ): string {
+        const a = p.fixArgument ?? '';
+        return a.substring( a.lastIndexOf( ':' ) + 1 );
     }
 
     /** Writes the inherited value of a property in the overlay of the deployment of the view (the "WriteHere" fix). */
@@ -918,19 +1415,33 @@ export class EditorPage {
         await this.runAsync( new GetEditorStateQCommand() );
     }
 
+    /** Chooses the folder of a solution with the folder browser (the folders of a solution are marked), then opens it. */
     async pickFolderAsync(): Promise<void> {
-        const c = new PickFolderCommand();
-        c.folder = this.folder();
-        try {
-            const folder = await this.#cris.sendOrThrowAsync( c );
-            if( folder ) {
-                this.folder.set( folder );
-                await this.openAsync();
-            }
-        } catch {
-            // Not a desktop window: the folder is typed.
-            this.canPickFolder.set( false );
+        const folder = await this.#folderPicker.pickFolderAsync( {
+            title: this.#translate.instant( 'CK.Configurator.Editor.BrowseTitle' ),
+            folder: this.folder().trim() || null,
+            markerPatterns: solutionMarkers,
+            allowCreate: true,
+            dottedNamesAreHidden: true,
+            ignoreHiddenFolders: true
+        } );
+        if( folder ) {
+            this.folder.set( folder );
+            await this.openAsync();
         }
+    }
+
+    /** Chooses (or creates) the folder of a new solution with the folder browser. */
+    async pickNewSolutionFolderAsync(): Promise<void> {
+        const folder = await this.#folderPicker.pickFolderAsync( {
+            title: this.#translate.instant( 'CK.Configurator.Editor.Structure.SolutionFolder' ),
+            folder: this.newSolution()?.folder.trim() || null,
+            markerPatterns: solutionMarkers,
+            allowCreate: true,
+            dottedNamesAreHidden: true,
+            ignoreHiddenFolders: true
+        } );
+        if( folder ) this.updateNewSolution( { folder } );
     }
 
     async openAsync(): Promise<void> {
@@ -946,7 +1457,24 @@ export class EditorPage {
         }
     }
 
-    closeAsync(): Promise<void> { return this.runAsync( new CloseSolutionCommand() ); }
+    /** Shows the home: no property is selected. */
+    goHome(): void {
+        this.selectedPath.set( undefined );
+    }
+
+    /**
+     * Closes the solution (confirmed): its edits are saved first when save is true (a failed save doesn't close it).
+     * The selector of the folder of a solution reappears.
+     */
+    async confirmCloseAsync( save: boolean ): Promise<void> {
+        if( save ) {
+            await this.saveAsync( false );
+            if( this.state()?.isDirty ) return;
+        }
+        this.closeConfirm.set( false );
+        this.selectedPath.set( undefined );
+        await this.runAsync( new CloseSolutionCommand() );
+    }
     undoAsync(): Promise<void> { return this.runAsync( new UndoCommand() ); }
     redoAsync(): Promise<void> { return this.runAsync( new RedoCommand() ); }
     reloadAsync(): Promise<void> { return this.runAsync( new ReloadCommand() ); }
@@ -991,7 +1519,6 @@ export class EditorPage {
         c.json = json;
         await this.runAsync( c );
         if( !this.error() ) {
-            this.newName.set( '' );
             this.collapsed.update( s => { const c = new Set( s ); c.delete( objectPath ); return c; } );
         }
     }
@@ -1007,24 +1534,59 @@ export class EditorPage {
         return this.runAsync( c );
     }
 
-    /** Whether a package is a head of an App (a PackageReference of its App project). */
-    isHead( a: EditorApp, packageId: string ): boolean {
-        return a.heads.some( h => h.toLowerCase() === packageId.toLowerCase() );
+    async #readObjectTextAsync( path: string ): Promise<void> {
+        const request = ++this.#objectTextRequest;
+        const c = new GetValueTextQCommand();
+        c.path = path;
+        c.deployment = this.view() ?? undefined;
+        try {
+            const text = await this.#cris.sendOrThrowAsync( c ) as string | undefined;
+            if( request !== this.#objectTextRequest ) return;
+            // In a deployment that doesn't write the object yet, its overlay starts with an empty one.
+            const t = text ?? '{}';
+            this.objectText.set( t );
+            this.valueText.set( t );
+        } catch( e ) {
+            if( request === this.#objectTextRequest ) this.error.set( String( e ) );
+        }
     }
 
-    /** What brings a package of an App (empty for a head that no other head brings). */
-    broughtBy( a: EditorApp, packageId: string ): string[] {
-        return a.brought.find( b => b.packageId.toLowerCase() === packageId.toLowerCase() )?.broughtBy ?? [];
+    /** "Edit as JSON" from the contextual menu: selects the property and opens the section. */
+    editAsJson( path: string ): void {
+        this.select( path );
+        this.jsonOpen.set( true );
     }
 
-    /** The packages that the heads of an App bring, without the heads (grayed in the panel). */
-    broughtOnly( a: EditorApp ): EditorBroughtPackage[] {
-        return a.brought.filter( b => !this.isHead( a, b.packageId ) );
+    /** The label of the removal of a property: "Destroy this AppContext...", "Destroy this option..." or "Remove here..." in a deployment. */
+    destroyKey( n: EditorNode ): string {
+        if( this.isDeploymentView() ) return 'CK.Configurator.Editor.RemoveHere';
+        return 'CK.Configurator.Editor.Destroy.' + (n.role && destroyRoles.has( n.role ) ? n.role : 'Property');
     }
 
-    /** Whether the heads that bring a package are all package heads: "Remove what brings it" (a local project is not removed). */
-    canRemoveBringers( a: EditorApp, b: EditorBroughtPackage ): boolean {
-        return b.broughtBy.length > 0 && b.broughtBy.every( h => this.isHead( a, h ) );
+    /**
+     * "Destroy this...": the confirmation of the removal. An AppContext or an App of the central configuration is removed
+     * with its projects (the structure confirmation); any other property is removed from the document (Undo restores it).
+     */
+    startDestroy( n: EditorNode ): void {
+        if( !this.isDeploymentView() ) {
+            if( n.role === 'AppContext' ) {
+                this.removeStructure.set( { kind: 'AppContext', name: n.name } );
+                return;
+            }
+            const a = this.appNodeApp( n );
+            if( a ) {
+                this.removeStructure.set( { kind: 'App', name: a.appName } );
+                return;
+            }
+        }
+        this.destroyConfirm.set( { path: n.path } );
+    }
+
+    async confirmDestroyAsync(): Promise<void> {
+        const d = this.destroyConfirm();
+        if( !d ) return;
+        await this.removeAsync( d.path );
+        if( !this.error() ) this.destroyConfirm.set( null );
     }
 
     /** The entries of the "ExcludedTypes" of an App: its packages ("*, Assembly") and its single types. */
@@ -1091,16 +1653,15 @@ export class EditorPage {
         return this.runAsync( c );
     }
 
-    /** Opens the "Remove a head" dialog of an App (or "Remove what brings it", bringers): what leaves its set is computed. */
-    async startRemovePackageAsync( a: EditorApp, packageId: string, bringers = false ): Promise<void> {
-        const d = { appPath: a.appPath, appName: a.appName, packageId, bringers, headCount: a.heads.length };
+    /** Opens the "Remove a head" dialog of an App: what leaves its set is computed. */
+    async startRemovePackageAsync( a: EditorApp, packageId: string ): Promise<void> {
+        const d = { appPath: a.appPath, appName: a.appName, packageId, headCount: a.heads.length };
         this.removeImpact.set( null );
         this.removeDialog.set( d );
         const c = new GetAppPackageImpactQCommand();
         c.appPath = a.appPath;
         c.packageId = packageId;
         c.removal = true;
-        c.bringers = bringers;
         try {
             const impact = await this.#cris.sendOrThrowAsync( c ) as AppPackageImpact;
             if( this.removeDialog() === d ) this.removeImpact.set( impact );
@@ -1113,16 +1674,15 @@ export class EditorPage {
     async removeSelectedPackageAsync(): Promise<void> {
         const d = this.removeDialog();
         if( !d ) return;
-        await this.removePackageAsync( d.appPath, d.packageId, d.bringers );
+        await this.removePackageAsync( d.appPath, d.packageId );
         if( !this.error() ) this.removeDialog.set( null );
     }
 
-    /** Removes a head of an App (or the heads that bring a package, bringers): the PackageReference of its App project. */
-    removePackageAsync( appPath: string, packageId: string, bringers = false ): Promise<void> {
+    /** Removes a head of an App: the PackageReference of its App project. */
+    removePackageAsync( appPath: string, packageId: string ): Promise<void> {
         const c = new RemoveAppPackageCommand();
         c.appPath = appPath;
         c.packageId = packageId;
-        c.bringers = bringers;
         return this.runAsync( c );
     }
 
@@ -1360,6 +1920,358 @@ export class EditorPage {
             await this.runAsync( c );
         }
         if( !this.error() ) this.structureDialog.set( null );
+    }
+
+    /**
+     * The selected "AppIdentity" of an App (N1): its header shows the full name of the party of the App (its names behind
+     * "Names..."), its clients, its remotes and its tenants. An "AppIdentity" that is true is one too.
+     */
+    readonly selectedIdentity = computed<SelectedIdentity | undefined>( () => {
+        const path = this.selectedPath();
+        const s = this.state();
+        if( !path || !s ) return undefined;
+        const lower = path.toLowerCase();
+        const party = s.parties.find( p => (p.appPath + ':AppIdentity').toLowerCase() === lower );
+        if( !party ) return undefined;
+        return {
+            path,
+            party,
+            clients: this.#identityEntries( path + ':Local:PartyClient' ),
+            // A remote that is an App of the solution: a party of the view lists it.
+            remotes: this.#identityEntries( path + ':Remotes' ).map( e => {
+                const lower = e.path.toLowerCase();
+                return { ...e, app: s.parties.find( p => p.remotePaths.some( r => r.toLowerCase() === lower ) ) };
+            } ),
+            tenants: this.#identityEntries( path + ':Tenants' )
+        };
+    } );
+
+    /** The keys that the form of the selected "AppIdentity" of an App doesn't show. */
+    readonly identityHidden = computed( () => {
+        const i = this.selectedIdentity();
+        return i ? identityHiddenKeys.map( k => i.path + ':' + k ) : [];
+    } );
+
+    /** The entries of a dictionary of an "AppIdentity" (its "Defaults" entry is not one) and their keys. */
+    #identityEntries( path: string ): IdentityEntry[] {
+        const nodes = this.#nodesByPath();
+        const childrenOf = ( p: string ) => {
+            const prefix = p.toLowerCase() + ':';
+            const children: { name: string, path: string }[] = [];
+            for( const [k, n] of nodes ) {
+                if( k.startsWith( prefix ) && k.indexOf( ':', prefix.length ) < 0 ) children.push( { name: n.name, path: n.path } );
+            }
+            return children;
+        };
+        return childrenOf( path ).filter( e => e.name.toLowerCase() !== 'defaults' )
+                                 .map( e => ( { ...e, keys: childrenOf( e.path ) } ) );
+    }
+
+    /** Opens the "Names..." dialog of the selected "AppIdentity" of an App. */
+    startNames( identity: SelectedIdentity ): void {
+        this.namesDialog.set( { identity, fullName: this.#stringValue( identity.path + ':FullName' ) ?? '' } );
+    }
+
+    /** Whether the full name of an App is written (no domain, or a fleet: the pattern of its party name). */
+    isFullNameEditable( party: EditorParty ): boolean {
+        return !party.domain || party.isFleet;
+    }
+
+    /** Where the domain of the party of an App comes from: the key of its explanation and its parameters. */
+    domainSource( party: EditorParty ): { key: string, segments?: string } {
+        if( !party.domain ) return { key: 'CK.Configurator.Editor.Names.DomainNone' };
+        if( this.view()?.includes( '/' ) ) return { key: 'CK.Configurator.Editor.Names.DomainFromDeployment' };
+        const segments = this.#segmentsOf( party.appPath );
+        if( !segments ) return { key: 'CK.Configurator.Editor.Names.DomainFromSolution' };
+        return { key: this.domainInfo() ? 'CK.Configurator.Editor.Names.DomainFromSolutionAndSegments' : 'CK.Configurator.Editor.Names.DomainFromSegments', segments };
+    }
+
+    /** Whether the party of an App is the name of its AppContext: its single App ("App" without a "Name"). */
+    isSingleApp( appPath: string ): boolean {
+        return /:app$/i.test( appPath ) && !this.hasProperty( appPath + ':Name' );
+    }
+
+    /** Where the environment of the view comes from: the key of its explanation. */
+    environmentSource(): string {
+        return this.isDeploymentView() ? 'CK.Configurator.Editor.Names.EnvironmentFromDeployment'
+             : this.hasProperty( 'Environment' ) ? 'CK.Configurator.Editor.Names.EnvironmentFromSolution'
+             : 'CK.Configurator.Editor.Names.EnvironmentDefault';
+    }
+
+    /** The segments of the name of an App ("Customers" for "Customers.$Acme"), with '/' between them. */
+    #segmentsOf( appPath: string ): string | undefined {
+        const iApps = appPath.toLowerCase().indexOf( ':apps:' );
+        const name = iApps >= 0 ? appPath.substring( iApps + 6 ) : this.#stringValue( appPath + ':Name' ) ?? '';
+        const parts = name.split( '.' );
+        return parts.length > 1 ? parts.slice( 0, -1 ).join( '/' ) : undefined;
+    }
+
+    /** The "Rename..." of the party of the "Names..." dialog: the App, or the AppContext of a single App. */
+    renamePartyFromNames(): void {
+        const d = this.namesDialog();
+        if( !d ) return;
+        this.namesDialog.set( null );
+        this.startRename( d.identity.party.appPath );
+    }
+
+    /** The "Rename the domain..." of the "Names..." dialog. */
+    renameDomainFromNames(): void {
+        this.namesDialog.set( null );
+        this.startRenameDomain();
+    }
+
+    /** Writes the full name of the "Names..." dialog (no domain, a fleet); an empty one removes it. */
+    async applyFullNameAsync(): Promise<void> {
+        const d = this.namesDialog();
+        if( !d ) return;
+        const path = d.identity.path + ':FullName';
+        const fullName = d.fullName.trim();
+        if( fullName ) {
+            await this.writeKeyAsync( { path, json: JSON.stringify( fullName ) } );
+        } else if( this.hasProperty( path ) ) {
+            await this.removeAsync( path );
+        }
+        if( !this.error() ) this.namesDialog.set( null );
+    }
+
+    /**
+     * The declared feature selected in the central view (J3): its name, its package and its App. A package that brings
+     * features opens the packages that require it once one of them is declared (J1).
+     */
+    readonly selectedFeature = computed( () => {
+        const n = this.selected();
+        if( !n || this.isDeploymentView() || (n.role !== 'PartyFeature' && n.role !== 'ClientFeature') ) return undefined;
+        if( n.kind === 'Null' || n.kind === 'Absent' || (n.kind === 'Boolean' && n.value === 'false') ) return undefined;
+        const t = this.typeOf( n );
+        const app = this.appOf( n.path );
+        return t && app ? { name: t.name, packageId: t.packageId, appPath: app.appPath } : undefined;
+    } );
+
+    /** The candidates that the package of the selected declared feature opens (J3). */
+    readonly featureOpened = computed<ReadonlyArray<AppPackageCandidate>>( () => {
+        const f = this.selectedFeature();
+        const fc = this.featureCandidates();
+        if( !f || !fc || fc.appPath !== f.appPath ) return [];
+        const id = f.packageId.toLowerCase();
+        return fc.candidates.filter( c => c.openedBy.some( r => r.toLowerCase() === id ) );
+    } );
+
+    /** The number of the packages that the selected declared feature opens and that can be added now. */
+    readonly featureAvailableCount = computed( () => this.featureOpened().filter( c => isAddable( c ) ).length );
+
+    async #loadFeatureCandidatesAsync( appPath: string | undefined ): Promise<void> {
+        const query = ++this.#featureQuery;
+        if( !appPath || !this.source.info() ) {
+            this.featureCandidates.set( null );
+            return;
+        }
+        const c = new GetAppPackageCandidatesQCommand();
+        c.appPath = appPath;
+        try {
+            const candidates = await this.#cris.sendOrThrowAsync( c ) as AppPackageCandidate[];
+            if( query === this.#featureQuery ) this.featureCandidates.set( { appPath, candidates } );
+        } catch {
+            // The pane says nothing (the set of the App may not be computed yet).
+            if( query === this.#featureQuery ) this.featureCandidates.set( null );
+        }
+    }
+
+    /** Opens the "Add packages..." picker of the selected declared feature (nothing is checked). */
+    startOpenedPicker(): void {
+        const f = this.selectedFeature();
+        const fc = this.featureCandidates();
+        if( !f || !fc || fc.appPath !== f.appPath ) return;
+        this.pickerImpact.set( null );
+        this.picker.set( { appPath: f.appPath, feature: f.name, packageId: f.packageId, candidates: fc.candidates, checked: new Set() } );
+    }
+
+    /**
+     * The rows of the picker (J4): the packages that the feature opens, and under a checked package without features the
+     * packages that it opens in turn (a package with features opens them once one of them is declared). A requirement is
+     * met when it opens the candidate or when it is a checked package of the picker that can be added and has no
+     * features; a row with unmet requirements is greyed with them.
+     */
+    readonly pickerRows = computed<ReadonlyArray<OpenedPackageRow>>( () => {
+        const p = this.picker();
+        if( !p ) return [];
+        const lower = ( ids: ReadonlyArray<string> ) => ids.map( x => x.toLowerCase() );
+        // The checked packages that open the packages that require them: found until nothing changes.
+        const opening = new Set<string>();
+        for( let changed = true; changed; ) {
+            changed = false;
+            for( const c of p.candidates ) {
+                const id = c.packageId.toLowerCase();
+                if( opening.has( id ) || !p.checked.has( id ) || c.hasFeatures || !isAddable( c, opening ) ) continue;
+                opening.add( id );
+                changed = true;
+            }
+        }
+        const rows: OpenedPackageRow[] = [];
+        const placed = new Set<string>();
+        const visit = ( parent: string, depth: number ) => {
+            for( const c of p.candidates ) {
+                const id = c.packageId.toLowerCase();
+                if( placed.has( id ) || !lower( c.requirements ).includes( parent ) ) continue;
+                // At the top, the packages that the feature opens; below, the ones that require a checked package.
+                if( depth === 0 && !lower( c.openedBy ).includes( parent ) ) continue;
+                placed.add( id );
+                const opened = new Set( lower( c.openedBy ) );
+                const missing = c.requirements.filter( r => !opened.has( r.toLowerCase() ) && !opening.has( r.toLowerCase() ) );
+                rows.push( { candidate: c, depth, available: missing.length === 0 && c.cutBy.length === 0, missing } );
+                if( opening.has( id ) ) visit( id, depth + 1 );
+            }
+        };
+        visit( p.packageId.toLowerCase(), 0 );
+        return rows;
+    } );
+
+    /** The checked packages of the picker that can be added (a row that becomes unavailable is not one). */
+    readonly pickedIds = computed<ReadonlyArray<string>>( () => {
+        const p = this.picker();
+        return p ? this.pickerRows().filter( r => r.available && p.checked.has( r.candidate.packageId.toLowerCase() ) ).map( r => r.candidate.packageId ) : [];
+    } );
+
+    /** The checked packages that come with the new heads (J5): no PackageReference of their own. */
+    pickedBrought( i: AppPackageImpact ): ReadonlyArray<string> {
+        const heads = new Set( i.newHeads.map( h => h.toLowerCase() ) );
+        const p = this.picker();
+        return this.pickedIds().filter( id => !heads.has( id.toLowerCase() )
+                                              && !p?.candidates.some( c => c.packageId === id && c.isReferenced ) );
+    }
+
+    isPicked( id: string ): boolean {
+        return this.picker()?.checked.has( id.toLowerCase() ) ?? false;
+    }
+
+    togglePicked( id: string, on: boolean ): void {
+        const p = this.picker();
+        if( !p ) return;
+        const checked = new Set( p.checked );
+        if( on ) checked.add( id.toLowerCase() );
+        else checked.delete( id.toLowerCase() );
+        this.picker.set( { ...p, checked } );
+    }
+
+    async #loadPickerImpactAsync( appPath: string | undefined, ids: ReadonlyArray<string> ): Promise<void> {
+        const query = ++this.#pickerQuery;
+        this.pickerImpact.set( null );
+        if( !appPath || ids.length === 0 ) {
+            this.pickerImpactLoading.set( false );
+            return;
+        }
+        this.pickerImpactLoading.set( true );
+        const c = new GetAppPackagesImpactQCommand();
+        c.appPath = appPath;
+        c.packageIds.push( ...ids );
+        try {
+            const impact = await this.#cris.sendOrThrowAsync( c ) as AppPackageImpact;
+            if( query === this.#pickerQuery ) this.pickerImpact.set( impact );
+        } catch( e ) {
+            if( query === this.#pickerQuery ) this.error.set( String( e ) );
+        } finally {
+            if( query === this.#pickerQuery ) this.pickerImpactLoading.set( false );
+        }
+    }
+
+    /** Adds the checked packages of the picker in one edit (J5): the ones that no other brings become heads. */
+    async addPickedAsync(): Promise<void> {
+        const p = this.picker();
+        const ids = this.pickedIds();
+        if( !p || ids.length === 0 ) return;
+        const c = new AddAppPackagesCommand();
+        c.appPath = p.appPath;
+        c.packageIds.push( ...ids );
+        await this.runAsync( c );
+        if( !this.error() ) this.picker.set( null );
+    }
+
+    /** Opens the "Add a client..." dialog of the selected "AppIdentity" of an App. */
+    startAddClient( identityPath: string ): void {
+        this.addClientDialog.set( { identityPath, name: '' } );
+    }
+
+    /** The name of the client of the "Add a client..." dialog is free and valid. */
+    readonly addClientValid = computed( () => {
+        const d = this.addClientDialog();
+        const name = d?.name.trim();
+        return !!name && !name.includes( ':' ) && !this.hasProperty( `${d!.identityPath}:Local:PartyClient:${name}` );
+    } );
+
+    /** Adds the client of the "Add a client..." dialog ("AppIdentity:Local:PartyClient:{Name}": {}) and selects it. */
+    async confirmAddClientAsync(): Promise<void> {
+        const d = this.addClientDialog();
+        if( !d || !this.addClientValid() ) return;
+        const path = `${d.identityPath}:Local:PartyClient:${d.name.trim()}`;
+        await this.writeKeyAsync( { path, json: '{}' } );
+        if( !this.error() ) {
+            this.addClientDialog.set( null );
+            this.select( path );
+        }
+    }
+
+    /** Selects the App of a party: its "AppIdentity" when it has one, the App otherwise. */
+    selectParty( party: EditorParty ): void {
+        const identity = party.appPath + ':AppIdentity';
+        this.select( this.hasProperty( identity ) ? identity : party.appPath );
+    }
+
+    /** Opens the "Add a remote..." dialog of the selected "AppIdentity" of an App. */
+    startAddRemote( identity: SelectedIdentity ): void {
+        this.addRemoteDialog.set( { identity, name: '', reverse: true } );
+    }
+
+    /** The Apps that the App of the "Add a remote..." dialog can add as remotes: the other ones, that it doesn't have yet. */
+    readonly addRemoteApps = computed( () => {
+        const d = this.addRemoteDialog();
+        const s = this.state();
+        if( !d || !s ) return [];
+        const remotes = (d.identity.path + ':Remotes:').toLowerCase();
+        return s.parties.filter( p => p.appPath !== d.identity.party.appPath
+                                      && !p.remotePaths.some( r => r.toLowerCase().startsWith( remotes ) ) );
+    } );
+
+    /** The App that the remote of the "Add a remote..." dialog is: its name is the remote key of another App. */
+    readonly addRemoteTarget = computed( () => {
+        const d = this.addRemoteDialog();
+        const name = d?.name.trim().toLowerCase();
+        return name ? this.state()?.parties.find( p => p.appPath !== d!.identity.party.appPath && p.remoteKey.toLowerCase() === name ) : undefined;
+    } );
+
+    /** Whether the App that the remote of the "Add a remote..." dialog is has the App of the dialog as a remote already. */
+    readonly addRemoteHasReverse = computed( () => {
+        const t = this.addRemoteTarget();
+        const d = this.addRemoteDialog();
+        if( !t || !d ) return false;
+        const remotes = (t.appPath + ':AppIdentity:Remotes:').toLowerCase();
+        const self = this.state()?.parties.find( p => p.appPath === d.identity.party.appPath );
+        return !!self?.remotePaths.some( r => r.toLowerCase().startsWith( remotes ) );
+    } );
+
+    /** The name of the remote of the "Add a remote..." dialog is free and valid (and not the App itself). */
+    readonly addRemoteValid = computed( () => {
+        const d = this.addRemoteDialog();
+        const name = d?.name.trim();
+        return !!name && !name.includes( ':' ) && !name.startsWith( '$' ) && name.toLowerCase() !== 'defaults'
+               && name.toLowerCase() !== d!.identity.party.remoteKey.toLowerCase()
+               && !this.hasProperty( `${d!.identity.path}:Remotes:${name}` );
+    } );
+
+    /**
+     * Adds the remote of the "Add a remote..." dialog ("AppIdentity:Remotes:{Name}": {}) and selects it. A remote that is
+     * an App gets its reverse when it is checked: the App of the dialog becomes a remote of this App (one undo).
+     */
+    async confirmAddRemoteAsync(): Promise<void> {
+        const d = this.addRemoteDialog();
+        if( !d || !this.addRemoteValid() ) return;
+        const c = new AddRemoteCommand();
+        c.appPath = d.identity.party.appPath;
+        c.name = d.name.trim();
+        c.reverse = d.reverse && !this.addRemoteHasReverse();
+        await this.runAsync( c );
+        if( !this.error() ) {
+            this.addRemoteDialog.set( null );
+            this.select( `${d.identity.path}:Remotes:${c.name}` );
+        }
     }
 
     /** The App of a property of the tree when it is the App itself (its contextual menu removes it). */

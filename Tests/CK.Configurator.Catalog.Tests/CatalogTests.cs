@@ -280,6 +280,13 @@ public class CatalogTests
         {
             keyEvents.Exposure.ShouldBe( "Internal" );
         }
+        // The abstractions of a party component (when the profile has CK.TS.Angular): NgApp is the web build and the
+        // TypeScript framework of its client.
+        if( catalog.FindType( "CK.TS.Angular.NgAppClientFeature" )?.Type is { } ngApp )
+        {
+            ngApp.Abstractions.ShouldBe( ["CK.AppIdentity.IWebAppBuild", "CK.TypeScript.ITypeScriptFramework"] );
+            ngApp.Relations.ShouldContain( r => r.Kind == "Requires" && r.Target == "CK.TypeScript.TypeScriptClientFeature" );
+        }
         // The declarations of the engines (when the profile has the AppIdentity engine).
         var centralKeys = catalog.Packages.SelectMany( p => p.Assemblies ).SelectMany( a => a.CentralKeys.Select( k => $"{a.Name}:{k.Key}" ) );
         TestHelper.Monitor.Info( $"Central keys: '{centralKeys.Concatenate( "', '" )}'." );
@@ -291,7 +298,7 @@ public class CatalogTests
         await using var server = (await CatalogWorker.StartServerAsync( TestHelper.Monitor, source, worker, analyzer )).ShouldNotBeNull();
         var kept = (await server.GetClosureAsync( TestHelper.Monitor,
                                                   ["CK.TypeScript.HostingClientFeature"],
-                                                  ["CK.TS.AspNet.Clients", "CK.AppIdentity.HttpEndpoint", "CK.AppIdentity.PartyClient", "CK.TS.Angular"] ))
+                                                  ["CK.TS.AspNet.Clients", "CK.AppIdentity.HttpEndpoint", "CK.AppIdentity.PartyClient", "CK.TS.Angular", "CK.TypeScript"] ))
                     .ShouldNotBeNull();
         TestHelper.Monitor.Info( $"Closure of the Hosting client feature: '{kept.Concatenate( "', '" )}'." );
         kept.ShouldContain( "CK.TypeScript.HostingClientFeature" );

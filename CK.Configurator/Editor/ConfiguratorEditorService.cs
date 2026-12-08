@@ -96,6 +96,23 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     }
 
     /// <summary>
+    /// Checks the folder of a solution to open: an existing folder with a "ckonf.json".
+    /// </summary>
+    /// <param name="folder">The folder.</param>
+    /// <returns>Null when the folder can be opened, else the error.</returns>
+    public static string? CheckSolutionFolder( string? folder )
+    {
+        if( string.IsNullOrWhiteSpace( folder ) ) return "The folder of the solution is required.";
+        var full = Path.GetFullPath( folder );
+        if( !Directory.Exists( full ) ) return $"The folder '{full}' doesn't exist.";
+        if( !File.Exists( Path.Combine( full, FileName ) ) )
+        {
+            return $"The folder '{full}' has no '{FileName}': it is not the root of a solution with a central configuration.";
+        }
+        return null;
+    }
+
+    /// <summary>
     /// Opens a solution: its "ckonf.json" and the overlays of its deployments (an opened solution is closed).
     /// </summary>
     /// <param name="monitor">The monitor.</param>
@@ -106,12 +123,9 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         return RunAsync( null, () =>
         {
             Throw.CheckNotNullOrWhiteSpaceArgument( folder );
+            if( CheckSolutionFolder( folder ) is string error ) Throw.CKException( error );
             var full = Path.GetFullPath( folder );
             var file = Path.Combine( full, FileName );
-            if( !File.Exists( file ) )
-            {
-                Throw.CKException( $"The folder '{full}' has no '{FileName}': it is not the root of a solution with a central configuration." );
-            }
             Load( full );
             monitor.Info( $"Opened '{file}' ({_documents.Count - 1} deployment(s))." );
             return null;
@@ -168,6 +182,51 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     }
 
     /// <summary>
+    /// Gets the source text of the value of a property, comments included, with a zero base indentation (what
+    /// <see cref="SetValueAsync"/> expects): "Edit as JSON" of an object. In the view of a deployment, it is the text that
+    /// its overlay writes (an edit is written there).
+    /// </summary>
+    /// <param name="view">The deployment of the view, null for the central configuration.</param>
+    /// <param name="path">The path of the property.</param>
+    /// <returns>The text, null when the document doesn't write the property.</returns>
+    public async Task<string?> GetValueTextAsync( string? view, string path )
+    {
+        await _lock.WaitAsync().ConfigureAwait( false );
+        try
+        {
+            var d = GetDocument( view );
+            var code = new JsonAnalyzer().ParseOrThrow( d.Text );
+            var p = code.FindJsonProperty( path, _comparison );
+            return p != null ? WithZeroBaseIndentation( code.GetJsonValueText( p ) ) : null;
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    // The value text starts on the line of its property: the lines after the first one lose the indentation that they
+    // all share (the one of the property, that its closing brace has).
+    static string WithZeroBaseIndentation( string text )
+    {
+        var lines = text.Replace( "\r\n", "\n" ).Split( '\n' );
+        int common = int.MaxValue;
+        for( int i = 1; i < lines.Length; ++i )
+        {
+            var l = lines[i];
+            int n = 0;
+            while( n < l.Length && (l[n] == ' ' || l[n] == '\t') ) ++n;
+            if( n < l.Length ) common = Math.Min( common, n );
+        }
+        if( common == int.MaxValue || common == 0 ) return string.Join( '\n', lines );
+        for( int i = 1; i < lines.Length; ++i )
+        {
+            lines[i] = lines[i].Length >= common ? lines[i].Substring( common ) : lines[i].TrimStart( ' ', '\t' );
+        }
+        return string.Join( '\n', lines );
+    }
+
+    /// <summary>
     /// Adds a property at the end of an object (an error if the view already has it). In the view of a deployment, it is
     /// written in its overlay.
     /// </summary>
@@ -189,6 +248,45 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                 Throw.CKException( $"The deployment '{view}' already has '{path}'." );
             }
             return WriteInOverlay( e, path, json );
+        } );
+    }
+
+    /// <summary>
+    /// Adds a remote to an App of the central configuration: its entry <c>"AppIdentity:Remotes:{name}": {}</c>. A remote
+    /// whose key is the <see cref="EditorPartyData.RemoteKey"/> of another App is that App (<see cref="EditorParties"/>): with
+    /// <paramref name="reverse"/>, this App gets the App as a remote too (when it doesn't have it), in the same edit.
+    /// </summary>
+    /// <param name="monitor">The monitor.</param>
+    /// <param name="appPath">The path of the App ("AppContexts:Front:App").</param>
+    /// <param name="name">The key of the remote.</param>
+    /// <param name="reverse">Whether the App that the remote is gets this App as a remote too.</param>
+    /// <returns>The state of the central view.</returns>
+    public Task<EditorSnapshot> AddRemoteAsync( IActivityMonitor monitor, string appPath, string name, bool reverse )
+    {
+        Throw.CheckNotNullOrWhiteSpaceArgument( appPath );
+        Throw.CheckNotNullOrWhiteSpaceArgument( name );
+        name = name.Trim();
+        return EditAsync( monitor, null, ( d, e ) =>
+        {
+            if( name.Contains( ':' ) || name.StartsWith( '$' ) || name.Equals( "Defaults", _comparison ) )
+            {
+                Throw.CKException( $"Invalid remote name '{name}': the party name without its '$' (\"Defaults\" is not a remote)." );
+            }
+            var central = TryParseCentral( d.Text, out var error ) ?? Throw.CKException<CentralConfiguration>( error! );
+            var tree = EditorTree.Parse( d.Text );
+            var parties = EditorParties.Compute( central, null, tree.Flatten( withOrigin: false ) ).Parties;
+            var app = parties.FirstOrDefault( p => p.AppPath.Equals( appPath, _comparison ) )
+                      ?? Throw.CKException<EditorPartyData>( $"'{appPath}' is not an App." );
+            if( app.RemoteKey.Equals( name, _comparison ) )
+            {
+                Throw.CKException( $"The remote '{name}' is the App itself: an App is not a remote of its own parties." );
+            }
+            var path = $"{appPath}:AppIdentity:Remotes:{name}";
+            if( tree.Find( path ) != null ) Throw.CKException( $"The App already has the remote '{name}'." );
+            if( !WriteInOverlay( e, path, "{}" ) ) return false;
+            if( !reverse || parties.FirstOrDefault( p => p.RemoteKey.Equals( name, _comparison ) ) is not { } target ) return true;
+            var reversePath = $"{target.AppPath}:AppIdentity:Remotes:{app.RemoteKey}";
+            return tree.Find( reversePath ) != null || WriteInOverlay( e, reversePath, "{}" );
         } );
     }
 
@@ -381,19 +479,19 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
 
     void StartCheck()
     {
-        // The Builder of an AppContext is "{RootPath}/{Name}.Builder".
         var builders = EditorTree.Parse( GetCentral().Text ).Find( "AppContexts" )?.Children?
                        .Select( c => (c.Name, BuilderPath( c )) )
                        .ToList() ?? [];
         _checkedTexts = SavedTexts();
         _check.Start( _folder!, builders );
+    }
 
-        static string BuilderPath( EditorTree.Node appContext )
-        {
-            var rootPath = ReadString( appContext.Children?.FirstOrDefault( k => k.Name.Equals( CentralConfiguration.RootPathKey, StringComparison.OrdinalIgnoreCase ) ) );
-            rootPath = rootPath?.Replace( '\\', '/' ).Trim().Trim( '/' );
-            return string.IsNullOrEmpty( rootPath ) ? $"{appContext.Name}.Builder" : $"{rootPath}/{appContext.Name}.Builder";
-        }
+    // The Builder of an AppContext is "{RootPath}/{Name}.Builder" (relative to the folder of the solution).
+    static string BuilderPath( EditorTree.Node appContext )
+    {
+        var rootPath = ReadString( appContext.Children?.FirstOrDefault( k => k.Name.Equals( CentralConfiguration.RootPathKey, StringComparison.OrdinalIgnoreCase ) ) );
+        rootPath = rootPath?.Replace( '\\', '/' ).Trim().Trim( '/' );
+        return string.IsNullOrEmpty( rootPath ) ? $"{appContext.Name}.Builder" : $"{rootPath}/{appContext.Name}.Builder";
     }
 
     string SavedTexts() => string.Join( "\0", AllDocuments.Select( d => $"{d.Name}\0{d.SavedText}" ) );
@@ -791,38 +889,99 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                 return view;
             }
             var (set, package, catalog) = GetAppPackage( path, packageId );
-            var assemblies = package.Assemblies.Select( a => a.Name ).ToList();
-            var excluded = set.ExcludedPackages.Where( e => assemblies.Contains( e, StringComparer.OrdinalIgnoreCase ) ).ToList();
-            var written = set.WrittenPackages.Where( w => assemblies.Contains( w, StringComparer.OrdinalIgnoreCase ) ).ToList();
-            var cutBy = EditorAppSets.CutBy( set, catalog, package );
-            if( cutBy.Count > 0 )
-            {
-                Throw.CKException( $"'{package.PackageId}' is cut by the exclusion of {EditorAppSets.Names( cutBy )}: only what it excludes brings it. Include it again, or exclude its types instead of the package." );
-            }
-            if( excluded.Count == 0 && written.Count == 0 && !package.Assemblies.Any( a => a.Role == Catalog.AssemblyRole.Model ) )
-            {
-                Throw.CKException( $"The package '{package.PackageId}' has no Model assembly: it brings no type to an App." );
-            }
-            var central = GetCentral();
-            var centralText = excluded.Count == 0 && written.Count == 0
-                                ? central.Text
-                                : Apply( monitor, central.Text, e =>
-                                {
-                                    foreach( var x in excluded ) RemoveAppEntries( e, set.AppPath, "ExcludedTypes", $"*, {x}" );
-                                    foreach( var w in written ) RemoveAppEntries( e, set.AppPath, "Types", $"*, {w}" );
-                                    return true;
-                                } );
-            var (project, projectText) = EnsurePackageReference( set, package, catalog );
-            // The engines of the Builder follow the packages of the Apps (P6, L10').
-            var (builder, builderText) = projectText == null
-                                            ? (null, null)
-                                            : SyncBuilderEngines( monitor, set, catalog, set.References.Append( package.PackageId ) );
-            if( !Commit( central, centralText, project, projectText, builder, builderText ) )
+            if( !AddPackages( monitor, set, catalog, [package] ) )
             {
                 monitor.Info( $"The App '{set.AppName}' already has the package '{package.PackageId}'." );
             }
             return view;
         } );
+    }
+
+    /// <summary>
+    /// Adds several packages to an App (J5), in one edit: the ones that no other of them brings become heads (their
+    /// <c>PackageReference</c>, <see cref="GetAppPackagesImpactAsync"/> tells them before), the others come with them; each
+    /// one as <see cref="AddAppPackageAsync"/> adds it (the heads that it brings optimized out, its exclusions and its
+    /// entries of the <c>"Types"</c> removed). The central configuration only.
+    /// </summary>
+    /// <param name="monitor">The monitor.</param>
+    /// <param name="view">The view of the returned state.</param>
+    /// <param name="path">The path of the App or of a property in it.</param>
+    /// <param name="packageIds">The package identifiers.</param>
+    /// <returns>The state.</returns>
+    public Task<EditorSnapshot> AddAppPackagesAsync( IActivityMonitor monitor, string? view, string path, IReadOnlyList<string> packageIds )
+    {
+        return RunAsync( view, () =>
+        {
+            if( FindDocument( view ) is { Name: not null } )
+            {
+                Throw.CKException( "Several packages are added in the central configuration only." );
+            }
+            var (set, catalog) = GetAppSet( path );
+            var packages = FindPackages( catalog, packageIds );
+            if( !AddPackages( monitor, set, catalog, packages ) )
+            {
+                monitor.Info( $"The App '{set.AppName}' already has the packages." );
+            }
+            return view;
+        } );
+    }
+
+    // Adds packages to an App in one edit of the central configuration (their exclusions and their entries of the
+    // "Types" removed), of the App project (the PackageReferences of the new heads, the heads that they bring optimized
+    // out) and of the Builder (its engines). False when nothing changes.
+    bool AddPackages( IActivityMonitor monitor, EditorAppSet set, Catalog.Catalog catalog, IReadOnlyList<Catalog.PackageAnalysis> packages )
+    {
+        var excluded = new List<string>();
+        var written = new List<string>();
+        foreach( var package in packages )
+        {
+            var assemblies = package.Assemblies.Select( a => a.Name ).ToList();
+            var pExcluded = set.ExcludedPackages.Where( e => assemblies.Contains( e, StringComparer.OrdinalIgnoreCase ) ).ToList();
+            var pWritten = set.WrittenPackages.Where( w => assemblies.Contains( w, StringComparer.OrdinalIgnoreCase ) ).ToList();
+            var cutBy = EditorAppSets.CutBy( set, catalog, package );
+            if( cutBy.Count > 0 )
+            {
+                Throw.CKException( $"'{package.PackageId}' is cut by the exclusion of {EditorAppSets.Names( cutBy )}: only what it excludes brings it. Include it again, or exclude its types instead of the package." );
+            }
+            if( pExcluded.Count == 0 && pWritten.Count == 0 && !package.Assemblies.Any( a => a.Role == Catalog.AssemblyRole.Model ) )
+            {
+                Throw.CKException( $"The package '{package.PackageId}' has no Model assembly: it brings no type to an App." );
+            }
+            excluded.AddRange( pExcluded );
+            written.AddRange( pWritten );
+        }
+        var central = GetCentral();
+        var centralText = excluded.Count == 0 && written.Count == 0
+                            ? central.Text
+                            : Apply( monitor, central.Text, e =>
+                            {
+                                foreach( var x in excluded ) RemoveAppEntries( e, set.AppPath, "ExcludedTypes", $"*, {x}" );
+                                foreach( var w in written ) RemoveAppEntries( e, set.AppPath, "Types", $"*, {w}" );
+                                return true;
+                            } );
+        var dependencies = EditorAppSets.CatalogDependencies( catalog );
+        var newHeads = NewHeads( set, packages, dependencies );
+        Document? project = null;
+        string? projectText = null;
+        if( newHeads.Count > 0 )
+        {
+            if( set.ProjectFile == null ) Throw.CKException( $"The project of the App '{set.AppName}' is not found: its PackageReference can't be added." );
+            project = GetProjectDocument( set.ProjectFile );
+            projectText = project.Text;
+            foreach( var h in newHeads )
+            {
+                projectText = ProjectFileEditor.AddPackageReference( projectText, h.PackageId, h.Version );
+                foreach( var brought in BroughtHeads( set, h, dependencies ) )
+                {
+                    projectText = ProjectFileEditor.RemovePackageReference( projectText, brought ) ?? projectText;
+                }
+            }
+        }
+        // The engines of the Builder follow the packages of the Apps (P6, L10').
+        var (builder, builderText) = projectText == null
+                                        ? (null, null)
+                                        : SyncBuilderEngines( monitor, set, catalog, set.References.Concat( newHeads.Select( h => h.PackageId ) ) );
+        return Commit( central, centralText, project, projectText, builder, builderText );
     }
 
     // Adds a package to an App in a deployment ("Deployment:Apps:$Name:Packages"): nothing when its set has it already.
@@ -861,36 +1020,27 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// <summary>
     /// Removes a head of an App: the <c>PackageReference</c> of its App project. What only it brings leaves the set
     /// (<see cref="GetAppPackageImpactAsync"/> tells it before). A redundant head (another head brings it) is optimized
-    /// out: the set is the same. With <paramref name="bringers"/>, the package is a brought one and the heads that bring
-    /// it are removed (Q3, "Remove what brings it"): they must all be package heads (a local project is not removed).
-    /// The engines that the Apps of the AppContext don't require anymore leave its Builder (L10'), and the exclusions of a
+    /// out: the set is the same. The engines that the Apps of the AppContext don't require anymore leave its Builder (L10'), and the exclusions of a
     /// removed head that nothing else brought leave the <c>"ExcludedTypes"</c>, in the same edit.
     /// </summary>
     /// <param name="monitor">The monitor.</param>
     /// <param name="view">The view of the returned state.</param>
     /// <param name="path">The path of the App or of a property in it.</param>
-    /// <param name="packageId">
-    /// The package identifier: a <c>PackageReference</c> of the App project, or a brought package with <paramref name="bringers"/>.
-    /// </param>
-    /// <param name="bringers">True to remove the heads that bring the package instead.</param>
+    /// <param name="packageId">The package identifier: a <c>PackageReference</c> of the App project.</param>
     /// <returns>The state.</returns>
-    public Task<EditorSnapshot> RemoveAppPackageAsync( IActivityMonitor monitor, string? view, string path, string packageId, bool bringers = false )
+    public Task<EditorSnapshot> RemoveAppPackageAsync( IActivityMonitor monitor, string? view, string path, string packageId )
     {
         return RunAsync( view, () =>
         {
             var (set, catalog) = GetAppSet( path );
-            var heads = RemovedHeads( set, packageId, bringers );
+            var head = FindHead( set, packageId );
             var project = GetProjectDocument( set.ProjectFile! );
-            var projectText = project.Text;
-            foreach( var head in heads )
-            {
-                projectText = ProjectFileEditor.RemovePackageReference( projectText, head )
+            var projectText = ProjectFileEditor.RemovePackageReference( project.Text, head )
                               ?? Throw.CKException<string>( $"The project '{project.FilePath}' has no PackageReference '{head}'." );
-            }
-            var (builder, builderText) = SyncBuilderEngines( monitor, set, catalog, RemainingReferences( set, heads ) );
+            var (builder, builderText) = SyncBuilderEngines( monitor, set, catalog, RemainingReferences( set, head ) );
             // The exclusions of a removed head that nothing else brings match nothing anymore: they go with it.
             var packageOfAssembly = EditorAppSets.PackageOfAssembly( catalog );
-            var dead = set.ExcludedPackages.Where( p => set.FindRootHead( p, packageOfAssembly ) is { } h && heads.Contains( h, StringComparer.OrdinalIgnoreCase ) )
+            var dead = set.ExcludedPackages.Where( p => set.FindRootHead( p, packageOfAssembly ) is { } h && h.Equals( head, StringComparison.OrdinalIgnoreCase ) )
                                            .ToList();
             var central = GetCentral();
             var centralText = dead.Count == 0
@@ -905,36 +1055,20 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         } );
     }
 
-    // The references of an App without heads: its other heads and what its local heads bring.
-    static IEnumerable<string> RemainingReferences( EditorAppSet set, IReadOnlyList<string> removedHeads )
-        => set.Heads.Where( h => !removedHeads.Contains( h, StringComparer.OrdinalIgnoreCase ) )
+    // The references of an App without a head: its other heads and what its local heads bring.
+    static IEnumerable<string> RemainingReferences( EditorAppSet set, string removedHead )
+        => set.Heads.Where( h => !h.Equals( removedHead, StringComparison.OrdinalIgnoreCase ) )
                     .Concat( set.BroughtBy.Where( kv => kv.Value.Any( b => set.LocalHeads.Contains( b, StringComparer.OrdinalIgnoreCase ) ) )
                                           .Select( kv => kv.Key ) );
 
-    // The heads that a removal takes out: the head itself, or (bringers) every head that brings the package.
-    internal static IReadOnlyList<string> RemovedHeads( EditorAppSet set, string packageId, bool bringers )
-    {
-        if( !bringers ) return [FindHead( set, packageId )];
-        if( !set.BroughtBy.TryGetValue( packageId, out var by ) )
-        {
-            Throw.CKException( $"'{packageId}' is not brought by a head of the App '{set.AppName}'." );
-        }
-        var local = by.Where( b => set.LocalHeads.Contains( b, StringComparer.OrdinalIgnoreCase ) ).ToList();
-        if( local.Count > 0 )
-        {
-            Throw.CKException( $"'{packageId}' is brought by the local project(s) {EditorAppSets.Names( local )} of the App '{set.AppName}': exclude it." );
-        }
-        return by.Select( b => FindHead( set, b ) ).ToList();
-    }
-
     // The head of an App (a PackageReference of its App project): an error that says what the package is otherwise.
-    static string FindHead( EditorAppSet set, string packageId )
+    internal static string FindHead( EditorAppSet set, string packageId )
     {
         var head = set.Heads.FirstOrDefault( h => h.Equals( packageId, StringComparison.OrdinalIgnoreCase ) );
         if( head != null && set.ProjectFile != null ) return head;
         if( set.BroughtBy.TryGetValue( packageId, out var by ) )
         {
-            Throw.CKException( $"'{packageId}' is brought by {EditorAppSets.Names( by )}: it is not a PackageReference of the project of the App '{set.AppName}' (exclude it, or remove what brings it)." );
+            Throw.CKException( $"'{packageId}' is brought by {EditorAppSets.Names( by )}: it is not a PackageReference of the project of the App '{set.AppName}' (exclude it, or remove the heads that bring it)." );
         }
         return Throw.CKException<string>( $"'{packageId}' is not a PackageReference of the project of the App '{set.AppName}'." );
     }
@@ -1201,10 +1335,13 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// <summary>
     /// Gets the packages of the catalog that can be added to an App (C5): the ones with a Model assembly that is not in
     /// its set, ranked: the packages of a configurable singleton or real object first ("Aspect"), then the ones whose
-    /// requirements are in the set ("Satisfied"), partly ("PartlySatisfied"), the others ("Other"). The requirements of a
-    /// package are the first packages of the catalog with a Model assembly that its dependencies reach, through the
-    /// packages without one (<see cref="EditorAppSets.ModelRequirements"/>: the infrastructure packages are ignored, what
-    /// they bring is not). In a rank, the packages that the App references come first.
+    /// requirements are in the set and open them ("Satisfied"), in the set but not all of them open it ("Unopened"),
+    /// partly in the set ("PartlySatisfied"), the others ("Other"). The requirements of a package are the first packages
+    /// of the catalog with a Model assembly that its dependencies reach, through the packages without one
+    /// (<see cref="EditorAppSets.ModelRequirements"/>: the infrastructure packages are ignored, what they bring is not).
+    /// A package of the set opens the packages that require it (J1): by its presence, or, when it brings features (party
+    /// features, client features), once one of them is declared in the App (<see cref="EditorAppSets.ClosedPackages"/>).
+    /// In a rank, the packages that the App references come first.
     /// </summary>
     /// <param name="path">The path of the App or of a property in it.</param>
     /// <returns>The ranked candidates.</returns>
@@ -1220,6 +1357,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             // Without the computed set: the Models of the references but the excluded packages.
             var kept = EditorAppSets.InSet( set, catalog );
             var byId = catalog.Packages.ToDictionary( p => p.PackageId, StringComparer.OrdinalIgnoreCase );
+            var closed = EditorAppSets.ClosedPackages( set.AppPath, catalog, kept, GetViewNodes( GetCentral() ), _comparison );
             var result = new List<EditorAppCandidate>();
             foreach( var p in catalog.Packages )
             {
@@ -1229,10 +1367,14 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                 if( set.LocalProjects.Contains( p.PackageId, StringComparer.OrdinalIgnoreCase ) ) continue;
                 var requirements = EditorAppSets.ModelRequirements( p, byId );
                 var missing = requirements.Where( r => !models[r].All( kept.Contains ) ).ToList();
+                var closedBy = requirements.Where( closed.ContainsKey ).Select( r => new EditorClosedRequirement( r, closed[r] ) ).ToList();
+                var openedBy = requirements.Where( r => !missing.Contains( r ) && !closed.ContainsKey( r ) ).ToList();
                 var types = p.Assemblies.SelectMany( a => a.Types );
                 string rank = types.Any( t => t.Singleton != null || t.RealObject != null )
                                 ? "Aspect"
-                                : missing.Count == 0 ? "Satisfied" : missing.Count < requirements.Count ? "PartlySatisfied" : "Other";
+                                : missing.Count == 0
+                                    ? (closedBy.Count == 0 ? "Satisfied" : "Unopened")
+                                    : missing.Count < requirements.Count ? "PartlySatisfied" : "Other";
                 result.Add( new EditorAppCandidate( p.PackageId,
                                                     p.Version,
                                                     p.Description,
@@ -1240,9 +1382,15 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                                                     set.References.Contains( p.PackageId, StringComparer.OrdinalIgnoreCase ),
                                                     types.Where( t => t.Configurable != null ).Select( t => t.Configurable!.Name ).Distinct().Order( StringComparer.Ordinal ).ToList(),
                                                     missing,
-                                                    EditorAppSets.CutBy( set, catalog, p ) ) );
+                                                    EditorAppSets.CutBy( set, catalog, p ) )
+                {
+                    Requirements = requirements,
+                    OpenedBy = openedBy,
+                    ClosedBy = closedBy,
+                    HasFeatures = EditorAppSets.FeatureTypes( p ).Any()
+                } );
             }
-            string[] ranks = ["Aspect", "Satisfied", "PartlySatisfied", "Other"];
+            string[] ranks = ["Aspect", "Satisfied", "Unopened", "PartlySatisfied", "Other"];
             return result.OrderBy( c => Array.IndexOf( ranks, c.Rank ) )
                          .ThenBy( c => c.IsReferenced ? 0 : 1 )
                          .ThenBy( c => c.PackageId, StringComparer.OrdinalIgnoreCase )
@@ -1262,49 +1410,29 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// <param name="path">The path of the App or of a property in it.</param>
     /// <param name="packageId">The package identifier (a removed head can be out of the catalog).</param>
     /// <param name="removal">True for the removal of a head (<see cref="RemoveAppPackageAsync"/>).</param>
-    /// <param name="bringers">With <paramref name="removal"/>, the removal of the heads that bring the package.</param>
     /// <returns>The impact.</returns>
-    public async Task<EditorAppPackageImpact> GetAppPackageImpactAsync( IActivityMonitor monitor, string path, string packageId, bool removal = false, bool bringers = false )
+    public async Task<EditorAppPackageImpact> GetAppPackageImpactAsync( IActivityMonitor monitor, string path, string packageId, bool removal = false )
     {
         await _lock.WaitAsync().ConfigureAwait( false );
         try
         {
-            // A removal needs no package of the catalog: a head or a brought package can be out of it (Q3).
+            // A removal needs no package of the catalog: a head can be out of it.
             var (set, catalog) = GetAppSet( path );
             var package = FindPackage( catalog, packageId );
             if( package == null && !removal ) Throw.CKException( $"The package '{packageId}' is not in the catalog." );
             var id = package?.PackageId ?? packageId;
             var (_, world, version) = GetCatalog( EditorTree.Parse( GetCentral().Text ) );
             var opened = _catalogs.TryGetOpened( world!, version! ) ?? Throw.CKException<ConfiguratorCatalogService.OpenedCatalog>( "The catalog of the solution is not opened." );
+            if( !removal ) return await ComputeAddImpactAsync( monitor, set, catalog, opened, [package!] ).ConfigureAwait( false );
             var dependencies = EditorAppSets.CatalogDependencies( catalog );
-            bool addsReference = false;
-            IReadOnlyList<string> optimizedOut = [];
-            IReadOnlyList<string> removedHeads = [];
-            Catalog.AppSetRequest request;
-            if( removal )
+            var request = new Catalog.AppSetRequest
             {
-                removedHeads = RemovedHeads( set, id, bringers );
-                request = new Catalog.AppSetRequest
-                {
-                    References = EditorAppSets.CloseReferences( RemainingReferences( set, removedHeads ), dependencies ),
-                    ExcludedPackages = set.ExcludedPackages,
-                    ExcludedTypes = set.ExcludedTypes
-                };
-            }
-            else
-            {
-                var assemblies = package!.Assemblies.Select( a => a.Name ).ToList();
-                addsReference = !set.References.Contains( id, StringComparer.OrdinalIgnoreCase );
-                if( addsReference ) optimizedOut = BroughtHeads( set, package, dependencies );
-                request = new Catalog.AppSetRequest
-                {
-                    References = addsReference ? EditorAppSets.CloseReferences( set.References.Append( id ), dependencies ) : set.References,
-                    ExcludedPackages = set.ExcludedPackages.Where( e => !assemblies.Contains( e, StringComparer.OrdinalIgnoreCase ) ).ToList(),
-                    ExcludedTypes = set.ExcludedTypes
-                };
-            }
+                References = EditorAppSets.CloseReferences( RemainingReferences( set, FindHead( set, id ) ), dependencies ),
+                ExcludedPackages = set.ExcludedPackages,
+                ExcludedTypes = set.ExcludedTypes
+            };
             var (result, error) = await EditorAppSets.ComputeAsync( monitor, opened, request ).ConfigureAwait( false );
-            if( result == null ) return new EditorAppPackageImpact( id, addsReference, optimizedOut, [], [], [], [error!], [], [], removedHeads );
+            if( result == null ) return new EditorAppPackageImpact( id, false, [], [], [], [], [error!], [], [], [] );
             var before = new HashSet<string>( set.Result?.Kept ?? [], StringComparer.OrdinalIgnoreCase );
             var after = new HashSet<string>( result.Kept, StringComparer.OrdinalIgnoreCase );
             var added = result.Kept.Where( k => !before.Contains( k ) ).ToList();
@@ -1314,21 +1442,101 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             var problems = result.BrokenRequirements.Where( b => !known.Contains( $"{b.Type}>{b.Target}" ) )
                                  .Select( b => $"'{b.Type}' requires '{b.Target}' ({b.Relation}) that '{b.ExcludedBy}' excludes." )
                                  .ToList();
-            // Q4: what the new assemblies make available to declare (the opt-in configurable types: features, options,
-            // singletons; a real object belongs to the AppContext), and the other Apps that already have the package.
-            IReadOnlyList<string> optIn = [];
-            IReadOnlyList<string> otherApps = [];
-            if( !removal )
-            {
-                optIn = EditorAppSets.OptInTypes( catalog, added );
-                otherApps = EditorAppSets.OtherAppsWith( _appSets.Current, set, package! );
-            }
-            return new EditorAppPackageImpact( id, addsReference, optimizedOut, added, leaving, optOut, problems, optIn, otherApps, removedHeads );
+            return new EditorAppPackageImpact( id, false, [], added, leaving, optOut, problems, [], [], [] );
         }
         finally
         {
             _lock.Release();
         }
+    }
+
+    /// <summary>
+    /// Computes what adding several packages to an App brings, before doing it (J5, <see cref="AddAppPackagesAsync"/>): the
+    /// ones that no other of them brings become heads (<see cref="EditorAppPackageImpact.NewHeads"/>), the others come with
+    /// them.
+    /// </summary>
+    /// <param name="monitor">The monitor.</param>
+    /// <param name="path">The path of the App or of a property in it.</param>
+    /// <param name="packageIds">The package identifiers.</param>
+    /// <returns>The impact.</returns>
+    public async Task<EditorAppPackageImpact> GetAppPackagesImpactAsync( IActivityMonitor monitor, string path, IReadOnlyList<string> packageIds )
+    {
+        await _lock.WaitAsync().ConfigureAwait( false );
+        try
+        {
+            var (set, catalog) = GetAppSet( path );
+            var packages = FindPackages( catalog, packageIds );
+            var (_, world, version) = GetCatalog( EditorTree.Parse( GetCentral().Text ) );
+            var opened = _catalogs.TryGetOpened( world!, version! ) ?? Throw.CKException<ConfiguratorCatalogService.OpenedCatalog>( "The catalog of the solution is not opened." );
+            return await ComputeAddImpactAsync( monitor, set, catalog, opened, packages ).ConfigureAwait( false );
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    // What adding packages to an App brings: the ones that no other of them brings become heads (their PackageReference),
+    // with the heads that they bring optimized out; the exclusions of their assemblies are removed.
+    async Task<EditorAppPackageImpact> ComputeAddImpactAsync( IActivityMonitor monitor,
+                                                              EditorAppSet set,
+                                                              Catalog.Catalog catalog,
+                                                              ConfiguratorCatalogService.OpenedCatalog opened,
+                                                              IReadOnlyList<Catalog.PackageAnalysis> packages )
+    {
+        var id = string.Join( ", ", packages.Select( p => p.PackageId ) );
+        var dependencies = EditorAppSets.CatalogDependencies( catalog );
+        var newHeads = NewHeads( set, packages, dependencies );
+        var optimizedOut = newHeads.SelectMany( h => BroughtHeads( set, h, dependencies ) ).Distinct( StringComparer.OrdinalIgnoreCase ).ToList();
+        var assemblies = packages.SelectMany( p => p.Assemblies ).Select( a => a.Name ).ToList();
+        var request = new Catalog.AppSetRequest
+        {
+            References = newHeads.Count > 0
+                            ? EditorAppSets.CloseReferences( set.References.Concat( newHeads.Select( h => h.PackageId ) ), dependencies )
+                            : set.References,
+            ExcludedPackages = set.ExcludedPackages.Where( e => !assemblies.Contains( e, StringComparer.OrdinalIgnoreCase ) ).ToList(),
+            ExcludedTypes = set.ExcludedTypes
+        };
+        var heads = newHeads.Select( h => h.PackageId ).ToList();
+        var (result, error) = await EditorAppSets.ComputeAsync( monitor, opened, request ).ConfigureAwait( false );
+        if( result == null ) return new EditorAppPackageImpact( id, heads.Count > 0, optimizedOut, [], [], [], [error!], [], [], heads );
+        var before = new HashSet<string>( set.Result?.Kept ?? [], StringComparer.OrdinalIgnoreCase );
+        var after = new HashSet<string>( result.Kept, StringComparer.OrdinalIgnoreCase );
+        var added = result.Kept.Where( k => !before.Contains( k ) ).ToList();
+        var leaving = (set.Result?.Kept ?? []).Where( k => !after.Contains( k ) ).ToList();
+        var optOut = EditorAppSets.OptOutTypes( catalog, added );
+        var known = new HashSet<string>( (set.Result?.BrokenRequirements ?? []).Select( b => $"{b.Type}>{b.Target}" ), StringComparer.Ordinal );
+        var problems = result.BrokenRequirements.Where( b => !known.Contains( $"{b.Type}>{b.Target}" ) )
+                             .Select( b => $"'{b.Type}' requires '{b.Target}' ({b.Relation}) that '{b.ExcludedBy}' excludes." )
+                             .ToList();
+        // Q4: what the new assemblies make available to declare (the opt-in configurable types: features, options,
+        // singletons; a real object belongs to the AppContext), and the other Apps that already have the packages.
+        var optIn = EditorAppSets.OptInTypes( catalog, added );
+        var otherApps = packages.SelectMany( p => EditorAppSets.OtherAppsWith( _appSets.Current, set, p ) ).Distinct().ToList();
+        return new EditorAppPackageImpact( id, heads.Count > 0, optimizedOut, added, leaving, optOut, problems, optIn, otherApps, heads );
+    }
+
+    // The packages that become heads of an App: the ones that no other of them brings (J5), and that the App doesn't
+    // reference yet.
+    internal static List<Catalog.PackageAnalysis> NewHeads( EditorAppSet set,
+                                                            IReadOnlyList<Catalog.PackageAnalysis> packages,
+                                                            IReadOnlyDictionary<string, IReadOnlyList<string>> dependencies )
+    {
+        return packages.Where( p => !set.References.Contains( p.PackageId, StringComparer.OrdinalIgnoreCase )
+                                    && !packages.Any( o => o != p
+                                                           && EditorAppSets.CloseReferences( [o.PackageId], dependencies )
+                                                                           .Contains( p.PackageId, StringComparer.OrdinalIgnoreCase ) ) )
+                       .ToList();
+    }
+
+    // The packages of the catalog of identifiers (once each): an unknown one is an error.
+    static List<Catalog.PackageAnalysis> FindPackages( Catalog.Catalog catalog, IReadOnlyList<string> packageIds )
+    {
+        var packages = packageIds.Select( id => FindPackage( catalog, id ) ?? Throw.CKException<Catalog.PackageAnalysis>( $"The package '{id}' is not in the catalog." ) )
+                                 .DistinctBy( p => p.PackageId, StringComparer.OrdinalIgnoreCase )
+                                 .ToList();
+        if( packages.Count == 0 ) Throw.CKException( "No package to add." );
+        return packages;
     }
 
     /// <summary>
@@ -1391,21 +1599,6 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     {
         packageId = packageId.Trim();
         return catalog.Packages.FirstOrDefault( p => p.PackageId.Equals( packageId, StringComparison.OrdinalIgnoreCase ) );
-    }
-
-    // The App project with the PackageReference of a package and without the heads that it brings (optimized out):
-    // (null, null) when the App references it.
-    (Document? Project, string? Text) EnsurePackageReference( EditorAppSet set, Catalog.PackageAnalysis package, Catalog.Catalog catalog )
-    {
-        if( set.References.Contains( package.PackageId, StringComparer.OrdinalIgnoreCase ) ) return (null, null);
-        if( set.ProjectFile == null ) Throw.CKException( $"The project of the App '{set.AppName}' is not found: its PackageReference can't be added." );
-        var project = GetProjectDocument( set.ProjectFile );
-        var text = ProjectFileEditor.AddPackageReference( project.Text, package.PackageId, package.Version );
-        foreach( var h in BroughtHeads( set, package, EditorAppSets.CatalogDependencies( catalog ) ) )
-        {
-            text = ProjectFileEditor.RemovePackageReference( text, h ) ?? text;
-        }
-        return (project, text);
     }
 
     // The heads of an App that a package brings (its closure in the catalog).
@@ -1820,12 +2013,17 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         IReadOnlyList<EditorNodeData> nodes = [];
         IReadOnlyList<EditorProblemData> problems = [];
         IReadOnlyList<EditorDefaultedValueData> defaulted = [];
+        var central = TryParseCentral( GetCentral().Text, out _ );
+        EditorParties.Result? parties = null;
         foreach( var d in _documents )
         {
             var (dNodes, dProblems) = CreateView( d, centralTree, catalog, catalogWorld, catalogVersion );
             dProblems.AddRange( GetBuildProblems( d, dNodes, checkResults ) );
+            var dParties = central != null ? EditorParties.Compute( central, d.Name, dNodes ) : null;
+            if( dParties != null ) dProblems.AddRange( dParties.Problems );
             if( d == current )
             {
+                parties = dParties;
                 nodes = dNodes;
                 problems = dProblems;
                 if( catalog != null ) defaulted = EditorDefaults.Compute( dNodes.Where( n => n.Kind != EditorAnnotations.AbsentKind ).ToList(), catalog );
@@ -1856,6 +2054,8 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         {
             DefaultedValues = defaulted,
             Apps = _appSets.For( current.Name ),
+            AppContexts = CreateAppContexts( centralTree, central ),
+            Parties = parties?.Parties ?? [],
             Files = (_secrets is { IsEdited: true } ? _projects.Prepend( _secrets ) : _projects)
                     .Select( d => new EditorFileData( d.Name!,
                                                       d.FilePath,
@@ -1864,6 +2064,26 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                                                       IsChangedOnDisk( d ) ) )
                     .ToList()
         };
+    }
+
+    // The AppContexts of the central configuration: their Builder, and the projects of their Apps when it is valid.
+    IReadOnlyList<EditorAppContextData> CreateAppContexts( EditorTree centralTree, CentralConfiguration? central )
+    {
+        return centralTree.Find( "AppContexts" )?.Children?
+               .Select( c =>
+               {
+                   var builder = Path.GetFullPath( Path.Combine( _folder!, BuilderPath( c ) ) );
+                   var apps = central?.FindAppContext( c.Name )?.Apps
+                              .Select( a =>
+                              {
+                                  var app = ProjectFile( a.AppProjectFolder );
+                                  var host = ProjectFile( a.HostProjectFolder );
+                                  return new EditorAppProjectsData( DocumentPath( a ), app, File.Exists( app ), host, File.Exists( host ) );
+                              } )
+                              .ToList();
+                   return new EditorAppContextData( $"AppContexts:{c.Name}", builder, Directory.Exists( builder ), apps ?? [] );
+               } )
+               .ToList() ?? [];
     }
 
     // The nodes and the static problems of the view of a document.
@@ -2053,7 +2273,35 @@ public sealed record EditorSnapshot( string? Folder,
     /// command changed them.
     /// </summary>
     public IReadOnlyList<EditorFileData> Files { get; init; } = [];
+
+    /// <summary>
+    /// Gets the AppContexts of the solution (of its central configuration), in document order.
+    /// </summary>
+    public IReadOnlyList<EditorAppContextData> AppContexts { get; init; } = [];
+
+    /// <summary>
+    /// Gets the parties of the Apps of the view (<see cref="EditorParties"/>): their party name and their full name.
+    /// </summary>
+    public IReadOnlyList<EditorPartyData> Parties { get; init; } = [];
 }
+
+/// <summary>
+/// An AppContext of the solution: its Builder is the folder "{RootPath}/{Name}.Builder" of the solution.
+/// </summary>
+/// <param name="Path">The path of the AppContext ("AppContexts:Front").</param>
+/// <param name="BuilderFolder">The full path of the folder of its Builder.</param>
+/// <param name="BuilderExists">Whether the folder of its Builder exists.</param>
+public sealed record EditorAppContextData( string Path, string BuilderFolder, bool BuilderExists, IReadOnlyList<EditorAppProjectsData> Apps );
+
+/// <summary>
+/// The projects of an App (<see cref="EditorAppContextData.Apps"/>).
+/// </summary>
+/// <param name="Path">The path of the App ("AppContexts:Front:App").</param>
+/// <param name="AppProject">The full path of its ".App" project file.</param>
+/// <param name="AppExists">Whether the ".App" project file exists.</param>
+/// <param name="HostProject">The full path of its ".Host" project file.</param>
+/// <param name="HostExists">Whether the ".Host" project file exists.</param>
+public sealed record EditorAppProjectsData( string Path, string AppProject, bool AppExists, string HostProject, bool HostExists );
 
 /// <summary>
 /// A file that the commands edit besides the views: a project (loaded by the first command that edits it) or the
@@ -2072,7 +2320,7 @@ public sealed record EditorFileData( string Name, string FilePath, bool IsDirty,
 /// <param name="PackageId">The package identifier.</param>
 /// <param name="Version">The version of the catalog.</param>
 /// <param name="Description">The description of the package.</param>
-/// <param name="Rank">"Aspect", "Satisfied", "PartlySatisfied" or "Other".</param>
+/// <param name="Rank">"Aspect", "Satisfied", "Unopened", "PartlySatisfied" or "Other".</param>
 /// <param name="IsReferenced">Whether the App references it (a head brings it, or it is one): no <c>PackageReference</c> to add.</param>
 /// <param name="ConfigurableTypes">The names of its configurable types.</param>
 /// <param name="MissingRequirements">Its requirements that are not in the set of the App.</param>
@@ -2087,7 +2335,37 @@ public sealed record EditorAppCandidate( string PackageId,
                                          bool IsReferenced,
                                          IReadOnlyList<string> ConfigurableTypes,
                                          IReadOnlyList<string> MissingRequirements,
-                                         IReadOnlyList<string> CutBy );
+                                         IReadOnlyList<string> CutBy )
+{
+    /// <summary>
+    /// Gets its requirements: the first packages of the catalog with a Model assembly that its dependencies reach
+    /// (<see cref="EditorAppSets.ModelRequirements"/>).
+    /// </summary>
+    public IReadOnlyList<string> Requirements { get; init; } = [];
+
+    /// <summary>
+    /// Gets its requirements that are in the set of the App and open it (J1): by their presence, or a declared feature.
+    /// </summary>
+    public IReadOnlyList<string> OpenedBy { get; init; } = [];
+
+    /// <summary>
+    /// Gets its requirements that are in the set of the App but don't open it: none of their features is declared.
+    /// </summary>
+    public IReadOnlyList<EditorClosedRequirement> ClosedBy { get; init; } = [];
+
+    /// <summary>
+    /// Gets whether it brings features (party features, client features): it opens the packages that require it once
+    /// one of them is declared, not by its presence.
+    /// </summary>
+    public bool HasFeatures { get; init; }
+}
+
+/// <summary>
+/// A requirement of a candidate that is in the set of the App but doesn't open it (J1): none of its features is declared.
+/// </summary>
+/// <param name="PackageId">The package of the requirement.</param>
+/// <param name="Features">The names of its features, one of them to declare.</param>
+public sealed record EditorClosedRequirement( string PackageId, IReadOnlyList<string> Features );
 
 /// <summary>
 /// What an exclusion takes out of the set of an App (<see cref="ConfiguratorEditorService.GetExclusionImpactAsync"/>).
@@ -2125,8 +2403,9 @@ public sealed record EditorExclusionImpact( string Entry,
 /// singletons). Empty for a removal.
 /// </param>
 /// <param name="OtherApps">The other Apps of the solution whose set already has the package. Empty for a removal.</param>
-/// <param name="RemovedHeads">
-/// For a removal, the heads whose <c>PackageReference</c> is removed: the head, or the heads that bring the package.
+/// <param name="NewHeads">
+/// The packages whose <c>PackageReference</c> is added (several packages: the ones that no other of them brings). Empty
+/// for a removal.
 /// </param>
 public sealed record EditorAppPackageImpact( string PackageId,
                                              bool AddsReference,
@@ -2137,7 +2416,7 @@ public sealed record EditorAppPackageImpact( string PackageId,
                                              IReadOnlyList<string> Problems,
                                              IReadOnlyList<string> OptInTypes,
                                              IReadOnlyList<string> OtherApps,
-                                             IReadOnlyList<string> RemovedHeads );
+                                             IReadOnlyList<string> NewHeads );
 
 /// <summary>
 /// A document of the solution.
@@ -2289,4 +2568,16 @@ public sealed record EditorProblemData( string Path, string Severity, string Mes
     /// is the proposed name of the secret (the editor asks for it).
     /// </summary>
     public const string MakeSecretFix = "MakeSecret";
+
+    /// <summary>
+    /// The fix of a key that must not be written (a derived value, <see cref="EditorParties"/>): the property (the
+    /// <see cref="EditorProblemData.Path"/>) is removed (<see cref="ConfiguratorEditorService.RemovePropertyAsync"/>).
+    /// </summary>
+    public const string RemoveFix = "Remove";
+
+    /// <summary>
+    /// The fix of a feature that requires another one that its scope doesn't have (R2): the <see cref="FixArgument"/> is
+    /// the path where the required feature is declared (<c>true</c>, with the missing objects of its path).
+    /// </summary>
+    public const string DeclareFix = "Declare";
 }

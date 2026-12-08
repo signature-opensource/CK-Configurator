@@ -38,20 +38,26 @@
         flex-wrap: wrap;
     }
 
-    // The panes take the height of the window below the header: each one scrolls on its own (the tree is long), the
-    // header and the other panes stay visible.
-    .ck-editor-panes {
+    // The toggle of the tree and the path of the selected property.
+    .ck-editor-path {
         display: flex;
-        gap: 16px;
-        align-items: stretch;
-        height: calc(100vh - 250px);
+        gap: 8px;
+        align-items: center;
+        min-height: 28px;
+        .ck-backoffice-breadcrumb { display: flex; flex-wrap: wrap; align-items: center; }
+        .ck-breadcrumb-item { font-size: 13px; }
+    }
+
+    // The panes (a splitter) take the height of the window below the header: each one scrolls on its own (the tree is
+    // long), the header and the other panes stay visible.
+    .ck-editor-panes {
+        height: calc(100vh - 240px);
         min-height: 320px;
-        > div { overflow-y: auto; }
     }
 
     .ck-editor-tree {
-        flex: 3;
-        min-width: 0;
+        min-height: 100%;
+        padding-right: 4px;
         font-family: monospace;
         font-size: 13px;
         .ck-editor-row {
@@ -80,11 +86,35 @@
     }
 
     .ck-editor-detail {
-        flex: 3;
-        min-width: 0;
+        padding: 0 12px;
         display: flex;
         flex-direction: column;
         gap: 6px;
+        .ck-editor-label { font-size: 12px; opacity: 0.7; margin-top: 4px; }
+        // A folder or a file that the operating system opens.
+        .ck-editor-os-open { cursor: pointer; }
+        // A long path breaks anywhere: its file follows it on the same line.
+        .ck-editor-paths { overflow-wrap: anywhere; }
+        // The home: the views, the solution and its structure (shortcuts to its AppContexts, Apps, parties and clients).
+        .ck-editor-home {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            .ck-editor-home-structure { display: flex; flex-direction: column; }
+            .ck-editor-home-item {
+                display: flex;
+                gap: 6px;
+                align-items: center;
+                cursor: pointer;
+                line-height: 22px;
+                &:hover { background: rgba(0, 0, 0, 0.04); }
+                .ck-editor-typed { font-weight: 600; }
+                .ck-editor-role { font-size: 11px; opacity: 0.6; }
+            }
+            .ck-editor-removed { text-decoration: line-through; opacity: 0.6; }
+            .ck-editor-home-actions { display: flex; gap: 8px; margin-top: 8px; }
+            .ck-editor-domain { display: flex; gap: 8px; align-items: center; }
+        }
         .ck-editor-comment {
             white-space: pre-wrap;
             font-size: 12px;
@@ -105,6 +135,10 @@
         // The packages of an App.
         .ck-editor-app { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
         .ck-editor-app-entry { display: flex; gap: 8px; align-items: baseline; padding-left: 16px; a { cursor: pointer; } }
+        // A remote that is an App of the solution (LK6): its tag selects the App.
+        .ck-editor-remote-app { cursor: pointer; }
+        // The full name of the party of an App ("AppIdentity") and its names.
+        .ck-editor-party { display: flex; gap: 8px; align-items: baseline; }
         .ck-editor-app-set { font-size: 12px; }
         .ck-editor-app-cut { text-decoration: line-through; }
         .ck-editor-app-brought code { opacity: 0.55; }
@@ -119,8 +153,7 @@
     }
 
     .ck-editor-side {
-        flex: 2;
-        min-width: 0;
+        padding: 0 4px 0 12px;
         display: flex;
         flex-direction: column;
         gap: 4px;
@@ -164,6 +197,9 @@
         padding: 2px 4px;
     }
     .ck-editor-selected { background: rgba(24, 144, 255, 0.15); }
+    // A row of the "Add packages..." picker of a feature (J4): indented under the checked package that opens it.
+    .ck-editor-picked { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; padding: 2px 4px; }
+    .ck-editor-unavailable { opacity: 0.55; }
     .ck-editor-impact { flex: 2; }
 }
 
@@ -192,9 +228,28 @@
     .ck-editor-level-excluded label { opacity: 0.5; }
 }
 
+// The rename of an AppContext or of an App: what it changes (a modal: outside the page).
+.ck-editor-rename {
+    .ck-editor-rename-changes { display: flex; flex-direction: column; gap: 2px; max-height: 40vh; overflow-y: auto; font-size: 12px; }
+    .ck-editor-rename-change { display: flex; gap: 8px; align-items: baseline; overflow-wrap: anywhere; }
+    .ck-editor-rename-kind { flex: 0 0 140px; opacity: 0.7; }
+    .ck-editor-rename-domain { display: grid; grid-template-columns: auto 1fr; gap: 6px 8px; align-items: center; }
+}
+
+// The "Names..." dialog of the "AppIdentity" of an App: rendered in the overlay.
+.ck-editor-names {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    .ck-editor-label { margin-top: 8px; font-weight: 600; }
+    .ck-editor-party { display: flex; gap: 8px; align-items: baseline; }
+    .sub { opacity: 0.7; }
+}
+
 // The dialogs of the solution (New solution, Add an AppContext or an App, Remove): rendered in the overlay.
 .ck-editor-structure {
     display: flex;
     flex-direction: column;
     gap: 6px;
+    .ck-editor-add { display: flex; gap: 6px; }
 }

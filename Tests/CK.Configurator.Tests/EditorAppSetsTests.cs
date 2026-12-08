@@ -211,6 +211,108 @@ public class EditorAppSetsTests
     }
 
     [Test]
+    public void a_package_with_features_opens_the_packages_that_require_it_once_one_of_them_is_declared()
+    {
+        static PackageAnalysis With( string id, params CK.Configurator.Catalog.ConfigurableType[] types )
+            => new()
+            {
+                PackageId = id,
+                Version = "1.0.0",
+                Dependencies = [],
+                Assemblies = [new AssemblyAnalysis { Name = id, Role = AssemblyRole.Model,
+                                                     Types = types.Select( t => new TypeAnalysis { FullName = $"Sample.{t.Name}", CSharpName = $"Sample.{t.Name}", Configurable = t } ).ToArray() }]
+            };
+        var catalog = CatalogModel.Create( TestHelper.Monitor, null!,
+        [
+            With( "CK.TS.Angular", new CK.Configurator.Catalog.ConfigurableType( "PartyClientFeature", "NgApp", false, "Client" ) ),
+            With( "CK.Mail", new CK.Configurator.Catalog.ConfigurableType( "PartyFeature", "Mail", false, "Party" ) ),
+            With( "CK.Audit", new CK.Configurator.Catalog.ConfigurableType( "PartyFeature", "Audit", true, "Party" ) ),
+            With( "CK.Plain" ),
+            With( "CK.Out", new CK.Configurator.Catalog.ConfigurableType( "PartyFeature", "Out", false, "Party" ) )
+        ] ).ShouldNotBeNull();
+        var kept = new HashSet<string>( ["CK.TS.Angular", "CK.Mail", "CK.Audit", "CK.Plain"] );
+        static EditorNodeData Declared( string path, string role, string name, string? value = null )
+            => new( path, name, 0, value == null ? "Object" : "Boolean", value, null, role, name );
+        IReadOnlyDictionary<string, IReadOnlyList<string>> Closed( params EditorNodeData[] nodes )
+            => EditorAppSets.ClosedPackages( _app, catalog, kept, nodes, StringComparison.OrdinalIgnoreCase );
+
+        // Nothing declared: the opt-in features close their packages; an opt-out one is on, a package without features
+        // opens by its presence, a package out of the set is not concerned.
+        Closed().Select( c => $"{c.Key}: {string.Join( ", ", c.Value )}" ).ShouldBe( ["CK.TS.Angular: NgApp", "CK.Mail: Mail"], ignoreOrder: true );
+        // NgApp declared by a client of the App: CK.TS.Angular opens. False doesn't.
+        Closed( Declared( $"{_app}:AppIdentity:Local:PartyClient:Admin:NgApp", "ClientFeature", "NgApp" ) ).Keys.ShouldBe( ["CK.Mail"] );
+        Closed( Declared( $"{_app}:AppIdentity:Local:PartyClient:Admin:NgApp", "ClientFeature", "NgApp", "false" ) ).Keys.ShouldContain( "CK.TS.Angular" );
+        // Another App's declaration doesn't count; the central "Defaults" does.
+        Closed( Declared( "AppContexts:B:App:AppIdentity:Local:Mail", "PartyFeature", "Mail", "true" ) ).Keys.ShouldContain( "CK.Mail" );
+        Closed( Declared( "Defaults:App:AppIdentity:Defaults:Mail", "PartyFeature", "Mail", "true" ) ).Keys.ShouldNotContain( "CK.Mail" );
+        // An opt-out feature turned off closes its package.
+        Closed( Declared( $"{_app}:AppIdentity:Local:Audit", "PartyFeature", "Audit", "false" ) ).Keys.ShouldContain( "CK.Audit" );
+    }
+
+    [Test]
+    public void a_level_item_says_what_its_type_requires()
+    {
+        var catalog = CatalogModel.Create( TestHelper.Monitor, null!,
+        [
+            new PackageAnalysis
+            {
+                PackageId = "Sample",
+                Version = "1.0.0",
+                Assemblies =
+                [
+                    new AssemblyAnalysis
+                    {
+                        Name = "Sample",
+                        Role = AssemblyRole.Model,
+                        Types =
+                        [
+                            new TypeAnalysis { FullName = "Sample.TypeScript", CSharpName = "Sample.TypeScript",
+                                               Configurable = new CK.Configurator.Catalog.ConfigurableType( "PartyClientFeature", "TypeScript", false, "Client" ) },
+                            new TypeAnalysis { FullName = "Sample.NgApp", CSharpName = "Sample.NgApp",
+                                               Configurable = new CK.Configurator.Catalog.ConfigurableType( "PartyClientFeature", "NgApp", false, "Client" ),
+                                               Relations = [new TypeRelation( "Requires", "Sample.TypeScript", IsOptional: false )],
+                                               Abstractions = ["Sample.IWebAppBuild"] },
+                            new TypeAnalysis { FullName = "Sample.Hosting", CSharpName = "Sample.Hosting",
+                                               Configurable = new CK.Configurator.Catalog.ConfigurableType( "PartyClientFeature", "Hosting", false, "Client" ),
+                                               Relations = [new TypeRelation( "Requires", "Sample.IWebAppBuild", IsOptional: false ),
+                                                            new TypeRelation( "Requires", "Not.In.Catalog", IsOptional: false ),
+                                                            new TypeRelation( "Requires", "Sample.TypeScript", IsOptional: true )] }
+                        ]
+                    }
+                ]
+            }
+        ] ).ShouldNotBeNull();
+        var items = EditorLevelItems.Compute( [], catalog, null, "AppContexts:A:App:AppIdentity:Local:PartyClient:Admin", "PartyClientFeature", null );
+        items.Select( i => (i.TypeName, string.Join( ", ", i.Requires )) ).ShouldBe(
+        [
+            ("Sample.Hosting", "IWebAppBuild (NgApp)"),
+            ("Sample.NgApp", "TypeScript"),
+            ("Sample.TypeScript", "")
+        ] );
+    }
+
+    [Test]
+    public void of_several_packages_the_ones_that_no_other_brings_become_heads()
+    {
+        static PackageDependency On( string id ) => new( id, "[1.0.0, )" );
+        var catalog = CatalogModel.Create( TestHelper.Monitor, null!,
+        [
+            Package( "CK.Ng.Zorro", "Sample.Zorro", "Zorro" ),
+            Package( "CK.Ng.Auth", "Sample.Auth", "Auth", On( "CK.Ng.Zorro" ) ),
+            Package( "CK.Ng.Admin", "Sample.Admin", "Admin", On( "CK.Ng.Auth" ) ),
+            Package( "CK.Ng.Other", "Sample.Other", "Other" )
+        ] ).ShouldNotBeNull();
+        var byId = catalog.Packages.ToDictionary( p => p.PackageId );
+        var dependencies = EditorAppSets.CatalogDependencies( catalog );
+        var set = Set( [], ["CK.Ng.Other"], ["CK.Ng.Other"] );
+        // CK.Ng.Admin brings CK.Ng.Zorro (through CK.Ng.Auth): it is the only new head; a referenced package is none.
+        ConfiguratorEditorService.NewHeads( set, [byId["CK.Ng.Zorro"], byId["CK.Ng.Admin"], byId["CK.Ng.Other"]], dependencies )
+                                 .Select( p => p.PackageId ).ShouldBe( ["CK.Ng.Admin"] );
+        ConfiguratorEditorService.NewHeads( set, [byId["CK.Ng.Zorro"], byId["CK.Ng.Other"]], dependencies )
+                                 .Select( p => p.PackageId ).ShouldBe( ["CK.Ng.Zorro"] );
+    }
+
+    [Test]
     public void the_configurable_types_of_a_set_and_the_excluded_ones()
     {
         var set = Set( ["A.App"],
@@ -394,11 +496,11 @@ public class EditorAppSetsTests
         set.WrittenPackages.ShouldBe( ["CK.Mail", "Sample.Shared"] );
         set.ExcludedPackages.ShouldBe( ["CK.Zone"] );
         set.ExcludedTypes.ShouldBe( ["Some.Type, Some.Assembly"] );
-        // Q3: "Remove what brings it" is refused when a local project brings the package (it is excluded instead).
-        ConfiguratorEditorService.RemovedHeads( set, "CK.Mail", bringers: false ).ShouldBe( ["CK.Mail"] );
-        Should.Throw<CKException>( () => ConfiguratorEditorService.RemovedHeads( set, "CK.Far", bringers: true ) )
+        // Only a head can be removed: the error of a brought package says what brings it.
+        ConfiguratorEditorService.FindHead( set, "CK.Mail" ).ShouldBe( "CK.Mail" );
+        Should.Throw<CKException>( () => ConfiguratorEditorService.FindHead( set, "CK.Audit" ) )
               .Message.ShouldContain( "Sample.Shared" );
-        Should.Throw<CKException>( () => ConfiguratorEditorService.RemovedHeads( set, "CK.Zone", bringers: true ) );
+        Should.Throw<CKException>( () => ConfiguratorEditorService.FindHead( set, "CK.Zone" ) );
     }
 
     [Test]
@@ -479,41 +581,6 @@ public class EditorAppSetsTests
     {
         if( expected != null ) ConfiguratorEditorService.CheckTypeEntry( typeName ).ShouldBe( expected );
         else Should.Throw<CKException>( () => ConfiguratorEditorService.CheckTypeEntry( typeName ) );
-    }
-
-    [Test]
-    public void Remove_what_brings_it_removes_every_head_that_brings_the_package()
-    {
-        var root = Path.Combine( TestHelper.TestProjectFolder, "bin", "AppSets", "Bringers" );
-        if( Directory.Exists( root ) ) Directory.Delete( root, recursive: true );
-        Directory.CreateDirectory( root );
-        var central = CentralConfiguration.Parse( TestHelper.Monitor, Path.Combine( root, "ckonf.json" ), """
-            { "AppContexts": { "Front": { "App": {} } } }
-            """ ).ShouldNotBeNull();
-        var app = central.AllApps.ShouldHaveSingleItem();
-        var folder = app.AppProjectFolder.ToString();
-        Directory.CreateDirectory( folder );
-        File.WriteAllText( Path.Combine( folder, Path.GetFileName( folder ) + ".csproj" ), """
-            <Project Sdk="Microsoft.NET.Sdk">
-              <ItemGroup>
-                <PackageReference Include="CK.Mail" Version="1.0.0" />
-                <PackageReference Include="CK.Audit" Version="1.0.0" />
-                <PackageReference Include="CK.Zone" Version="1.0.0" />
-              </ItemGroup>
-            </Project>
-            """ );
-        // CK.Far is brought by CK.Mail and CK.Audit.
-        var catalog = CatalogModel.Create( TestHelper.Monitor, null!,
-        [
-            Package( "CK.Mail", "Sample.Mail", "Mail", new PackageDependency( "CK.Far", "1.0.0" ) ),
-            Package( "CK.Audit", "Sample.Audit", "Audit", new PackageDependency( "CK.Far", "1.0.0" ) ),
-            Package( "CK.Zone", "Sample.Zone", "Zone" ),
-            Package( "CK.Far", "Sample.Far", "Far" )
-        ] ).ShouldNotBeNull();
-        var set = EditorAppSets.Read( app, EditorAppSets.CatalogDependencies( catalog ), p => File.Exists( p ) ? File.ReadAllText( p ) : null );
-        ConfiguratorEditorService.RemovedHeads( set, "CK.Far", bringers: true ).ShouldBe( ["CK.Mail", "CK.Audit"] );
-        // A head that nothing brings.
-        Should.Throw<CKException>( () => ConfiguratorEditorService.RemovedHeads( set, "CK.Zone", bringers: true ) );
     }
 
     [Test]
@@ -780,11 +847,6 @@ public class EditorAppSetsTests
         s = await editor.UndoAsync();
         Value( s, "ExcludedTypes" ).ShouldBe( "[]" );
 
-        // Q3: the catalog of the fixture brings nothing (the selection of the heads is tested with a fake catalog): a head
-        // is not brought, and the preview of a removal names the removed head.
-        await Should.ThrowAsync<CKException>( () => editor.RemoveAppPackageAsync( TestHelper.Monitor, null, app, "CK.AppIdentity.TransportLayer", bringers: true ) );
-        (await editor.GetAppPackageImpactAsync( TestHelper.Monitor, app, "CK.AppIdentity.PartyClient", removal: true )).RemovedHeads.ShouldBe( ["CK.AppIdentity.PartyClient"] );
-
         // Removing a head: the impact tells what leaves; a brought package is not a head.
         impact = await editor.GetAppPackageImpactAsync( TestHelper.Monitor, app, "CK.AppIdentity.HttpEndpoint", removal: true );
         impact.LeavingPackages.ShouldContain( "CK.AppIdentity.HttpEndpoint" );
@@ -850,16 +912,16 @@ public class EditorAppSetsTests
         var text = """
             <Project>
               <ItemGroup>
-                <!-- <PackageReference Include="CK.Mail" Version="0.1.0" /> -->
                 <PackageReference Include="CK.Audit">
                   <Version>1.0.0</Version>
                 </PackageReference>
+                <!-- <PackageReference Include="CK.Mail" Version="0.1.0" /> -->
               </ItemGroup>
             </Project>
             """.ReplaceLineEndings( "\n" );
         ProjectFileEditor.HasPackageReference( text, "CK.Mail" ).ShouldBeFalse();
         ProjectFileEditor.RemovePackageReference( text, "CK.Mail" ).ShouldBeNull();
-        // The comment keeps the ItemGroup.
+        // The comment keeps the ItemGroup (it follows the removed element: the comments right above an element go with it).
         ProjectFileEditor.RemovePackageReference( text, "CK.Audit" ).ShouldBe( """
             <Project>
               <ItemGroup>
@@ -867,6 +929,6 @@ public class EditorAppSetsTests
               </ItemGroup>
             </Project>
             """.ReplaceLineEndings( "\n" ) );
-        ProjectFileEditor.AddPackageReference( text, "CK.Zone", "3.0.0" ).ShouldContain( "</PackageReference>\n    <PackageReference Include=\"CK.Zone\" Version=\"3.0.0\" />\n  </ItemGroup>" );
+        ProjectFileEditor.AddPackageReference( text, "CK.Zone", "3.0.0" ).ShouldContain( "</PackageReference>\n    <PackageReference Include=\"CK.Zone\" Version=\"3.0.0\" />\n    <!--" );
     }
 }

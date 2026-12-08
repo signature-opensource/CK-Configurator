@@ -1,0 +1,53 @@
+.ck-folder-browser {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+
+    .ck-folder-browser-bar {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        .ck-folder-browser-roots { width: 90px; }
+        .ck-folder-browser-path { flex: 1; min-width: 0; }
+    }
+    .ck-folder-browser-current {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        font-weight: 600;
+        word-break: break-all;
+    }
+    .ck-folder-browser-error { color: #ff4d4f; }
+    .ck-folder-browser-list {
+        height: 50vh;
+        overflow-y: auto;
+        border: 1px solid rgba(0, 0, 0, 0.1);
+        padding: 4px 0;
+    }
+    .ck-folder-browser-loading { opacity: 0.6; }
+    .ck-folder-browser-item {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        padding: 2px 8px;
+        cursor: pointer;
+        &:hover { background: rgba(24, 144, 255, 0.08); }
+    }
+    .ck-folder-browser-hidden { opacity: 0.55; }
+    .ck-folder-browser-icon { color: #faad14; }
+    .ck-folder-browser-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ck-folder-browser-mark { color: #52c41a; }
+    .ck-folder-browser-empty { padding: 2px 8px; opacity: 0.6; font-style: italic; }
+    .ck-folder-browser-foot {
+        display: flex;
+        gap: 16px;
+        align-items: center;
+        min-height: 24px;
+    }
+    .ck-folder-browser-create {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        input { max-width: 320px; }
+    }
+}

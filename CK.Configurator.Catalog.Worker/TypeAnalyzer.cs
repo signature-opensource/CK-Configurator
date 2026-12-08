@@ -45,6 +45,7 @@ sealed class TypeAnalyzer
     const string _private = "CK.Cris.PrivateAttribute";
     const string _externalName = "CK.Core.ExternalNameAttribute";
     const string _configurableOption = "CK.Core.IConfigurableOption`1";
+    const string _partyComponentAbstraction = "CK.AppIdentity.IPartyComponentAbstraction";
     // Read by name: an older CK.ResourceSpace.Abstractions (in an older profile) doesn't have it.
     const string _centralKey = "CK.Core.CentralConfigurationKeyAttribute";
     // A feature driver designates the model of its feature by its base type (CK.AppIdentity, not referenced).
@@ -250,12 +251,20 @@ sealed class TypeAnalyzer
         }
 
         List<string>? optionOwners = null;
+        List<string>? abstractions = null;
         foreach( var i in t.Interfaces )
         {
             if( i.Type.IsGenericType && i.Type.GetGenericTypeDefinition().FullName == _configurableOption )
             {
                 var owner = i.Type.GetGenericArguments()[0].FullName;
                 if( owner != null ) (optionOwners ??= []).Add( owner );
+            }
+            // A party component abstraction (as the engine of CK.AppIdentity finds them): an interface that extends
+            // IPartyComponentAbstraction.
+            else if( i.Type.FullName is { } name && name != _partyComponentAbstraction
+                     && i.Type.GetInterfaces().Any( x => x.FullName == _partyComponentAbstraction ) )
+            {
+                (abstractions ??= []).Add( name );
             }
         }
 
@@ -267,7 +276,7 @@ sealed class TypeAnalyzer
 
         if( configurable == null && singleton == null && realObject == null && locks == null && secrets == null && perDeployment == null
             && relations == null && facts == null && typeScriptPackage == null && levels == null && command == null
-            && optionOwners == null && modelType == null
+            && optionOwners == null && abstractions == null && modelType == null
             && groupKind == ResourceGroupKind.None )
         {
             return null;
@@ -302,6 +311,7 @@ sealed class TypeAnalyzer
             Relations = (IReadOnlyList<TypeRelation>?)relations ?? [],
             Facts = (IReadOnlyList<ClientFact>?)facts ?? [],
             OptionOwners = (IReadOnlyList<string>?)optionOwners ?? [],
+            Abstractions = abstractions?.Order( StringComparer.Ordinal ).ToList() ?? [],
             TypeScriptPackage = typeScriptPackage,
             Command = command,
             ConfigurationModel = modelType?.FullName,
