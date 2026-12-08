@@ -126,8 +126,9 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   Apps that the App doesn't have as remotes yet (their `RemoteKey`), and for a remote that is an App, "$Y also gets $X as
   a remote" (checked by default) writes the other side of the connection in the same edit, unless $Y has it already (a
   one-sided connection is valid); its form doesn't show these keys nor the names. Then its problems, the comment written above it, its value (a switch for a boolean, a text for a string, JSON text otherwise; "Edit as JSON" replaces it by
-  any value: for an object, its source text with its comments, read when the section opens, `IGetValueTextQCommand`;
-  in a deployment, the text that its overlay writes), "Destroy this {role}..." ("Destroy this AppContext...", "Destroy
+  any value, for a boolean, a string or an object: the comment above the property then the source text of the value with
+  its comments, read when the section opens, `IGetValueTextQCommand`; Apply writes both, the comment of the text
+  replacing the one of the property; in a deployment, the text that its overlay writes), "Destroy this {role}..." ("Destroy this AppContext...", "Destroy
   this option...", "Destroy this property..." without a role; "Remove here..." in a deployment) that asks for a
   confirmation (Undo restores the property; an AppContext or an App is destroyed with its projects, see below), and the
   documentation of its type (its summary and remarks, in Markdown). The properties are added by the form of the model
