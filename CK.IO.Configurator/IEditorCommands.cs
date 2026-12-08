@@ -536,6 +536,30 @@ public interface IAddAppCommand : ICommand<IEditorState>
 }
 
 /// <summary>
+/// Adds a remote to an App of the central configuration: its entry <c>"AppIdentity:Remotes:{Name}": {}</c>. A remote whose
+/// key is the <see cref="IEditorParty.RemoteKey"/> of another App is that App: with <see cref="Reverse"/>, this App gets the
+/// App as a remote too (when it doesn't have it), the two sides of a connection in one edit (one undo). Each side is a remote
+/// of its own: a connection with one side is valid.
+/// </summary>
+public interface IAddRemoteCommand : ICommand<IEditorState>
+{
+    /// <summary>
+    /// Gets or sets the path of the App ("AppContexts:Front:App").
+    /// </summary>
+    string AppPath { get; set; }
+
+    /// <summary>
+    /// Gets or sets the key of the remote ("Auth3", the party name of an App without its '$', or the name of another party).
+    /// </summary>
+    string Name { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the App that the remote is gets this App as a remote too. Ignored when the remote is not an App.
+    /// </summary>
+    bool Reverse { get; set; }
+}
+
+/// <summary>
 /// Removes an App: its entry (and its entries in the deployments), its ".App" and ".Host" projects (their folders are deleted), their entries in the ".slnx" and
 /// the reference of the Builder. The single App of an AppContext is removed with the AppContext. A commit point is made
 /// first when the repository is dirty: git is the undo.
@@ -1516,6 +1540,18 @@ public interface IEditorParty : IPoco
     /// <c>"AppIdentity:FullName"</c> chooses the pattern of its party name ("$Trolley-{Name}" by default).
     /// </summary>
     bool IsFleet { get; set; }
+
+    /// <summary>
+    /// Gets or sets the key of a remote that is the App in a <c>"Remotes"</c>: its party name without its '$' ("Front";
+    /// a fleet: "Trolley-{Name}"). A remote with this key is the App (unless it writes another domain).
+    /// </summary>
+    string RemoteKey { get; set; }
+
+    /// <summary>
+    /// Gets the paths of the remotes of the view that are this App (in the "Remotes" of the other Apps and of their tenant
+    /// domains).
+    /// </summary>
+    IList<string> RemotePaths { get; }
 }
 
 /// <summary>

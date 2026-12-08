@@ -152,7 +152,7 @@ public class ConfigurationCheckerTests
               "Domain": "CK/Sample",
               "GlobalDomainPrefix": "CK",
               "Environment": "#Dev",
-              "$PER_DEPLOYMENT": [ "Links:[*]:Link:KeyManagement:AutoTrustKey" ],
+              "$PER_DEPLOYMENT": [ "Defaults:App:AppIdentity:Remotes:*:KeyManagement:AutoTrustKey" ],
               "Defaults": { "App": { "Logging": {}, "Globalization": { "ActiveCultures": "en" }, "$LOCK": { "Logging": "Init" } } },
               "AppContexts": {
                 "App": {

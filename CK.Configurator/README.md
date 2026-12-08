@@ -91,7 +91,14 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
   `"AppIdentity:FullName"` is then derived (written: a warning when it is the same, an error otherwise) and its
   `"PartyName"`, `"DomainName"` and `"EnvironmentName"` can't be written (the run time refuses them), with the fix
   `EditorProblemData.RemoveFix`; without a domain nothing is derived, and a fleet writes its `"FullName"` (the pattern of
-  its party name). Without its catalog, a document has an Info
+  its party name). A remote whose party name is the one of an App (its `"PartyName"`, the party of its `"FullName"`, or
+  `"$"` and its key; a fleet by its pattern, `EditorPartyData.RemoteKey`) is that App unless it writes another domain, as
+  the build reads it (CK.AppIdentity.Engine): `EditorPartyData.RemotePaths` lists the remotes of the view that are an
+  App, in the `"Remotes"` of the Apps and of their tenant domains. Such a remote that is the App itself, that writes a
+  fleet key (`"InstanceCount"`, `"Instances"`, `"MaxInstanceCount"`: the build copies the App's, the fix removes it) or
+  that is in the central `"Defaults:App"` (every App would have it, the App itself included) is an error.
+  `AddRemoteAsync` adds a remote to an App and, for a remote that is an App, its reverse (this App as a remote of the
+  other one) in the same edit. Without its catalog, a document has an Info
   problem that says so. The keys of a section are free.
 - **The sets of the Apps** ([`EditorAppSets`](Editor/EditorAppSets.cs)): the set of each App of the central
   configuration is computed by the worker of the catalog (`CatalogWorkerServer.GetAppSetAsync`, started by the first

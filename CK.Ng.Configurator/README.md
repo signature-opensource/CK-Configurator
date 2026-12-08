@@ -110,7 +110,11 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   "Rename..." of the App, or of the AppContext of a single App; a deployment's path can't be changed there), and the
   full name when it is written (no domain, the pattern of a fleet). Then its clients ("Add a client..." writes
   `"Local:PartyClient:{Name}": {}` and selects it), its remotes and its tenants, each with its keys (its features), all
-  of them selectable; its form doesn't show these keys nor the names. Then its problems, the comment written above it, its value (a switch for a boolean, a text for a string, JSON text otherwise; "Edit as JSON" replaces it by
+  of them selectable. A remote that is an App of the solution (`IEditorParty.RemotePaths`) has a tag "The App $X" that
+  selects the App; "Add a remote..." writes `"Remotes:{Name}": {}` and selects it (`IAddRemoteCommand`): it lists the
+  Apps that the App doesn't have as remotes yet (their `RemoteKey`), and for a remote that is an App, "$Y also gets $X as
+  a remote" (checked by default) writes the other side of the connection in the same edit, unless $Y has it already (a
+  one-sided connection is valid); its form doesn't show these keys nor the names. Then its problems, the comment written above it, its value (a switch for a boolean, a text for a string, JSON text otherwise; "Edit as JSON" replaces it by
   any value: for an object, its source text with its comments, read when the section opens, `IGetValueTextQCommand`;
   in a deployment, the text that its overlay writes), "Destroy this {role}..." ("Destroy this AppContext...", "Destroy
   this option...", "Destroy this property..." without a role; "Remove here..." in a deployment) that asks for a

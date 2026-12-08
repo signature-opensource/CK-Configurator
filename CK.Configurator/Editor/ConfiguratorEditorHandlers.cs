@@ -50,6 +50,8 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
                     party.FullName = p.FullName;
                     party.IsDerived = p.IsDerived;
                     party.IsFleet = p.IsFleet;
+                    party.RemoteKey = p.RemoteKey;
+                    party.RemotePaths.AddRange( p.RemotePaths );
                 } ) );
             }
             foreach( var f in s.Files )
@@ -280,6 +282,13 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     [CommandHandler]
     public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IAddAppContextCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
         => ToState( pocos, await editor.AddAppContextAsync( monitor, command.Name, command.Packages.ToList() ).ConfigureAwait( false ) );
+
+    /// <summary>
+    /// Adds a remote to an App (and its reverse, when it is an App).
+    /// </summary>
+    [CommandHandler]
+    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IAddRemoteCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => ToState( pocos, await editor.AddRemoteAsync( monitor, command.AppPath, command.Name, command.Reverse ).ConfigureAwait( false ) );
 
     /// <summary>
     /// Adds an App to an AppContext.

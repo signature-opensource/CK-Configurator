@@ -252,6 +252,45 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     }
 
     /// <summary>
+    /// Adds a remote to an App of the central configuration: its entry <c>"AppIdentity:Remotes:{name}": {}</c>. A remote
+    /// whose key is the <see cref="EditorPartyData.RemoteKey"/> of another App is that App (<see cref="EditorParties"/>): with
+    /// <paramref name="reverse"/>, this App gets the App as a remote too (when it doesn't have it), in the same edit.
+    /// </summary>
+    /// <param name="monitor">The monitor.</param>
+    /// <param name="appPath">The path of the App ("AppContexts:Front:App").</param>
+    /// <param name="name">The key of the remote.</param>
+    /// <param name="reverse">Whether the App that the remote is gets this App as a remote too.</param>
+    /// <returns>The state of the central view.</returns>
+    public Task<EditorSnapshot> AddRemoteAsync( IActivityMonitor monitor, string appPath, string name, bool reverse )
+    {
+        Throw.CheckNotNullOrWhiteSpaceArgument( appPath );
+        Throw.CheckNotNullOrWhiteSpaceArgument( name );
+        name = name.Trim();
+        return EditAsync( monitor, null, ( d, e ) =>
+        {
+            if( name.Contains( ':' ) || name.StartsWith( '$' ) || name.Equals( "Defaults", _comparison ) )
+            {
+                Throw.CKException( $"Invalid remote name '{name}': the party name without its '$' (\"Defaults\" is not a remote)." );
+            }
+            var central = TryParseCentral( d.Text, out var error ) ?? Throw.CKException<CentralConfiguration>( error! );
+            var tree = EditorTree.Parse( d.Text );
+            var parties = EditorParties.Compute( central, null, tree.Flatten( withOrigin: false ) ).Parties;
+            var app = parties.FirstOrDefault( p => p.AppPath.Equals( appPath, _comparison ) )
+                      ?? Throw.CKException<EditorPartyData>( $"'{appPath}' is not an App." );
+            if( app.RemoteKey.Equals( name, _comparison ) )
+            {
+                Throw.CKException( $"The remote '{name}' is the App itself: an App is not a remote of its own parties." );
+            }
+            var path = $"{appPath}:AppIdentity:Remotes:{name}";
+            if( tree.Find( path ) != null ) Throw.CKException( $"The App already has the remote '{name}'." );
+            if( !WriteInOverlay( e, path, "{}" ) ) return false;
+            if( !reverse || parties.FirstOrDefault( p => p.RemoteKey.Equals( name, _comparison ) ) is not { } target ) return true;
+            var reversePath = $"{target.AppPath}:AppIdentity:Remotes:{app.RemoteKey}";
+            return tree.Find( reversePath ) != null || WriteInOverlay( e, reversePath, "{}" );
+        } );
+    }
+
+    /// <summary>
     /// Removes a property. In the view of a deployment, an inherited property is removed by a <c>null</c> in its overlay;
     /// a property that only the overlay writes is removed from it.
     /// </summary>

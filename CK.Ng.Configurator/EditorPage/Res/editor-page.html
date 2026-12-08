@@ -158,6 +158,9 @@
                                     <div><button nz-button nzSize="small" (click)="startAddClient( id.path )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Identity.AddClient' | translate }}</button></div>
                                 }
                                 <ng-container *ngTemplateOutlet="identityEntries; context: { title: 'Remotes', entries: id.remotes }" />
+                                @if ( !isDeploymentView() ) {
+                                    <div><button nz-button nzSize="small" (click)="startAddRemote( id )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Identity.AddRemote' | translate }}</button></div>
+                                }
                                 <ng-container *ngTemplateOutlet="identityEntries; context: { title: 'Tenants', entries: id.tenants }" />
                             }
                             <!-- The entries of a dictionary of an "AppIdentity" (clients, remotes, tenants): their names and their keys. -->
@@ -166,6 +169,11 @@
                                 @for ( e of entries; track e.path ) {
                                     <div class="ck-editor-app-entry">
                                         <a (click)="select( e.path )"><b>{{ e.name }}</b></a>
+                                        @if ( e.app; as app ) {
+                                            <!-- A remote that is an App of the solution: the App is selected. -->
+                                            <nz-tag nzColor="blue" class="ck-editor-remote-app" (click)="selectParty( app )"
+                                                    nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.Identity.RemoteIsAppInfo' | translate">{{ 'CK.Configurator.Editor.Identity.RemoteIsApp' | translate: { party: app.party } }}</nz-tag>
+                                        }
                                         @for ( k of e.keys; track k.path ) { <a class="sub" (click)="select( k.path )">{{ k.name }}</a> }
                                     </div>
                                 } @empty {
@@ -1118,6 +1126,41 @@
         <ng-template #addClientFooter>
             <button nz-button (click)="addClientDialog.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
             <button nz-button nzType="primary" (click)="confirmAddClientAsync()" [disabled]="busy() || !addClientValid()">{{ 'CK.Configurator.Editor.Identity.AddClientConfirm' | translate }}</button>
+        </ng-template>
+    </nz-modal>
+
+    <!-- "Add a remote..." of the "AppIdentity" of an App: "Remotes:{Name}"; a remote that is an App can get its reverse (LK6). -->
+    <nz-modal [nzVisible]="!!addRemoteDialog()" [nzTitle]="'CK.Configurator.Editor.Identity.AddRemoteTitle' | translate"
+              (nzOnCancel)="addRemoteDialog.set( null )" [nzFooter]="addRemoteFooter">
+        <ng-container *nzModalContent>
+            @if ( addRemoteDialog(); as d ) {
+                <div class="ck-editor-structure">
+                    <input nz-input [ngModel]="d.name" (ngModelChange)="addRemoteDialog.set( { identity: d.identity, name: $event, reverse: d.reverse } )"
+                           [placeholder]="'CK.Configurator.Editor.Identity.RemoteName' | translate" (keyup.enter)="confirmAddRemoteAsync()" />
+                    <span class="sub">{{ 'CK.Configurator.Editor.Identity.RemoteNameInfo' | translate }}</span>
+                    @if ( addRemoteApps().length > 0 ) {
+                        <div class="ck-editor-party">
+                            <span class="sub">{{ 'CK.Configurator.Editor.Identity.RemoteApps' | translate }}</span>
+                            @for ( p of addRemoteApps(); track p.appPath ) {
+                                <a (click)="addRemoteDialog.set( { identity: d.identity, name: p.remoteKey, reverse: d.reverse } )">{{ p.remoteKey }}</a>
+                            }
+                        </div>
+                    }
+                    @if ( addRemoteTarget(); as t ) {
+                        @if ( addRemoteHasReverse() ) {
+                            <span class="sub">{{ 'CK.Configurator.Editor.Identity.ReverseExists' | translate: { app: t.party, party: d.identity.party.party } }}</span>
+                        } @else {
+                            <label nz-checkbox [ngModel]="d.reverse" (ngModelChange)="addRemoteDialog.set( { identity: d.identity, name: d.name, reverse: $event } )">
+                                {{ 'CK.Configurator.Editor.Identity.Reverse' | translate: { app: t.party, party: d.identity.party.party } }}
+                            </label>
+                        }
+                    }
+                </div>
+            }
+        </ng-container>
+        <ng-template #addRemoteFooter>
+            <button nz-button (click)="addRemoteDialog.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
+            <button nz-button nzType="primary" (click)="confirmAddRemoteAsync()" [disabled]="busy() || !addRemoteValid()">{{ 'CK.Configurator.Editor.Identity.AddRemoteConfirm' | translate }}</button>
         </ng-template>
     </nz-modal>
 

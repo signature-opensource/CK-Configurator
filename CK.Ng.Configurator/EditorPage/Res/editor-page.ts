@@ -19,7 +19,7 @@ import { NzSwitchModule } from 'ng-zorro-antd/switch';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
 import {
-    AddAppCommand, AddAppContextCommand, AddAppPackageCommand, AddAppTypeCommand, SyncBuilderEnginesCommand, GetAppTypeCandidatesQCommand, AddPropertyCommand, CKliStacks, CKliWorld, CreateCKliSolutionCommand, CreateSolutionCommand,
+    AddAppCommand, AddAppContextCommand, AddRemoteCommand, AddAppPackageCommand, AddAppTypeCommand, SyncBuilderEnginesCommand, GetAppTypeCandidatesQCommand, AddPropertyCommand, CKliStacks, CKliWorld, CreateCKliSolutionCommand, CreateSolutionCommand,
     GetCKliStacksQCommand, GetCKliWorldQCommand, RemoveAppCommand, RemoveAppContextCommand, EditorAppProjects, GetRenameImpactQCommand, GetDomainRenameImpactQCommand, GetValueTextQCommand, OpenSolutionItemCommand, RenameCommand, RenameDomainCommand, RenameImpact, AppPackageCandidate, AppPackageImpact, AddAppPackagesCommand, GetAppPackagesImpactQCommand, CatalogSource,
     Breadcrumb, BreadcrumbItem, CatalogSourcePicker, CheckSolutionCommand, CloseSolutionCommand, ConfigurableTypeInfo, CreateDeploymentCommand, EditorApp,
     EditorDocument, EditorNode, EditorParty, EditorProblem, EditorState, ExcludeAppPackageCommand, ExclusionImpact, GetExclusionImpactQCommand, GetAppPackageCandidatesQCommand, GetLevelItemsQCommand, EditorLevelItem,
@@ -198,6 +198,8 @@ export interface IdentityEntry {
     name: string;
     path: string;
     keys: ReadonlyArray<{ name: string, path: string }>;
+    /** The App of the solution that a remote is (its party name is the one of the App), undefined otherwise. */
+    app?: EditorParty;
 }
 
 /** The selected "AppIdentity" of an App: the party of the App, its clients, its remotes and its tenants. */
@@ -459,6 +461,7 @@ export class EditorPage {
     readonly namesDialog = signal<{ identity: SelectedIdentity, fullName: string } | null>( null );
     /** The "Add a client..." dialog of the "AppIdentity" of an App (shown when not null). */
     readonly addClientDialog = signal<{ identityPath: string, name: string } | null>( null );
+    readonly addRemoteDialog = signal<{ identity: SelectedIdentity, name: string, reverse: boolean } | null>( null );
     /** The candidates of the App of the selected declared feature (J3): the packages that it opens are among them. */
     readonly featureCandidates = signal<{ appPath: string, candidates: ReadonlyArray<AppPackageCandidate> } | null>( null );
     #featureQuery = 0;
@@ -1934,7 +1937,11 @@ export class EditorPage {
             path,
             party,
             clients: this.#identityEntries( path + ':Local:PartyClient' ),
-            remotes: this.#identityEntries( path + ':Remotes' ),
+            // A remote that is an App of the solution: a party of the view lists it.
+            remotes: this.#identityEntries( path + ':Remotes' ).map( e => {
+                const lower = e.path.toLowerCase();
+                return { ...e, app: s.parties.find( p => p.remotePaths.some( r => r.toLowerCase() === lower ) ) };
+            } ),
             tenants: this.#identityEntries( path + ':Tenants' )
         };
     } );
@@ -2199,6 +2206,71 @@ export class EditorPage {
         if( !this.error() ) {
             this.addClientDialog.set( null );
             this.select( path );
+        }
+    }
+
+    /** Selects the App of a party: its "AppIdentity" when it has one, the App otherwise. */
+    selectParty( party: EditorParty ): void {
+        const identity = party.appPath + ':AppIdentity';
+        this.select( this.hasProperty( identity ) ? identity : party.appPath );
+    }
+
+    /** Opens the "Add a remote..." dialog of the selected "AppIdentity" of an App. */
+    startAddRemote( identity: SelectedIdentity ): void {
+        this.addRemoteDialog.set( { identity, name: '', reverse: true } );
+    }
+
+    /** The Apps that the App of the "Add a remote..." dialog can add as remotes: the other ones, that it doesn't have yet. */
+    readonly addRemoteApps = computed( () => {
+        const d = this.addRemoteDialog();
+        const s = this.state();
+        if( !d || !s ) return [];
+        const remotes = (d.identity.path + ':Remotes:').toLowerCase();
+        return s.parties.filter( p => p.appPath !== d.identity.party.appPath
+                                      && !p.remotePaths.some( r => r.toLowerCase().startsWith( remotes ) ) );
+    } );
+
+    /** The App that the remote of the "Add a remote..." dialog is: its name is the remote key of another App. */
+    readonly addRemoteTarget = computed( () => {
+        const d = this.addRemoteDialog();
+        const name = d?.name.trim().toLowerCase();
+        return name ? this.state()?.parties.find( p => p.appPath !== d!.identity.party.appPath && p.remoteKey.toLowerCase() === name ) : undefined;
+    } );
+
+    /** Whether the App that the remote of the "Add a remote..." dialog is has the App of the dialog as a remote already. */
+    readonly addRemoteHasReverse = computed( () => {
+        const t = this.addRemoteTarget();
+        const d = this.addRemoteDialog();
+        if( !t || !d ) return false;
+        const remotes = (t.appPath + ':AppIdentity:Remotes:').toLowerCase();
+        const self = this.state()?.parties.find( p => p.appPath === d.identity.party.appPath );
+        return !!self?.remotePaths.some( r => r.toLowerCase().startsWith( remotes ) );
+    } );
+
+    /** The name of the remote of the "Add a remote..." dialog is free and valid (and not the App itself). */
+    readonly addRemoteValid = computed( () => {
+        const d = this.addRemoteDialog();
+        const name = d?.name.trim();
+        return !!name && !name.includes( ':' ) && !name.startsWith( '$' ) && name.toLowerCase() !== 'defaults'
+               && name.toLowerCase() !== d!.identity.party.remoteKey.toLowerCase()
+               && !this.hasProperty( `${d!.identity.path}:Remotes:${name}` );
+    } );
+
+    /**
+     * Adds the remote of the "Add a remote..." dialog ("AppIdentity:Remotes:{Name}": {}) and selects it. A remote that is
+     * an App gets its reverse when it is checked: the App of the dialog becomes a remote of this App (one undo).
+     */
+    async confirmAddRemoteAsync(): Promise<void> {
+        const d = this.addRemoteDialog();
+        if( !d || !this.addRemoteValid() ) return;
+        const c = new AddRemoteCommand();
+        c.appPath = d.identity.party.appPath;
+        c.name = d.name.trim();
+        c.reverse = d.reverse && !this.addRemoteHasReverse();
+        await this.runAsync( c );
+        if( !this.error() ) {
+            this.addRemoteDialog.set( null );
+            this.select( `${d.identity.path}:Remotes:${c.name}` );
         }
     }
 

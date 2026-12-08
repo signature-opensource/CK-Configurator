@@ -43,10 +43,10 @@ public class EditorPartiesTests
         var editor = CreateEditor();
         var s = await editor.OpenAsync( TestHelper.Monitor, CreateSolution( "derived", _central ) );
 
-        s.Parties.ShouldBe( [new EditorPartyData( "AppContexts:Front:App", "$Front", "Sample", "#Dev", "Sample/$Front/#Dev", true, false ),
-                             new EditorPartyData( "AppContexts:Shops:Apps:Customers.$Acme", "$Acme", "Sample/Customers", "#Dev", "Sample/Customers/$Acme/#Dev", true, false ),
-                             // A fleet writes its FullName: the pattern of its party name.
-                             new EditorPartyData( "AppContexts:Shops:Apps:$Trolley", "$Trolley", "Sample", "#Dev", "Sample/$Trolley-{Index}/#Dev", false, true )] );
+        s.Parties.ShouldBe( [new EditorPartyData( "AppContexts:Front:App", "$Front", "Sample", "#Dev", "Sample/$Front/#Dev", true, false, "Front" ),
+                             new EditorPartyData( "AppContexts:Shops:Apps:Customers.$Acme", "$Acme", "Sample/Customers", "#Dev", "Sample/Customers/$Acme/#Dev", true, false, "Acme" ),
+                             // A fleet writes its FullName: the pattern of its party name (the key of a remote that is it).
+                             new EditorPartyData( "AppContexts:Shops:Apps:$Trolley", "$Trolley", "Sample", "#Dev", "Sample/$Trolley-{Index}/#Dev", false, true, "Trolley-{Index}" )] );
 
         // Written, the same FullName is useless; a PartyName is refused by the run time once the FullName is known.
         var fullName = s.Problems.Single( p => p.Path == "AppContexts:Front:App:AppIdentity:FullName" );
@@ -92,8 +92,102 @@ public class EditorPartiesTests
             }
             """ ) );
         // The written FullName gives the domain.
-        s.Parties.ShouldBe( [new EditorPartyData( "AppContexts:Front:App", "$Front", null, "#Dev", "Elsewhere/$Front/#Dev", false, false ),
-                             new EditorPartyData( "AppContexts:Back:App", "$Back", null, "#Dev", null, false, false )] );
+        s.Parties.ShouldBe( [new EditorPartyData( "AppContexts:Front:App", "$Front", null, "#Dev", "Elsewhere/$Front/#Dev", false, false, "Front" ),
+                             new EditorPartyData( "AppContexts:Back:App", "$Back", null, "#Dev", null, false, false, "Back" )] );
         s.Problems.ShouldNotContain( p => p.Path.Contains( ":AppIdentity:" ) );
+    }
+
+    [Test]
+    public async Task a_remote_is_an_App_of_the_solution_unless_it_writes_another_domain_Async()
+    {
+        var editor = CreateEditor();
+        var s = await editor.OpenAsync( TestHelper.Monitor, CreateSolution( "remotes", """
+            {
+              "Domain": "Sample",
+              "AppContexts": {
+                "Shops": { "Apps": { "Customers.$Acme": {} } },
+                "Worker": { "App": { "InstanceCount": 2 } },
+                "Front": {
+                  "App": {
+                    "AppIdentity": {
+                      "Remotes": {
+                        "Defaults": {},
+                        "Acme": {},
+                        "Workers": { "PartyName": "$Worker-{Name}", "DomainName": "Sample" },
+                        "Elsewhere": { "PartyName": "$Acme", "DomainName": "External" },
+                        "Off": false
+                      },
+                      "Tenants": { "Paris": { "Remotes": { "Acme": true, "Front": { "DomainName": "Partners" } } } }
+                    }
+                  }
+                }
+              }
+            }
+            """ ) );
+        s.Problems.ShouldNotContain( p => p.Path.Contains( ":Remotes:" ) );
+        var acme = s.Parties.Single( p => p.Party == "$Acme" );
+        acme.RemotePaths.ShouldBe( ["AppContexts:Front:App:AppIdentity:Remotes:Acme", "AppContexts:Front:App:AppIdentity:Tenants:Paris:Remotes:Acme"] );
+        var worker = s.Parties.Single( p => p.Party == "$Worker" );
+        worker.RemoteKey.ShouldBe( "Worker-{Name}" );
+        worker.RemotePaths.ShouldBe( ["AppContexts:Front:App:AppIdentity:Remotes:Workers"] );
+        // Another domain: another party ("Partners" is not the App itself).
+        s.Parties.Single( p => p.Party == "$Front" ).RemotePaths.ShouldBeEmpty();
+    }
+
+    [TestCase( """ "Front": { "App": { "AppIdentity": { "Remotes": { "Front": {} } } } } """, "AppContexts:Front:App:AppIdentity:Remotes:Front", "is the App itself ($Front)" )]
+    [TestCase( """ "Front": { "App": { "AppIdentity": { "Tenants": { "Paris": { "Remotes": { "Front": true } } } } } } """, "AppContexts:Front:App:AppIdentity:Tenants:Paris:Remotes:Front", "is the App itself ($Front)" )]
+    [TestCase( """ "Front": { "App": { "AppIdentity": { "Remotes": { "Worker-{Name}": { "InstanceCount": 3 } } } } } """, "AppContexts:Front:App:AppIdentity:Remotes:Worker-{Name}:InstanceCount", "its \"InstanceCount\" is the one of the App (its fleet), it can't be written" )]
+    [TestCase( """ "Front": { "App": {} } """, "Defaults:App:AppIdentity:Remotes:Auth3", "\"Defaults:App\" gives it to every App, $Auth3 included",
+               """ "Defaults": { "App": { "AppIdentity": { "Remotes": { "Auth3": {}, "Mailer": { "DomainName": "External" } } } } }, """ )]
+    public async Task invalid_remotes_that_are_Apps_are_errors_Async( string front, string path, string expected, string root = "" )
+    {
+        var editor = CreateEditor();
+        var s = await editor.OpenAsync( TestHelper.Monitor, CreateSolution( "invalid-remotes", $$"""
+            {
+              {{root}}
+              "Domain": "Sample",
+              "AppContexts": { {{front}}, "Auth3": { "App": {} }, "Worker": { "App": { "InstanceCount": 2 } } }
+            }
+            """ ) );
+        var p = s.Problems.Where( p => p.Path.Contains( ":Remotes:" ) ).ShouldHaveSingleItem();
+        p.Path.ShouldBe( path );
+        p.Severity.ShouldBe( "Error" );
+        p.Message.ShouldContain( expected );
+    }
+
+    [Test]
+    public async Task adding_a_remote_that_is_an_App_can_add_its_reverse_Async()
+    {
+        var editor = CreateEditor();
+        var s = await editor.OpenAsync( TestHelper.Monitor, CreateSolution( "add-remote", """
+            {
+              "Domain": "Sample",
+              "AppContexts": {
+                "Auth3": { "App": { "AppIdentity": true } },
+                "Worker": { "App": { "InstanceCount": 2 } },
+                "Front": { "App": {} }
+              }
+            }
+            """ ) );
+        // The reverse is added in the same edit (one undo); a section that is true becomes an object.
+        s = await editor.AddRemoteAsync( TestHelper.Monitor, "AppContexts:Front:App", "Auth3", reverse: true );
+        s.Parties.Single( p => p.Party == "$Auth3" ).RemotePaths.ShouldBe( ["AppContexts:Front:App:AppIdentity:Remotes:Auth3"] );
+        s.Parties.Single( p => p.Party == "$Front" ).RemotePaths.ShouldBe( ["AppContexts:Auth3:App:AppIdentity:Remotes:Front"] );
+        s = await editor.UndoAsync();
+        s.Parties.ShouldAllBe( p => p.RemotePaths.Count == 0 );
+
+        // A fleet is named by its pattern; the reverse exists already: only the remote is added.
+        s = await editor.AddRemoteAsync( TestHelper.Monitor, "AppContexts:Auth3:App", "Worker-{Name}", reverse: false );
+        s.Parties.Single( p => p.Party == "$Worker" ).RemotePaths.ShouldBe( ["AppContexts:Auth3:App:AppIdentity:Remotes:Worker-{Name}"] );
+        s.Parties.Single( p => p.Party == "$Auth3" ).RemotePaths.ShouldBeEmpty();
+        s = await editor.AddRemoteAsync( TestHelper.Monitor, "AppContexts:Worker:App", "Auth3", reverse: true );
+        s.Parties.Single( p => p.Party == "$Worker" ).RemotePaths.ShouldHaveSingleItem();
+        s.Parties.Single( p => p.Party == "$Auth3" ).RemotePaths.ShouldHaveSingleItem();
+
+        // Another party: no reverse. The App itself and an existing remote are refused.
+        s = await editor.AddRemoteAsync( TestHelper.Monitor, "AppContexts:Front:App", "Mailer", reverse: true );
+        s.Problems.ShouldNotContain( p => p.Path.Contains( ":Remotes:" ) );
+        await Should.ThrowAsync<CKException>( () => editor.AddRemoteAsync( TestHelper.Monitor, "AppContexts:Front:App", "Front", reverse: true ) );
+        await Should.ThrowAsync<CKException>( () => editor.AddRemoteAsync( TestHelper.Monitor, "AppContexts:Front:App", "Mailer", reverse: true ) );
     }
 }

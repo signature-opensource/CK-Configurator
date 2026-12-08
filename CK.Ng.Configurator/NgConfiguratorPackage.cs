@@ -46,6 +46,7 @@ namespace CK.Ng.Configurator;
 [RegisterTypeScriptType( typeof( IMakeSecretCommand ) )]
 [RegisterTypeScriptType( typeof( IAddAppPackageCommand ) )]
 [RegisterTypeScriptType( typeof( IAddAppPackagesCommand ) )]
+[RegisterTypeScriptType( typeof( IAddRemoteCommand ) )]
 [RegisterTypeScriptType( typeof( IRemoveAppPackageCommand ) )]
 [RegisterTypeScriptType( typeof( IRemoveAppTypeCommand ) )]
 [RegisterTypeScriptType( typeof( IAddAppTypeCommand ) )]
