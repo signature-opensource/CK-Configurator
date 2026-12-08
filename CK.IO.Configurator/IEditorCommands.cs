@@ -67,12 +67,20 @@ public interface ISetValueCommand : ICommand<IEditorState>, ICommandEditorView
     /// <c>true</c> becomes an object): the form of a model writes any of its keys. Always the case in a deployment.
     /// </summary>
     bool CreatePath { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether <see cref="Json"/> starts with the comments of the property (the text of
+    /// <see cref="IGetValueTextQCommand"/>): they replace the comments above it, no comment removes them ("Edit as JSON").
+    /// False keeps them (a form edits a value).
+    /// </summary>
+    bool WithLeadingComments { get; set; }
 }
 
 /// <summary>
-/// Gets the source text of the value of a property, comments included, with a zero base indentation: "Edit as JSON" of an
-/// object (an <see cref="IEditorNode"/> of an object has no value). In the view of a deployment, it is the text that its
-/// overlay writes (a <see cref="ISetValueCommand"/> writes there). Null when the document doesn't write the property.
+/// Gets the source text of the value of a property, preceded by the comments above it, with a zero base indentation:
+/// "Edit as JSON" (an <see cref="IEditorNode"/> of an object has no value, its comment is not the source text). In the
+/// view of a deployment, it is the text that its overlay writes (a <see cref="ISetValueCommand"/> writes there). Null
+/// when the document doesn't write the property.
 /// </summary>
 public interface IGetValueTextQCommand : ICommand<string?>, ICommandEditorView
 {

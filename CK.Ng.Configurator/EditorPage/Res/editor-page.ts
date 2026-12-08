@@ -53,6 +53,9 @@ const developmentName = '#Dev';
 /** The roles of the structure of a solution that its home shows. */
 const structureRoles: ReadonlySet<string> = new Set( ['AppContext', 'App', 'Party', 'Client'] );
 
+/** The kinds of the properties that "Edit as JSON" edits (with the comment above them). */
+const jsonKinds: ReadonlySet<string> = new Set( ['Boolean', 'String', 'Object'] );
+
 /** An item of the structure of the home: a node and its level among the items. */
 interface StructureItem {
     readonly node: EditorNode;
@@ -417,11 +420,16 @@ export class EditorPage {
     readonly packageIcons = { head: faThumbtack, transitive: faLink };
     /** The JSON text of the value being edited. */
     readonly valueText = signal( '' );
-    /** The text that "Edit as JSON" of an object starts from (its source text, null until it is read). */
-    readonly objectText = signal<string | null>( null );
-    /** Whether "Edit as JSON" is opened: the text of a selected object is read then. */
+    /**
+     * The text that "Edit as JSON" starts from: the source text of the value, preceded by the comment above the property
+     * (null until it is read).
+     */
+    readonly jsonSource = signal<string | null>( null );
+    /** The text of "Edit as JSON" (the comment above the property, then its value). */
+    readonly jsonText = signal( '' );
+    /** Whether "Edit as JSON" is opened: the text of the selected property is read then. */
     readonly jsonOpen = signal( false );
-    #objectTextRequest = 0;
+    #jsonSourceRequest = 0;
     /** The deployment of the view (null for the central configuration). */
     readonly view = signal<string | null>( null );
     /** The form of a new deployment (shown when not null): its name, its base, whether its values per deployment are written. */
@@ -1105,13 +1113,14 @@ export class EditorPage {
             const n = this.selected();
             untracked( () => this.valueText.set( n?.value ?? '' ) );
         } );
-        // "Edit as JSON" of an object: its source text (an object node has no value), read again after each edit.
+        // "Edit as JSON": the source text of the value with the comment above the property (an object node has no value,
+        // a node's comment is not its source text), read again after each edit.
         effect( () => {
             const n = this.selected();
             const open = this.jsonOpen();
             untracked( () => {
-                this.objectText.set( null );
-                if( open && n?.kind === 'Object' ) void this.#readObjectTextAsync( n.path );
+                this.jsonSource.set( null );
+                if( open && n && jsonKinds.has( n.kind ) ) void this.#readJsonSourceAsync( n );
             } );
         } );
         // The items of the modal of a level follow the state (S18).
@@ -1582,10 +1591,15 @@ export class EditorPage {
         return this.runAsync( c );
     }
 
-    setValueAsync( path: string, json: string ): Promise<void> {
+    /**
+     * Sets the value of a property. With its leading comments (the text of "Edit as JSON"), the comments that start
+     * the json replace the ones above the property.
+     */
+    setValueAsync( path: string, json: string, withLeadingComments = false ): Promise<void> {
         const c = new SetValueCommand();
         c.path = path;
         c.json = json;
+        c.withLeadingComments = withLeadingComments;
         return this.runAsync( c );
     }
 
@@ -1626,20 +1640,21 @@ export class EditorPage {
         return this.runAsync( c );
     }
 
-    async #readObjectTextAsync( path: string ): Promise<void> {
-        const request = ++this.#objectTextRequest;
+    async #readJsonSourceAsync( n: EditorNode ): Promise<void> {
+        const request = ++this.#jsonSourceRequest;
         const c = new GetValueTextQCommand();
-        c.path = path;
+        c.path = n.path;
         c.deployment = this.view() ?? undefined;
         try {
             const text = await this.#cris.sendOrThrowAsync( c ) as string | undefined;
-            if( request !== this.#objectTextRequest ) return;
-            // In a deployment that doesn't write the object yet, its overlay starts with an empty one.
-            const t = text ?? '{}';
-            this.objectText.set( t );
-            this.valueText.set( t );
+            if( request !== this.#jsonSourceRequest ) return;
+            // In a deployment that doesn't write the property yet, its overlay starts with an empty object or the
+            // inherited value.
+            const t = text ?? (n.kind === 'Object' ? '{}' : n.value ?? '');
+            this.jsonSource.set( t );
+            this.jsonText.set( t );
         } catch( e ) {
-            if( request === this.#objectTextRequest ) this.error.set( String( e ) );
+            if( request === this.#jsonSourceRequest ) this.error.set( String( e ) );
         }
     }
 

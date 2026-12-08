@@ -158,6 +158,26 @@ public class ConfiguratorDeploymentTests
     }
 
     [Test]
+    public async Task in_a_deployment_the_comment_of_a_property_is_the_one_of_its_overlay_Async()
+    {
+        var editor = CreateEditor();
+        await editor.OpenAsync( TestHelper.Monitor, CreateSolution( "comments", ("#Production", _production) ) );
+        (await editor.GetValueTextAsync( "#Production", "AppContexts" )).ShouldStartWith( "// The production.\n{" );
+        // The overlay writes the object without a comment (the central one has "The endpoint.").
+        (await editor.GetValueTextAsync( "#Production", _local + ":HttpEndpoint" )).ShouldBe( "{ \"Urls\": \"https://*:443\" }" );
+
+        // An edit is written in the overlay, the central comment is unchanged.
+        var endpoint = "// The production endpoint.\n{ \"Urls\": \"https://*:443\" }";
+        await editor.SetValueAsync( TestHelper.Monitor, "#Production", _local + ":HttpEndpoint", endpoint, withLeadingComments: true );
+        (await editor.GetValueTextAsync( "#Production", _local + ":HttpEndpoint" )).ShouldBe( endpoint );
+        (await editor.GetValueTextAsync( null, _local + ":HttpEndpoint" )).ShouldStartWith( "// The endpoint.\n" );
+
+        // A property that the overlay doesn't write yet is added with its comment.
+        await editor.SetValueAsync( TestHelper.Monitor, "#Production", "Domain", "// The production domain.\n\"P\"", withLeadingComments: true );
+        (await editor.GetValueTextAsync( "#Production", "Domain" )).ShouldBe( "// The production domain.\n\"P\"" );
+    }
+
+    [Test]
     public async Task undo_spans_the_documents_and_shows_the_changed_one_Async()
     {
         var editor = CreateEditor();

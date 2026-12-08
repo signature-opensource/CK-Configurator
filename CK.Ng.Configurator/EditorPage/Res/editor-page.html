@@ -415,12 +415,12 @@
                                 }
                             }
                             @if ( n.kind === 'Boolean' || n.kind === 'String' || n.kind === 'Object' ) {
-                                <!-- An object is edited as its source text (comments included): any edit of its content. -->
+                                <!-- The source text of the value (comments included), preceded by the comment above the property: any edit of both. -->
                                 <details class="ck-editor-json" [open]="jsonOpen()" (toggle)="jsonOpen.set( $any( $event.target ).open )">
                                     <summary>{{ 'CK.Configurator.Editor.AsJson' | translate }}</summary>
-                                    <textarea nz-input [rows]="n.kind === 'Object' ? 12 : 3" [ngModel]="valueText()" (ngModelChange)="valueText.set( $event )"></textarea>
-                                    <button nz-button (click)="setValueAsync( n.path, valueText() )"
-                                            [disabled]="busy() || !valueText().trim() || (n.kind === 'Object' && (objectText() === null || valueText() === objectText()))">{{ 'CK.Configurator.Editor.Apply' | translate }}</button>
+                                    <textarea nz-input [rows]="n.kind === 'Object' ? 12 : 4" [ngModel]="jsonText()" (ngModelChange)="jsonText.set( $event )"></textarea>
+                                    <button nz-button (click)="setValueAsync( n.path, jsonText(), true )"
+                                            [disabled]="busy() || !jsonText().trim() || jsonSource() === null || jsonText() === jsonSource()">{{ 'CK.Configurator.Editor.Apply' | translate }}</button>
                                 </details>
                             }
                             @if ( n.origin !== 'Removed' && !isAbsent( n ) ) {

@@ -397,7 +397,7 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     /// </summary>
     [CommandHandler]
     public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, ISetValueCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.SetValueAsync( monitor, command.Deployment, command.Path, command.Json, command.CreatePath ).ConfigureAwait( false ) );
+        => ToState( pocos, await editor.SetValueAsync( monitor, command.Deployment, command.Path, command.Json, command.CreatePath, command.WithLeadingComments ).ConfigureAwait( false ) );
 
     /// <summary>
     /// Gets the source text of a value ("Edit as JSON" of an object).

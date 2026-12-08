@@ -106,6 +106,27 @@ public class ConfiguratorEditorServiceTests
     }
 
     [Test]
+    public async Task the_comment_of_a_property_is_edited_with_its_value_Async()
+    {
+        var editor = CreateEditor();
+        await editor.OpenAsync( TestHelper.Monitor, CreateSolution( "comment-text", _central ) );
+        // "Edit as JSON": the comment above the property, then its value.
+        (await editor.GetValueTextAsync( null, "Domain" )).ShouldBe( "// The domain of the parties.\n\"CK\"" );
+        (await editor.GetValueTextAsync( null, _local + ":HttpEndpoint" )).ShouldBe( "/* The endpoint. */\n{ \"InProcess\": true }" );
+
+        // The comment of the text replaces the one of the property.
+        var s = await editor.SetValueAsync( TestHelper.Monitor, null, "Domain", "// The domain.\n// Two lines.\n\"CK\"", withLeadingComments: true );
+        s.Nodes.Single( n => n.Path == "Domain" ).Comment.ShouldBe( "The domain.\nTwo lines." );
+        (await editor.GetValueTextAsync( null, "Domain" )).ShouldBe( "// The domain.\n// Two lines.\n\"CK\"" );
+        // No comment removes it.
+        s = await editor.SetValueAsync( TestHelper.Monitor, null, _local + ":HttpEndpoint", "{ \"InProcess\": false }", withLeadingComments: true );
+        s.Nodes.Single( n => n.Path == _local + ":HttpEndpoint" ).Comment.ShouldBeNull();
+        // A value alone (a form) keeps the comment.
+        s = await editor.SetValueAsync( TestHelper.Monitor, null, "Domain", "\"Other\"" );
+        s.Nodes.Single( n => n.Path == "Domain" ).Comment.ShouldBe( "The domain.\nTwo lines." );
+    }
+
+    [Test]
     public async Task edits_are_undone_and_redone_and_saved_with_the_comments_and_the_BOM_Async()
     {
         var folder = CreateSolution( "edits", _central, bom: true );

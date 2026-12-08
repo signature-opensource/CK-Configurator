@@ -181,22 +181,31 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// Whether a missing property is added, with the objects of its path that don't exist (a section that is <c>true</c>
     /// becomes an object). Always the case in the view of a deployment (its overlay).
     /// </param>
+    /// <param name="withLeadingComments">
+    /// True when <paramref name="json"/> starts with the comments of the property (the text of <see cref="GetValueTextAsync"/>):
+    /// they replace the comments above it (no comment removes them). False keeps them.
+    /// </param>
     /// <returns>The state.</returns>
-    public Task<EditorSnapshot> SetValueAsync( IActivityMonitor monitor, string? view, string path, string json, bool createPath = false )
+    public Task<EditorSnapshot> SetValueAsync( IActivityMonitor monitor,
+                                               string? view,
+                                               string path,
+                                               string json,
+                                               bool createPath = false,
+                                               bool withLeadingComments = false )
     {
         return EditAsync( monitor, view, ( d, e ) => view == null && !createPath
-                                                     ? e.SetJsonValue( path, json, _comparison )
-                                                     : WriteInOverlay( e, path, json ) );
+                                                     ? e.SetJsonValue( path, json, _comparison, withLeadingComments )
+                                                     : WriteInOverlay( e, path, json, withLeadingComments ) );
     }
 
     /// <summary>
-    /// Gets the source text of the value of a property, comments included, with a zero base indentation (what
-    /// <see cref="SetValueAsync"/> expects): "Edit as JSON" of an object. In the view of a deployment, it is the text that
-    /// its overlay writes (an edit is written there).
+    /// Gets the source text of the value of a property, preceded by the comments above it, with a zero base indentation
+    /// (what <see cref="SetValueAsync"/> expects with its withLeadingComments): "Edit as JSON". In the view of a
+    /// deployment, it is the text that its overlay writes (an edit is written there).
     /// </summary>
     /// <param name="view">The deployment of the view, null for the central configuration.</param>
     /// <param name="path">The path of the property.</param>
-    /// <returns>The text, null when the document doesn't write the property.</returns>
+    /// <returns>The text (its lines end with '\n'), null when the document doesn't write the property.</returns>
     public async Task<string?> GetValueTextAsync( string? view, string path )
     {
         await _lock.WaitAsync().ConfigureAwait( false );
@@ -205,33 +214,12 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             var d = GetDocument( view );
             var code = new JsonAnalyzer().ParseOrThrow( d.Text );
             var p = code.FindJsonProperty( path, _comparison );
-            return p != null ? WithZeroBaseIndentation( code.GetJsonValueText( p ) ) : null;
+            return p != null ? code.GetJsonValueText( p, withLeadingComments: true ).Replace( "\r\n", "\n" ) : null;
         }
         finally
         {
             _lock.Release();
         }
-    }
-
-    // The value text starts on the line of its property: the lines after the first one lose the indentation that they
-    // all share (the one of the property, that its closing brace has).
-    static string WithZeroBaseIndentation( string text )
-    {
-        var lines = text.Replace( "\r\n", "\n" ).Split( '\n' );
-        int common = int.MaxValue;
-        for( int i = 1; i < lines.Length; ++i )
-        {
-            var l = lines[i];
-            int n = 0;
-            while( n < l.Length && (l[n] == ' ' || l[n] == '\t') ) ++n;
-            if( n < l.Length ) common = Math.Min( common, n );
-        }
-        if( common == int.MaxValue || common == 0 ) return string.Join( '\n', lines );
-        for( int i = 1; i < lines.Length; ++i )
-        {
-            lines[i] = lines[i].Length >= common ? lines[i].Substring( common ) : lines[i].TrimStart( ' ', '\t' );
-        }
-        return string.Join( '\n', lines );
     }
 
     /// <summary>
@@ -1864,9 +1852,15 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         return (catalog, world, version);
     }
 
-    // Writes a value in an overlay: the objects of its path that the overlay doesn't have are added with it.
-    static bool WriteInOverlay( SourceCodeEditor e, string path, string json )
+    // Writes a value in an overlay: the objects of its path that the overlay doesn't have are added with it. With its
+    // leading comments, the property is created first: the comments go above it.
+    static bool WriteInOverlay( SourceCodeEditor e, string path, string json, bool withLeadingComments = false )
     {
+        if( withLeadingComments )
+        {
+            return (e.Code.FindJsonProperty( path, _comparison ) != null || WriteInOverlay( e, path, "null" ))
+                   && e.SetJsonValue( path, json, _comparison, withLeadingComments: true );
+        }
         var segments = path.Split( ':' );
         var o = e.Code.GetJsonRootObject() ?? Throw.CKException<JsonObjectSpan>( "The overlay is not a JSON object." );
         for( int i = 0; i < segments.Length; ++i )
