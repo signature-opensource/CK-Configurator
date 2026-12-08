@@ -15,7 +15,9 @@ namespace CK.Configurator;
 /// <summary>
 /// The check of the saved configuration of a solution by its Builders (the third layer of the validation): the Builder
 /// of each of its "AppContexts" ("{RootPath}/{Name}.Builder") is built, then run with <c>--check &lt;file&gt;</c> (CK.AppBuilder's <c>CKomposableAppBuilder.CheckArgument</c>:
-/// the run stops before the engine). Two builders at a time; a new check cancels the running one.
+/// the run stops before the engine). Two builders at a time; a new check cancels the running one. Their builds (the
+/// restore, the build, the work after it: the build of the local code) are one at a time: the Builders of a solution share
+/// projects (a library of the solution, its App projects), and two builds of a project write the same files.
 /// <para>
 /// A builder runs after its build (CK.AppBuilder.targets): it is built with <c>CKAppBuilderRunAfterBuild=false</c>, and
 /// only once it is restored and its CK.AppBuilder package has the check (its <c>CheckArgument</c> is in the metadata of
@@ -93,13 +95,14 @@ sealed class SolutionCheckRunner
                        IReadOnlyList<(string AppContext, string Builder)> builders,
                        Func<IActivityMonitor, string, CancellationToken, Task>? afterBuild = null )
     {
-        Start( folder, builders, ( monitor, appContext, builder, cancel ) => CheckBuilderAsync( monitor, folder, appContext, builder, afterBuild, cancel ) );
+        Start( folder, builders, ( monitor, appContext, builder, builds, cancel ) => CheckBuilderAsync( monitor, folder, appContext, builder, afterBuild, builds, cancel ) );
     }
 
-    // Starts the check with the check of a Builder (the tests use another one).
+    // Starts the check with the check of a Builder (the tests use another one). Its gate of the builds is the run's one:
+    // the builds of the Builders are one at a time.
     internal void Start( string folder,
                          IReadOnlyList<(string AppContext, string Builder)> builders,
-                         Func<IActivityMonitor, string, string, CancellationToken, Task<BuilderCheck>> checkBuilder )
+                         Func<IActivityMonitor, string, string, SemaphoreSlim, CancellationToken, Task<BuilderCheck>> checkBuilder )
     {
         CancellationTokenSource cts;
         int generation;
@@ -120,7 +123,7 @@ sealed class SolutionCheckRunner
 
     async Task RunAsync( string folder,
                          IReadOnlyList<(string AppContext, string Builder)> builders,
-                         Func<IActivityMonitor, string, string, CancellationToken, Task<BuilderCheck>> checkBuilder,
+                         Func<IActivityMonitor, string, string, SemaphoreSlim, CancellationToken, Task<BuilderCheck>> checkBuilder,
                          int generation,
                          CancellationToken cancel )
     {
@@ -128,6 +131,7 @@ sealed class SolutionCheckRunner
         try
         {
             using var slots = new SemaphoreSlim( _maxParallel );
+            using var builds = new SemaphoreSlim( 1 );
             var checks = await Task.WhenAll( builders.Select( async b =>
             {
                 await slots.WaitAsync( cancel ).ConfigureAwait( false );
@@ -135,7 +139,7 @@ sealed class SolutionCheckRunner
                 var builderMonitor = new ActivityMonitor( $"Checking the Builder of '{b.AppContext}' in '{folder}'." );
                 try
                 {
-                    return await checkBuilder( builderMonitor, b.AppContext, b.Builder, cancel ).ConfigureAwait( false );
+                    return await checkBuilder( builderMonitor, b.AppContext, b.Builder, builds, cancel ).ConfigureAwait( false );
                 }
                 catch( Exception ex ) when( ex is not OperationCanceledException )
                 {
@@ -181,6 +185,7 @@ sealed class SolutionCheckRunner
                                                        string appContext,
                                                        string builder,
                                                        Func<IActivityMonitor, string, CancellationToken, Task>? afterBuild,
+                                                       SemaphoreSlim builds,
                                                        CancellationToken cancel )
     {
         var projectFolder = Path.GetFullPath( Path.Combine( folder, builder ) );
@@ -190,21 +195,29 @@ sealed class SolutionCheckRunner
             return new BuilderCheck( appContext, [], $"The project '{project}' doesn't exist." );
         }
         var output = new List<string>();
-        // A builder runs after its build (CK.AppBuilder.targets): the CK.AppBuilder that it references is checked before
-        // it is built, from the restored package, so that an older one is neither built nor run.
-        if( await RunAsync( monitor, ["restore", project, "--nologo", "-v", "q"], projectFolder, output, cancel ).ConfigureAwait( false ) != 0 )
+        await builds.WaitAsync( cancel ).ConfigureAwait( false );
+        try
         {
-            return new BuilderCheck( appContext, [], $"The restore of the Builder failed: {Summarize( output )}" );
+            // A builder runs after its build (CK.AppBuilder.targets): the CK.AppBuilder that it references is checked
+            // before it is built, from the restored package, so that an older one is neither built nor run.
+            if( await RunAsync( monitor, ["restore", project, "--nologo", "-v", "q"], projectFolder, output, cancel ).ConfigureAwait( false ) != 0 )
+            {
+                return new BuilderCheck( appContext, [], $"The restore of the Builder failed: {Summarize( output )}" );
+            }
+            var support = FindAppBuilderSupport( projectFolder );
+            if( support != null )
+            {
+                return new BuilderCheck( appContext, [], support );
+            }
+            output.Clear();
+            if( await RunAsync( monitor, ["build", project, "-c", "Debug", "--nologo", "-v", "q", "-p:CKAppBuilderRunAfterBuild=false"], projectFolder, output, cancel ).ConfigureAwait( false ) != 0 )
+            {
+                return new BuilderCheck( appContext, [], $"The build of the Builder failed: {Summarize( output )}" );
+            }
         }
-        var support = FindAppBuilderSupport( projectFolder );
-        if( support != null )
+        finally
         {
-            return new BuilderCheck( appContext, [], support );
-        }
-        output.Clear();
-        if( await RunAsync( monitor, ["build", project, "-c", "Debug", "--nologo", "-v", "q", "-p:CKAppBuilderRunAfterBuild=false"], projectFolder, output, cancel ).ConfigureAwait( false ) != 0 )
-        {
-            return new BuilderCheck( appContext, [], $"The build of the Builder failed: {Summarize( output )}" );
+            builds.Release();
         }
         var resultFile = Path.Combine( Path.GetTempPath(), $"ck-configurator-check-{Guid.NewGuid():N}.json" );
         try
@@ -221,6 +234,8 @@ sealed class SolutionCheckRunner
                            .ToList();
             if( afterBuild != null )
             {
+                // The work after the build builds too (the local code builds the App projects): one build at a time.
+                await builds.WaitAsync( cancel ).ConfigureAwait( false );
                 try
                 {
                     await afterBuild( monitor, appContext, cancel ).ConfigureAwait( false );
@@ -228,6 +243,10 @@ sealed class SolutionCheckRunner
                 catch( Exception ex ) when( ex is not OperationCanceledException )
                 {
                     monitor.Error( $"After the build of the Builder of '{appContext}'.", ex );
+                }
+                finally
+                {
+                    builds.Release();
                 }
             }
             return new BuilderCheck( appContext, entries, null );

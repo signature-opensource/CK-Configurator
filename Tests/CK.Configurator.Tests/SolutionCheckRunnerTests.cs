@@ -56,7 +56,7 @@ public class SolutionCheckRunnerTests
         using var together = new Barrier( 2 );
         runner.Start( "Solution",
                       [("A", "A/A.Builder"), ("B", "B/B.Builder"), ("C", "C/C.Builder")],
-                      ( monitor, appContext, builder, cancel ) => Task.Run( () =>
+                      ( monitor, appContext, builder, builds, cancel ) => Task.Run( () =>
                       {
                           monitors.Add( monitor );
                           if( appContext == "C" ) throw new InvalidOperationException( "Boom." );
@@ -73,5 +73,47 @@ public class SolutionCheckRunnerTests
         // The failure of a Builder's check is its own: the other ones are checked.
         status.ShouldBe( "Failed" );
         results.Select( r => (r.AppContext, r.Failure) ).ShouldBe( [("A", null), ("B", null), ("C", "The check failed: Boom.")] );
+    }
+
+    [Test]
+    public async Task the_builds_of_the_Builders_are_one_at_a_time_Async()
+    {
+        // The Builders of a solution share projects (Sample.Shared): two builds at once write the same files
+        // ("Sample.Shared.deps.json [...] is being used by another process").
+        var runner = new SolutionCheckRunner();
+        int building = 0;
+        int maxBuilding = 0;
+        using var together = new Barrier( 2 );
+        runner.Start( "Solution",
+                      [("A", "A/A.Builder"), ("B", "B/B.Builder")],
+                      async ( monitor, appContext, builder, builds, cancel ) =>
+                      {
+                          await builds.WaitAsync( cancel );
+                          try
+                          {
+                              var n = Interlocked.Increment( ref building );
+                              InterlockedMax( ref maxBuilding, n );
+                              await Task.Delay( 100, cancel );
+                              Interlocked.Decrement( ref building );
+                          }
+                          finally
+                          {
+                              builds.Release();
+                          }
+                          // The runs of the built Builders are still together.
+                          await Task.Run( () => together.SignalAndWait( TimeSpan.FromSeconds( 10 ) ).ShouldBeTrue(), cancel );
+                          return new SolutionCheckRunner.BuilderCheck( appContext, [], null );
+                      } );
+        var timeout = DateTime.UtcNow.AddSeconds( 30 );
+        while( runner.Get().Status == "Running" && DateTime.UtcNow < timeout ) await Task.Delay( 50 );
+
+        runner.Get().Status.ShouldBe( "Succeeded" );
+        maxBuilding.ShouldBe( 1 );
+
+        static void InterlockedMax( ref int target, int value )
+        {
+            int current;
+            while( (current = Volatile.Read( ref target )) < value && Interlocked.CompareExchange( ref target, value, current ) != current ) { }
+        }
     }
 }
