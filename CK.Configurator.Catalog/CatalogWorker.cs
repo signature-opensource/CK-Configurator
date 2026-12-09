@@ -493,10 +493,13 @@ public static class CatalogWorker
         WriteNuGetConfig( folder, source.Feeds.Select( f => (f.Name, f.Url) ), source.Feeds );
     }
 
+    // The analyzer as a project is built in Release whatever the configuration of the worker (the local code worker is
+    // built in Debug): a worker never rewrites the Debug output of the analyzer project, the one of its own build (a test
+    // run between the build and the pack of the repository removed its documentation file: the pack failed).
     static void AppendAnalyzer( StringBuilder p, AnalyzerReference analyzer )
     {
         p.AppendLine( analyzer.ProjectPath != null
-                        ? $"""    <ProjectReference Include="{SecurityElement.Escape( analyzer.ProjectPath )}" />"""
+                        ? $"""    <ProjectReference Include="{SecurityElement.Escape( analyzer.ProjectPath )}" SetConfiguration="Configuration=Release" />"""
                         : $"""    <PackageReference Include="CK.Configurator.Catalog.Worker" Version="{SecurityElement.Escape( analyzer.PackageVersion )}" />""" );
     }
 
