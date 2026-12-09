@@ -199,6 +199,16 @@ public sealed class ConfiguratorCatalogService : ISingletonAutoService, IAsyncDi
         public CatalogModel Catalog { get; }
 
         /// <summary>
+        /// Gets whether this catalog has a worker (a catalog registered by the tests has none).
+        /// </summary>
+        internal bool HasWorker => _workerFolder.Length > 0;
+
+        /// <summary>
+        /// Gets what computes the sets of a catalog registered by the tests (a worker that fails), null otherwise.
+        /// </summary>
+        internal Func<AppSetRequest, (AppSetResult? Result, string? Error)>? ComputeSet { get; init; }
+
+        /// <summary>
         /// Gets the activities of the backend (<see cref="ConfiguratorCatalogService.Activity"/>).
         /// </summary>
         public ConfiguratorActivity Activity => _service._activity;
@@ -256,9 +266,9 @@ public sealed class ConfiguratorCatalogService : ISingletonAutoService, IAsyncDi
     /// <param name="version">The version of the profile.</param>
     /// <param name="catalog">The catalog.</param>
     /// <returns>The opened catalog.</returns>
-    internal OpenedCatalog AddOpened( string world, string version, CatalogModel catalog )
+    internal OpenedCatalog AddOpened( string world, string version, CatalogModel catalog, Func<AppSetRequest, (AppSetResult? Result, string? Error)>? computeSet = null )
     {
-        var opened = new OpenedCatalog( this, catalog, "", _analyzer! );
+        var opened = new OpenedCatalog( this, catalog, "", _analyzer! ) { ComputeSet = computeSet };
         _catalogs[$"{CatalogWorld.Parse( world )}|{TimeVersion.Parse( version )}"] = opened;
         return opened;
     }

@@ -440,6 +440,9 @@ sealed class EditorAppSets
                                                                                ConfiguratorCatalogService.OpenedCatalog opened,
                                                                                AppSetRequest request )
     {
+        // A catalog registered by the tests: its sets are not computed (without error), unless the test computes them.
+        if( opened.ComputeSet != null ) return opened.ComputeSet( request );
+        if( !opened.HasWorker ) return (null, null);
         var server = await opened.GetServerAsync( monitor ).ConfigureAwait( false );
         if( server == null ) return (null, "The worker of the catalog can't be started (see the logs).");
         AppSetResult? result;

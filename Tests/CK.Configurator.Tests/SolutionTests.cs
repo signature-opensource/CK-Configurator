@@ -479,6 +479,50 @@ public class SolutionTests
     }
 
     [Test]
+    public async Task the_engines_of_a_Builder_stay_as_they_are_while_a_set_of_its_Apps_is_not_computed_Async()
+    {
+        var root = Path.GetFullPath( Path.Combine( TestHelper.TestProjectFolder, "bin", "SetNotComputed" ) );
+        if( Directory.Exists( root ) ) DeleteRepository( root );
+        var feed = Path.Combine( root, "Feed" );
+        Directory.CreateDirectory( feed );
+        var folder = Path.Combine( root, "Shop" );
+        var stack = ConfiguratorCommandsTests.CreateStack();
+        using var identity = GitIdentity();
+        await using var catalogs = new ConfiguratorCatalogService( new ConfiguratorConfiguration { CacheRoot = Path.Combine( TestHelper.TestProjectFolder, "bin", "Cache" ) } );
+        // The worker of an older profile fails: its packages may also predate the [RequiredEngine] of their models (the
+        // packages of CK/2026.12.4 don't declare CK.AppIdentity.Engine), what the catalog says of the engines is not reliable.
+        catalogs.AddOpened( stack, _version, CreateCatalog( feed ), _ => (null, "The packages of this profile predate the sets of the Apps.") );
+        var editor = new ConfiguratorEditorService( catalogs );
+        try
+        {
+            var s = await editor.CreateSolutionAsync( TestHelper.Monitor, folder, "Acme/Shop", null, stack, _version );
+            s = await editor.AddAppContextAsync( TestHelper.Monitor, "Front", ["CK.AppIdentity"] );
+            var builder = Path.Combine( folder, "Front", "Front.Builder", "Front.Builder.csproj" );
+            File.WriteAllText( builder, ProjectFileEditor.AddPackageReference( File.ReadAllText( builder ), "CK.Other.Engine", "1.0.0" ) );
+            var builderText = File.ReadAllText( builder );
+            s = await editor.GetStateAsync();
+            Log( s );
+            s.Problems.ShouldContain( p => p.Path == "AppContexts:Front:App" && p.Message.Contains( "The set of the App '$Front' is not computed" ) );
+            // No warning on the engines, and no fix.
+            s.Problems.ShouldNotContain( p => p.Fix == EditorProblemData.SyncEnginesFix );
+            (await Should.ThrowAsync<CKException>( () => editor.SyncBuilderEnginesAsync( TestHelper.Monitor, null, "Front" ) ))
+                .Message.ShouldContain( "the set of the App '$Front' is not computed" );
+            // An edit of the packages of an App leaves the engines of the Builder as they are.
+            s = await editor.AddAppPackageAsync( TestHelper.Monitor, null, "AppContexts:Front:App", "CK.Other.Model" );
+            s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
+            File.ReadAllText( Path.Combine( folder, "Front", "Front.App", "Front.App.csproj" ) ).ShouldContain( "CK.Other.Model" );
+            File.ReadAllText( builder ).ShouldBe( builderText );
+            s = await editor.RemoveAppPackageAsync( TestHelper.Monitor, null, "AppContexts:Front:App", "CK.Other.Model" );
+            s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
+            File.ReadAllText( builder ).ShouldBe( builderText );
+        }
+        finally
+        {
+            await editor.CloseAsync();
+        }
+    }
+
+    [Test]
     public async Task the_profile_of_a_solution_is_changed_and_its_versions_are_checked_Async()
     {
         var root = Path.GetFullPath( Path.Combine( TestHelper.TestProjectFolder, "bin", "ProfileSolution" ) );

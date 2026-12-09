@@ -1698,6 +1698,11 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                             ? BuilderFile( c )
                             : null;
         if( builderFile == null || !File.Exists( builderFile ) ) return (null, null);
+        if( NotComputedSet( appContext ) is { } notComputed )
+        {
+            monitor.Warn( EnginesLeftAsTheyAre( notComputed ) );
+            return (null, null);
+        }
         var builder = GetProjectDocument( builderFile );
         var others = AppContextReferences( appContext, exceptApp: set.AppName );
         var text = SyncEngines( monitor, catalog, builder.Text, others.Concat( References( catalog, appReferences ) ) );
@@ -1723,6 +1728,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                              ?? Throw.CKException<CentralAppContext>( $"The AppContext '{appContextName}' doesn't exist." );
             var builderFile = BuilderFile( appContext );
             if( !File.Exists( builderFile ) ) Throw.CKException( $"The Builder '{builderFile}' of the AppContext '{appContext.Name}' doesn't exist." );
+            if( NotComputedSet( appContext.Name ) is { } notComputed ) Throw.CKException( EnginesLeftAsTheyAre( notComputed ) );
             var builder = GetProjectDocument( builderFile );
             var text = SyncEngines( monitor, catalog, builder.Text, AppContextReferences( appContext.Name ) );
             if( !Commit( GetCentral(), GetCentral().Text, null, null, builder, text ) )
@@ -1735,7 +1741,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
 
     // L10': a Builder whose engines are not the ones that the Apps of its AppContext require (a hand edit, another
     // profile) is a warning on the AppContext, with the fix SyncEngines. An AppContext with an App whose project is not
-    // found is skipped (its references are unknown).
+    // found is skipped (its references are unknown), and one with an App whose set is not computed (see NotComputedSet).
     void CheckBuilderEngines( Catalog.Catalog catalog, IReadOnlyList<EditorNodeData> nodes, List<EditorProblemData> problems )
     {
         var central = TryParseCentral( GetCentral().Text, out _ );
@@ -1744,7 +1750,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         {
             var prefix = $"{CentralConfiguration.AppContextsKey}:{c.Name}:";
             var sets = _appSets.Current.Where( s => s.AppPath.StartsWith( prefix, _comparison ) ).ToList();
-            if( sets.Count == 0 || sets.Any( s => s.ProjectFile == null ) ) continue;
+            if( sets.Count == 0 || sets.Any( s => s.ProjectFile == null || s.Error != null ) ) continue;
             var builderFile = Path.GetFullPath( BuilderFile( c ) );
             var builderText = _projects.FirstOrDefault( p => p.FilePath.Equals( builderFile, StringComparison.OrdinalIgnoreCase ) )?.Text
                               ?? (File.Exists( builderFile ) ? File.ReadAllText( builderFile ) : null);

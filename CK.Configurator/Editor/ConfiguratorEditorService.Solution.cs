@@ -295,8 +295,15 @@ public sealed partial class ConfiguratorEditorService
             // The Builder: the new App project, and the engines that the Apps of the AppContext require.
             var builderText = ProjectFileEditor.AddProjectReference( File.ReadAllText( builderFile ),
                                                                      SolutionFiles.RelativeProjectPath( Path.GetDirectoryName( builderFile )!, appFile ) );
-            var appPackages = AppContextReferences( appContext.Name ).Concat( References( catalog, references.Select( r => r.Id ) ) );
-            builderText = SyncEngines( monitor, catalog, builderText, appPackages );
+            if( NotComputedSet( appContext.Name ) is { } notComputed )
+            {
+                monitor.Warn( EnginesLeftAsTheyAre( notComputed ) );
+            }
+            else
+            {
+                var appPackages = AppContextReferences( appContext.Name ).Concat( References( catalog, references.Select( r => r.Id ) ) );
+                builderText = SyncEngines( monitor, catalog, builderText, appPackages );
+            }
             WriteApp( monitor, catalog, app, builderFile, references );
             File.WriteAllText( builderFile, builderText );
             AddToSolution( monitor, null, [appFile, hostFile], builderFile );
@@ -345,7 +352,11 @@ public sealed partial class ConfiguratorEditorService
                 var builderText = ProjectFileEditor.RemoveProjectReference( original,
                                                                             SolutionFiles.RelativeProjectPath( Path.GetDirectoryName( builderFile )!, appFile ) )
                                   ?? original;
-                if( catalog != null ) builderText = SyncEngines( monitor, catalog, builderText, AppContextReferences( appContext.Name, exceptApp: app.Name ) );
+                if( catalog != null )
+                {
+                    if( NotComputedSet( appContext.Name ) is { } notComputed ) monitor.Warn( EnginesLeftAsTheyAre( notComputed ) );
+                    else builderText = SyncEngines( monitor, catalog, builderText, AppContextReferences( appContext.Name, exceptApp: app.Name ) );
+                }
                 if( builderText != original ) File.WriteAllText( builderFile, builderText );
             }
             RemoveFromSolution( monitor, [appFile, hostFile] );
@@ -449,6 +460,20 @@ public sealed partial class ConfiguratorEditorService
         return _appSets.Current.Where( s => s.AppPath.StartsWith( prefix, _comparison ) && !s.AppName.Equals( exceptApp, _comparison ) )
                                .SelectMany( s => s.References );
     }
+
+    // The first App of an AppContext whose set is not computed (the worker failed), or null. The engines of its Builder
+    // are then left as they are: the packages of a profile that the worker can't handle may also predate the
+    // [RequiredEngine] of their models (CK.AppIdentity declares CK.AppIdentity.Engine since 2026-12-05), what the catalog
+    // says of the required engines is not reliable.
+    EditorAppSet? NotComputedSet( string appContext )
+    {
+        var prefix = $"{CentralConfiguration.AppContextsKey}:{appContext}:";
+        return _appSets.Current.FirstOrDefault( s => s.AppPath.StartsWith( prefix, _comparison ) && s.Error != null );
+    }
+
+    // Why the engines of a Builder are left as they are.
+    static string EnginesLeftAsTheyAre( EditorAppSet notComputed )
+        => $"The engines of the Builder are left as they are: the set of the App '{notComputed.AppName}' is not computed ({notComputed.Error}).";
 
     // The version of a package of the profile (CK.AppBuilder is not a package of the catalog).
     static string ProfileVersion( Catalog.Catalog catalog, string packageId )

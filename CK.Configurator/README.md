@@ -193,7 +193,9 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
     is not needed). Only the engines of the catalog are touched: CK.AppBuilder and the other references stay. Adding
     an App or a package, removing an App, a head or what brings a package synchronize them, in the same edit. A
     Builder whose engines differ (edited by hand, another profile) is a warning on its AppContext, with the fix
-    "SyncEngines" (`SyncBuilderEnginesAsync`).
+    "SyncEngines" (`SyncBuilderEnginesAsync`). While the set of an App of the AppContext is not computed (the worker
+    failed: the packages of an older profile), its engines are left as they are: these packages may also predate the
+    `[RequiredEngine]` of their Models, what the catalog says of the required engines is not reliable.
   - **The versions of the packages follow the profile.** A profile anchors the identifiers that it produces
     (`PublishedProfile.ProducedPackages`); the other `PackageReference`s (third-party packages, a version that is an
     MSBuild property or a range) are never touched. The projects are the ones of the `.slnx` and the ones that a
