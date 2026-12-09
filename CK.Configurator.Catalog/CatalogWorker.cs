@@ -358,10 +358,31 @@ public static class CatalogWorker
             p.AppendLine( $"""    <ProjectReference Include="{SecurityElement.Escape( Path.GetFullPath( project ) )}" />""" );
         }
         AppendAnalyzer( p, analyzer );
-        p.AppendLine( """
-              </ItemGroup>
-            </Project>
-            """ );
+        p.AppendLine( """  </ItemGroup>""" );
+        if( analyzer.ProjectPath != null )
+        {
+            // This worker is built in Debug (the Apps') and the SDK makes the project references of the referenced projects
+            // direct references of it: the projects of the analyzer would be built in Debug too, in their own bin folder (a
+            // test run between the build and the pack of the repository replaced its Debug outputs). After the SDK adds them,
+            // they are built in Release, as the analyzer.
+            p.AppendLine( """
+                  <Target Name="CKAnalyzerProjectsInRelease" AfterTargets="IncludeTransitiveProjectReferences">
+                    <ItemGroup>
+                """ );
+            foreach( var project in GetProjectClosure( analyzer.ProjectPath ) )
+            {
+                p.AppendLine( $"""
+                          <ProjectReference Condition="'%(FullPath)' == '{SecurityElement.Escape( project )}'">
+                            <SetConfiguration>Configuration=Release</SetConfiguration>
+                          </ProjectReference>
+                    """ );
+            }
+            p.AppendLine( """
+                    </ItemGroup>
+                  </Target>
+                """ );
+        }
+        p.AppendLine( "</Project>" );
         WriteIfChanged( Path.Combine( folder, "LocalWorker.csproj" ), p.ToString() );
         WriteProgram( folder );
         // The sources of the solution first: its packages are restored as its Builders restore them.
@@ -496,6 +517,29 @@ public static class CatalogWorker
     // The analyzer as a project is built in Release whatever the configuration of the worker (the local code worker is
     // built in Debug): a worker never rewrites the Debug output of the analyzer project, the one of its own build (a test
     // run between the build and the pack of the repository removed its documentation file: the pack failed).
+    // A project and the projects that it references, directly or not (their full paths, the project first).
+    static List<string> GetProjectClosure( string projectPath )
+    {
+        var closure = new List<string>();
+        var visited = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
+        Collect( Path.GetFullPath( projectPath ) );
+        return closure;
+
+        void Collect( string path )
+        {
+            if( !visited.Add( path ) || !File.Exists( path ) ) return;
+            closure.Add( path );
+            var doc = new XmlDocument();
+            doc.Load( path );
+            var folder = Path.GetDirectoryName( path )!;
+            foreach( XmlElement r in doc.GetElementsByTagName( "ProjectReference" ) )
+            {
+                var include = r.GetAttribute( "Include" );
+                if( include.Length > 0 ) Collect( Path.GetFullPath( Path.Combine( folder, include ) ) );
+            }
+        }
+    }
+
     static void AppendAnalyzer( StringBuilder p, AnalyzerReference analyzer )
     {
         p.AppendLine( analyzer.ProjectPath != null
