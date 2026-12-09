@@ -204,6 +204,32 @@
                                 </div>
                             }
                             @if ( levelKind( n ); as k ) {
+                                <!-- LF1-LF4: what is on at this level, read only, as the modal finds it: a written item selects
+                                     its node, an inherited one names the "Defaults" property that gives it. The modal edits. -->
+                                <span class="ck-editor-label">{{ ('CK.Configurator.Editor.Level.List.' + k) | translate }}</span>
+                                @for ( i of selectedLevelItems(); track i.type.typeName ) {
+                                    <div class="ck-editor-app-entry" nz-tooltip [nzTooltipTitle]="i.type.summary">
+                                        @if ( nodeAt( n.path + ':' + i.type.name ); as item ) {
+                                            <a (click)="select( item.path )"><b>{{ i.type.name }}</b></a>
+                                        } @else {
+                                            <b>{{ i.type.name }}</b>
+                                        }
+                                        <span class="sub">{{ ('CK.Configurator.Editor.Level.Source.' + i.source) | translate }}</span>
+                                        @if ( i.from ) {
+                                            @if ( nodeAt( i.from ); as from ) {
+                                                <a class="sub" (click)="select( from.path )"><code>{{ shortPath( i.from ) }}</code></a>
+                                            } @else {
+                                                <code class="sub">{{ shortPath( i.from ) }}</code>
+                                            }
+                                        }
+                                        @if ( levelItemProblems( n.path, i ); as c ) {
+                                            @if ( c.errors > 0 ) { <nz-badge nzStandalone [nzCount]="c.errors" /> }
+                                            @if ( c.warnings > 0 ) { <nz-badge nzStandalone [nzCount]="c.warnings" [nzStyle]="{ backgroundColor: '#faad14' }" /> }
+                                        }
+                                    </div>
+                                } @empty {
+                                    <span class="sub ck-editor-app-entry">{{ 'CK.Configurator.Editor.Identity.None' | translate }}</span>
+                                }
                                 <div><button nz-button nzSize="small" (click)="openLevel( n )" [disabled]="busy()">{{ ('CK.Configurator.Editor.Level.Edit.' + k) | translate }}</button></div>
                             }
                             @if ( n.lockLevel ) {

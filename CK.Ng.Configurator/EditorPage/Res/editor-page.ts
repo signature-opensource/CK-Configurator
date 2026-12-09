@@ -1104,6 +1104,13 @@ export class EditorPage {
 
     async #loadLevelItemsAsync( d: LevelDialog ): Promise<void> {
         const request = ++this.#levelRequest;
+        const items = await this.#queryLevelItemsAsync( d, () => request === this.#levelRequest );
+        // Only the answer of the last request is taken (the state may have changed meanwhile).
+        if( items && request === this.#levelRequest ) this.levelItems.set( items );
+    }
+
+    // The items of a level (IGetLevelItemsQCommand), undefined on error (reported when the request is still the last one).
+    async #queryLevelItemsAsync( d: LevelDialog, isLast: () => boolean ): Promise<LevelItem[] | undefined> {
         const c = new GetLevelItemsQCommand();
         c.path = d.path;
         c.kind = d.kind;
@@ -1113,17 +1120,48 @@ export class EditorPage {
         try {
             items = await this.#cris.sendOrThrowAsync( c ) as EditorLevelItem[];
         } catch( e ) {
-            if( request === this.#levelRequest ) this.error.set( String( e ) );
-            return;
+            if( isLast() ) this.error.set( String( e ) );
+            return undefined;
         }
-        // Only the answer of the last request is taken (the state may have changed meanwhile).
-        if( request !== this.#levelRequest ) return;
         const types = new Map( this.types().map( t => [t.typeName, t] ) );
-        this.levelItems.set( items.flatMap( i => {
+        return items.flatMap( i => {
             const type = types.get( i.typeName );
             return type ? [{ type, state: i.state as LevelItem['state'], source: i.source as LevelItem['source'], from: i.from ?? null,
                              inheritedOn: i.inheritedOn, excludedBy: i.excludedBy ?? null, requires: i.requires }] : [];
-        } ) );
+        } );
+    }
+
+    /**
+     * The items that are on at the selected level (LF1-LF4): read only, as the modal finds them (the same query), so that
+     * the detail of a party, a remote, a "Defaults", a client or a feature says what it has without opening the modal.
+     */
+    readonly selectedLevelItems = signal<ReadonlyArray<LevelItem>>( [] );
+    #selectedLevelRequest = 0;
+
+    async #loadSelectedLevelItemsAsync( n: EditorNode | undefined ): Promise<void> {
+        const request = ++this.#selectedLevelRequest;
+        const d = n ? this.#levelOf( n ) : undefined;
+        if( !d ) {
+            this.selectedLevelItems.set( [] );
+            return;
+        }
+        const items = await this.#queryLevelItemsAsync( d, () => request === this.#selectedLevelRequest );
+        if( items && request === this.#selectedLevelRequest ) this.selectedLevelItems.set( items.filter( i => i.state === 'On' ) );
+    }
+
+    /** The node of a property, whatever the case of its path (undefined when it is not written). */
+    nodeAt( path: string ): EditorNode | undefined {
+        return this.#nodesByPath().get( path.toLowerCase() );
+    }
+
+    /** The errors and the warnings of the node of an item of a level and of its content. */
+    levelItemProblems( levelPath: string, item: LevelItem ): { errors: number, warnings: number } {
+        const p = `${levelPath}:${item.type.name}`.toLowerCase();
+        const mine = this.problems().filter( x => {
+            const q = x.path.toLowerCase();
+            return q === p || q.startsWith( p + ':' );
+        } );
+        return { errors: mine.filter( x => x.severity === 'Error' ).length, warnings: mine.filter( x => x.severity === 'Warning' ).length };
     }
 
     /** What the modal of a level edits at a property, undefined when it is not a level. */
@@ -1141,10 +1179,16 @@ export class EditorPage {
 
     /** Opens the modal of a level. */
     openLevel( n: EditorNode ): void {
+        const d = this.#levelOf( n );
+        if( d ) this.levelDialog.set( d );
+    }
+
+    // The level of a property: its path, what it edits and the owner of the options (undefined when it is not a level).
+    #levelOf( n: EditorNode ): LevelDialog | undefined {
         const kind = this.levelKind( n );
-        if( !kind ) return;
+        if( !kind ) return undefined;
         const ownerTypeName = kind === 'Options' || kind === 'ClientOptions' ? this.typeOf( n )?.typeName : undefined;
-        this.levelDialog.set( { path: n.path, kind, ownerTypeName } );
+        return { path: n.path, kind, ownerTypeName };
     }
 
     /**
@@ -1224,6 +1268,14 @@ export class EditorPage {
                 return;
             }
             untracked( () => void this.#loadLevelItemsAsync( d ) );
+        } );
+        // The items that are on at the selected level (LF1) follow the selection, the state and the view.
+        effect( () => {
+            const n = this.selected();
+            this.state();
+            this.view();
+            this.types();
+            untracked( () => void this.#loadSelectedLevelItemsAsync( n ) );
         } );
         // The packages that the selected declared feature opens (J3) follow the selection and the state.
         effect( () => {

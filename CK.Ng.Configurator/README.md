@@ -217,6 +217,9 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   and removes what it writes otherwise (its declaration or its section). An excluded type is greyed, with the entry
   of the `"ExcludedTypes"` that excludes it and "Include again" (as in the panel: a package entry shows its impact first; an opt-out one is flagged in orange), or "cut" when
   another exclusion cuts its package.
+- **What a level has** (its detail, above "Edit features..." or "Edit options..."): the items that are on, read only,
+  from the same query as the modal: each with where its state comes from, its problems, a link to its node when it is
+  written here and a link to the `"Defaults"` property that gives it when it is inherited.
 - **The structure of the solution:** "New solution..." (by "Open") creates the solution "In a CKli stack" (offered when
   CKli is available: the stack, the folder of the repository in its World, its URL whose last part is its name, a name
   that the World has is refused, and the confirmation that a remote repository is created) or in an "Independent
