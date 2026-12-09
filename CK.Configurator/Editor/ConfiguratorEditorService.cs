@@ -135,6 +135,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             if( CheckSolutionFolder( folder ) is string error ) Throw.CKException( error );
             var full = Path.GetFullPath( folder );
             var file = Path.Combine( full, FileName );
+            _profile = null;
             Load( full );
             monitor.Info( $"Opened '{file}' ({_documents.Count - 1} deployment(s))." );
             return null;
@@ -582,6 +583,8 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         {
             CheckOpened();
             if( !File.Exists( Path.Combine( _folder!, FileName ) ) ) Throw.CKException( $"'{Path.Combine( _folder!, FileName )}' doesn't exist anymore." );
+            // The profile is resolved again: the World may have published a profile that carries the versions.
+            _profile = null;
             Load( _folder! );
             monitor.Info( $"Reloaded '{_folder}'." );
             return view;
@@ -1885,16 +1888,12 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         monitor.Info( $"{values.Count} value(s) per deployment written in '{d.Name}'." );
     }
 
-    // The catalog of the solution (its "$configurator"), when it is opened: with the local code of its AppContexts.
+    // The catalog of the solution, when it is opened: the one of the World of its "$configurator" and of the version of its
+    // profile (see ResolveProfileAsync), with the local code of its AppContexts.
     (Catalog.Catalog? Catalog, string? World, string? Version) GetCatalog( EditorTree centralTree )
     {
-        string? world = null;
-        string? version = null;
-        if( centralTree.Find( "$configurator" ) is { Kind: "Object" } c )
-        {
-            world = ReadString( c.Find( "World" ) );
-            version = ReadString( c.Find( "Version" ) );
-        }
+        var (world, stored) = ReadConfigurator( centralTree );
+        var version = EffectiveVersion( world, stored );
         var catalog = world != null && version != null ? _catalogs.TryGetOpened( world, version )?.Catalog : null;
         if( catalog != null )
         {
@@ -2028,6 +2027,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         try
         {
             view = action();
+            await ResolveProfileAsync().ConfigureAwait( false );
             await UpdateAppSetsAsync().ConfigureAwait( false );
             return CreateSnapshot( view );
         }
@@ -2183,6 +2183,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         {
             nodes = centralTree.Flatten( withOrigin: false );
             problems.AddRange( _folderProblems );
+            CheckProfile( centralTree, catalogVersion, problems );
             if( catalog != null )
             {
                 (nodes, var p) = ConfigurationChecker.Check( nodes, catalog );
@@ -2325,7 +2326,8 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
 /// <param name="CanRedo">Whether an undone edit can be redone.</param>
 /// <param name="ChangedOnDisk">Whether a file changed on disk since it was read or saved.</param>
 /// <param name="CatalogWorld">The World of the "$configurator" root key.</param>
-/// <param name="CatalogVersion">The Version of the "$configurator" root key.</param>
+/// <param name="CatalogVersion">The version of the profile of the solution: the Version of the "$configurator" root key, or the
+/// latest profile of its World that carries the versions of the projects when that one doesn't (the fix "UseProfile").</param>
 /// <param name="CheckStatus">The check by the builders: "None", "Running", "Succeeded" or "Failed".</param>
 /// <param name="CheckIsStale">Whether the documents changed since the check.</param>
 /// <param name="Documents">The documents of the solution.</param>
@@ -2671,6 +2673,13 @@ public sealed record EditorProblemData( string Path, string Severity, string Mes
     /// <see cref="FixArgument"/>).
     /// </summary>
     public const string AlignVersionsFix = "AlignVersions";
+
+    /// <summary>
+    /// The fix of a solution whose projects reference the versions of another profile than the one that its
+    /// <c>"$configurator"</c> names: the profile of the versions (the <see cref="FixArgument"/>), on which the catalog is
+    /// opened, is named (<see cref="ConfiguratorEditorService.SetCatalogSourceAsync"/>).
+    /// </summary>
+    public const string UseProfileFix = "UseProfile";
 
     /// <summary>
     /// The fix of an entry of the <c>"Types"</c> of an App (the <see cref="FixArgument"/>): it is removed.

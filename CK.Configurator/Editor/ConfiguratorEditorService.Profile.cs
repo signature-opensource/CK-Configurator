@@ -107,6 +107,93 @@ public sealed partial class ConfiguratorEditorService
         } );
     }
 
+    // The profile of the solution, resolved after each action (RunAsync): the "$configurator" names a profile (the stored
+    // version) that is checked against the versions of the projects. When its profile doesn't carry them (or can't be
+    // read), the latest profile of the World that carries them is the effective one (B4): the catalog is opened on it, and
+    // a warning offers to name it (UseProfileFix). When no profile carries them, the stored one stays (P1 and P2 say why).
+    // Cached by the World, the stored version and the references: the profile files are read once per machine anyway.
+    (string World, string Stored, string References, string Effective)? _profile;
+    readonly IActivityMonitor _profileMonitor = new ActivityMonitor();
+
+    // The World and the version that the "$configurator" of the central configuration names.
+    static (string? World, string? Version) ReadConfigurator( EditorTree centralTree )
+    {
+        return centralTree.Find( "$configurator" ) is { Kind: "Object" } c
+                ? (ReadString( c.Find( "World" ) ), ReadString( c.Find( "Version" ) ))
+                : (null, null);
+    }
+
+    // The version of the profile of the solution: the effective one when the resolution is the one of this World and
+    // stored version, otherwise the stored one (an action changed the "$configurator": RunAsync resolves it after it).
+    string? EffectiveVersion( string? world, string? stored )
+    {
+        return world != null && stored != null && _profile is { } p && p.World == world && p.Stored == stored ? p.Effective : stored;
+    }
+
+    async Task ResolveProfileAsync()
+    {
+        if( _folder == null )
+        {
+            _profile = null;
+            return;
+        }
+        var (world, stored) = ReadConfigurator( EditorTree.Parse( GetCentral().Text ) );
+        if( world == null || stored == null )
+        {
+            _profile = null;
+            return;
+        }
+        var references = SolutionReferences();
+        var signature = string.Join( ';', references );
+        if( _profile is { } p && p.World == world && p.Stored == stored && p.References == signature ) return;
+        var effective = stored;
+        var profile = _catalogs.TryGetOpened( world, stored )?.Catalog.Source.Profile
+                      ?? await _catalogs.ReadProfileAsync( _profileMonitor, world, stored ).ConfigureAwait( false );
+        // The packages of the World are, here, the ones of the stored profile: a reference to a package that it doesn't
+        // produce is ignored (a package of a later profile added by hand is not detected).
+        if( profile == null
+            || !Catalog.CatalogSources.Carries( profile, references, profile.ProducedPackages.Keys.ToHashSet( StringComparer.OrdinalIgnoreCase ) ) )
+        {
+            var found = await _catalogs.FindProfileAsync( _profileMonitor, world, references ).ConfigureAwait( false );
+            if( found != null ) effective = found.Version.ToString();
+        }
+        _profile = (world, stored, signature, effective);
+    }
+
+    // The PackageReferences of the projects of the solution whose version is a version (not an MSBuild property, not a
+    // range), ordered and distinct.
+    List<PackageInstance> SolutionReferences()
+    {
+        var references = new HashSet<PackageInstance>();
+        foreach( var file in SolutionProjects() )
+        {
+            var text = ReadProjectText( file );
+            if( text == null ) continue;
+            try
+            {
+                foreach( var (packageId, version) in ProjectFileEditor.GetPackageVersions( text ) )
+                {
+                    if( version != null && SVersion.TryParse( version, out var v ) ) references.Add( new PackageInstance( packageId, v ) );
+                }
+            }
+            catch( InvalidOperationException )
+            {
+                // An invalid project: the solution checks say it.
+            }
+        }
+        return references.OrderBy( r => r.PackageId, StringComparer.OrdinalIgnoreCase ).ThenBy( r => r.Version ).ToList();
+    }
+
+    // The warning of a solution whose versions are the ones of another profile than the one its "$configurator" names.
+    void CheckProfile( EditorTree centralTree, string? effective, List<EditorProblemData> problems )
+    {
+        var (world, stored) = ReadConfigurator( centralTree );
+        if( world == null || stored == null || effective == null || effective == stored ) return;
+        problems.Add( new EditorProblemData( "$configurator", "Warning",
+                                             $"The versions of the projects are the ones of the profile '{effective}', not of '{stored}' that \"$configurator\" names: the catalog is the one of '{effective}'. Name it.",
+                                             Fix: EditorProblemData.UseProfileFix, FixArgument: effective ) );
+    }
+
     // The value of the "$configurator" of the central configuration.
     static string CatalogSourceValue( string world, string version )
         => System.Text.Json.JsonSerializer.Serialize( new { World = world, Version = version } ).Replace( ",", ", " ).Replace( "{", "{ " ).Replace( "}", " }" );

@@ -44,7 +44,12 @@ public class SolutionTests
                                        string appBuilderVersion = "9.0.0",
                                        params string[] without )
     {
-        PackageAnalysis[] packages =
+        var profile = PublishedProfile.Parse( Encoding.UTF8.GetBytes( ProfileText( feed, version, packageVersion, appBuilderVersion, without ) ) ).ShouldNotBeNull();
+        return CatalogModel.Create( TestHelper.Monitor, new CatalogSource( profile ), CatalogPackages() );
+    }
+
+    // The packages of the catalog.
+    static PackageAnalysis[] CatalogPackages() =>
         [
             Package( "CK.AppIdentity", AssemblyRole.Model, ["CK.AppIdentity.Engine"] ),
             Package( "CK.Sample.Model", AssemblyRole.Model, ["CK.Sample.Engine"], "CK.AppIdentity" ),
@@ -61,10 +66,14 @@ public class SolutionTests
             Package( "CK.Db.Engine", AssemblyRole.Engine, null, "CK.Db.Runtime" ),
             Package( "CK.Setupable.Engine", AssemblyRole.Engine, null, "CK.Setupable.Runtime" )
         ];
-        var produced = packages.Where( p => !without.Contains( p.PackageId ) )
-                               .Select( p => $"\"{p.PackageId}@{packageVersion}\"" )
-                               .Append( $"\"CK.AppBuilder@{appBuilderVersion}\"" );
-        var profile = PublishedProfile.Parse( Encoding.UTF8.GetBytes( $$"""
+
+    // The profile of a catalog: its packages (but the ones without) at packageVersion, and CK.AppBuilder.
+    static string ProfileText( string feed, string version, string packageVersion, string appBuilderVersion, string[] without )
+    {
+        var produced = CatalogPackages().Where( p => !without.Contains( p.PackageId ) )
+                                        .Select( p => $"\"{p.PackageId}@{packageVersion}\"" )
+                                        .Append( $"\"CK.AppBuilder@{appBuilderVersion}\"" );
+        return $$"""
             {
               "StackUrl": "https://github.com/signature-opensource/CK-Stack",
               "World": "CK",
@@ -75,8 +84,7 @@ public class SolutionTests
               ],
               "Feeds": [ { "Name": "Local", "Url": {{JsonSerializer.Serialize( feed.Replace( '\\', '/' ) )}} } ]
             }
-            """ ) ).ShouldNotBeNull();
-        return CatalogModel.Create( TestHelper.Monitor, new CatalogSource( profile ), packages );
+            """;
     }
 
     [Test]
@@ -615,6 +623,87 @@ public class SolutionTests
             s = await editor.ChangeProfileAsync( TestHelper.Monitor, null, stack, _version );
             s.CatalogVersion.ShouldBe( _version );
             s.Files.Single( f => f.Name == app ).IsDirty.ShouldBeTrue();
+        }
+        finally
+        {
+            await editor.CloseAsync();
+        }
+    }
+
+    [Test]
+    public async Task the_profile_of_a_solution_is_the_one_of_the_versions_of_its_projects_Async()
+    {
+        var root = Path.GetFullPath( Path.Combine( TestHelper.TestProjectFolder, "bin", "VersionedSolution" ) );
+        if( Directory.Exists( root ) ) DeleteRepository( root );
+        var feed = Path.Combine( root, "Feed" );
+        Directory.CreateDirectory( feed );
+        var folder = Path.Combine( root, "Shop" );
+        // A World that published two profiles: 2026.12.8 has new versions of every package.
+        var stack = Path.Combine( root, "Stack" );
+        Directory.CreateDirectory( Path.Combine( stack, "Published" ) );
+        File.WriteAllText( Path.Combine( stack, "Published", "index.json" ), """{ "Alive": { "(stable)": [ "2026.12.8", "2026.12.4" ] } }""" );
+        File.WriteAllText( Path.Combine( stack, "Published", "v2026.12.4.json" ), ProfileText( feed, "2026.12.4", "1.0.0", "9.0.0", [] ) );
+        File.WriteAllText( Path.Combine( stack, "Published", "v2026.12.8.json" ), ProfileText( feed, "2026.12.8", "2.0.0", "9.1.0", [] ) );
+        using var identity = GitIdentity();
+        await using var catalogs = new ConfiguratorCatalogService( new ConfiguratorConfiguration { CacheRoot = Path.Combine( TestHelper.TestProjectFolder, "bin", "Cache" ) } );
+        catalogs.AddOpened( stack, "2026.12.4", CreateCatalog( feed, "2026.12.4" ) );
+        catalogs.AddOpened( stack, "2026.12.8", CreateCatalog( feed, "2026.12.8", "2.0.0", "9.1.0" ) );
+        var editor = new ConfiguratorEditorService( catalogs );
+        try
+        {
+            var s = await editor.CreateSolutionAsync( TestHelper.Monitor, folder, "Acme/Shop", null, stack, "2026.12.4" );
+            s = await editor.AddAppContextAsync( TestHelper.Monitor, "Front", ["CK.AppIdentity"] );
+            s.CatalogVersion.ShouldBe( "2026.12.4" );
+            s.Problems.ShouldNotContain( p => p.Fix == EditorProblemData.UseProfileFix );
+            const string app = "Front/Front.App/Front.App.csproj";
+            string[] projects = [app, "Front/Front.Builder/Front.Builder.csproj", "Front/Front.Host/Front.Host.csproj"];
+            void SetVersions( string from, string to, string fromBuilder, string toBuilder )
+            {
+                foreach( var p in projects )
+                {
+                    var file = Path.Combine( folder, p );
+                    File.WriteAllText( file, File.ReadAllText( file ).Replace( $"Version=\"{from}\"", $"Version=\"{to}\"" )
+                                                                     .Replace( $"Version=\"{fromBuilder}\"", $"Version=\"{toBuilder}\"" ) );
+                }
+            }
+
+            // The versions moved (a build, a "ckli deps update"): the profile is the one of the versions, the documents are
+            // checked against its catalog, and a warning offers to name it. Opening the solution writes nothing.
+            SetVersions( "1.0.0", "2.0.0", "9.0.0", "9.1.0" );
+            s = await editor.ReloadAsync( TestHelper.Monitor, null );
+            Log( s );
+            s.CatalogVersion.ShouldBe( "2026.12.8" );
+            s.Catalog.ShouldNotBeNull().Source.Profile.Version.ToString().ShouldBe( "2026.12.8" );
+            var problem = s.Problems.Single( p => p.Fix == EditorProblemData.UseProfileFix );
+            problem.Path.ShouldBe( "$configurator" );
+            problem.Severity.ShouldBe( "Warning" );
+            problem.FixArgument.ShouldBe( "2026.12.8" );
+            s.Problems.ShouldNotContain( p => p.Fix == EditorProblemData.AlignVersionsFix );
+            s.IsDirty.ShouldBeFalse();
+            ReadJson( folder ).GetProperty( "$configurator" ).GetProperty( "Version" ).GetString().ShouldBe( "2026.12.4" );
+
+            // The fix names it (one edit).
+            s = await editor.SetCatalogSourceAsync( TestHelper.Monitor, null, stack, problem.FixArgument! );
+            s.CatalogVersion.ShouldBe( "2026.12.8" );
+            s.Problems.ShouldNotContain( p => p.Fix == EditorProblemData.UseProfileFix );
+            s = await editor.UndoAsync();
+            s.Problems.ShouldContain( p => p.Fix == EditorProblemData.UseProfileFix );
+            s = await editor.RedoAsync();
+            s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
+            ReadJson( folder ).GetProperty( "$configurator" ).GetProperty( "Version" ).GetString().ShouldBe( "2026.12.8" );
+
+            // No profile carries the versions: the named one stays, the versions that differ from it are the warnings.
+            SetVersions( "2.0.0", "3.0.0", "9.1.0", "9.1.0" );
+            s = await editor.ReloadAsync( TestHelper.Monitor, null );
+            s.CatalogVersion.ShouldBe( "2026.12.8" );
+            s.Problems.ShouldNotContain( p => p.Fix == EditorProblemData.UseProfileFix );
+            s.Problems.ShouldContain( p => p.Fix == EditorProblemData.AlignVersionsFix );
+            SetVersions( "3.0.0", "1.0.0", "9.1.0", "9.0.0" );
+
+            // A named profile that can't be read: the one of the versions is used.
+            s = await editor.SetCatalogSourceAsync( TestHelper.Monitor, null, stack, "2026.12.1" );
+            s.CatalogVersion.ShouldBe( "2026.12.4" );
+            s.Problems.Single( p => p.Fix == EditorProblemData.UseProfileFix ).FixArgument.ShouldBe( "2026.12.4" );
         }
         finally
         {

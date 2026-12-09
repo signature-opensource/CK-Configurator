@@ -42,7 +42,9 @@ The editor edits the central configuration (`ckonf.json`) of one solution and th
 `ICommandEditorView` part of a command: its `Deployment`, null for the central one): the view of a deployment is its
 merged configuration, and its edits are written in its overlay. Every command returns the `IEditorState` of a view: its
 folder and file, whether a document is dirty, can undo or redo, changed on disk, the source of the catalog (the
-`"$configurator"` root key of the central configuration: `CatalogWorld`, `CatalogVersion`), the documents
+`"$configurator"` root key of the central configuration: `CatalogWorld`, `CatalogVersion`; the version is the one of the
+profile that the versions of the projects designate when the named profile doesn't carry them: see the fix
+"UseProfile"), the documents
 (`IEditorDocument`: name, base, file, dirty, new, changed on disk, the counts of the errors and warnings of their view),
 the files that the commands edit besides the views (`IEditorFile`: the loaded App and Builder projects, the development
 secrets once a command changed them; name, file, dirty, new, changed on disk),
@@ -110,7 +112,7 @@ configuration: without the catalog).
 | `IGetDomainRenameImpactQCommand` (`Domain`, `GlobalDomainPrefix`) | What renaming the domain of the solution changes, without changing anything (`IRenameImpact`, with `FullNameChanges`: the number of parties whose full name changes). |
 | `IRenameDomainCommand` (`Domain`, `GlobalDomainPrefix`) | Renames the domain of the solution: its `"Domain"` and `"GlobalDomainPrefix"` (removed when null) in the central configuration and, when the prefix of the projects of the Apps changes, their projects and references (as `IRenameCommand` moves them). A deployment folder that would spell the new domain is an error. The documents must be saved; a commit first when the solution has changes. |
 | `IOpenSolutionItemCommand` (`Item`, `Path`) | Opens an item of the solution with the operating system: the folder of the solution, the file of the view, the folder or the project file of a Builder, of an App or of a Host. The backend resolves the path (an arbitrary path is never opened); `ICommandLocalCallerOnly`. |
-| `ISetCatalogSourceCommand` (`World`, `Version`) | Writes the `"$configurator"` root key: the catalog that types and checks the documents once it is opened (`IOpenCatalogCommand`). |
+| `ISetCatalogSourceCommand` (`World`, `Version`) | Writes the `"$configurator"` root key: the catalog that types and checks the documents once it is opened (`IOpenCatalogCommand`). Fix "UseProfile". |
 | `IUndoCommand`, `IRedoCommand` | Undo and redo the edits, in any document: the state is the view of the changed one. |
 | `ISaveCommand` (`Overwrite`) | Saves the dirty documents (a file that changed on disk is overwritten only with `Overwrite`), then the builders check the configuration. |
 | `ICheckSolutionCommand` | Checks the saved configuration with the builders again. |

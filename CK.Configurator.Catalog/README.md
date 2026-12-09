@@ -40,7 +40,13 @@ A `CatalogWorld` is where the profiles are published: a Stack and, for a Long Te
 - `CatalogSources.GetBranchesAsync`: the branches ("stable", "alpha"... "explo/{name}"), each with its latest profile
   (a `CatalogBranch`), the stable line first;
 - `CatalogSources.GetProfilesAsync`: the profiles of a branch, its regular and CI builds together, the latest first
-  (a `CatalogProfileEntry`: its version, whether it is deprecated, whether it has feeds).
+  (a `CatalogProfileEntry`: its version, whether it is deprecated, whether it has feeds);
+- `CatalogSources.FindProfileAsync`: the latest profile that carries the versions of a solution (its `PackageReference`s):
+  it produces every referenced package of the World at its referenced version (`CatalogSources.Carries`). The
+  candidates are the profiles of the groups that the versions name (a profile carries the packages of a parent branch
+  too), the alive ones first; the packages of the World are the ones they produce, the third-party references are
+  ignored. The latest wins: the same versions of the referenced packages mean the same packages in their closure (a
+  change of a package changes the versions of its consumers).
 
 The deprecated profiles are left out unless asked for. A profile without feeds (published before the profiles carried
 them, or that can't be read) is listed: a catalog can't be opened on it unless feeds are given.

@@ -246,6 +246,82 @@ public sealed class CatalogSources : IDisposable
     }
 
     /// <summary>
+    /// Finds the profile of a World that carries the versions of a solution: the latest profile that produces every
+    /// referenced package of the World in its referenced version (see <see cref="Carries"/>).
+    /// <para>
+    /// The candidates are the profiles of the groups that the versions name: their branch, and whether they are CI
+    /// builds (see <see cref="PublishedIndex.GetGroupName(string, bool)"/>). A profile also carries the packages that
+    /// were not built on its branch, in the versions of a parent branch: the versions can name several groups. The
+    /// packages of the World are the ones that these candidates produce; the other references (the third-party
+    /// packages) are ignored. The alive profiles come first, the latest first, then the deprecated ones.
+    /// </para>
+    /// <para>
+    /// The latest is the right one when several profiles carry the versions: a package keeps its version across the
+    /// publications until it changes, and a change of a package changes the versions of its consumers (CKli builds
+    /// them), so the same versions of the referenced packages mean the same packages in their closure.
+    /// </para>
+    /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
+    /// <param name="world">The World.</param>
+    /// <param name="references">The package references of the solution.</param>
+    /// <param name="cancel">Optional cancellation token.</param>
+    /// <returns>
+    /// The profile, or null when no profile carries the versions, when no reference is a package of the World, or when
+    /// the index can't be read (an error is logged).
+    /// </returns>
+    public async Task<PublishedProfile?> FindProfileAsync( IActivityMonitor monitor,
+                                                           CatalogWorld world,
+                                                           IReadOnlyCollection<PackageInstance> references,
+                                                           CancellationToken cancel = default )
+    {
+        ArgumentNullException.ThrowIfNull( world );
+        ArgumentNullException.ThrowIfNull( references );
+        var index = await ReadIndexAsync( monitor, world, cancel ).ConfigureAwait( false );
+        if( index == null ) return null;
+        var groups = new HashSet<string>( StringComparer.Ordinal );
+        foreach( var r in references )
+        {
+            // A version that is not a CSemVer one (a third-party package) names no branch.
+            if( r.Version.BranchName is string branch ) groups.Add( PublishedIndex.GetGroupName( branch, r.Version.IsCI ) );
+        }
+        var versions = groups.SelectMany( g => index.GetAlive( g ) ).OrderDescending()
+                             .Concat( groups.SelectMany( g => index.GetDeprecated( g ) ).OrderDescending() );
+        var candidates = new List<PublishedProfile>();
+        var worldPackages = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
+        foreach( var v in versions )
+        {
+            // A profile that can't be read (logged) is not a candidate.
+            var profile = await ReadProfileAsync( monitor, world, v, cancel ).ConfigureAwait( false );
+            if( profile == null ) continue;
+            candidates.Add( profile );
+            worldPackages.UnionWith( profile.ProducedPackages.Keys );
+        }
+        if( !references.Any( r => worldPackages.Contains( r.PackageId ) ) ) return null;
+        return candidates.FirstOrDefault( p => Carries( p, references, worldPackages ) );
+    }
+
+    /// <summary>
+    /// Gets whether a profile carries the versions of a solution: every reference to a package of the World is produced
+    /// by the profile in its referenced version (the other references, the third-party packages, are ignored).
+    /// </summary>
+    /// <param name="profile">The profile.</param>
+    /// <param name="references">The package references of the solution.</param>
+    /// <param name="worldPackages">The identifiers of the packages of the World.</param>
+    /// <returns>True when the profile carries the versions.</returns>
+    public static bool Carries( PublishedProfile profile, IEnumerable<PackageInstance> references, IReadOnlySet<string> worldPackages )
+    {
+        ArgumentNullException.ThrowIfNull( profile );
+        ArgumentNullException.ThrowIfNull( references );
+        ArgumentNullException.ThrowIfNull( worldPackages );
+        foreach( var r in references )
+        {
+            if( !worldPackages.Contains( r.PackageId ) ) continue;
+            if( !profile.ProducedPackages.TryGetValue( r.PackageId, out var p ) || !p.Version.Equals( r.Version ) ) return false;
+        }
+        return true;
+    }
+
+    /// <summary>
     /// Gets the source of a profile of a World: the profile and its feeds (or the given ones).
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>

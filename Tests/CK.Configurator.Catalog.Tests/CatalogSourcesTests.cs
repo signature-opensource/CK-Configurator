@@ -2,6 +2,7 @@ using CK.Core;
 using CK.Packaging.Abstractions;
 using NUnit.Framework;
 using Shouldly;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -183,6 +184,95 @@ public class CatalogSourcesTests
         (await sources.ResolveAsync( TestHelper.Monitor, world, noFeeds )).ShouldBeNull();
         (await sources.ResolveAsync( TestHelper.Monitor, world, noFeeds, source.Feeds )).ShouldNotBeNull();
         (await sources.ResolveAsync( TestHelper.Monitor, world, TimeVersion.Parse( "2026.11.24-0.uc" ) )).ShouldBeNull();
+    }
+
+    static string Profile( string version, params string[] packages ) => $$"""
+        {
+          "StackUrl": "https://github.com/signature-opensource/CK-Stack",
+          "World": "CK",
+          "Version": "{{version}}",
+          "IsDeprecated": false,
+          "Repositories": [
+            { "Url": "https://github.com/signature-opensource/CK-AppIdentity", "Id": "19avtIQaSUE",
+              "Packages": [ {{string.Join( ", ", packages.Select( p => $"\"{p}\"" ) )}} ] }
+          ]{{_feeds}}
+        }
+        """;
+
+    // A World whose packages change across its profiles: A changes on explo/uc, B is the stable one, C is new in 12.8.
+    static readonly Dictionary<string, string> _versioned = new()
+    {
+        ["index.json"] = """
+            {
+              "Alive": {
+                "(stable)": [ "2026.10.9" ],
+                "explo/uc": [ "2026.12.8-0.uc", "2026.12.4-0.uc" ],
+                "explo/uc-ci": [ "2026.12.9-0.uc.0.ci.0" ]
+              },
+              "Deprecated": {
+                "explo/uc": [ "2026.12.1-0.uc" ]
+              }
+            }
+            """,
+        ["v2026.10.9.json"] = Profile( "2026.10.9", "A@1.0.0", "B@1.0.0" ),
+        ["explo/uc/v2026.12.1-0.uc.json"] = Profile( "2026.12.1-0.uc", "A@2.0.0-0.uc.1", "B@1.0.0" ),
+        ["explo/uc/v2026.12.4-0.uc.json"] = Profile( "2026.12.4-0.uc", "A@2.0.0-0.uc.2", "B@1.0.0" ),
+        ["explo/uc/v2026.12.8-0.uc.json"] = Profile( "2026.12.8-0.uc", "A@2.0.0-0.uc.2", "B@1.0.0", "C@1.0.0-0.uc.1" ),
+        ["explo/uc/v2026.12.9-0.uc.0.ci.0.json"] = Profile( "2026.12.9-0.uc.0.ci.0", "A@2.0.0-0.uc.2.ci.5", "B@1.0.0", "C@1.0.0-0.uc.1" ),
+    };
+
+    // A solution's references, as "Id@Version" (Newtonsoft.Json is a third-party package: it is ignored).
+    [TestCase( "A@2.0.0-0.uc.2, B@1.0.0, Newtonsoft.Json@13.0.3", "2026.12.8-0.uc" )]
+    [TestCase( "A@2.0.0-0.uc.1, B@1.0.0", "2026.12.1-0.uc" )]
+    [TestCase( "A@2.0.0-0.uc.2.ci.5, C@1.0.0-0.uc.1", "2026.12.9-0.uc.0.ci.0" )]
+    [TestCase( "A@1.0.0", "2026.10.9" )]
+    [TestCase( "B@1.0.0", "2026.10.9" )]
+    [TestCase( "a@2.0.0-0.uc.2, C@1.0.0-0.uc.1", "2026.12.8-0.uc" )]
+    [TestCase( "A@2.0.0-0.uc.3, B@1.0.0", null )]
+    [TestCase( "A@2.0.0-0.uc.2, C@1.0.0", null )]
+    [TestCase( "Newtonsoft.Json@13.0.3", null )]
+    [TestCase( "", null )]
+    public async Task the_profile_that_carries_the_versions_of_a_solution_Async( string references, string? expected )
+    {
+        var stack = Path.Combine( TestHelper.TestProjectFolder, "bin", "VersionedStack" );
+        if( Directory.Exists( stack ) ) Directory.Delete( stack, recursive: true );
+        foreach( var (path, content) in _versioned )
+        {
+            var file = Path.Combine( stack, "Published", path );
+            Directory.CreateDirectory( Path.GetDirectoryName( file )! );
+            File.WriteAllText( file, content );
+        }
+        var world = CatalogWorld.Parse( stack );
+        var refs = references.Split( ',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries )
+                             .Select( r => r.Split( '@' ) )
+                             .Select( r => new PackageInstance( r[0], SVersion.Parse( r[1] ) ) )
+                             .ToList();
+        using var sources = new CatalogSources();
+        var profile = await sources.FindProfileAsync( TestHelper.Monitor, world, refs );
+        if( expected == null ) profile.ShouldBeNull();
+        else profile.ShouldNotBeNull().Version.ToString().ShouldBe( expected );
+    }
+
+    [Test]
+    public async Task a_profile_carries_the_versions_of_the_packages_of_the_World_Async()
+    {
+        var stack = Path.Combine( TestHelper.TestProjectFolder, "bin", "VersionedStack" );
+        if( Directory.Exists( stack ) ) Directory.Delete( stack, recursive: true );
+        var file = Path.Combine( stack, "Published", "explo", "uc", "v2026.12.4-0.uc.json" );
+        Directory.CreateDirectory( Path.GetDirectoryName( file )! );
+        File.WriteAllText( file, _versioned["explo/uc/v2026.12.4-0.uc.json"] );
+        using var sources = new CatalogSources();
+        var p = (await sources.ReadProfileAsync( TestHelper.Monitor, CatalogWorld.Parse( stack ), TimeVersion.Parse( "2026.12.4-0.uc" ) )).ShouldNotBeNull();
+
+        var world = new HashSet<string>( ["A", "B", "C"], StringComparer.OrdinalIgnoreCase );
+        PackageInstance R( string id, string version ) => new PackageInstance( id, SVersion.Parse( version ) );
+        CatalogSources.Carries( p, [R( "A", "2.0.0-0.uc.2" ), R( "Newtonsoft.Json", "13.0.3" )], world ).ShouldBeTrue();
+        CatalogSources.Carries( p, [], world ).ShouldBeTrue();
+        // Another version, or a package of the World that the profile doesn't produce.
+        CatalogSources.Carries( p, [R( "A", "2.0.0-0.uc.1" )], world ).ShouldBeFalse();
+        CatalogSources.Carries( p, [R( "A", "2.0.0-0.uc.2" ), R( "C", "1.0.0-0.uc.1" )], world ).ShouldBeFalse();
+        // Not a package of the World: ignored.
+        CatalogSources.Carries( p, [R( "A", "2.0.0-0.uc.2" ), R( "C", "1.0.0-0.uc.1" )], new HashSet<string>( ["A"] ) ).ShouldBeTrue();
     }
 
     sealed class FakeGitHub : HttpMessageHandler

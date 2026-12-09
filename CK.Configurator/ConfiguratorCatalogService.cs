@@ -148,6 +148,22 @@ public sealed class ConfiguratorCatalogService : ISingletonAutoService, IAsyncDi
         return _sources.ReadProfileAsync( monitor, w, v, cancel );
     }
 
+    /// <summary>
+    /// Finds the profile of a World that carries the versions of a solution.
+    /// See <see cref="CatalogSources.FindProfileAsync(IActivityMonitor, CatalogWorld, IReadOnlyCollection{PackageInstance}, CancellationToken)"/>.
+    /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
+    /// <param name="world">The World (see <see cref="CatalogWorld.TryParse(string?, out CatalogWorld?)"/>).</param>
+    /// <param name="references">The package references of the solution.</param>
+    /// <param name="cancel">Optional cancellation token.</param>
+    /// <returns>The profile or null when none carries them (or on error: logged).</returns>
+    public Task<PublishedProfile?> FindProfileAsync( IActivityMonitor monitor, string world, IReadOnlyCollection<PackageInstance> references, CancellationToken cancel = default )
+    {
+        var w = ParseWorld( monitor, world );
+        if( w == null ) return Task.FromResult<PublishedProfile?>( null );
+        return _sources.FindProfileAsync( monitor, w, references, cancel );
+    }
+
     static CatalogWorld? ParseWorld( IActivityMonitor monitor, string? world )
     {
         if( CatalogWorld.TryParse( world, out var w ) ) return w;

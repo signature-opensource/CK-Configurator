@@ -208,6 +208,23 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
     packages of the current profile that the new one doesn't produce (they are not changed: each one is a problem to
     solve by hand). The engines of the Builders are then checked against the catalog of the new profile ("SyncEngines").
     `ConfiguratorCatalogService.ReadProfileAsync` reads a profile without opening its catalog.
+  - **The profile of the solution is checked against the versions of its projects** (`ResolveProfileAsync`, after each
+    command, cached by the World, the version and the references). The profile that `"$configurator"` names is used
+    when it carries them: every reference to a package that it produces is at its version. Otherwise (CKli moved the
+    versions: a build, a `ckli deps update`), or when it can't be read, the latest profile of the World that carries
+    them is used (`CatalogSources.FindProfileAsync`): the catalog is opened on it (`CatalogVersion` of the state), and a
+    warning on `"$configurator"` offers to name it (the fix "UseProfile", `SetCatalogSourceAsync`). Opening a solution
+    writes nothing. When no profile carries them, the named one stays: the versions that differ from it are the
+    warnings above.
+    - **The candidates** are the profiles of the groups that the versions name (their branch, regular or CI: a profile
+      also carries the packages of a parent branch), the alive ones the latest first, then the deprecated ones. Each
+      profile file is read once per machine.
+    - **The latest wins** when several carry the versions: a package keeps its version until it changes, and a change
+      changes the versions of its consumers (CKli builds them), so the same versions of the referenced packages mean
+      the same packages in their closure.
+    - **The packages of the World** are the ones that the candidates produce: the third-party references are ignored. The
+      check of the named profile only knows the packages that this profile produces: a reference to a package of a
+      later profile, added by hand, is not detected.
   - `RemoveAppAsync` (not the only App of its AppContext) and `RemoveAppContextAsync` (with its entries in the
     deployments) delete the projects, the `.slnx` entries and the references. They need a git repository and commit
     the changes first when there are any, so that a removal can be undone with git. In a repository of a CKli World (in

@@ -145,6 +145,7 @@
     "CK.Configurator.Editor.Fix.RemoveReference": "Remove the PackageReference {{arg}}",
     "CK.Configurator.Editor.Fix.SyncEngines": "Synchronize the engines of the Builder of {{arg}}",
     "CK.Configurator.Editor.Fix.AlignVersions": "Align the versions of {{arg}} on the profile",
+    "CK.Configurator.Editor.Fix.UseProfile": "Name the profile {{arg}} in \"$configurator\"",
     "CK.Configurator.Editor.Fix.RemoveTypesEntry": "Remove {{arg}} from the \"Types\"",
     "CK.Configurator.Editor.Fix.RemoveExclusion": "Remove the exclusion {{arg}}",
     "CK.Configurator.Editor.Fix.Exclude": "Exclude {{arg}} as well",

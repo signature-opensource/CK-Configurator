@@ -1044,8 +1044,9 @@ public interface IEditorState : IPoco
     string? CatalogWorld { get; set; }
 
     /// <summary>
-    /// Gets or sets the version of the catalog of the solution (the <c>"$configurator"</c> root key of its central
-    /// configuration), or null.
+    /// Gets or sets the version of the catalog of the solution, or null: the profile that the <c>"$configurator"</c> root
+    /// key of its central configuration names, or the latest profile of its World that carries the versions of the
+    /// projects when the named one doesn't (a warning with the fix "UseProfile" offers to name it).
     /// </summary>
     string? CatalogVersion { get; set; }
 
@@ -1872,6 +1873,9 @@ public interface IEditorProblem : IPoco
     /// Builder's engines are synchronized (<see cref="ISyncBuilderEnginesCommand"/>, the argument is the AppContext).
     /// "AlignVersions" (on an App, an AppContext or the document): the versions of the packages of the profile that a
     /// project references are aligned on it (<see cref="IAlignPackageVersionsCommand"/>, the argument is the project).
+    /// "UseProfile" (on <c>"$configurator"</c>): the projects reference the versions of another profile than the one it
+    /// names, the catalog is the one of that profile; it is named (<see cref="ISetCatalogSourceCommand"/> with the World
+    /// of the solution, the argument is the version).
     /// "MakeSecret" (central view): a secret written as a plain value becomes a handle whose development default is the
     /// value (<see cref="IMakeSecretCommand"/> with <see cref="IMakeSecretCommand.KeepAsDevDefault"/>), the argument is the
     /// proposed name of the secret.

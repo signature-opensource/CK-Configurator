@@ -325,7 +325,7 @@ export interface LevelItem {
 
 /** The configurable kinds that a level edits. */
 /** The fixes of the problems of the set of an App: applied by the App package commands (the path of the problem designates the App). */
-const appFixes = ['AddPackage', 'MakeReference', 'OptimizeOut', 'RemoveReference', 'RemoveTypesEntry', 'RemoveExclusion', 'Exclude', 'SyncEngines', 'AlignVersions'];
+const appFixes = ['AddPackage', 'MakeReference', 'OptimizeOut', 'RemoveReference', 'RemoveTypesEntry', 'RemoveExclusion', 'Exclude', 'SyncEngines', 'AlignVersions', 'UseProfile'];
 
 /** The files that mark the folder of a solution in the folder browser: its central configuration or its solution file. */
 const solutionMarkers = ['ckonf.json', '*.slnx'];
@@ -1716,6 +1716,19 @@ export class EditorPage {
         return this.runAsync( c );
     }
 
+    /**
+     * Names the profile whose versions the projects reference in the "$configurator" of the solution (the fix
+     * "UseProfile": the catalog is already opened on it).
+     */
+    useProfileAsync( version: string ): Promise<void> {
+        const world = this.state()?.catalogWorld;
+        if( !world ) return Promise.resolve();
+        const c = new SetCatalogSourceCommand();
+        c.world = world;
+        c.version = version;
+        return this.runAsync( c );
+    }
+
     #byProject( changes: ReadonlyArray<ProfileChange> | undefined ): ReadonlyArray<{ project: string, changes: ReadonlyArray<ProfileChange> }> {
         const groups = new Map<string, ProfileChange[]>();
         for( const c of changes ?? [] ) {
@@ -2564,6 +2577,7 @@ export class EditorPage {
             case 'Exclude': return this.excludeAsync( p.path, arg );
             case 'SyncEngines': return this.syncEnginesAsync( arg );
             case 'AlignVersions': return this.alignVersionsAsync( arg );
+            case 'UseProfile': return this.useProfileAsync( arg );
         }
         return Promise.resolve();
     }
