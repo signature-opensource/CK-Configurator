@@ -6,7 +6,7 @@
   <ItemGroup>
     <PackageReference Include="CK.Testing.Engine" Version="37.0.0-0.uc.8" />
     <PackageReference Include="CK.Testing.Engine.HttpEndpoint" Version="25.0.0-0.uc.8" />
-    <PackageReference Include="CK.Cris.AspNet.Engine" Version="4.0.0-0.uc.3" />
+    <PackageReference Include="CK.Cris.AspNet.Engine" Version="4.0.0-0.uc.3.ci.34" />
     <PackageReference Include="CK.Testing.Nunit" Version="18.0.0-0.uc.3" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.11.0" PrivateAssets="all" />
     <PackageReference Include="NUnit3TestAdapter" Version="6.3.1" />
