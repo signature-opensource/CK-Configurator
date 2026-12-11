@@ -194,9 +194,10 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   the rename changes (`IGetDomainRenameImpactQCommand`): a warning when the full names of the parties change, and the
   moves of the projects of the Apps when their prefix changes (`IRenameDomainCommand`).
 - **The packages of an AppContext** (central view, the AppContext selected): one row per package that one of its Apps
-  references, one column per App (the head icon: "head"; the transitive icon, grayed: "Transitive (brought by ...)" in
-  its tooltip; excluded or cut; or empty); the heads (in any App) first, then the transitive ones. An empty cell has "Add to $X...": the "Add a package..."
-  dialog of that App, the package selected and its impact computed. Nothing is written at the AppContext level.
+  references, one column per App, first (the head icon: "head"; the transitive icon, grayed: "Transitive (brought by
+  ...)" in its tooltip; excluded or cut; or empty), then the package; the heads (in any App) first, then the transitive
+  ones. It is read only: a package is added to an App or removed from it on the page of the App only. A last column
+  (+) adds an App ("Add an App...": its party name; its .App project references CK.AppIdentity only).
 - **The packages that a feature opens** (J3-J5): a declared feature (a party feature or a client feature, not `false`)
   shows, in the central view, the number of the packages that it opens (the candidates of its App that require its
   package, `IAppPackageCandidate.OpenedBy`) and "Add packages...": a picker of them, nothing checked. A checked package

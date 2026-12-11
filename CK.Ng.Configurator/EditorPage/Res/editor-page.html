@@ -303,9 +303,8 @@
                                 }
                             }
                             @if ( selectedAppContext(); as ctx ) {
-                                <!-- Q5: the packages of the AppContext, one column per App (first), then the package; an empty
-                                     cell adds the package to its App (the Add dialog, preselected, with its preview). Nothing is
-                                     written at the AppContext level. -->
+                                <!-- Q5: the packages of the AppContext, one column per App (first), then the package: read only,
+                                     a package is added to an App or removed from it on the page of the App only. -->
                                 <div class="ck-editor-app">
                                     <span class="ck-explanation">{{ 'CK.Configurator.Editor.AppContext.PackagesHelp' | translate }}</span>
                                     <table class="ck-editor-context-packages">
@@ -338,9 +337,6 @@
                                                                 }
                                                                 @case ( 'excluded' ) { {{ 'CK.Configurator.Editor.AppContext.Excluded' | translate }} }
                                                                 @case ( 'cut' ) { {{ 'CK.Configurator.Editor.AppContext.Cut' | translate }} }
-                                                                @default {
-                                                                    <a (click)="startAddPackageAsync( c.app, r.packageId )">{{ 'CK.Configurator.Editor.AppContext.AddTo' | translate: { name: c.app.appName } }}</a>
-                                                                }
                                                             }
                                                         </td>
                                                     }
