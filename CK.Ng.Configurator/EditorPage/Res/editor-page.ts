@@ -1655,6 +1655,15 @@ export class EditorPage {
         this.selectedPath.set( undefined );
     }
 
+    /** Closes the solution: at once without unsaved edits, otherwise a dialog asks whether to save them first. */
+    async closeAsync(): Promise<void> {
+        if( this.state()?.isDirty ) {
+            this.closeConfirm.set( true );
+            return;
+        }
+        await this.confirmCloseAsync( false );
+    }
+
     /**
      * Closes the solution (confirmed): its edits are saved first when save is true (a failed save doesn't close it).
      * The selector of the folder of a solution reappears.

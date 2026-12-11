@@ -27,6 +27,8 @@
                 }
             </span>
             <button nz-button (click)="checkAsync()" [disabled]="busy() || state()!.checkStatus === 'Running'">{{ 'CK.Configurator.Editor.Check' | translate }}</button>
+            <span class="ck-editor-sep"></span>
+            <button nz-button (click)="closeAsync()" [disabled]="busy()">{{ 'CK.Configurator.Editor.Close' | translate }}</button>
         }
         <ck-activity-indicator [active]="busy() || source.opening() || state()?.checkStatus === 'Running'" />
     </div>
@@ -600,12 +602,11 @@
                                         <span class="sub">{{ (s.catalogVersion && !source.opening() && !catalogFailed() ? 'CK.Configurator.Editor.Home.NoAppContext' : 'CK.Configurator.Editor.Home.NeedsCatalog') | translate }}</span>
                                     }
                                 </div>
-                                <div class="ck-editor-home-actions">
-                                    @if ( !isDeploymentView() ) {
+                                @if ( !isDeploymentView() ) {
+                                    <div class="ck-editor-home-actions">
                                         <button nz-button (click)="startAddAppContext()" [disabled]="busy() || !s.catalogVersion">{{ 'CK.Configurator.Editor.Structure.AddAppContext' | translate }}</button>
-                                    }
-                                    <button nz-button (click)="closeConfirm.set( true )" [disabled]="busy()">{{ 'CK.Configurator.Editor.CloseEllipsis' | translate }}</button>
-                                </div>
+                                    </div>
+                                }
                             </div>
                         }
                     </div>
@@ -1051,19 +1052,15 @@
         </ng-template>
     </nz-modal>
 
-    <!-- The closing of the solution: its unsaved edits are lost, unless they are saved first. -->
+    <!-- The closing of a solution with unsaved edits: they are lost, unless they are saved first. -->
     <nz-modal [nzVisible]="closeConfirm()" [nzTitle]="'CK.Configurator.Editor.CloseTitle' | translate" (nzOnCancel)="closeConfirm.set( false )" [nzFooter]="closeFooter">
         <ng-container *nzModalContent>
-            <span>{{ (state()?.isDirty ? 'CK.Configurator.Editor.CloseDirtyText' : 'CK.Configurator.Editor.CloseText') | translate }}</span>
+            <span>{{ 'CK.Configurator.Editor.CloseDirtyText' | translate }}</span>
         </ng-container>
         <ng-template #closeFooter>
             <button nz-button (click)="closeConfirm.set( false )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
-            @if ( state()?.isDirty ) {
-                <button nz-button nzDanger (click)="confirmCloseAsync( false )" [disabled]="busy()">{{ 'CK.Configurator.Editor.CloseWithoutSaving' | translate }}</button>
-                <button nz-button nzType="primary" (click)="confirmCloseAsync( true )" [disabled]="busy()">{{ 'CK.Configurator.Editor.SaveAndClose' | translate }}</button>
-            } @else {
-                <button nz-button nzType="primary" (click)="confirmCloseAsync( false )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Close' | translate }}</button>
-            }
+            <button nz-button nzDanger (click)="confirmCloseAsync( false )" [disabled]="busy()">{{ 'CK.Configurator.Editor.CloseWithoutSaving' | translate }}</button>
+            <button nz-button nzType="primary" (click)="confirmCloseAsync( true )" [disabled]="busy()">{{ 'CK.Configurator.Editor.SaveAndClose' | translate }}</button>
         </ng-template>
     </nz-modal>
 
