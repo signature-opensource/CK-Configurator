@@ -85,8 +85,8 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   `IOpenSolutionItemCommand`), the view selector and "New deployment", the files edited
   besides the views, the structure of the solution (its AppContexts, Apps, parties and clients, nested as in the
   document; an item selects its property; the roles come from the check of the document by its catalog: without it,
-  the structure says so), "Add an AppContext..." (in the central view) and "Close...". Close is confirmed: with unsaved
-  edits, "Save and close" (a failed save doesn't close) or "Close without saving".
+  the structure says so) and "Add an AppContext..." (in the central view). "Close" is in the toolbar, after "Check":
+  with unsaved edits it is confirmed, "Save and close" (a failed save doesn't close) or "Close without saving".
 - **The view:** the central configuration ("Development", "#Dev" in the path) or a deployment, each with its counts of
   errors and warnings and its "new" tag; "New deployment" creates one (its name, the deployment it overlays and "Write its values per
   deployment", checked by default). In the view of a deployment, what it inherits is dimmed (the name of the base it
@@ -227,7 +227,8 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   folder" (a new or empty folder, typed or chosen with "Browse"), with the domain and the optional global domain prefix, and the catalog to use. "Add an AppContext..." (in the home, and on the
   `"AppContexts"` node), "Add an App..." and "Destroy this AppContext..."/"Destroy this App..." (the detail pane and
   the contextual menu of an AppContext or an App) are dialogs:
-  a name and the packages of the first App (CK.AppIdentity preselected), or a confirmation. They need the edits
+  a name (a new App, the first App of a new AppContext too, references CK.AppIdentity only: its other packages are
+  added on its page), or a confirmation. They need the edits
   saved first.
 - **Undo, Redo, Save**, the "Not saved" tag (the bar above the path); a file that changed on disk offers "Reload" or
   "Overwrite" (above the path, whatever is selected). The home lists the files that the commands edited besides the

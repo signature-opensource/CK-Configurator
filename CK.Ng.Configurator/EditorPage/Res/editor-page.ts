@@ -199,7 +199,6 @@ export interface StructureDialog {
     readonly appContext?: string;
     /** The name of the AppContext, or the party of the App. */
     readonly name: string;
-    readonly packages: ReadonlyArray<string>;
 }
 
 /** The confirmation of the removal of an AppContext or of an App ("$Jobs"). */
@@ -529,9 +528,8 @@ export class EditorPage {
     readonly renameImpact = signal<RenameImpact | null>( null );
     #renameQuery = 0;
     #renameTimer: ReturnType<typeof setTimeout> | undefined;
-    /** The packages of the catalog that the dialog of an App offers. */
-    // The packages that can be given to a new App: never a tombstone (it fails the build of its consumers).
-    readonly packageIds = computed( () => this.source.packages().filter( p => !p.isTombstone ).map( p => p.packageId ) );
+    /** The single package of a new App (the first App of a new AppContext too): its other packages are added on its page. */
+    readonly newAppPackage = defaultAppPackage;
 
     readonly isOpened = computed( () => !!this.state()?.folder );
     readonly documents = computed<ReadonlyArray<EditorDocument>>( () => this.state()?.documents ?? [] );
@@ -2202,12 +2200,12 @@ export class EditorPage {
 
     /** Opens the "Add an AppContext" dialog (its first App is "$Name"). */
     startAddAppContext(): void {
-        this.structureDialog.set( { kind: 'AppContext', name: '', packages: this.packageIds().includes( defaultAppPackage ) ? [defaultAppPackage] : [] } );
+        this.structureDialog.set( { kind: 'AppContext', name: '' } );
     }
 
     /** Opens the "Add an App" dialog of an AppContext: the new App has CK.AppIdentity only (its packages are added once it exists). */
     startAddApp( appContext: string ): void {
-        this.structureDialog.set( { kind: 'App', appContext, name: '', packages: [defaultAppPackage] } );
+        this.structureDialog.set( { kind: 'App', appContext, name: '' } );
     }
 
     /** Updates the dialog of an AppContext or of an App. */
@@ -2223,13 +2221,13 @@ export class EditorPage {
         if( d.kind === 'AppContext' ) {
             const c = new AddAppContextCommand();
             c.name = d.name.trim();
-            c.packages.push( ...d.packages );
+            c.packages.push( defaultAppPackage );
             await this.runAsync( c );
         } else {
             const c = new AddAppCommand();
             c.appContext = d.appContext!;
             c.party = d.name.trim();
-            c.packages.push( ...d.packages );
+            c.packages.push( defaultAppPackage );
             await this.runAsync( c );
         }
         if( !this.error() ) this.structureDialog.set( null );

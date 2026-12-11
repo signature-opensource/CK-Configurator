@@ -1050,7 +1050,7 @@
         }
     }
 
-    <!-- "Add an AppContext" (its first App is "$Name") or "Add an App": the name and the packages of the App. -->
+    <!-- "Add an AppContext" (its first App is "$Name") or "Add an App": its name (the App has CK.AppIdentity only). -->
     <nz-modal [nzVisible]="!!structureDialog()"
               [nzTitle]="(structureDialog()?.kind === 'App' ? 'CK.Configurator.Editor.Structure.AddAppTitle' : 'CK.Configurator.Editor.Structure.AddAppContextTitle') | translate: { name: structureDialog()?.appContext }"
               nzWidth="700px" (nzOnCancel)="structureDialog.set( null )" [nzFooter]="structureFooter">
@@ -1061,17 +1061,8 @@
                     <span>{{ (d.kind === 'App' ? 'CK.Configurator.Editor.Structure.Party' : 'CK.Configurator.Editor.Structure.AppContextName') | translate }}</span>
                     <input nz-input [ngModel]="d.name" (ngModelChange)="updateStructure( { name: $event } )" />
                     <span class="ck-explanation">{{ (d.kind === 'App' ? 'CK.Configurator.Editor.Structure.AppHelp' : 'CK.Configurator.Editor.Structure.AppContextHelp') | translate }}</span>
-                    @if ( d.kind === 'App' ) {
-                        <!-- A new App has CK.AppIdentity only: its packages are added once it exists (its column, its App). -->
-                        <span class="ck-explanation">{{ 'CK.Configurator.Editor.Structure.AppPackages' | translate: { package: d.packages[0] } }}</span>
-                    } @else {
-                        <span>{{ 'CK.Configurator.Editor.Structure.Packages' | translate }}</span>
-                        <nz-select nzMode="multiple" nzShowSearch [ngModel]="d.packages" (ngModelChange)="updateStructure( { packages: $event } )">
-                            @for ( p of packageIds(); track p ) {
-                                <nz-option [nzValue]="p" [nzLabel]="p" />
-                            }
-                        </nz-select>
-                    }
+                    <!-- A new App (the first App of a new AppContext too) has CK.AppIdentity only: its packages are added on its page. -->
+                    <span class="ck-explanation">{{ (d.kind === 'App' ? 'CK.Configurator.Editor.Structure.AppPackages' : 'CK.Configurator.Editor.Structure.FirstAppPackages') | translate: { package: newAppPackage } }}</span>
                     <span class="ck-explanation">{{ 'CK.Configurator.Editor.Structure.WritesFiles' | translate }}</span>
                 </div>
             }
@@ -1079,7 +1070,7 @@
         <ng-template #structureFooter>
             <button nz-button (click)="structureDialog.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
             <button nz-button nzType="primary" (click)="addStructureAsync()"
-                    [disabled]="busy() || !structureDialog()?.name?.trim() || !structureDialog()?.packages?.length">{{ 'CK.Configurator.Editor.Add' | translate }}</button>
+                    [disabled]="busy() || !structureDialog()?.name?.trim()">{{ 'CK.Configurator.Editor.Add' | translate }}</button>
         </ng-template>
     </nz-modal>
 
