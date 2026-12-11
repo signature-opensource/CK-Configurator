@@ -329,7 +329,7 @@
     "CK.Configurator.Editor.Structure.GlobalDomainPrefix": "The prefix of the domain that the project names leave out (the domain by default)",
     "CK.Configurator.Editor.Structure.NewSolutionHelp": "The folder gets a .slnx, a ckonf.json (no AppContext yet), a nuget.config (the feeds of the profile, without credentials), global.json, Directory.Build.props and .gitignore, then \"git init\" and a first commit.",
     "CK.Configurator.Editor.Structure.Catalog": "The packages come from the opened catalog: the profile {{version}}.",
-    "CK.Configurator.Editor.Structure.NoCatalog": "Open a catalog first: the packages come from its profile.",
+    "CK.Configurator.Editor.Structure.NoCatalog": "Open a catalog below: the packages come from its profile.",
     "CK.Configurator.Editor.Structure.InCKliStack": "In a CKli stack",
     "CK.Configurator.Editor.Structure.IndependentFolder": "Independent folder",
     "CK.Configurator.Editor.Structure.NoCKli": "CKli can't be used: {{problem}}",

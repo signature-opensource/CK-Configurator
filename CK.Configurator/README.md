@@ -31,6 +31,9 @@ the catalogs of [CK.Configurator.Catalog](../CK.Configurator.Catalog/README.md).
 central configuration (`ckonf.json`) of one solution and the overlays of its deployments (`Deployment/#Production/ckonf.json`,
 found with `CentralDeployment.DiscoverFolders` of CK.Engine.Configuration). Its methods return an `EditorSnapshot` of a
 view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEditorHandlers`](Editor/ConfiguratorEditorHandlers.cs).
+A method that refuses a command (it doesn't apply to the solution as it is) throws a `CKException`: the handlers turn it
+into the standard result of the command (`IEditorState` is an `IStandardResultPart`): the state of its view, not
+`Success`, with the reason in its `UserMessages`. Any other exception is a bug that Cris reports as such.
 
 - **The text is edited with the JSON language** of CK.TypeScript.Transform (`JsonCodeEditorExtensions`): an edit
   changes only its tokens, the comments and the layout are kept. The property names are case insensitive, like the

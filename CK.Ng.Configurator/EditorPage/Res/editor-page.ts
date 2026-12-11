@@ -1396,11 +1396,18 @@ export class EditorPage {
         }
     }
 
-    /** Sends an editor command (on the current view when it has a view) and takes its state: its view becomes the current one. */
+    /**
+     * Sends an editor command (on the current view when it has a view) and takes its state: its view becomes the current one.
+     * The state is the standard result of the command: a refused command (it doesn't apply to the solution as it is)
+     * changed nothing and its messages are the error.
+     */
     async runAsync( command: any ): Promise<void> {
         if( 'deployment' in command ) command.deployment = this.view() ?? undefined;
         const s = await this.#sendAsync<EditorState>( command );
-        if( s ) this.#takeState( s );
+        if( s ) {
+            this.#takeState( s );
+            if( !s.success ) this.error.set( s.userMessages.map( m => m.message ).join( ' ' ) );
+        }
     }
 
     #takeState( s: EditorState ): void {

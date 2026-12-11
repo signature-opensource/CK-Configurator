@@ -329,7 +329,7 @@
     "CK.Configurator.Editor.Structure.GlobalDomainPrefix": "Le préfixe du domaine que les noms des projets omettent (le domaine par défaut)",
     "CK.Configurator.Editor.Structure.NewSolutionHelp": "Le dossier reçoit un .slnx, un ckonf.json (sans AppContext pour l'instant), un nuget.config (les flux du profil, sans identifiants), global.json, Directory.Build.props et .gitignore, puis \"git init\" et un premier commit.",
     "CK.Configurator.Editor.Structure.Catalog": "Les packages viennent du catalogue ouvert : le profil {{version}}.",
-    "CK.Configurator.Editor.Structure.NoCatalog": "Ouvrez d'abord un catalogue : les packages viennent de son profil.",
+    "CK.Configurator.Editor.Structure.NoCatalog": "Ouvrez un catalogue ci-dessous : les packages viennent de son profil.",
     "CK.Configurator.Editor.Structure.InCKliStack": "Dans une stack CKli",
     "CK.Configurator.Editor.Structure.IndependentFolder": "Dossier indépendant",
     "CK.Configurator.Editor.Structure.NoCKli": "CKli n'est pas utilisable : {{problem}}",

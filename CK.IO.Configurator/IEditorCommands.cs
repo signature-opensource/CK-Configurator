@@ -997,9 +997,12 @@ public interface IRenameChange : IPoco
 }
 
 /// <summary>
-/// The state of a view of the solution, returned by every command of the editor.
+/// The state of a view of the solution, returned by every command of the editor. It is the standard result of the
+/// command: a command that doesn't apply to the solution as it is (a folder that is not empty, a package that is not in
+/// the catalog...) changes nothing and is not <see cref="IStandardResultPart.Success"/>: its
+/// <see cref="IStandardResultPart.UserMessages"/> say why.
 /// </summary>
-public interface IEditorState : IPoco
+public interface IEditorState : IStandardResultPart
 {
     /// <summary>
     /// Gets or sets the folder of the opened solution (null when no solution is opened).

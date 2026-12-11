@@ -702,6 +702,7 @@
             <!-- "Make it a secret". -->
             <nz-modal [nzVisible]="!!secretDialog()" [nzTitle]="'CK.Configurator.Editor.Menu.MakeSecret' | translate" (nzOnCancel)="secretDialog.set( null )" [nzFooter]="secretFooter">
                 <ng-container *nzModalContent>
+                    <ng-container [ngTemplateOutlet]="modalError" />
                     @if ( secretDialog(); as d ) {
                         <div class="ck-editor-secret-dialog">
                             <span class="sub">{{ shortPath( d.path ) }}</span>
@@ -735,6 +736,7 @@
             <nz-modal [nzVisible]="!!levelDialog()" [nzTitle]="('CK.Configurator.Editor.Level.Edit.' + levelDialog()?.kind) | translate"
                       nzWidth="720px" (nzOnCancel)="levelDialog.set( null )" [nzFooter]="levelFooter">
                 <ng-container *nzModalContent>
+                    <ng-container [ngTemplateOutlet]="modalError" />
                     @if ( levelDialog(); as d ) {
                         <div class="ck-editor-level">
                             <span class="sub">{{ shortPath( d.path ) }}</span>
@@ -776,6 +778,7 @@
             <nz-modal [nzVisible]="!!addDialog()" [nzTitle]="'CK.Configurator.Editor.App.AddTitle' | translate: { name: addDialog()?.appName }"
                       nzWidth="900px" (nzOnCancel)="addDialog.set( null )" [nzFooter]="addFooter">
                 <ng-container *nzModalContent>
+                    <ng-container [ngTemplateOutlet]="modalError" />
                     <div class="ck-editor-add-package">
                         <div class="ck-editor-candidates">
                             <input nz-input [placeholder]="'CK.Configurator.Editor.App.Filter' | translate" [ngModel]="candidateFilter()" (ngModelChange)="candidateFilter.set( $event )" />
@@ -863,6 +866,7 @@
             <nz-modal [nzVisible]="!!picker()" [nzTitle]="'CK.Configurator.Editor.Opened.Title' | translate: { feature: picker()?.feature }"
                       nzWidth="900px" (nzOnCancel)="picker.set( null )" [nzFooter]="pickerFooter">
                 <ng-container *nzModalContent>
+                    <ng-container [ngTemplateOutlet]="modalError" />
                     @if ( picker() ) {
                         <div class="ck-editor-add-package">
                             <div class="ck-editor-candidates">
@@ -917,6 +921,7 @@
             <nz-modal [nzVisible]="!!addTypeDialog()" [nzTitle]="'CK.Configurator.Editor.App.AddTypeTitle' | translate: { name: addTypeDialog()?.appName }"
                       nzWidth="700px" (nzOnCancel)="addTypeDialog.set( null )" [nzFooter]="addTypeFooter">
                 <ng-container *nzModalContent>
+                    <ng-container [ngTemplateOutlet]="modalError" />
                     @if ( addTypeDialog(); as d ) {
                         <div class="ck-editor-impact">
                             <input nz-input [ngModel]="d.typeName" (ngModelChange)="updateAddType( $event )" (keyup.enter)="addTypeAsync()"
@@ -946,6 +951,7 @@
             <nz-modal [nzVisible]="!!excludeDialog()" [nzTitle]="'CK.Configurator.Editor.App.ExcludeTitle' | translate: { entry: excludeDialog()?.entry, name: excludeDialog()?.appName }"
                       (nzOnCancel)="excludeDialog.set( null )" [nzFooter]="excludeFooter">
                 <ng-container *nzModalContent>
+                    <ng-container [ngTemplateOutlet]="modalError" />
                     <div class="ck-editor-impact">
                         @if ( exclusionImpact(); as i ) {
                             @if ( i.leaving.length > 0 ) {
@@ -994,6 +1000,7 @@
                       [nzTitle]="'CK.Configurator.Editor.App.RemoveTitle' | translate: { package: removeDialog()?.packageId, name: removeDialog()?.appName }"
                       (nzOnCancel)="removeDialog.set( null )" [nzFooter]="removeFooter">
                 <ng-container *nzModalContent>
+                    <ng-container [ngTemplateOutlet]="modalError" />
                     <div class="ck-editor-impact">
                         @if ( removeImpact(); as i ) {
                             @if ( removeDialog()?.headCount === 1 ) {
@@ -1030,6 +1037,7 @@
               [nzTitle]="(structureDialog()?.kind === 'App' ? 'CK.Configurator.Editor.Structure.AddAppTitle' : 'CK.Configurator.Editor.Structure.AddAppContextTitle') | translate: { name: structureDialog()?.appContext }"
               nzWidth="700px" (nzOnCancel)="structureDialog.set( null )" [nzFooter]="structureFooter">
         <ng-container *nzModalContent>
+            <ng-container [ngTemplateOutlet]="modalError" />
             @if ( structureDialog(); as d ) {
                 <div class="ck-editor-structure">
                     <span>{{ (d.kind === 'App' ? 'CK.Configurator.Editor.Structure.Party' : 'CK.Configurator.Editor.Structure.AppContextName') | translate }}</span>
@@ -1055,6 +1063,7 @@
     <!-- The closing of a solution with unsaved edits: they are lost, unless they are saved first. -->
     <nz-modal [nzVisible]="closeConfirm()" [nzTitle]="'CK.Configurator.Editor.CloseTitle' | translate" (nzOnCancel)="closeConfirm.set( false )" [nzFooter]="closeFooter">
         <ng-container *nzModalContent>
+            <ng-container [ngTemplateOutlet]="modalError" />
             <span>{{ 'CK.Configurator.Editor.CloseDirtyText' | translate }}</span>
         </ng-container>
         <ng-template #closeFooter>
@@ -1069,6 +1078,7 @@
               [nzTitle]="('CK.Configurator.Editor.Rename.' + (renameDialog()?.kind ?? 'App') + 'Title') | translate: { name: renameDialog()?.name }"
               (nzOnCancel)="cancelRename()" [nzFooter]="renameFooter">
         <ng-container *nzModalContent>
+            <ng-container [ngTemplateOutlet]="modalError" />
             @if ( renameDialog(); as d ) {
                 <div class="ck-editor-structure ck-editor-rename">
                     @if ( d.kind === 'Domain' ) {
@@ -1130,6 +1140,7 @@
               [nzTitle]="'CK.Configurator.Editor.Profile.Title' | translate: { version: profileDialog()?.version }"
               (nzOnCancel)="profileDialog.set( null )" [nzFooter]="profileFooter">
         <ng-container *nzModalContent>
+            <ng-container [ngTemplateOutlet]="modalError" />
             <div class="ck-editor-structure ck-editor-rename">
                 @if ( profileImpact(); as i ) {
                     @if ( i.error ) {
@@ -1181,6 +1192,7 @@
     <nz-modal [nzVisible]="!!removeStructure()" [nzTitle]="'CK.Configurator.Editor.Structure.RemoveTitle' | translate: { name: removeStructure()?.name }"
               (nzOnCancel)="removeStructure.set( null )" [nzFooter]="removeStructureFooter">
         <ng-container *nzModalContent>
+            <ng-container [ngTemplateOutlet]="modalError" />
             @if ( removeStructure(); as d ) {
                 <div class="ck-editor-structure">
                     <span>{{ (d.kind === 'App' ? 'CK.Configurator.Editor.Structure.RemoveAppText' : 'CK.Configurator.Editor.Structure.RemoveAppContextText') | translate: { name: d.name } }}</span>
@@ -1199,6 +1211,7 @@
     <nz-modal [nzVisible]="!!namesDialog()" nzWidth="640px" [nzTitle]="'CK.Configurator.Editor.Names.Title' | translate: { name: namesDialog()?.identity?.party?.party }"
               (nzOnCancel)="namesDialog.set( null )" [nzFooter]="namesFooter">
         <ng-container *nzModalContent>
+            <ng-container [ngTemplateOutlet]="modalError" />
             @if ( namesDialog(); as d ) {
                 @let party = d.identity.party;
                 <div class="ck-editor-names">
@@ -1252,6 +1265,7 @@
     <nz-modal [nzVisible]="!!addClientDialog()" [nzTitle]="'CK.Configurator.Editor.Identity.AddClientTitle' | translate"
               (nzOnCancel)="addClientDialog.set( null )" [nzFooter]="addClientFooter">
         <ng-container *nzModalContent>
+            <ng-container [ngTemplateOutlet]="modalError" />
             @if ( addClientDialog(); as d ) {
                 <div class="ck-editor-structure">
                     <input nz-input [ngModel]="d.name" (ngModelChange)="addClientDialog.set( { identityPath: d.identityPath, name: $event } )"
@@ -1270,6 +1284,7 @@
     <nz-modal [nzVisible]="!!addRemoteDialog()" [nzTitle]="'CK.Configurator.Editor.Identity.AddRemoteTitle' | translate"
               (nzOnCancel)="addRemoteDialog.set( null )" [nzFooter]="addRemoteFooter">
         <ng-container *nzModalContent>
+            <ng-container [ngTemplateOutlet]="modalError" />
             @if ( addRemoteDialog(); as d ) {
                 <div class="ck-editor-structure">
                     <input nz-input [ngModel]="d.name" (ngModelChange)="addRemoteDialog.set( { identity: d.identity, name: $event, reverse: d.reverse } )"
@@ -1306,6 +1321,7 @@
               [nzTitle]="(isDeploymentView() ? 'CK.Configurator.Editor.Destroy.HereTitle' : 'CK.Configurator.Editor.Destroy.Title') | translate: { name: shortPath( destroyConfirm()?.path ?? '' ) }"
               (nzOnCancel)="destroyConfirm.set( null )" [nzFooter]="destroyFooter">
         <ng-container *nzModalContent>
+            <ng-container [ngTemplateOutlet]="modalError" />
             @if ( destroyConfirm(); as d ) {
                 <div class="ck-editor-structure">
                     <span>{{ (isDeploymentView() ? 'CK.Configurator.Editor.Destroy.HereText' : 'CK.Configurator.Editor.Destroy.Text') | translate: { name: shortPath( d.path ) } }}</span>
@@ -1326,6 +1342,7 @@
     <nz-modal [nzVisible]="!!newSolution()" [nzTitle]="'CK.Configurator.Editor.Structure.NewSolutionTitle' | translate"
               nzWidth="760px" (nzOnCancel)="newSolution.set( null )" [nzFooter]="newSolutionFooter">
         <ng-container *nzModalContent>
+            <ng-container [ngTemplateOutlet]="modalError" />
             @if ( newSolution(); as d ) {
                 <div class="ck-editor-structure">
                     <nz-radio-group [ngModel]="d.mode" (ngModelChange)="updateNewSolution( { mode: $event } )">
@@ -1393,14 +1410,13 @@
                     } @else {
                         <span class="sub">{{ 'CK.Configurator.Editor.Structure.NewSolutionHelp' | translate }}</span>
                     }
+                    <!-- The profile of the solution: the opened catalog, chosen here (the picker of the shell is behind the dialog). -->
                     @if ( source.opened(); as o ) {
                         <span>{{ 'CK.Configurator.Editor.Structure.Catalog' | translate: { version: o.version } }}</span>
                     } @else {
                         <span>{{ 'CK.Configurator.Editor.Structure.NoCatalog' | translate }}</span>
-                        @if ( !source.pickerInShell() ) {
-                            <ck-catalog-source-picker />
-                        }
                     }
+                    <ck-catalog-source-picker />
                 </div>
             }
         </ng-container>
@@ -1410,4 +1426,11 @@
                     [disabled]="!canCreateSolution()">{{ 'CK.Configurator.Editor.Create' | translate }}</button>
         </ng-template>
     </nz-modal>
+
+    <!-- The error of the last command, in the dialogs too: the alert of the page is behind them. -->
+    <ng-template #modalError>
+        @if ( error() ) {
+            <nz-alert class="ck-editor-modal-error" nzType="error" [nzMessage]="error()!" nzShowIcon nzCloseable (nzOnClose)="error.set( null )" />
+        }
+    </ng-template>
 </div>

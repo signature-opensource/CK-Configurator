@@ -15,6 +15,29 @@ namespace CK.Configurator;
 /// </summary>
 public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
 {
+    // Runs an editor command. A refusal of the editor (a CKException: the command doesn't apply to the solution as it is)
+    // is the standard result of the command (IStandardResultPart): the state of its view, with Success false and the
+    // reason. Any other exception is a bug that Cris reports as such.
+    static async Task<IEditorState> RunAsync( IActivityMonitor monitor,
+                                              PocoDirectory pocos,
+                                              ConfiguratorEditorService editor,
+                                              ICommand<IEditorState> command,
+                                              Func<Task<EditorSnapshot>> action )
+    {
+        try
+        {
+            return ToState( pocos, await action().ConfigureAwait( false ) );
+        }
+        catch( CKException ex )
+        {
+            monitor.Warn( $"The command '{command.CrisPocoModel.PocoName}' is refused: {ex.Message}" );
+            var state = ToState( pocos, await editor.GetStateAsync( (command as ICommandEditorView)?.Deployment ).ConfigureAwait( false ) );
+            state.Success = false;
+            state.UserMessages.Add( UserMessage.Error( NormalizedCultureInfo.CodeDefault, ex.Message, "Configurator.Editor.Refused" ) );
+            return state;
+        }
+    }
+
     static IEditorState ToState( PocoDirectory pocos, EditorSnapshot s )
     {
         return pocos.Create<IEditorState>( state =>
@@ -212,22 +235,22 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     /// Opens a solution.
     /// </summary>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IOpenSolutionCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.OpenAsync( monitor, command.Folder ).ConfigureAwait( false ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IOpenSolutionCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.OpenAsync( monitor, command.Folder ) );
 
     /// <summary>
     /// Creates a solution and opens it.
     /// </summary>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, ICreateSolutionCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.CreateSolutionAsync( monitor, command.Folder, command.Domain, command.GlobalDomainPrefix, command.World, command.Version ).ConfigureAwait( false ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, ICreateSolutionCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.CreateSolutionAsync( monitor, command.Folder, command.Domain, command.GlobalDomainPrefix, command.World, command.Version ) );
 
     /// <summary>
     /// Creates a solution in a new repository of a CKli stack and opens it.
     /// </summary>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, ICreateCKliSolutionCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.CreateCKliSolutionAsync( monitor, command.StackPath, command.WorldFolder, command.RepositoryUrl, command.Domain, command.GlobalDomainPrefix, command.World, command.Version ).ConfigureAwait( false ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, ICreateCKliSolutionCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.CreateCKliSolutionAsync( monitor, command.StackPath, command.WorldFolder, command.RepositoryUrl, command.Domain, command.GlobalDomainPrefix, command.World, command.Version ) );
 
     /// <summary>
     /// Lists the local CKli stacks.
@@ -291,36 +314,36 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     /// Adds an AppContext with its first App.
     /// </summary>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IAddAppContextCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.AddAppContextAsync( monitor, command.Name, command.Packages.ToList() ).ConfigureAwait( false ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IAddAppContextCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.AddAppContextAsync( monitor, command.Name, command.Packages.ToList() ) );
 
     /// <summary>
     /// Adds a remote to an App (and its reverse, when it is an App).
     /// </summary>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IAddRemoteCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.AddRemoteAsync( monitor, command.AppPath, command.Name, command.Reverse ).ConfigureAwait( false ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IAddRemoteCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.AddRemoteAsync( monitor, command.AppPath, command.Name, command.Reverse ) );
 
     /// <summary>
     /// Adds an App to an AppContext.
     /// </summary>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IAddAppCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.AddAppAsync( monitor, command.AppContext, command.Party, command.Packages.ToList() ).ConfigureAwait( false ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IAddAppCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.AddAppAsync( monitor, command.AppContext, command.Party, command.Packages.ToList() ) );
 
     /// <summary>
     /// Removes an App.
     /// </summary>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IRemoveAppCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.RemoveAppAsync( monitor, command.AppName ).ConfigureAwait( false ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IRemoveAppCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.RemoveAppAsync( monitor, command.AppName ) );
 
     /// <summary>
     /// Removes an AppContext.
     /// </summary>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IRemoveAppContextCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.RemoveAppContextAsync( monitor, command.Name ).ConfigureAwait( false ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IRemoveAppContextCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.RemoveAppContextAsync( monitor, command.Name ) );
 
     /// <summary>
     /// Opens an item of the solution with the operating system.
@@ -369,36 +392,36 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     /// Renames an AppContext or an App.
     /// </summary>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IRenameCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.RenameAsync( monitor, command.Path, command.NewName, command.RenameFolder ).ConfigureAwait( false ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IRenameCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.RenameAsync( monitor, command.Path, command.NewName, command.RenameFolder ) );
 
     /// <summary>
     /// Renames the domain of the solution.
     /// </summary>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IRenameDomainCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.RenameDomainAsync( monitor, command.Domain, command.GlobalDomainPrefix ).ConfigureAwait( false ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IRenameDomainCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.RenameDomainAsync( monitor, command.Domain, command.GlobalDomainPrefix ) );
 
     /// <summary>
     /// Gets the state.
     /// </summary>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( IGetEditorStateQCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.GetStateAsync( command.Deployment ).ConfigureAwait( false ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IGetEditorStateQCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.GetStateAsync( command.Deployment ) );
 
     /// <summary>
     /// Closes the solution.
     /// </summary>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( ICloseSolutionCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.CloseAsync().ConfigureAwait( false ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, ICloseSolutionCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.CloseAsync() );
 
     /// <summary>
     /// Replaces a value.
     /// </summary>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, ISetValueCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.SetValueAsync( monitor, command.Deployment, command.Path, command.Json, command.CreatePath, command.WithLeadingComments ).ConfigureAwait( false ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, ISetValueCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.SetValueAsync( monitor, command.Deployment, command.Path, command.Json, command.CreatePath, command.WithLeadingComments ) );
 
     /// <summary>
     /// Gets the source text of a value ("Edit as JSON" of an object).
@@ -453,50 +476,50 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     /// Adds a property.
     /// </summary>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IAddPropertyCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.AddPropertyAsync( monitor, command.Deployment, command.ObjectPath, command.Name, command.Json ).ConfigureAwait( false ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IAddPropertyCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.AddPropertyAsync( monitor, command.Deployment, command.ObjectPath, command.Name, command.Json ) );
 
     /// <summary>
     /// Removes a property.
     /// </summary>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IRemovePropertyCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.RemovePropertyAsync( monitor, command.Deployment, command.Path ).ConfigureAwait( false ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IRemovePropertyCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.RemovePropertyAsync( monitor, command.Deployment, command.Path ) );
 
     /// <summary>
     /// Reverts a property of a deployment to the inherited one.
     /// </summary>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IRevertPropertyCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.RevertPropertyAsync( monitor, command.Deployment, command.Path ).ConfigureAwait( false ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IRevertPropertyCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.RevertPropertyAsync( monitor, command.Deployment, command.Path ) );
 
     /// <summary>
     /// Locks a property.
     /// </summary>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, ILockPropertyCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.LockPropertyAsync( monitor, command.Deployment, command.Path, command.Level ).ConfigureAwait( false ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, ILockPropertyCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.LockPropertyAsync( monitor, command.Deployment, command.Path, command.Level ) );
 
     /// <summary>
     /// Unlocks a property.
     /// </summary>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IUnlockPropertyCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.UnlockPropertyAsync( monitor, command.Deployment, command.Path ).ConfigureAwait( false ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IUnlockPropertyCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.UnlockPropertyAsync( monitor, command.Deployment, command.Path ) );
 
     /// <summary>
     /// Removes an entry of a "$LOCK".
     /// </summary>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IRemoveLockEntryCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.RemoveLockEntryAsync( monitor, command.Deployment, command.ObjectPath, command.Pattern ).ConfigureAwait( false ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IRemoveLockEntryCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.RemoveLockEntryAsync( monitor, command.Deployment, command.ObjectPath, command.Pattern ) );
 
     /// <summary>
     /// Makes a value a secret.
     /// </summary>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IMakeSecretCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.MakeSecretAsync( monitor, command.Deployment, command.Path, command.Name, command.IsOptional, command.Overwrite, command.KeepAsDevDefault ).ConfigureAwait( false ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IMakeSecretCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.MakeSecretAsync( monitor, command.Deployment, command.Path, command.Name, command.IsOptional, command.Overwrite, command.KeepAsDevDefault ) );
 
     /// <summary>
     /// Gets the items of the modal of a level.
@@ -583,36 +606,36 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     /// Adds a package to an App.
     /// </summary>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IAddAppPackageCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.AddAppPackageAsync( monitor, command.Deployment, command.AppPath, command.PackageId ).ConfigureAwait( false ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IAddAppPackageCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.AddAppPackageAsync( monitor, command.Deployment, command.AppPath, command.PackageId ) );
 
     /// <summary>
     /// Adds several packages to an App.
     /// </summary>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IAddAppPackagesCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.AddAppPackagesAsync( monitor, command.Deployment, command.AppPath, command.PackageIds.ToList() ).ConfigureAwait( false ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IAddAppPackagesCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.AddAppPackagesAsync( monitor, command.Deployment, command.AppPath, command.PackageIds.ToList() ) );
 
     /// <summary>
     /// Removes a head of an App (a PackageReference of its App project).
     /// </summary>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IRemoveAppPackageCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.RemoveAppPackageAsync( monitor, command.Deployment, command.AppPath, command.PackageId ).ConfigureAwait( false ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IRemoveAppPackageCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.RemoveAppPackageAsync( monitor, command.Deployment, command.AppPath, command.PackageId ) );
 
     /// <summary>
     /// Synchronizes the engines of the Builder of an AppContext.
     /// </summary>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, ISyncBuilderEnginesCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.SyncBuilderEnginesAsync( monitor, command.Deployment, command.AppContext ).ConfigureAwait( false ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, ISyncBuilderEnginesCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.SyncBuilderEnginesAsync( monitor, command.Deployment, command.AppContext ) );
 
     /// <summary>
     /// Adds a single type to the "Types" of an App.
     /// </summary>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IAddAppTypeCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.AddAppTypeAsync( monitor, command.Deployment, command.AppPath, command.TypeName ).ConfigureAwait( false ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IAddAppTypeCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.AddAppTypeAsync( monitor, command.Deployment, command.AppPath, command.TypeName ) );
 
     /// <summary>
     /// Gets the names that "Add a type..." suggests.
@@ -625,15 +648,15 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     /// Removes an entry of the "Types" of an App.
     /// </summary>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IRemoveAppTypeCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.RemoveAppTypeAsync( monitor, command.Deployment, command.AppPath, command.Entry ).ConfigureAwait( false ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IRemoveAppTypeCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.RemoveAppTypeAsync( monitor, command.Deployment, command.AppPath, command.Entry ) );
 
     /// <summary>
     /// Excludes a package or a type from an App.
     /// </summary>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IExcludeAppPackageCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.ExcludeAppPackageAsync( monitor, command.Deployment, command.AppPath, command.Entry, command.Requirers.ToList() ).ConfigureAwait( false ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IExcludeAppPackageCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.ExcludeAppPackageAsync( monitor, command.Deployment, command.AppPath, command.Entry, command.Requirers.ToList() ) );
 
     /// <summary>
     /// Computes the impact of an exclusion.
@@ -657,29 +680,29 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     /// Includes again an excluded package or type.
     /// </summary>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IIncludeAgainCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.IncludeAgainAsync( monitor, command.Deployment, command.AppPath, command.Entry ).ConfigureAwait( false ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IIncludeAgainCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.IncludeAgainAsync( monitor, command.Deployment, command.AppPath, command.Entry ) );
 
     /// <summary>
     /// Creates a deployment.
     /// </summary>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, ICreateDeploymentCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.CreateDeploymentAsync( monitor, command.Name, command.Base, command.WriteValuesPerDeployment ).ConfigureAwait( false ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, ICreateDeploymentCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.CreateDeploymentAsync( monitor, command.Name, command.Base, command.WriteValuesPerDeployment ) );
 
     /// <summary>
     /// Checks the saved configuration with the builders.
     /// </summary>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( ICheckSolutionCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.CheckAsync( command.Deployment ).ConfigureAwait( false ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, ICheckSolutionCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.CheckAsync( command.Deployment ) );
 
     /// <summary>
     /// Sets the source of the catalog of the document.
     /// </summary>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, ISetCatalogSourceCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.SetCatalogSourceAsync( monitor, command.Deployment, command.World, command.Version ).ConfigureAwait( false ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, ISetCatalogSourceCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.SetCatalogSourceAsync( monitor, command.Deployment, command.World, command.Version ) );
 
     /// <summary>
     /// Gets what changing the profile of the solution changes.
@@ -719,8 +742,8 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     /// <param name="pocos">The Poco directory.</param>
     /// <returns>The state.</returns>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IChangeProfileCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.ChangeProfileAsync( monitor, command.Deployment, command.World, command.Version ).ConfigureAwait( false ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IChangeProfileCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.ChangeProfileAsync( monitor, command.Deployment, command.World, command.Version ) );
 
     /// <summary>
     /// Aligns the versions of the packages of the profile that the projects reference.
@@ -731,34 +754,34 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     /// <param name="pocos">The Poco directory.</param>
     /// <returns>The state.</returns>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IAlignPackageVersionsCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.AlignPackageVersionsAsync( monitor, command.Deployment, command.Project ).ConfigureAwait( false ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IAlignPackageVersionsCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.AlignPackageVersionsAsync( monitor, command.Deployment, command.Project ) );
 
     /// <summary>
     /// Undoes the last edit.
     /// </summary>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( IUndoCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.UndoAsync().ConfigureAwait( false ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IUndoCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.UndoAsync() );
 
     /// <summary>
     /// Redoes the last undone edit.
     /// </summary>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( IRedoCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.RedoAsync().ConfigureAwait( false ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IRedoCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.RedoAsync() );
 
     /// <summary>
     /// Saves the document.
     /// </summary>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, ISaveCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.SaveAsync( monitor, command.Deployment, command.Overwrite ).ConfigureAwait( false ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, ISaveCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.SaveAsync( monitor, command.Deployment, command.Overwrite ) );
 
     /// <summary>
     /// Reloads the file.
     /// </summary>
     [CommandHandler]
-    public async Task<IEditorState> HandleAsync( IActivityMonitor monitor, IReloadCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => ToState( pocos, await editor.ReloadAsync( monitor, command.Deployment ).ConfigureAwait( false ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IReloadCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.ReloadAsync( monitor, command.Deployment ) );
 }

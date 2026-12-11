@@ -78,6 +78,52 @@ public class ConfiguratorCommandsTests
     }
 
     [Test]
+    public async Task an_editor_command_that_does_not_apply_is_a_standard_result_Async()
+    {
+        var configuration = TestHelper.CreateDefaultEngineConfiguration();
+        configuration.FirstBinPath.Assemblies.Add( "CK.IO.Configurator" );
+        configuration.FirstBinPath.Types.Add( typeof( RawCrisExecutor ),
+                                              typeof( ConfiguratorCatalogService ),
+                                              typeof( ConfiguratorEditorService ),
+                                              typeof( ConfiguratorEditorHandlers ) );
+        var config = new ConfigurationBuilder().AddInMemoryCollection( new Dictionary<string, string?>
+        {
+            ["Configurator:CacheRoot"] = Path.Combine( TestHelper.TestProjectFolder, "bin", "Cache" )
+        } ).Build();
+        var startup = new SimpleServiceContainer();
+        startup.Add( typeof( IConfiguration ), config );
+        await using var auto = (await configuration.RunSuccessfullyAsync()).LoadMap().CreateAutomaticServices( configureServices: services =>
+        {
+            services.AddSingleton<IConfiguration>( config );
+            services.AddScoped<IActivityMonitor>( s => TestHelper.Monitor );
+        }, startupServices: startup );
+        using var scope = auto.Services.CreateScope();
+        var services = scope.ServiceProvider;
+
+        // A solution is created in a new or empty folder: the editor refuses this one. The result is the state (no
+        // solution is opened), not successful, with the reason: not an execution error.
+        var folder = Path.Combine( TestHelper.TestProjectFolder, "bin", "NotEmpty" );
+        Directory.CreateDirectory( folder );
+        File.WriteAllText( Path.Combine( folder, "Something.txt" ), "" );
+        var state = (IEditorState)(await ExecuteAsync<ICreateSolutionCommand>( services, c =>
+        {
+            c.Folder = folder;
+            c.Domain = "Acme/Shop";
+            c.World = CreateStack();
+            c.Version = "2026.11.22-0.uc.0.ci.0";
+        } ))!;
+        state.Success.ShouldBeFalse();
+        state.Folder.ShouldBeNull();
+        state.UserMessages.Single().Text.ShouldContain( "is not empty" );
+        Directory.EnumerateFileSystemEntries( folder ).Count().ShouldBe( 1 );
+
+        // A command that applies is successful, without messages.
+        state = (IEditorState)(await ExecuteAsync<IGetEditorStateQCommand>( services, c => { } ))!;
+        state.Success.ShouldBeTrue();
+        state.UserMessages.ShouldBeEmpty();
+    }
+
+    [Test]
     public async Task the_catalog_commands_Async()
     {
         var stack = CreateStack();
