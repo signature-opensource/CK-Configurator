@@ -94,7 +94,7 @@
                         @for ( r of rows(); track r.node.path ) {
                             <div class="ck-editor-row" [class.ck-editor-selected]="selectedPath() === r.node.path"
                                  [class.ck-editor-inherited]="isInherited( r.node )" [class.ck-editor-written]="r.node.origin === 'Deployment'"
-                                 [class.ck-editor-removed]="r.node.origin === 'Removed'" [class.ck-editor-absent]="isAbsent( r.node ) || isImplicit( r.node )"
+                                 [class.ck-editor-removed]="r.node.origin === 'Removed'" [class.ck-editor-absent]="isAbsent( r.node )"
                                  [style.padding-left.px]="4 + r.node.depth * 16" (click)="select( r.node.path )"
                                  (contextmenu)="openMenu( $event, r.node, rowMenu )">
                                 @if ( isObject( r.node ) ) {
@@ -114,9 +114,6 @@
                                 }
                                 @if ( isAbsent( r.node ) ) {
                                     <span class="ck-editor-value">{{ 'CK.Configurator.Editor.Absent' | translate }}</span>
-                                }
-                                @if ( isImplicit( r.node ) ) {
-                                    <span class="ck-editor-value">{{ 'CK.Configurator.Editor.Implicit' | translate }}</span>
                                 }
                                 @if ( r.node.lockLevel ) {
                                     <span class="ck-editor-lock" nz-tooltip [nzTooltipTitle]="lockTitle( r.node )">&#128274;</span>
@@ -506,9 +503,6 @@
 
                             @if ( isAbsent( n ) ) {
                                 <nz-alert nzType="info" nzShowIcon [nzMessage]="('CK.Configurator.Editor.AbsentLocked.' + n.lockLevel) | translate" />
-                            }
-                            @if ( isImplicit( n ) ) {
-                                <nz-alert nzType="info" nzShowIcon [nzMessage]="('CK.Configurator.Editor.ImplicitInfo.' + n.role) | translate" />
                             }
                             @switch ( n.kind ) {
                                 @case ( 'Absent' ) { }

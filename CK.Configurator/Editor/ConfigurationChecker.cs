@@ -293,17 +293,21 @@ public static class ConfigurationChecker
         {
             var name = declaring.Configurable?.Name ?? n.Name;
             Roles[n.Path] = (role, name);
-            // True, or not written (the set of an App holds it): its defaults.
-            if( (n.Kind == "Boolean" && n.Value == "true") || n.Kind == EditorAppSets.ImplicitKind ) return;
-            if( n.Kind != "Object" )
+            // True, or not written (the set of an App holds it): its defaults are its configuration, its required keys
+            // must come from the levels ("Defaults").
+            bool defaults = (n.Kind == "Boolean" && n.Value == "true") || n.Kind == EditorAppSets.ImplicitKind;
+            if( !defaults )
             {
-                Error( n.Path, $"The {kind} '{n.Name}' must be true or a section: it has no activation (it applies when {(role == "RealObject" ? "an App" : "the App")} contains it)." );
-                return;
+                if( n.Kind != "Object" )
+                {
+                    Error( n.Path, $"The {kind} '{n.Name}' must be true or a section: it has no activation (it applies when {(role == "RealObject" ? "an App" : "the App")} contains it)." );
+                    return;
+                }
+                // The secrets of the declaring type and of its specializations (the one that the AppContext, or the App,
+                // holds is not known here).
+                CheckSecrets( n, declaring );
+                foreach( var s in specializations ) CheckSecrets( n, s.Type );
             }
-            // The secrets of the declaring type and of its specializations (the one that the AppContext, or the App,
-            // holds is not known here).
-            CheckSecrets( n, declaring );
-            foreach( var s in specializations ) CheckSecrets( n, s.Type );
             if( declaring.ConfigurationSchema != null ) CheckKeys( n, declaring, name, role, kind, specializations );
         }
 

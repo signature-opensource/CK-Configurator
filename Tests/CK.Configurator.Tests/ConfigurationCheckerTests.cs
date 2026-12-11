@@ -533,6 +533,67 @@ public class ConfigurationCheckerTests
         CheckRequirements( """{ "MailSender": false }""", defaults: """{ "MailSender": true }""" ).ShouldBeEmpty();
     }
 
+    [Test]
+    public void the_required_keys_of_a_real_object_or_a_singleton_without_a_section_are_checked()
+    {
+        // Its defaults are its configuration: true, or not written at all (an implicit property, the set holds its type).
+        static TypeAnalysis Required( string fullName, string kind, string name, bool realObject )
+            => new()
+            {
+                FullName = fullName,
+                CSharpName = fullName,
+                RealObject = realObject ? name : null,
+                Singleton = realObject ? null : name,
+                Configurable = new ConfigurableType( kind, name, false ),
+                ConfigurationModel = fullName,
+                ConfigurationSchema = (JsonObject)JsonNode.Parse( """{ "type": "object", "properties": { "Key": { "type": "string" } }, "required": [ "Key" ], "additionalProperties": false }""" )!
+            };
+        var catalog = CatalogModel.Create( TestHelper.Monitor, null!,
+        [
+            new PackageAnalysis
+            {
+                PackageId = "Req",
+                Version = "1.0.0",
+                Assemblies =
+                [
+                    new AssemblyAnalysis
+                    {
+                        Name = "Req",
+                        Types = [Required( "Req.Db", "ConfigurableRealObject", "Db", realObject: true ),
+                                 Required( "Req.Settings", "ConfigurableSingleton", "Settings", realObject: false )]
+                    }
+                ]
+            }
+        ] ).ShouldNotBeNull();
+        // The implicit properties in document order (as EditorAppSets.AddImplicit inserts them): at the end of their parent.
+        EditorProblemData[] Run( string text, params EditorNodeData[] implicitNodes )
+        {
+            var nodes = ConfiguratorEditorService.ReadNodes( text ).ToList();
+            foreach( var i in implicitNodes )
+            {
+                var parent = i.Path[..i.Path.LastIndexOf( ':' )];
+                int at = nodes.FindIndex( n => n.Path == parent ) + 1;
+                while( at < nodes.Count && nodes[at].Path.StartsWith( parent + ":" ) ) ++at;
+                nodes.Insert( at, i );
+            }
+            return ConfigurationChecker.Check( nodes, catalog ).Problems.ToArray();
+        }
+        var db = new EditorNodeData( "AppContexts:B:Db", "Db", 2, EditorAppSets.ImplicitKind, null, null );
+        var settings = new EditorNodeData( "AppContexts:B:App:Settings", "Settings", 3, EditorAppSets.ImplicitKind, null, null );
+        foreach( var problems in new[] { Run( """{ "AppContexts": { "B": { "Db": true, "App": { "Settings": true } } } }""" ),
+                                         Run( """{ "AppContexts": { "B": { "App": {} } } }""", db, settings ) } )
+        {
+            problems.Select( p => $"{p.Severity} {p.Path}: {p.Message}" ).ShouldBe(
+            [
+                "Error AppContexts:B:Db: 'Key' is required in 'Db'.",
+                "Error AppContexts:B:App:Settings: 'Key' is required in 'Settings'."
+            ], ignoreOrder: true );
+        }
+        // Written, or given by the "Defaults" of the Apps.
+        Run( """{ "AppContexts": { "B": { "Db": { "Key": "x" }, "App": { "Settings": { "Key": "y" } } } } }""" ).ShouldBeEmpty();
+        Run( """{ "Defaults": { "App": { "Settings": { "Key": "y" } } }, "AppContexts": { "B": { "Db": { "Key": "x" }, "App": {} } } }""", settings ).ShouldBeEmpty();
+    }
+
     static EditorProblemData[] CheckSqlServer( string section )
         => Check( $$"""{ "AppContexts": { "B": { "SqlServer": {{section}} } } }""" ).Problems;
 
