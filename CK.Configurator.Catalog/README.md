@@ -46,7 +46,13 @@ A `CatalogWorld` is where the profiles are published: a Stack and, for a Long Te
   it produces every referenced package of the World at its referenced version (`PublishedProfile.Carries`, shared with
   CKli in CK.Packaging.Abstractions). The candidates are the ones of the index (`PublishedIndex.GetCandidates`: the
   groups that the versions name, as a profile carries the packages of a parent branch too), the alive ones first; the
-  packages of the World are the ones they produce, the third-party references are ignored. The latest wins: the same versions of the referenced packages mean the same packages in their closure (a
+  packages of the World are the ones they produce, the third-party references are ignored. The local profile, when
+  one is given, is the last candidate (and the only one when the index can't be read);
+- `CatalogSources.ReadLocalProfileAsync`: the local profile of a World for a solution folder, the World as CKli last
+  built it on this machine (`$Local/LocalProfile.json`, written after each successful build). The folder must be in a
+  clone of the Stack of the World (`CatalogSources.GetLocalProfilePath`: the Stack repository found above the folder is
+  the World's folder for a local World, or has its URL as "origin" for a GitHub one). It changes with each build: it is
+  read each time, never kept. The latest wins: the same versions of the referenced packages mean the same packages in their closure (a
   change of a package changes the versions of its consumers).
 
 The deprecated profiles are left out unless asked for. A profile without feeds (published before the profiles carried

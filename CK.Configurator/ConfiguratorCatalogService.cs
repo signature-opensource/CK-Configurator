@@ -31,6 +31,8 @@ public sealed class ConfiguratorCatalogService : ISingletonAutoService, IAsyncDi
     readonly SemaphoreSlim _gate;
     // Written under the gate, read without it (TryGetOpened).
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, OpenedCatalog> _catalogs;
+    // The last local profile read of each World (see ReadLocalProfileAsync): a catalog of its version is opened on it.
+    readonly System.Collections.Concurrent.ConcurrentDictionary<CatalogWorld, PublishedProfile> _localProfiles = new();
     readonly CatalogCache _cache;
     readonly CatalogSources _sources;
     readonly AnalyzerReference? _analyzer;
@@ -157,19 +159,73 @@ public sealed class ConfiguratorCatalogService : ISingletonAutoService, IAsyncDi
     }
 
     /// <summary>
-    /// Finds the profile of a World that carries the versions of a solution.
-    /// See <see cref="CatalogSources.FindProfileAsync(IActivityMonitor, CatalogWorld, IReadOnlyCollection{PackageInstance}, CancellationToken)"/>.
+    /// Finds the profile of a World that carries the versions of a solution: a published one, or the local profile of
+    /// the World when the solution is in a clone of its Stack and nothing published carries them (see
+    /// <see cref="ReadLocalProfileAsync"/> and <see cref="IsLocalProfile(PublishedProfile)"/>).
+    /// See <see cref="CatalogSources.FindProfileAsync"/>.
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
     /// <param name="world">The World (see <see cref="CatalogWorld.TryParse(string?, out CatalogWorld?)"/>).</param>
     /// <param name="references">The package references of the solution.</param>
+    /// <param name="folder">The solution folder: its local profile is the last candidate. Null for the published profiles only.</param>
     /// <param name="cancel">Optional cancellation token.</param>
     /// <returns>The profile or null when none carries them (or on error: logged).</returns>
-    public Task<PublishedProfile?> FindProfileAsync( IActivityMonitor monitor, string world, IReadOnlyCollection<PackageInstance> references, CancellationToken cancel = default )
+    public async Task<PublishedProfile?> FindProfileAsync( IActivityMonitor monitor,
+                                                           string world,
+                                                           IReadOnlyCollection<PackageInstance> references,
+                                                           string? folder = null,
+                                                           CancellationToken cancel = default )
     {
         var w = ParseWorld( monitor, world );
-        if( w == null ) return Task.FromResult<PublishedProfile?>( null );
-        return _sources.FindProfileAsync( monitor, w, references, cancel );
+        if( w == null ) return null;
+        var local = folder != null ? await ReadLocalProfileAsync( monitor, w, folder, cancel ).ConfigureAwait( false ) : null;
+        return await _sources.FindProfileAsync( monitor, w, references, local, cancel ).ConfigureAwait( false );
+    }
+
+    /// <summary>
+    /// Reads the local profile of a World for a solution folder (see <see cref="CatalogSources.ReadLocalProfileAsync"/>):
+    /// it becomes the local profile of the World, the one that <see cref="OpenAsync"/> opens for its version.
+    /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
+    /// <param name="world">The World (see <see cref="CatalogWorld.TryParse(string?, out CatalogWorld?)"/>).</param>
+    /// <param name="folder">The solution folder.</param>
+    /// <param name="cancel">Optional cancellation token.</param>
+    /// <returns>The local profile or null (none, or on error: logged).</returns>
+    public async Task<PublishedProfile?> ReadLocalProfileAsync( IActivityMonitor monitor, string world, string folder, CancellationToken cancel = default )
+    {
+        var w = ParseWorld( monitor, world );
+        return w != null ? await ReadLocalProfileAsync( monitor, w, folder, cancel ).ConfigureAwait( false ) : null;
+    }
+
+    async Task<PublishedProfile?> ReadLocalProfileAsync( IActivityMonitor monitor, CatalogWorld world, string folder, CancellationToken cancel )
+    {
+        var local = await CatalogSources.ReadLocalProfileAsync( monitor, world, folder, cancel ).ConfigureAwait( false );
+        if( local != null ) _localProfiles[world] = local;
+        return local;
+    }
+
+    /// <summary>
+    /// Gets whether a profile is the local profile of its World that was read last (see <see cref="ReadLocalProfileAsync"/>).
+    /// </summary>
+    /// <param name="profile">The profile.</param>
+    /// <returns>True for a local profile.</returns>
+    public bool IsLocalProfile( PublishedProfile profile ) => _localProfiles.Values.Any( p => ReferenceEquals( p, profile ) );
+
+    /// <summary>
+    /// Gets whether a version is the one of the local profile of a World that was read last (see <see cref="ReadLocalProfileAsync"/>).
+    /// </summary>
+    /// <param name="world">The World.</param>
+    /// <param name="version">The version.</param>
+    /// <returns>True for the version of the local profile of the World.</returns>
+    public bool IsLocalProfile( string world, string version )
+    {
+        return CatalogWorld.TryParse( world, out var w ) && TimeVersion.TryParse( version, out var v ) && TryGetLocalProfile( w, v ) != null;
+    }
+
+    // The local profile of a World when it has this version.
+    PublishedProfile? TryGetLocalProfile( CatalogWorld world, TimeVersion version )
+    {
+        return _localProfiles.TryGetValue( world, out var local ) && local.Version.Equals( version ) ? local : null;
     }
 
     static CatalogWorld? ParseWorld( IActivityMonitor monitor, string? world )
@@ -333,8 +389,23 @@ public sealed class ConfiguratorCatalogService : ISingletonAutoService, IAsyncDi
             if( _catalogs.TryGetValue( key, out var opened ) ) return opened;
             using var activity = _activity.Start( "CK.Configurator.Activity.OpenCatalog", ("version", v.ToString()) );
             activity.Step = "CK.Configurator.Activity.Step.Resolving";
-            var source = await _sources.ResolveAsync( monitor, w, v, cancel: cancel ).ConfigureAwait( false );
-            if( source == null ) return null;
+            // The local profile of the World when it has this version (a regular profile: it has its feeds, the local
+            // one first), otherwise a published one.
+            CatalogSource? source;
+            if( TryGetLocalProfile( w, v ) is { } local )
+            {
+                if( local.Feeds.Length == 0 )
+                {
+                    monitor.Error( $"The local profile '{v}' of '{w}' has no feeds." );
+                    return null;
+                }
+                source = new CatalogSource( local );
+            }
+            else
+            {
+                source = await _sources.ResolveAsync( monitor, w, v, cancel: cancel ).ConfigureAwait( false );
+                if( source == null ) return null;
+            }
             var workerFolder = Path.Combine( _cache.Root, "sources", source.Profile.World.FullName, source.Profile.Version.ToString() );
             var analyzer = await AnalyzeAsync( monitor, source, workerFolder, activity, cancel ).ConfigureAwait( false );
             if( analyzer == null ) return null;

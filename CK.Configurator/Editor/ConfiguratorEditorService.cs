@@ -424,6 +424,11 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// <returns>The state.</returns>
     public Task<EditorSnapshot> SetCatalogSourceAsync( IActivityMonitor monitor, string? view, string world, string version )
     {
+        // A local profile is the World as CKli last built it on this machine: no one else has it.
+        if( _catalogs.IsLocalProfile( world, version ) )
+        {
+            Throw.CKException( $"The profile '{version}' is the local profile of the World (its last build on this machine): it is never named in the \"$configurator\"." );
+        }
         var value = CatalogSourceValue( world, version );
         return EditAsync( monitor, null, ( d, e ) => e.EnsureJsonValue( "$configurator", value, _comparison ), view );
     }
@@ -2142,6 +2147,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                                    AllDocuments.Any( IsChangedOnDisk ),
                                    catalogWorld,
                                    catalogVersion,
+                                   IsLocalProfile( catalogWorld, catalogVersion ),
                                    checkStatus,
                                    checkStatus != "None" && _checkedTexts != null && (_checkedTexts != SavedTexts() || AllDocuments.Any( d => d.IsDirty )),
                                    documents,
@@ -2341,6 +2347,8 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
 /// <param name="CatalogWorld">The World of the "$configurator" root key.</param>
 /// <param name="CatalogVersion">The version of the profile of the solution: the Version of the "$configurator" root key, or the
 /// latest profile of its World that carries the versions of the projects when that one doesn't (the fix "UseProfile").</param>
+/// <param name="CatalogIsLocal">Whether the profile of the solution is the local profile of its World: no published profile
+/// carries the versions of the projects, the World as CKli last built it on this machine does.</param>
 /// <param name="CheckStatus">The check by the builders: "None", "Running", "Succeeded" or "Failed".</param>
 /// <param name="CheckIsStale">Whether the documents changed since the check.</param>
 /// <param name="Documents">The documents of the solution.</param>
@@ -2355,6 +2363,7 @@ public sealed record EditorSnapshot( string? Folder,
                                      bool ChangedOnDisk,
                                      string? CatalogWorld,
                                      string? CatalogVersion,
+                                     bool CatalogIsLocal,
                                      string CheckStatus,
                                      bool CheckIsStale,
                                      IReadOnlyList<EditorDocumentData> Documents,
@@ -2364,7 +2373,7 @@ public sealed record EditorSnapshot( string? Folder,
     /// <summary>
     /// The state when no solution is opened.
     /// </summary>
-    public static readonly EditorSnapshot Closed = new( null, null, null, false, false, false, false, null, null, "None", false, [], [], [] );
+    public static readonly EditorSnapshot Closed = new( null, null, null, false, false, false, false, null, null, false, "None", false, [], [], [] );
 
     /// <summary>
     /// Gets the catalog of the solution when it is opened: the one of its source with the local code of its Apps (its

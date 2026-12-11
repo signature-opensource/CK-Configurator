@@ -229,6 +229,13 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
     - **The latest wins** when several carry the versions: a package keeps its version until it changes, and a change
       changes the versions of its consumers (CKli builds them), so the same versions of the referenced packages mean
       the same packages in their closure.
+    - **The local build of the World** is the last candidate when the solution is in a clone of the Stack of its World
+      (nothing names it in `"$configurator"`: the same file works in the Stack and out of it). CKli writes it after each
+      successful build: between two publications, it carries the versions that no published profile carries. The
+      catalog opens on it (`CatalogIsLocal` of the state, a "Local build" tag), the warning on `"$configurator"` says so
+      without a fix: a local profile is never named (`SetCatalogSourceAsync` refuses it, "Change the profile" never
+      lists it). While it is the profile of the solution, its file is read again after each command: another build is
+      another version, a reload considers the publications again.
     - **The packages of the World** are the ones that the candidates produce: the third-party references are ignored. The
       check of the named profile only knows the packages that this profile produces: a reference to a package of a
       later profile, added by hand, is not detected.

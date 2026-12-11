@@ -14,6 +14,8 @@
     "CK.Configurator.Editor.CloseWithoutSaving": "Fermer sans enregistrer",
     "CK.Configurator.Editor.SaveAndClose": "Enregistrer et fermer",
     "CK.Configurator.Editor.Dirty": "Non enregistré",
+    "CK.Configurator.Editor.LocalBuild": "Build local {{version}}",
+    "CK.Configurator.Editor.LocalBuildTip": "Aucun profil publié ne porte les versions des projets : le catalogue est celui du World tel que CKli l'a construit en dernier sur cette machine. Il n'est jamais nommé dans le \"$configurator\" : la prochaine publication du World donne un profil à nommer.",
     "CK.Configurator.Editor.ChangedOnDisk": "Le fichier a changé sur le disque depuis sa lecture : rechargez-le (vos modifications sont perdues) ou écrasez-le.",
     "CK.Configurator.Editor.Reload": "Recharger",
     "CK.Configurator.Editor.Overwrite": "Écraser",

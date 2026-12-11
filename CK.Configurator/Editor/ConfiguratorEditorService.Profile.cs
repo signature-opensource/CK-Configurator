@@ -110,9 +110,13 @@ public sealed partial class ConfiguratorEditorService
     // The profile of the solution, resolved after each action (RunAsync): the "$configurator" names a profile (the stored
     // version) that is checked against the versions of the projects. When its profile doesn't carry them (or can't be
     // read), the latest profile of the World that carries them is the effective one (B4): the catalog is opened on it, and
-    // a warning offers to name it (UseProfileFix). When no profile carries them, the stored one stays (P1 and P2 say why).
-    // Cached by the World, the stored version and the references: the profile files are read once per machine anyway.
-    (string World, string Stored, string References, string Effective)? _profile;
+    // a warning offers to name it (UseProfileFix). When no published profile carries them and the solution is in a clone of
+    // the Stack of its World, the local profile (the World as CKli last built it on this machine) is the last candidate:
+    // the warning says so, without a fix (a local profile is never named). When no profile carries them, the stored one
+    // stays (P1 and P2 say why).
+    // Cached by the World, the stored version and the references: the profile files are read once per machine anyway. A
+    // local profile changes with each build: while it is the effective one, its file is read again at each resolution.
+    (string World, string Stored, string References, string Effective, bool IsLocal)? _profile;
     readonly IActivityMonitor _profileMonitor = new ActivityMonitor();
 
     // The World and the version that the "$configurator" of the central configuration names.
@@ -145,8 +149,16 @@ public sealed partial class ConfiguratorEditorService
         }
         var references = SolutionReferences();
         var signature = string.Join( ';', references );
-        if( _profile is { } p && p.World == world && p.Stored == stored && p.References == signature ) return;
+        if( _profile is { } p && p.World == world && p.Stored == stored && p.References == signature )
+        {
+            if( !p.IsLocal ) return;
+            // The local profile is still the effective one when CKli didn't rebuild the World since (another build is
+            // another version).
+            var local = await _catalogs.ReadLocalProfileAsync( _profileMonitor, world, _folder ).ConfigureAwait( false );
+            if( local != null && local.Version.ToString() == p.Effective ) return;
+        }
         var effective = stored;
+        var isLocal = false;
         var profile = _catalogs.TryGetOpened( world, stored )?.Catalog.Source.Profile
                       ?? await _catalogs.ReadProfileAsync( _profileMonitor, world, stored ).ConfigureAwait( false );
         // The packages of the World are, here, the ones of the stored profile: a reference to a package that it doesn't
@@ -154,10 +166,20 @@ public sealed partial class ConfiguratorEditorService
         if( profile == null
             || !profile.Carries( references, profile.ProducedPackages.Keys.ToHashSet( StringComparer.OrdinalIgnoreCase ) ) )
         {
-            var found = await _catalogs.FindProfileAsync( _profileMonitor, world, references ).ConfigureAwait( false );
-            if( found != null ) effective = found.Version.ToString();
+            var found = await _catalogs.FindProfileAsync( _profileMonitor, world, references, _folder ).ConfigureAwait( false );
+            if( found != null )
+            {
+                effective = found.Version.ToString();
+                isLocal = _catalogs.IsLocalProfile( found );
+            }
         }
-        _profile = (world, stored, signature, effective);
+        _profile = (world, stored, signature, effective, isLocal);
+    }
+
+    // Whether the profile of the solution is the local profile of its World (see ResolveProfileAsync).
+    bool IsLocalProfile( string? world, string? version )
+    {
+        return _profile is { IsLocal: true } p && p.World == world && p.Effective == version;
     }
 
     // The PackageReferences of the projects of the solution whose version is a version (not an MSBuild property, not a
@@ -189,6 +211,12 @@ public sealed partial class ConfiguratorEditorService
     {
         var (world, stored) = ReadConfigurator( centralTree );
         if( world == null || stored == null || effective == null || effective == stored ) return;
+        if( IsLocalProfile( world, effective ) )
+        {
+            problems.Add( new EditorProblemData( "$configurator", "Warning",
+                                                 $"No published profile carries the versions of the projects: they are the ones of the local build '{effective}' of the World, not of '{stored}' that \"$configurator\" names. The catalog is the one of this local build (it is never named: the next publication of the World gives a profile to name)." ) );
+            return;
+        }
         problems.Add( new EditorProblemData( "$configurator", "Warning",
                                              $"The versions of the projects are the ones of the profile '{effective}', not of '{stored}' that \"$configurator\" names: the catalog is the one of '{effective}'. Name it.",
                                              Fix: EditorProblemData.UseProfileFix, FixArgument: effective ) );

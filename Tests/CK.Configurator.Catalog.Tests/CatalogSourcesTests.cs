@@ -46,6 +46,58 @@ public class CatalogSourcesTests
     }
 
     [Test]
+    public async Task the_local_profile_is_the_one_of_the_Stack_of_the_World_that_holds_the_folder_Async()
+    {
+        var root = Path.GetFullPath( Path.Combine( TestHelper.TestProjectFolder, "bin", "LocalProfileStack" ) );
+        if( Directory.Exists( root ) ) Directory.Delete( root, recursive: true );
+        var stackRepository = Path.Combine( root, ".PublicStack" );
+        Directory.CreateDirectory( Path.Combine( stackRepository, ".git" ) );
+        File.WriteAllText( Path.Combine( stackRepository, ".git", "config" ), """
+            [core]
+            	bare = false
+            [remote "origin"]
+            	url = https://github.com/signature-opensource/CK-Stack.git
+            	fetch = +refs/heads/*:refs/remotes/origin/*
+            """ );
+        var solution = Path.Combine( root, "Sample", "Shop" );
+        Directory.CreateDirectory( solution );
+        var local = Path.Combine( stackRepository, "$Local", "LocalProfile.json" );
+
+        // A GitHub World: the "origin" of the Stack repository above the folder names it; an LTS World has its own file.
+        CatalogSources.GetLocalProfilePath( CatalogWorld.Parse( "https://github.com/signature-opensource/CK-Stack" ), solution ).ShouldBe( local );
+        CatalogSources.GetLocalProfilePath( CatalogWorld.Parse( "https://github.com/signature-opensource/CK-Stack/tree/main/@net8" ), solution )
+            .ShouldBe( Path.Combine( stackRepository, "$Local", "@net8", "LocalProfile.json" ) );
+        // A local World: its folder is the Stack repository.
+        CatalogSources.GetLocalProfilePath( CatalogWorld.Parse( stackRepository ), solution ).ShouldBe( local );
+        // Another Stack, or a folder out of any Stack: no local profile.
+        CatalogSources.GetLocalProfilePath( CatalogWorld.Parse( "https://github.com/signature-opensource/Other-Stack" ), solution ).ShouldBeNull();
+        CatalogSources.GetLocalProfilePath( CatalogWorld.Parse( "https://github.com/signature-opensource/CK-Stack" ), Path.GetTempPath() ).ShouldBeNull();
+
+        // Not built yet: none. Built: it is read each time (never kept).
+        var world = CatalogWorld.Parse( "https://github.com/signature-opensource/CK-Stack" );
+        (await CatalogSources.ReadLocalProfileAsync( TestHelper.Monitor, world, solution )).ShouldBeNull();
+        Directory.CreateDirectory( Path.GetDirectoryName( local )! );
+        File.WriteAllText( local, LocalProfileText( "2026.12.11-0.local.0.ci.0" ) );
+        (await CatalogSources.ReadLocalProfileAsync( TestHelper.Monitor, world, solution )).ShouldNotBeNull().Version.ToString().ShouldBe( "2026.12.11-0.local.0.ci.0" );
+        File.WriteAllText( local, LocalProfileText( "2026.12.11-0.local.0.ci.1" ) );
+        (await CatalogSources.ReadLocalProfileAsync( TestHelper.Monitor, world, solution )).ShouldNotBeNull().Version.ToString().ShouldBe( "2026.12.11-0.local.0.ci.1" );
+        // An unreadable file: a warning, none.
+        File.WriteAllText( local, "{" );
+        (await CatalogSources.ReadLocalProfileAsync( TestHelper.Monitor, world, solution )).ShouldBeNull();
+
+        static string LocalProfileText( string version ) => $$"""
+            {
+              "StackUrl": "https://github.com/signature-opensource/CK-Stack",
+              "World": "CK",
+              "Version": "{{version}}",
+              "IsDeprecated": false,
+              "Repositories": [ { "Url": "https://github.com/signature-opensource/CK-Sample", "Id": "19avtIQaSUE", "Packages": [ "CK.Sample.Model@2.0.0" ] } ],
+              "Feeds": [ { "Name": "$Local", "Url": "C:/Stack/.PublicStack/$Local/NuGet" } ]
+            }
+            """;
+    }
+
+    [Test]
     public void a_local_World()
     {
         var stack = Path.GetFullPath( Path.Combine( TestHelper.TestProjectFolder, "bin", "WorldStack" ) );

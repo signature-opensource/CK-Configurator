@@ -772,6 +772,80 @@ public class SolutionTests
         }
     }
 
+    [Test]
+    public async Task between_two_publications_the_profile_is_the_local_build_of_the_World_Async()
+    {
+        var root = Path.GetFullPath( Path.Combine( TestHelper.TestProjectFolder, "bin", "LocalProfileSolution" ) );
+        if( Directory.Exists( root ) ) DeleteRepository( root );
+        var feed = Path.Combine( root, "Feed" );
+        Directory.CreateDirectory( feed );
+        // A clone of a Stack (its World is the local folder of its Stack repository) and a solution in it.
+        var stack = Path.Combine( root, ".PublicStack" );
+        var folder = Path.Combine( root, "Shop" );
+        Directory.CreateDirectory( Path.Combine( stack, "Published" ) );
+        File.WriteAllText( Path.Combine( stack, "Published", "index.json" ), """{ "Alive": { "(stable)": [ "2026.12.4" ] } }""" );
+        File.WriteAllText( Path.Combine( stack, "Published", "v2026.12.4.json" ), ProfileText( feed, "2026.12.4", "1.0.0", "9.0.0", [] ) );
+        var localProfile = Path.Combine( stack, "$Local", "LocalProfile.json" );
+        Directory.CreateDirectory( Path.GetDirectoryName( localProfile )! );
+        const string firstBuild = "2026.12.11-0.local.0.ci.0";
+        const string secondBuild = "2026.12.11-0.local.0.ci.1";
+        using var identity = GitIdentity();
+        await using var catalogs = new ConfiguratorCatalogService( new ConfiguratorConfiguration { CacheRoot = Path.Combine( TestHelper.TestProjectFolder, "bin", "Cache" ) } );
+        catalogs.AddOpened( stack, "2026.12.4", CreateCatalog( feed, "2026.12.4" ) );
+        catalogs.AddOpened( stack, firstBuild, CreateCatalog( feed, firstBuild, "2.0.0", "9.1.0" ) );
+        catalogs.AddOpened( stack, secondBuild, CreateCatalog( feed, secondBuild, "2.0.0", "9.1.0" ) );
+        var editor = new ConfiguratorEditorService( catalogs );
+        try
+        {
+            var s = await editor.CreateSolutionAsync( TestHelper.Monitor, folder, "Acme/Shop", null, stack, "2026.12.4" );
+            s = await editor.AddAppContextAsync( TestHelper.Monitor, "Front", ["CK.AppIdentity"] );
+            s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
+            s.CatalogVersion.ShouldBe( "2026.12.4" );
+            s.CatalogIsLocal.ShouldBeFalse();
+            string[] projects = ["Front/Front.App/Front.App.csproj", "Front/Front.Builder/Front.Builder.csproj", "Front/Front.Host/Front.Host.csproj"];
+            foreach( var p in projects )
+            {
+                var file = Path.Combine( folder, p );
+                File.WriteAllText( file, File.ReadAllText( file ).Replace( "Version=\"1.0.0\"", "Version=\"2.0.0\"" ).Replace( "Version=\"9.0.0\"", "Version=\"9.1.0\"" ) );
+            }
+
+            // CKli built the World with new versions: no published profile carries them, the local build does. The
+            // catalog is the one of the local build, a warning says so without a fix: a local profile is never named.
+            File.WriteAllText( localProfile, ProfileText( feed, firstBuild, "2.0.0", "9.1.0", [] ) );
+            s = await editor.ReloadAsync( TestHelper.Monitor, null );
+            Log( s );
+            s.CatalogVersion.ShouldBe( firstBuild );
+            s.CatalogIsLocal.ShouldBeTrue();
+            s.Catalog.ShouldNotBeNull().Source.Profile.Version.ToString().ShouldBe( firstBuild );
+            var warning = s.Problems.Single( p => p.Path == "$configurator" );
+            warning.Severity.ShouldBe( "Warning" );
+            warning.Message.ShouldContain( "local build" );
+            warning.Fix.ShouldBeNull();
+            s.Problems.ShouldNotContain( p => p.Fix == EditorProblemData.AlignVersionsFix );
+            (await Should.ThrowAsync<CKException>( () => editor.SetCatalogSourceAsync( TestHelper.Monitor, null, stack, firstBuild ) ))
+                .Message.ShouldContain( "never named" );
+
+            // Another build: the local profile is read again at each action, even when the projects didn't change.
+            File.WriteAllText( localProfile, ProfileText( feed, secondBuild, "2.0.0", "9.1.0", [] ) );
+            s = await editor.GetStateAsync();
+            s.CatalogVersion.ShouldBe( secondBuild );
+            s.CatalogIsLocal.ShouldBeTrue();
+
+            // The World published a profile that carries them: it comes first (a reload resolves the profile again).
+            File.WriteAllText( Path.Combine( stack, "Published", "index.json" ), """{ "Alive": { "(stable)": [ "2026.12.12", "2026.12.4" ] } }""" );
+            File.WriteAllText( Path.Combine( stack, "Published", "v2026.12.12.json" ), ProfileText( feed, "2026.12.12", "2.0.0", "9.1.0", [] ) );
+            catalogs.AddOpened( stack, "2026.12.12", CreateCatalog( feed, "2026.12.12", "2.0.0", "9.1.0" ) );
+            s = await editor.ReloadAsync( TestHelper.Monitor, null );
+            s.CatalogVersion.ShouldBe( "2026.12.12" );
+            s.CatalogIsLocal.ShouldBeFalse();
+            s.Problems.Single( p => p.Path == "$configurator" ).Fix.ShouldBe( EditorProblemData.UseProfileFix );
+        }
+        finally
+        {
+            await editor.CloseAsync();
+        }
+    }
+
     static void Log( EditorSnapshot s )
     {
         foreach( var p in s.Problems ) TestHelper.Monitor.Info( $"{p.Severity} {p.Path}: {p.Message}" );

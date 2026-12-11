@@ -1051,6 +1051,13 @@ public interface IEditorState : IPoco
     string? CatalogVersion { get; set; }
 
     /// <summary>
+    /// Gets or sets whether the <see cref="CatalogVersion"/> is the one of the local profile of the World: no published
+    /// profile carries the versions of the projects, the World as CKli last built it on this machine does (the solution is
+    /// in a clone of the Stack of its World). It is never named in the <c>"$configurator"</c>.
+    /// </summary>
+    bool CatalogIsLocal { get; set; }
+
+    /// <summary>
     /// Gets or sets the check of the saved configuration by the builders of the solution: "None" (not run since the
     /// solution was opened), "Running", "Succeeded" or "Failed". Its problems are the ones of <see cref="IEditorProblem.Layer"/> "Build".
     /// </summary>

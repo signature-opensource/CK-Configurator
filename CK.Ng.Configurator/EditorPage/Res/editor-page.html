@@ -14,6 +14,11 @@
             @if ( state()!.isDirty ) {
                 <nz-tag nzColor="orange">{{ 'CK.Configurator.Editor.Dirty' | translate }}</nz-tag>
             }
+            @if ( state()!.catalogIsLocal ) {
+                <nz-tag nzColor="purple" nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.LocalBuildTip' | translate">
+                    {{ 'CK.Configurator.Editor.LocalBuild' | translate: { version: state()!.catalogVersion } }}
+                </nz-tag>
+            }
             <span class="ck-editor-sep"></span>
             <span class="ck-editor-check" [class]="'ck-editor-check-' + state()!.checkStatus">
                 {{ ('CK.Configurator.Editor.Check.' + state()!.checkStatus) | translate }}
