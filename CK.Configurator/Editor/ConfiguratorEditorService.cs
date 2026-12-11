@@ -1487,8 +1487,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         {
             // A removal needs no package of the catalog: a head can be out of it.
             var (set, catalog) = GetAppSet( path );
-            var package = FindPackage( catalog, packageId );
-            if( package == null && !removal ) Throw.CKException( $"The package '{packageId}' is not in the catalog." );
+            var package = removal ? FindPackage( catalog, packageId ) : GetAddablePackage( catalog, packageId );
             var id = package?.PackageId ?? packageId;
             var (_, world, version) = GetCatalog( EditorTree.Parse( GetCentral().Text ) );
             var opened = _catalogs.TryGetOpened( world!, version! ) ?? Throw.CKException<ConfiguratorCatalogService.OpenedCatalog>( "The catalog of the solution is not opened." );
@@ -1601,7 +1600,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     // The packages of the catalog of identifiers (once each): an unknown one is an error.
     static List<Catalog.PackageAnalysis> FindPackages( Catalog.Catalog catalog, IReadOnlyList<string> packageIds )
     {
-        var packages = packageIds.Select( id => FindPackage( catalog, id ) ?? Throw.CKException<Catalog.PackageAnalysis>( $"The package '{id}' is not in the catalog." ) )
+        var packages = packageIds.Select( id => GetAddablePackage( catalog, id ) )
                                  .DistinctBy( p => p.PackageId, StringComparer.OrdinalIgnoreCase )
                                  .ToList();
         if( packages.Count == 0 ) Throw.CKException( "No package to add." );
@@ -1658,9 +1657,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     (EditorAppSet Set, Catalog.PackageAnalysis Package, Catalog.Catalog Catalog) GetAppPackage( string path, string packageId, string? deployment = null )
     {
         var (set, catalog) = GetAppSet( path, deployment );
-        var package = FindPackage( catalog, packageId )
-                      ?? Throw.CKException<Catalog.PackageAnalysis>( $"The package '{packageId}' is not in the catalog." );
-        return (set, package, catalog);
+        return (set, GetAddablePackage( catalog, packageId ), catalog);
     }
 
     // A package of the catalog by its identifier (S16: the name of one of its assemblies is not a package, never guessed).
@@ -1669,6 +1666,22 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         packageId = packageId.Trim();
         return catalog.Packages.FirstOrDefault( p => p.PackageId.Equals( packageId, StringComparison.OrdinalIgnoreCase ) );
     }
+
+    // A package of the catalog that can be added to an App: an unknown one is an error, and a tombstone of the profile
+    // (it fails the build of its consumers) is never added.
+    internal static Catalog.PackageAnalysis GetAddablePackage( Catalog.Catalog catalog, string packageId )
+    {
+        var package = FindPackage( catalog, packageId )
+                      ?? Throw.CKException<Catalog.PackageAnalysis>( $"The package '{packageId}' is not in the catalog." );
+        if( catalog.Source.Profile.IsTombstone( package.PackageId ) )
+        {
+            Throw.CKException( $"The package '{package.PackageId}' is a tombstone of the profile '{catalog.Source.Profile.Version}': it is retired{Because( package.Description )}." );
+        }
+        return package;
+    }
+
+    // The reason of a retirement: the description of the tombstone, when it is known.
+    static string Because( string? description ) => string.IsNullOrWhiteSpace( description ) ? "" : $" ({description.Trim().TrimEnd( '.' )})";
 
     // The heads of an App that a package brings (its closure in the catalog).
     static IReadOnlyList<string> BroughtHeads( EditorAppSet set, Catalog.PackageAnalysis package, IReadOnlyDictionary<string, IReadOnlyList<string>> dependencies )

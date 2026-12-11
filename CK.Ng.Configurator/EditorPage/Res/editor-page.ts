@@ -522,7 +522,8 @@ export class EditorPage {
     #renameQuery = 0;
     #renameTimer: ReturnType<typeof setTimeout> | undefined;
     /** The packages of the catalog that the dialog of an App offers. */
-    readonly packageIds = computed( () => this.source.packages().map( p => p.packageId ) );
+    // The packages that can be given to a new App: never a tombstone (it fails the build of its consumers).
+    readonly packageIds = computed( () => this.source.packages().filter( p => !p.isTombstone ).map( p => p.packageId ) );
 
     readonly isOpened = computed( () => !!this.state()?.folder );
     readonly documents = computed<ReadonlyArray<EditorDocument>>( () => this.state()?.documents ?? [] );

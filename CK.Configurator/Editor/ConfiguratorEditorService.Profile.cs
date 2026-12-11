@@ -152,7 +152,7 @@ public sealed partial class ConfiguratorEditorService
         // The packages of the World are, here, the ones of the stored profile: a reference to a package that it doesn't
         // produce is ignored (a package of a later profile added by hand is not detected).
         if( profile == null
-            || !Catalog.CatalogSources.Carries( profile, references, profile.ProducedPackages.Keys.ToHashSet( StringComparer.OrdinalIgnoreCase ) ) )
+            || !profile.Carries( references, profile.ProducedPackages.Keys.ToHashSet( StringComparer.OrdinalIgnoreCase ) ) )
         {
             var found = await _catalogs.FindProfileAsync( _profileMonitor, world, references ).ConfigureAwait( false );
             if( found != null ) effective = found.Version.ToString();
@@ -256,7 +256,8 @@ public sealed partial class ConfiguratorEditorService
 
     // The PackageReferences of the projects whose version is not the one of the target profile (NewVersion), and the ones
     // to a package of the current profile that the target doesn't produce (NewVersion is null). A version that is not a
-    // version (an MSBuild property, a range) is skipped, like a missing or an unreadable project.
+    // version (an MSBuild property, a range) is skipped, like a missing or an unreadable project. A package that the
+    // target retired is skipped: a reference is never moved to its tombstone (the problems say it, see CheckPackageVersions).
     List<EditorProfileChange> PlanVersions( PublishedProfile target, PublishedProfile? current, string? project )
     {
         var changes = new List<EditorProfileChange>();
@@ -278,6 +279,7 @@ public sealed partial class ConfiguratorEditorService
             foreach( var (packageId, version) in references )
             {
                 if( version == null || !SVersion.TryParse( version, out var v ) ) continue;
+                if( target.TryGetRetired( packageId, out _ ) ) continue;
                 if( target.ProducedPackages.TryGetValue( packageId, out var p ) )
                 {
                     if( !p.Version.Equals( v ) ) changes.Add( new EditorProfileChange( name, packageId, version, p.Version.ToString() ) );
@@ -320,27 +322,57 @@ public sealed partial class ConfiguratorEditorService
 
     // P2: a project of the solution that references a package of the profile with another version is a warning on its App
     // (an App or a Host project), on its AppContext (its Builder) or on the document, with the fix AlignVersions.
+    // A project that references a package that the profile retired (its tombstone, or a package retired before it) is an
+    // error at the same place: its build fails, or will fail with the tombstone.
     void CheckPackageVersions( Catalog.Catalog catalog, IReadOnlyList<EditorNodeData> nodes, List<EditorProblemData> problems )
     {
         var profile = catalog.Source.Profile;
         var central = TryParseCentral( GetCentral().Text, out _ );
         foreach( var g in PlanVersions( profile, profile, null ).GroupBy( c => c.Project, StringComparer.OrdinalIgnoreCase ) )
         {
-            var file = Path.GetFullPath( Path.Combine( _folder!, g.Key ) );
-            var path = "";
-            foreach( var c in central?.AppContexts ?? [] )
-            {
-                if( BuilderFile( c ).Equals( file, StringComparison.OrdinalIgnoreCase ) ) path = AppContextPath( c );
-                var app = c.Apps.FirstOrDefault( a => ProjectFile( a.AppProjectFolder ).Equals( file, StringComparison.OrdinalIgnoreCase )
-                                                      || ProjectFile( a.HostProjectFolder ).Equals( file, StringComparison.OrdinalIgnoreCase ) );
-                if( app != null ) path = DocumentPath( app );
-            }
-            path = nodes.FirstOrDefault( n => n.Path.Equals( path, _comparison ) )?.Path ?? path;
             var versions = string.Join( ", ", g.Select( c => $"{c.PackageId} {c.Version} (profile: {c.NewVersion})" ) );
-            problems.Add( new EditorProblemData( path, "Warning",
+            problems.Add( new EditorProblemData( ProblemPath( central, nodes, g.Key ), "Warning",
                                                  $"The project '{g.Key}' doesn't reference the versions of the profile '{profile.Version}': {versions}. Align them on the profile.",
                                                  Fix: EditorProblemData.AlignVersionsFix, FixArgument: g.Key ) );
         }
+        if( profile.Retired.Length == 0 ) return;
+        foreach( var file in SolutionProjects() )
+        {
+            var text = ReadProjectText( file );
+            if( text == null ) continue;
+            IReadOnlyList<(string PackageId, string? Version)> references;
+            try
+            {
+                references = ProjectFileEditor.GetPackageVersions( text );
+            }
+            catch( InvalidOperationException )
+            {
+                continue;
+            }
+            var name = ProjectName( file );
+            foreach( var (packageId, _) in references )
+            {
+                if( !profile.TryGetRetired( packageId, out var tombstone ) ) continue;
+                var description = profile.IsTombstone( packageId ) ? FindPackage( catalog, packageId )?.Description : null;
+                problems.Add( new EditorProblemData( ProblemPath( central, nodes, name ), "Error",
+                                                     $"The project '{name}' references '{tombstone.PackageId}' that is retired since '{tombstone.Version}' (a tombstone that fails the build){Because( description )}: remove it." ) );
+            }
+        }
+    }
+
+    // The path of the problems of a project: its App (an App or a Host project), its AppContext (its Builder) or the document.
+    string ProblemPath( CentralConfiguration? central, IReadOnlyList<EditorNodeData> nodes, string project )
+    {
+        var file = Path.GetFullPath( Path.Combine( _folder!, project ) );
+        var path = "";
+        foreach( var c in central?.AppContexts ?? [] )
+        {
+            if( BuilderFile( c ).Equals( file, StringComparison.OrdinalIgnoreCase ) ) path = AppContextPath( c );
+            var app = c.Apps.FirstOrDefault( a => ProjectFile( a.AppProjectFolder ).Equals( file, StringComparison.OrdinalIgnoreCase )
+                                                  || ProjectFile( a.HostProjectFolder ).Equals( file, StringComparison.OrdinalIgnoreCase ) );
+            if( app != null ) path = DocumentPath( app );
+        }
+        return nodes.FirstOrDefault( n => n.Path.Equals( path, _comparison ) )?.Path ?? path;
     }
 }
 

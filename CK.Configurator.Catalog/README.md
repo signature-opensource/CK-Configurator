@@ -35,17 +35,18 @@ A `CatalogWorld` is where the profiles are published: a Stack and, for a Long Te
 - `CatalogSources.ReadIndexAsync`: its `index.json`, read each time (it changes with every publication);
 - `CatalogSources.ReadProfileAsync`: a profile, read once and kept (in memory, and as a file under the cache folder
   given to the constructor for a remote World). A profile never changes, except its deprecation, which is read from the
-  index. The file of a profile published before the `TimeVersion` is found by its legacy name
+  index (when the published files are rewritten anyway, the folder given changes: see
+  `ConfiguratorCatalogService.ProfilesFolderName`). The file of a profile published before the `TimeVersion` is found by its legacy name
   (`PublishedProfile.GetLegacyProfilePath`);
 - `CatalogSources.GetBranchesAsync`: the branches ("stable", "alpha"... "explo/{name}"), each with its latest profile
   (a `CatalogBranch`), the stable line first;
 - `CatalogSources.GetProfilesAsync`: the profiles of a branch, its regular and CI builds together, the latest first
   (a `CatalogProfileEntry`: its version, whether it is deprecated, whether it has feeds);
 - `CatalogSources.FindProfileAsync`: the latest profile that carries the versions of a solution (its `PackageReference`s):
-  it produces every referenced package of the World at its referenced version (`CatalogSources.Carries`). The
-  candidates are the profiles of the groups that the versions name (a profile carries the packages of a parent branch
-  too), the alive ones first; the packages of the World are the ones they produce, the third-party references are
-  ignored. The latest wins: the same versions of the referenced packages mean the same packages in their closure (a
+  it produces every referenced package of the World at its referenced version (`PublishedProfile.Carries`, shared with
+  CKli in CK.Packaging.Abstractions). The candidates are the ones of the index (`PublishedIndex.GetCandidates`: the
+  groups that the versions name, as a profile carries the packages of a parent branch too), the alive ones first; the
+  packages of the World are the ones they produce, the third-party references are ignored. The latest wins: the same versions of the referenced packages mean the same packages in their closure (a
   change of a package changes the versions of its consumers).
 
 The deprecated profiles are left out unless asked for. A profile without feeds (published before the profiles carried

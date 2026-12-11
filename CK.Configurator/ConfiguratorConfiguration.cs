@@ -19,7 +19,7 @@ public sealed class ConfiguratorConfiguration : IConfigurableSingletonAutoServic
 {
     /// <summary>
     /// Gets the root of the cache of the analyses (the workers of the sources are in its "sources" folder, the profiles
-    /// read in its "profiles" folder). When null, <see cref="CatalogCache.DefaultRoot"/> is used.
+    /// read in its <see cref="ConfiguratorCatalogService.ProfilesFolderName"/> folder). When null, <see cref="CatalogCache.DefaultRoot"/> is used.
     /// </summary>
     public string? CacheRoot { get; init; }
 

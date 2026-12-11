@@ -48,6 +48,14 @@ public class SolutionTests
         return CatalogModel.Create( TestHelper.Monitor, new CatalogSource( profile ), CatalogPackages() );
     }
 
+    // The catalog of a profile with tombstones (see ProfileText): the tombstone is analyzed, it has no assembly.
+    static CatalogModel CreateCatalogWithTombstones( string feed )
+    {
+        var profile = PublishedProfile.Parse( Encoding.UTF8.GetBytes( ProfileText( feed, _version, "1.0.0", "9.0.0", [], tombstones: true ) ) );
+        var tombstone = new PackageAnalysis { PackageId = "CK.Retired.Model", Version = "1.0.0", Description = "Deprecated: CK.Sample.Model replaces it." };
+        return CatalogModel.Create( TestHelper.Monitor, new CatalogSource( profile ), [.. CatalogPackages(), tombstone] );
+    }
+
     // The packages of the catalog.
     static PackageAnalysis[] CatalogPackages() =>
         [
@@ -67,12 +75,17 @@ public class SolutionTests
             Package( "CK.Setupable.Engine", AssemblyRole.Engine, null, "CK.Setupable.Runtime" )
         ];
 
-    // The profile of a catalog: its packages (but the ones without) at packageVersion, and CK.AppBuilder.
-    static string ProfileText( string feed, string version, string packageVersion, string appBuilderVersion, string[] without )
+    // The profile of a catalog: its packages (but the ones without) at packageVersion, and CK.AppBuilder. With tombstones:
+    // CK.Retired.Model is produced as a tombstone and CK.Gone.Model was retired by a previous profile (in 0.5.0).
+    static string ProfileText( string feed, string version, string packageVersion, string appBuilderVersion, string[] without, bool tombstones = false )
     {
         var produced = CatalogPackages().Where( p => !without.Contains( p.PackageId ) )
                                         .Select( p => $"\"{p.PackageId}@{packageVersion}\"" )
                                         .Append( $"\"CK.AppBuilder@{appBuilderVersion}\"" );
+        if( tombstones ) produced = produced.Append( $"\"CK.Retired.Model@{packageVersion}\"" );
+        var retired = tombstones
+                        ? $", \"Tombstones\": [ \"CK.Retired.Model\" ], \"Retired\": [ \"CK.Gone.Model@0.5.0\", \"CK.Retired.Model@{packageVersion}\" ]"
+                        : "";
         return $$"""
             {
               "StackUrl": "https://github.com/signature-opensource/CK-Stack",
@@ -82,7 +95,7 @@ public class SolutionTests
               "Repositories": [
                 { "Url": "https://github.com/signature-opensource/CK-AppIdentity", "Id": "19avtIQaSUE", "Packages": [ {{string.Join( ", ", produced )}} ] }
               ],
-              "Feeds": [ { "Name": "Local", "Url": {{JsonSerializer.Serialize( feed.Replace( '\\', '/' ) )}} } ]
+              "Feeds": [ { "Name": "Local", "Url": {{JsonSerializer.Serialize( feed.Replace( '\\', '/' ) )}} } ]{{retired}}
             }
             """;
     }
@@ -523,6 +536,54 @@ public class SolutionTests
             s = await editor.RemoveAppPackageAsync( TestHelper.Monitor, null, "AppContexts:Front:App", "CK.Other.Model" );
             s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
             File.ReadAllText( builder ).ShouldBe( builderText );
+        }
+        finally
+        {
+            await editor.CloseAsync();
+        }
+    }
+
+    [Test]
+    public async Task a_tombstone_is_never_added_and_a_retired_package_is_an_error_Async()
+    {
+        var root = Path.GetFullPath( Path.Combine( TestHelper.TestProjectFolder, "bin", "TombstoneSolution" ) );
+        if( Directory.Exists( root ) ) DeleteRepository( root );
+        var feed = Path.Combine( root, "Feed" );
+        Directory.CreateDirectory( feed );
+        var folder = Path.Combine( root, "Shop" );
+        var stack = ConfiguratorCommandsTests.CreateStack();
+        using var identity = GitIdentity();
+        await using var catalogs = new ConfiguratorCatalogService( new ConfiguratorConfiguration { CacheRoot = Path.Combine( TestHelper.TestProjectFolder, "bin", "Cache" ) } );
+        catalogs.AddOpened( stack, _version, CreateCatalogWithTombstones( feed ) );
+        var editor = new ConfiguratorEditorService( catalogs );
+        try
+        {
+            var s = await editor.CreateSolutionAsync( TestHelper.Monitor, folder, "Acme/Shop", null, stack, _version );
+            // A tombstone can't be the package of a new App, nor be added to one.
+            (await Should.ThrowAsync<CKException>( () => editor.AddAppContextAsync( TestHelper.Monitor, "Front", ["CK.Retired.Model"] ) ))
+                .Message.ShouldContain( "tombstone" );
+            s = await editor.AddAppContextAsync( TestHelper.Monitor, "Front", ["CK.AppIdentity"] );
+            (await Should.ThrowAsync<CKException>( () => editor.AddAppPackageAsync( TestHelper.Monitor, null, "AppContexts:Front:App", "CK.Retired.Model" ) ))
+                .Message.ShouldContain( "tombstone" );
+            (await Should.ThrowAsync<CKException>( () => editor.AddAppPackagesAsync( TestHelper.Monitor, null, "AppContexts:Front:App", ["CK.Sample.Model", "CK.Retired.Model"] ) ))
+                .Message.ShouldContain( "tombstone" );
+            (await editor.GetAppPackageCandidatesAsync( "AppContexts:Front:App" )).ShouldNotContain( c => c.PackageId == "CK.Retired.Model" );
+
+            // A project that references a retired package (the tombstone of the profile or a package retired before it)
+            // is an error on its App, and its version is never aligned on the tombstone.
+            const string app = "Front/Front.App/Front.App.csproj";
+            var text = File.ReadAllText( Path.Combine( folder, app ) );
+            text = ProjectFileEditor.AddPackageReference( text, "CK.Retired.Model", "0.9.0" );
+            text = ProjectFileEditor.AddPackageReference( text, "CK.Gone.Model", "0.4.0" );
+            File.WriteAllText( Path.Combine( folder, app ), text );
+            s = await editor.GetStateAsync();
+            Log( s );
+            var retired = s.Problems.Where( p => p.Severity == "Error" && p.Message.Contains( "retired" ) ).ToList();
+            retired.Select( p => p.Path ).ShouldBe( ["AppContexts:Front:App", "AppContexts:Front:App"] );
+            retired.ShouldContain( p => p.Message.Contains( "CK.Retired.Model" ) && p.Message.Contains( "CK.Sample.Model replaces it" ) );
+            retired.ShouldContain( p => p.Message.Contains( "CK.Gone.Model" ) && p.Message.Contains( "0.5.0" ) );
+            s.Problems.ShouldNotContain( p => p.Fix == EditorProblemData.AlignVersionsFix );
+            (await editor.GetProfileChangeImpactAsync( TestHelper.Monitor, stack, _version )).Changes.ShouldNotContain( c => c.PackageId == "CK.Retired.Model" );
         }
         finally
         {

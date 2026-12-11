@@ -1,5 +1,6 @@
 using CK.Configurator.Catalog;
 using CK.Core;
+using CK.Packaging.Abstractions;
 using CK.Setup;
 using NUnit.Framework;
 using Shouldly;
@@ -33,7 +34,19 @@ public class EditorAppSetsTests
             ]
         };
 
-    static readonly CatalogModel _catalog = CatalogModel.Create( TestHelper.Monitor, null!,
+    // A source without tombstones: what a package command of these tests checks of its profile.
+    static readonly CatalogSource _source = new CatalogSource( PublishedProfile.Parse( """
+        {
+          "StackUrl": "https://github.com/signature-opensource/CK-Stack",
+          "World": "CK",
+          "Version": "2026.11.22-0.uc.0.ci.0",
+          "IsDeprecated": false,
+          "Repositories": [],
+          "Feeds": [ { "Name": "Local", "Url": "C:/Feed" } ]
+        }
+        """u8 ) );
+
+    static readonly CatalogModel _catalog = CatalogModel.Create( TestHelper.Monitor, _source,
     [
         Package( "CK.Mail", "Sample.Mail", "Mail" ),
         Package( "CK.Audit", "Sample.Audit", "Audit" ),
@@ -135,7 +148,7 @@ public class EditorAppSetsTests
     {
         // The head brings Y, that brings X: excluding Y cuts X, and adding X can't bring it back.
         static PackageDependency On( string id ) => new( id, "[1.0.0, )" );
-        var catalog = CatalogModel.Create( TestHelper.Monitor, null!,
+        var catalog = CatalogModel.Create( TestHelper.Monitor, _source,
         [
             Package( "CK.Head", "Sample.Head", "Head", On( "CK.Y" ) ),
             Package( "CK.Y", "Sample.Y", "Y", On( "CK.X" ) ),
@@ -167,7 +180,7 @@ public class EditorAppSetsTests
     public void a_package_command_takes_a_package_identifier_only()
     {
         // "CK.Bundle" has the assembly "CK.Inner": the name of an assembly is not a package (S16).
-        var catalog = CatalogModel.Create( TestHelper.Monitor, null!,
+        var catalog = CatalogModel.Create( TestHelper.Monitor, _source,
         [
             new PackageAnalysis
             {
@@ -195,7 +208,7 @@ public class EditorAppSetsTests
         static PackageDependency On( string id ) => new( id, "[1.0.0, )" );
         static PackageAnalysis Basic( string id, params PackageDependency[] dependencies )
             => new() { PackageId = id, Version = "1.0.0", Dependencies = dependencies, Assemblies = [new AssemblyAnalysis { Name = id, Role = AssemblyRole.Basic }] };
-        var catalog = CatalogModel.Create( TestHelper.Monitor, null!,
+        var catalog = CatalogModel.Create( TestHelper.Monitor, _source,
         [
             Package( "CK.Candidate", "Sample.Candidate", "Candidate", On( "CK.Direct" ), On( "CK.Abstractions" ), On( "Not.In.Catalog" ) ),
             Package( "CK.Direct", "Sample.Direct", "Direct", On( "CK.Abstractions" ) ),
@@ -222,7 +235,7 @@ public class EditorAppSetsTests
                 Assemblies = [new AssemblyAnalysis { Name = id, Role = AssemblyRole.Model,
                                                      Types = types.Select( t => new TypeAnalysis { FullName = $"Sample.{t.Name}", CSharpName = $"Sample.{t.Name}", Configurable = t } ).ToArray() }]
             };
-        var catalog = CatalogModel.Create( TestHelper.Monitor, null!,
+        var catalog = CatalogModel.Create( TestHelper.Monitor, _source,
         [
             With( "CK.TS.Angular", new CK.Configurator.Catalog.ConfigurableType( "PartyClientFeature", "NgApp", false, "Client" ) ),
             With( "CK.Mail", new CK.Configurator.Catalog.ConfigurableType( "PartyFeature", "Mail", false, "Party" ) ),
@@ -252,7 +265,7 @@ public class EditorAppSetsTests
     [Test]
     public void a_level_item_says_what_its_type_requires()
     {
-        var catalog = CatalogModel.Create( TestHelper.Monitor, null!,
+        var catalog = CatalogModel.Create( TestHelper.Monitor, _source,
         [
             new PackageAnalysis
             {
@@ -295,7 +308,7 @@ public class EditorAppSetsTests
     public void of_several_packages_the_ones_that_no_other_brings_become_heads()
     {
         static PackageDependency On( string id ) => new( id, "[1.0.0, )" );
-        var catalog = CatalogModel.Create( TestHelper.Monitor, null!,
+        var catalog = CatalogModel.Create( TestHelper.Monitor, _source,
         [
             Package( "CK.Ng.Zorro", "Sample.Zorro", "Zorro" ),
             Package( "CK.Ng.Auth", "Sample.Auth", "Auth", On( "CK.Ng.Zorro" ) ),
@@ -363,7 +376,7 @@ public class EditorAppSetsTests
         // What comes on: every opt-out configurable type, whatever its kind (not only the party components).
         static TypeAnalysis Type( string fullName, string kind, string name, bool optOut )
             => new() { FullName = fullName, CSharpName = fullName, Configurable = new CK.Configurator.Catalog.ConfigurableType( kind, name, optOut, null ) };
-        var withOptOut = CatalogModel.Create( TestHelper.Monitor, null!,
+        var withOptOut = CatalogModel.Create( TestHelper.Monitor, _source,
         [
             new PackageAnalysis
             {
@@ -470,7 +483,7 @@ public class EditorAppSetsTests
             </Project>
             """ );
         // CK.Mail depends on CK.Far (a catalog package) and on a package outside the catalog; CK.Audit on CK.Mail.
-        var catalog = CatalogModel.Create( TestHelper.Monitor, null!,
+        var catalog = CatalogModel.Create( TestHelper.Monitor, _source,
         [
             Package( "CK.Mail", "Sample.Mail", "Mail", new PackageDependency( "CK.Far", "1.0.0" ), new PackageDependency( "Not.In.Catalog", "1.0.0" ) ),
             Package( "CK.Audit", "Sample.Audit", "Audit", new PackageDependency( "CK.Mail", "1.0.0" ) ),
@@ -525,7 +538,7 @@ public class EditorAppSetsTests
               </ItemGroup>
             </Project>
             """ );
-        var catalog = CatalogModel.Create( TestHelper.Monitor, null!,
+        var catalog = CatalogModel.Create( TestHelper.Monitor, _source,
         [
             Package( "CK.Mail", "Sample.Mail", "Mail", new PackageDependency( "CK.Far", "1.0.0" ) ),
             Package( "CK.Audit", "Sample.Audit", "Audit", new PackageDependency( "CK.Mail", "1.0.0" ) ),

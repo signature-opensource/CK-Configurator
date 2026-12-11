@@ -308,6 +308,7 @@ public sealed class ConfiguratorCatalogHandlers : ISingletonAutoService
                              i.Version = p.Version;
                              i.Description = p.Description;
                              i.HasReadme = p.Readme != null;
+                             i.IsTombstone = c.Source.Profile.IsTombstone( p.PackageId );
                              i.Dependencies.AddRange( p.Dependencies.Select( d => pocos.Create<IPackageDependencyInfo>( x =>
                              {
                                  x.PackageId = d.PackageId;

@@ -253,28 +253,6 @@ public class CatalogSourcesTests
         else profile.ShouldNotBeNull().Version.ToString().ShouldBe( expected );
     }
 
-    [Test]
-    public async Task a_profile_carries_the_versions_of_the_packages_of_the_World_Async()
-    {
-        var stack = Path.Combine( TestHelper.TestProjectFolder, "bin", "VersionedStack" );
-        if( Directory.Exists( stack ) ) Directory.Delete( stack, recursive: true );
-        var file = Path.Combine( stack, "Published", "explo", "uc", "v2026.12.4-0.uc.json" );
-        Directory.CreateDirectory( Path.GetDirectoryName( file )! );
-        File.WriteAllText( file, _versioned["explo/uc/v2026.12.4-0.uc.json"] );
-        using var sources = new CatalogSources();
-        var p = (await sources.ReadProfileAsync( TestHelper.Monitor, CatalogWorld.Parse( stack ), TimeVersion.Parse( "2026.12.4-0.uc" ) )).ShouldNotBeNull();
-
-        var world = new HashSet<string>( ["A", "B", "C"], StringComparer.OrdinalIgnoreCase );
-        PackageInstance R( string id, string version ) => new PackageInstance( id, SVersion.Parse( version ) );
-        CatalogSources.Carries( p, [R( "A", "2.0.0-0.uc.2" ), R( "Newtonsoft.Json", "13.0.3" )], world ).ShouldBeTrue();
-        CatalogSources.Carries( p, [], world ).ShouldBeTrue();
-        // Another version, or a package of the World that the profile doesn't produce.
-        CatalogSources.Carries( p, [R( "A", "2.0.0-0.uc.1" )], world ).ShouldBeFalse();
-        CatalogSources.Carries( p, [R( "A", "2.0.0-0.uc.2" ), R( "C", "1.0.0-0.uc.1" )], world ).ShouldBeFalse();
-        // Not a package of the World: ignored.
-        CatalogSources.Carries( p, [R( "A", "2.0.0-0.uc.2" ), R( "C", "1.0.0-0.uc.1" )], new HashSet<string>( ["A"] ) ).ShouldBeTrue();
-    }
-
     sealed class FakeGitHub : HttpMessageHandler
     {
         public readonly List<string> Requests = new();

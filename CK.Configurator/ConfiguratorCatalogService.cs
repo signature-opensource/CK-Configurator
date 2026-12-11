@@ -19,7 +19,7 @@ namespace CK.Configurator;
 /// opened once (its packages analyzed when needed) and its worker server is started on its first request. The workers
 /// are stopped when this service is disposed (with the application). The branches and the profiles of a World are
 /// listed by <see cref="GetBranchesAsync"/> and <see cref="GetProfilesAsync"/> (the profiles read are kept in the
-/// "profiles" folder of the <see cref="Cache"/>).
+/// <see cref="ProfilesFolderName"/> folder of the <see cref="Cache"/>).
 /// <para>
 /// Its configuration is the <see cref="ConfiguratorConfiguration"/> (the "Configurator" configurable singleton of the
 /// App): the root of its cache and the analyzer of its workers.
@@ -64,12 +64,20 @@ public sealed class ConfiguratorCatalogService : ISingletonAutoService, IAsyncDi
 
     /// <summary>
     /// Gets the cache of the analyses (the workers of the sources are in its "sources" folder, the profiles read in its
-    /// "profiles" folder): its root is the configured <see cref="ConfiguratorConfiguration.CacheRoot"/>, otherwise
+    /// <see cref="ProfilesFolderName"/> folder): its root is the configured <see cref="ConfiguratorConfiguration.CacheRoot"/>, otherwise
     /// <see cref="CatalogCache.DefaultRoot"/>.
     /// </summary>
     public CatalogCache Cache => _cache;
 
-    static CatalogSources CreateSources( CatalogCache cache ) => new CatalogSources( cacheFolder: Path.Combine( cache.Root, "profiles" ) );
+    /// <summary>
+    /// The folder of the <see cref="Cache"/> where the profiles read are kept. A published profile doesn't change (but its
+    /// deprecation, read from the index), so a cached one is never read again: its name changes when the published files did.
+    /// "profiles.v2" (2026-12-11): the profiles published before CKli 0.69.0 were rewritten with their tombstones and
+    /// their retired packages.
+    /// </summary>
+    public const string ProfilesFolderName = "profiles.v2";
+
+    static CatalogSources CreateSources( CatalogCache cache ) => new CatalogSources( cacheFolder: Path.Combine( cache.Root, ProfilesFolderName ) );
 
     /// <summary>
     /// Gets the Worlds of the Stack of a World: its default World first, then its LTS Worlds.

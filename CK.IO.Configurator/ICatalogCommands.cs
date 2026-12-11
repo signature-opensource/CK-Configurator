@@ -421,6 +421,12 @@ public interface ICatalogPackageInfo : IPoco
     bool HasReadme { get; set; }
 
     /// <summary>
+    /// Gets or sets whether it is a tombstone: the profile publishes it to retire it (a project that references it fails
+    /// to build, its description says what replaces it). It is never offered to an App.
+    /// </summary>
+    bool IsTombstone { get; set; }
+
+    /// <summary>
     /// Gets its direct dependencies, ordered by identifier.
     /// </summary>
     IList<IPackageDependencyInfo> Dependencies { get; }

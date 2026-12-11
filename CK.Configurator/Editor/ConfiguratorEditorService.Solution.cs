@@ -442,8 +442,7 @@ public sealed partial class ConfiguratorEditorService
         var result = new List<(string, string)>();
         foreach( var p in packages )
         {
-            var package = FindPackage( catalog, p )
-                          ?? Throw.CKException<Catalog.PackageAnalysis>( $"The package '{p}' is not in the catalog." );
+            var package = GetAddablePackage( catalog, p );
             if( !result.Any( r => r.Item1.Equals( package.PackageId, StringComparison.OrdinalIgnoreCase ) ) ) result.Add( (package.PackageId, package.Version) );
         }
         return result;

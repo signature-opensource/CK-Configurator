@@ -202,6 +202,13 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
     command loaded. When the catalog is opened, a project that references a package of the profile with another
     version is a warning on its App (an App or a Host project), on its AppContext (its Builder) or on the document,
     with the fix "AlignVersions" (`ConfiguratorEditorService.AlignPackageVersionsAsync`: one edit of the project).
+  - **A tombstone is never added.** The profile says which packages it publishes to retire them
+    (`PublishedProfile.Tombstones`: a project that references one fails to build) and which packages were retired
+    before (`PublishedProfile.Retired`). A tombstone is never a package of a new App nor added to one, and the client
+    lists it as such (`ICatalogPackageInfo.IsTombstone`, a "Tombstone" tag in the catalog page). A project that
+    references a retired package is an error at the same place as the version warnings, with the reason (the
+    description of the tombstone); its version is never aligned on the tombstone (neither "AlignVersions" nor
+    `ChangeProfileAsync` moves it).
   - `ChangeProfileAsync` changes the profile of the solution: its `"$configurator"` and the versions of the packages
     that the new profile produces, in one edit (one undo; the documents must be saved).
     `GetProfileChangeImpactAsync` shows it first, without changing anything: the versions that move, and the
