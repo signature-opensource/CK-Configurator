@@ -167,6 +167,8 @@
     "CK.Configurator.Editor.App.TypeCandidates": "{{count}} type(s) public(s) dans les assemblies de ses packages : saisir pour filtrer.",
     "CK.Configurator.Editor.App.ListingTypes": "Liste des types publics de ses packages...",
     "CK.Configurator.Editor.App.AddTypeHelp": "Un type des \"Types\" est son nom qualifié par l'assembly. Un package s'ajoute avec « Ajouter un package... » ; le genre (kind) d'un type externe est déclaré par un package adaptateur ([assembly: AddType( typeof( X ), kind )]), pas ici.",
+    "CK.Configurator.Editor.AppContext.RealObjects": "Ses objets réels configurables (ils viennent avec les packages de ses Apps)",
+    "CK.Configurator.Editor.AppContext.InApps": "dans {{apps}}",
     "CK.Configurator.Editor.AppContext.PackagesHelp": "Un package s'ajoute à une App, ou s'en retire, sur la page de l'App (son nom au-dessus de sa colonne).",
     "CK.Configurator.Editor.AppContext.Excluded": "exclu",
     "CK.Configurator.Editor.AppContext.Cut": "coupé",

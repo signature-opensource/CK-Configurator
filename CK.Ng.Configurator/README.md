@@ -170,8 +170,10 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   package", "Make it a reference", "Optimize out", "Remove from the Types", "Remove the exclusion", "Exclude as well", and on an AppContext
   "Synchronize the engines of the Builder")
   are buttons on the problems of the selected property and links in the problems pane. The App panel lists
-  the configurable singletons of the set too: they come with their package (no checkbox), configured by their section
-  ("its section" selects it) or their defaults.
+  the configurable singletons of the set first, above its packages: they come with their package (no checkbox),
+  configured by their section ("its section" selects it) or their defaults ("its defaults" selects the implicit
+  property). The AppContext panel lists its configurable real objects the same way, above its packages: the ones in the
+  computed set of one of its Apps ("in $X" when not all its Apps hold it).
 - **The commands of an App** (an App selected, in any view): "Its commands", closed by default, read when the App is
   selected (`IGetAppCommandsQCommand`): the `architecture.json` of its host as its last build wrote it (in a deployment
   view, the one of the host that the build of the deployment generates), "as of its last build (date)", and a note when

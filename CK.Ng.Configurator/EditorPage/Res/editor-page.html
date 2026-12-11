@@ -306,6 +306,19 @@
                                 <!-- Q5: the packages of the AppContext, one column per App (first), then the package: read only,
                                      a package is added to an App or removed from it on the page of the App only. -->
                                 <div class="ck-editor-app">
+                                    @if ( selectedAppContextRealObjects().length > 0 ) {
+                                        <!-- A real object comes with the package of an App of the AppContext, configured by its section or its defaults. -->
+                                        <span class="sub">{{ 'CK.Configurator.Editor.AppContext.RealObjects' | translate }}</span>
+                                        @for ( r of selectedAppContextRealObjects(); track r.type.typeName ) {
+                                            <div class="ck-editor-app-entry" nz-tooltip [nzTooltipTitle]="r.type.summary">
+                                                <span>{{ r.type.name }}</span> <span class="sub">{{ r.type.isLocal ? ( 'CK.Configurator.Editor.LocalCode' | translate: { assembly: r.type.packageId } ) : r.type.packageId }}</span>
+                                                @if ( r.apps.length < ctx.apps.length ) {
+                                                    <span class="sub">{{ 'CK.Configurator.Editor.AppContext.InApps' | translate: { apps: r.apps.join( ', ' ) } }}</span>
+                                                }
+                                                <a (click)="select( ctx.path + ':' + r.type.name )">{{ (hasProperty( ctx.path + ':' + r.type.name ) ? 'CK.Configurator.Editor.App.ItsSection' : 'CK.Configurator.Editor.App.ItsDefaults') | translate }}</a>
+                                            </div>
+                                        }
+                                    }
                                     <span class="ck-explanation">{{ 'CK.Configurator.Editor.AppContext.PackagesHelp' | translate }}</span>
                                     <table class="ck-editor-context-packages">
                                         <thead>
@@ -352,6 +365,20 @@
                                 <!-- The packages of the App (central view): its App project, its computed set (a head can be
                                      removed, a brought package excluded) and its "ExcludedTypes". -->
                                 <div class="ck-editor-app">
+                                    @if ( selectedAppSingletons().length > 0 ) {
+                                        <!-- M4: a singleton comes with its package (no checkbox), configured by its section or its defaults. -->
+                                        <span class="sub">{{ 'CK.Configurator.Editor.App.Singletons' | translate }}</span>
+                                        @for ( t of selectedAppSingletons(); track t.typeName ) {
+                                            <div class="ck-editor-app-entry" nz-tooltip [nzTooltipTitle]="t.summary">
+                                                <span>{{ t.name }}</span> <span class="sub">{{ t.isLocal ? ( 'CK.Configurator.Editor.LocalCode' | translate: { assembly: t.packageId } ) : t.packageId }}</span>
+                                                @if ( hasProperty( a.appPath + ':' + t.name ) ) {
+                                                    <a (click)="select( a.appPath + ':' + t.name )">{{ 'CK.Configurator.Editor.App.ItsSection' | translate }}</a>
+                                                } @else {
+                                                    <a (click)="select( a.appPath + ':' + t.name )">{{ 'CK.Configurator.Editor.App.ItsDefaults' | translate }}</a>
+                                                }
+                                            </div>
+                                        }
+                                    }
                                     <div>
                                         <button nz-button nzSize="small" (click)="startAddPackageAsync( a )" [disabled]="busy()">{{ 'CK.Configurator.Editor.App.Add' | translate }}</button>
                                         <button nz-button nzSize="small" (click)="startAddTypeAsync( a )" [disabled]="busy()">{{ 'CK.Configurator.Editor.App.AddType' | translate }}</button>
@@ -409,20 +436,6 @@
                                                (ngModelChange)="excludeEntry.set( $event )" (keyup.enter)="excludeEntry().trim() && startExcludeAsync( a, excludeEntry().trim() )" />
                                         <button nz-button nzSize="small" (click)="startExcludeAsync( a, excludeEntry().trim() )" [disabled]="busy() || !excludeEntry().trim()">{{ 'CK.Configurator.Editor.App.Exclude' | translate }}</button>
                                     </div>
-                                    @if ( selectedAppSingletons().length > 0 ) {
-                                        <!-- M4: a singleton comes with its package (no checkbox), configured by its section or its defaults. -->
-                                        <span class="sub">{{ 'CK.Configurator.Editor.App.Singletons' | translate }}</span>
-                                        @for ( t of selectedAppSingletons(); track t.typeName ) {
-                                            <div class="ck-editor-app-entry" nz-tooltip [nzTooltipTitle]="t.summary">
-                                                <span>{{ t.name }}</span> <span class="sub">{{ t.isLocal ? ( 'CK.Configurator.Editor.LocalCode' | translate: { assembly: t.packageId } ) : t.packageId }}</span>
-                                                @if ( hasProperty( a.appPath + ':' + t.name ) ) {
-                                                    <a (click)="select( a.appPath + ':' + t.name )">{{ 'CK.Configurator.Editor.App.ItsSection' | translate }}</a>
-                                                } @else {
-                                                    <a (click)="select( a.appPath + ':' + t.name )">{{ 'CK.Configurator.Editor.App.ItsDefaults' | translate }}</a>
-                                                }
-                                            </div>
-                                        }
-                                    }
                                     @if ( a.localProjects.length > 0 ) {
                                         <span class="sub">{{ 'CK.Configurator.Editor.App.LocalCode' | translate: { projects: a.localProjects.join( ', ' ) } }}</span>
                                     }

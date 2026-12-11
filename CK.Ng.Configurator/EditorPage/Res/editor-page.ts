@@ -1014,6 +1014,19 @@ export class EditorPage {
         return found;
     }
 
+    /**
+     * The configurable real objects of the selected AppContext: the ones in the computed set of one of its Apps (they
+     * come with their package, no checkbox), with the Apps that hold them.
+     */
+    readonly selectedAppContextRealObjects = computed( () => {
+        const ctx = this.selectedAppContext();
+        if( !ctx ) return [];
+        return this.types().filter( t => t.kind === 'ConfigurableRealObject' )
+                           .map( type => ( { type, apps: ctx.apps.filter( a => a.isComputed && a.configurableTypes.includes( type.typeName ) ).map( a => a.appName ) } ) )
+                           .filter( r => r.apps.length > 0 )
+                           .sort( ( x, y ) => x.type.name.localeCompare( y.type.name ) );
+    } );
+
     /** The configurable singletons of the set of the selected App (M4: they come with their package, no checkbox). */
     readonly selectedAppSingletons = computed( () => {
         const a = this.selectedApp();
