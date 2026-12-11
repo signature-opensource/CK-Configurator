@@ -40,7 +40,9 @@ Xml documentation of their type, in Markdown.
 The editor edits the central configuration (`ckonf.json`) of one solution and the overlays of its deployments
 (`Deployment/#Production/ckonf.json`), held by the backend. A view is the central configuration or a deployment (the
 `ICommandEditorView` part of a command: its `Deployment`, null for the central one): the view of a deployment is its
-merged configuration, and its edits are written in its overlay. Every command returns the `IEditorState` of a view: its
+merged configuration, and its edits are written in its overlay. Every command returns the `IEditorState` of a view, its
+standard result (an `IStandardResultPart`: a command that doesn't apply to the solution as it is changes nothing, is
+not `Success` and its `UserMessages` say why): its
 folder and file, whether a document is dirty, can undo or redo, changed on disk, the source of the catalog (the
 `"$configurator"` root key of the central configuration: `CatalogWorld`, `CatalogVersion`; the version is the one of the
 profile that the versions of the projects designate when the named profile doesn't carry them: see the fix
