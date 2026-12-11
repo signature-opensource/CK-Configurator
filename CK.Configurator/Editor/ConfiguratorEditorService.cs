@@ -2205,6 +2205,8 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             CheckProfile( centralTree, catalogVersion, problems );
             if( catalog != null )
             {
+                // The real objects and the singletons that are there without a section.
+                nodes = EditorAppSets.AddImplicit( nodes, _appSets.Current, catalog );
                 (nodes, var p) = ConfigurationChecker.Check( nodes, catalog );
                 problems.AddRange( p );
                 EditorAppSets.Check( _appSets.Current, nodes, catalog, isCentral: true, problems );
@@ -2221,6 +2223,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             nodes = merged.Flatten( withOrigin: true );
             if( catalog != null )
             {
+                nodes = EditorAppSets.AddImplicit( nodes, _appSets.For( d.Name ), catalog );
                 // The removed properties are not in the merged configuration.
                 var (typed, p) = ConfigurationChecker.Check( nodes.Where( n => n.Origin != EditorTree.RemovedOrigin ).ToList(), catalog, isDeployment: true );
                 var roles = typed.ToDictionary( n => n.Path, StringComparer.OrdinalIgnoreCase );
@@ -2586,7 +2589,10 @@ public sealed record EditorDocumentData( string? Name, string? Base, string File
 /// <param name="Path">The path (names separated by ':').</param>
 /// <param name="Name">The name.</param>
 /// <param name="Depth">The depth (0 for a property of the root object).</param>
-/// <param name="Kind">"Object", "Array", "String", "Number", "Boolean" or "Null".</param>
+/// <param name="Kind">
+/// "Object", "Array", "String", "Number", "Boolean" or "Null"; "Absent" (<see cref="EditorAnnotations.AbsentKind"/>) or
+/// "Implicit" (<see cref="EditorAppSets.ImplicitKind"/>) for a property that the document doesn't write.
+/// </param>
 /// <param name="Value">The JSON text of the value (null for an object).</param>
 /// <param name="Comment">The comments above the property, or null.</param>
 /// <param name="Role">

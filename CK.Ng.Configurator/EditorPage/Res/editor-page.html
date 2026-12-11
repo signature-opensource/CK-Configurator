@@ -94,7 +94,7 @@
                         @for ( r of rows(); track r.node.path ) {
                             <div class="ck-editor-row" [class.ck-editor-selected]="selectedPath() === r.node.path"
                                  [class.ck-editor-inherited]="isInherited( r.node )" [class.ck-editor-written]="r.node.origin === 'Deployment'"
-                                 [class.ck-editor-removed]="r.node.origin === 'Removed'" [class.ck-editor-absent]="isAbsent( r.node )"
+                                 [class.ck-editor-removed]="r.node.origin === 'Removed'" [class.ck-editor-absent]="isAbsent( r.node ) || isImplicit( r.node )"
                                  [style.padding-left.px]="4 + r.node.depth * 16" (click)="select( r.node.path )"
                                  (contextmenu)="openMenu( $event, r.node, rowMenu )">
                                 @if ( isObject( r.node ) ) {
@@ -114,6 +114,9 @@
                                 }
                                 @if ( isAbsent( r.node ) ) {
                                     <span class="ck-editor-value">{{ 'CK.Configurator.Editor.Absent' | translate }}</span>
+                                }
+                                @if ( isImplicit( r.node ) ) {
+                                    <span class="ck-editor-value">{{ 'CK.Configurator.Editor.Implicit' | translate }}</span>
                                 }
                                 @if ( r.node.lockLevel ) {
                                     <span class="ck-editor-lock" nz-tooltip [nzTooltipTitle]="lockTitle( r.node )">&#128274;</span>
@@ -411,7 +414,7 @@
                                                 @if ( hasProperty( a.appPath + ':' + t.name ) ) {
                                                     <a (click)="select( a.appPath + ':' + t.name )">{{ 'CK.Configurator.Editor.App.ItsSection' | translate }}</a>
                                                 } @else {
-                                                    <span class="sub">{{ 'CK.Configurator.Editor.App.ItsDefaults' | translate }}</span>
+                                                    <a (click)="select( a.appPath + ':' + t.name )">{{ 'CK.Configurator.Editor.App.ItsDefaults' | translate }}</a>
                                                 }
                                             </div>
                                         }
@@ -489,8 +492,12 @@
                             @if ( isAbsent( n ) ) {
                                 <nz-alert nzType="info" nzShowIcon [nzMessage]="('CK.Configurator.Editor.AbsentLocked.' + n.lockLevel) | translate" />
                             }
+                            @if ( isImplicit( n ) ) {
+                                <nz-alert nzType="info" nzShowIcon [nzMessage]="('CK.Configurator.Editor.ImplicitInfo.' + n.role) | translate" />
+                            }
                             @switch ( n.kind ) {
                                 @case ( 'Absent' ) { }
+                                @case ( 'Implicit' ) { }
                                 @case ( 'Boolean' ) {
                                     <div><nz-switch [ngModel]="n.value === 'true'" (ngModelChange)="setValueAsync( n.path, $event ? 'true' : 'false' )" [nzDisabled]="busy()" /></div>
                                 }
@@ -512,8 +519,12 @@
                                             [disabled]="busy() || !jsonText().trim() || jsonSource() === null || jsonText() === jsonSource()">{{ 'CK.Configurator.Editor.Apply' | translate }}</button>
                                 </details>
                             }
-                            @if ( n.origin !== 'Removed' && !isAbsent( n ) ) {
+                            @if ( n.origin !== 'Removed' && !isAbsent( n ) && !isImplicit( n ) ) {
                                 <div><button nz-button nzDanger (click)="startDestroy( n )" [disabled]="busy()">{{ destroyKey( n ) | translate }}</button></div>
+                            }
+                            @for ( x of exclusionsOf( n ); track x.app.appPath ) {
+                                <!-- V3: a real object or a singleton leaves by the exclusion of its type. -->
+                                <div><button nz-button (click)="startExcludeAsync( x.app, x.entry )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Reset.Exclude' | translate: { name: x.app.appName } }}</button></div>
                             }
 
                             @if ( selectedType(); as t ) {
@@ -693,7 +704,7 @@
                                 <li nz-menu-item (click)="unlockAsync( m.path )">{{ 'CK.Configurator.Editor.Menu.Unlock' | translate }}</li>
                             }
                         }
-                        @if ( m.origin !== 'Removed' && !isAbsent( m ) ) {
+                        @if ( m.origin !== 'Removed' && !isAbsent( m ) && !isImplicit( m ) ) {
                             <li nz-menu-item nzDanger (click)="startDestroy( m )">{{ destroyKey( m ) | translate }}</li>
                         }
                         <li nz-menu-divider></li>
@@ -1321,13 +1332,13 @@
 
     <!-- "Destroy this..." of a property (Undo restores it); in a deployment, "Remove here...". -->
     <nz-modal [nzVisible]="!!destroyConfirm()"
-              [nzTitle]="(isDeploymentView() ? 'CK.Configurator.Editor.Destroy.HereTitle' : 'CK.Configurator.Editor.Destroy.Title') | translate: { name: shortPath( destroyConfirm()?.path ?? '' ) }"
+              [nzTitle]="(destroyConfirm()?.reset ? 'CK.Configurator.Editor.Reset.Title' : isDeploymentView() ? 'CK.Configurator.Editor.Destroy.HereTitle' : 'CK.Configurator.Editor.Destroy.Title') | translate: { name: shortPath( destroyConfirm()?.path ?? '' ) }"
               (nzOnCancel)="destroyConfirm.set( null )" [nzFooter]="destroyFooter">
         <ng-container *nzModalContent>
             <ng-container [ngTemplateOutlet]="modalError" />
             @if ( destroyConfirm(); as d ) {
                 <div class="ck-editor-structure">
-                    <span>{{ (isDeploymentView() ? 'CK.Configurator.Editor.Destroy.HereText' : 'CK.Configurator.Editor.Destroy.Text') | translate: { name: shortPath( d.path ) } }}</span>
+                    <span>{{ (d.reset ? 'CK.Configurator.Editor.Reset.Text' : isDeploymentView() ? 'CK.Configurator.Editor.Destroy.HereText' : 'CK.Configurator.Editor.Destroy.Text') | translate: { name: shortPath( d.path ) } }}</span>
                     <span class="sub">{{ 'CK.Configurator.Editor.Destroy.Undo' | translate }}</span>
                 </div>
             }
@@ -1335,7 +1346,7 @@
         <ng-template #destroyFooter>
             <button nz-button (click)="destroyConfirm.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
             <button nz-button nzType="primary" nzDanger (click)="confirmDestroyAsync()" [disabled]="busy()">
-                {{ (isDeploymentView() ? 'CK.Configurator.Editor.Destroy.ConfirmHere' : 'CK.Configurator.Editor.Destroy.Confirm') | translate }}
+                {{ (destroyConfirm()?.reset ? 'CK.Configurator.Editor.Reset.Confirm' : isDeploymentView() ? 'CK.Configurator.Editor.Destroy.ConfirmHere' : 'CK.Configurator.Editor.Destroy.Confirm') | translate }}
             </button>
         </ng-template>
     </nz-modal>

@@ -89,10 +89,10 @@ export class ModelForm {
         return m ? m.properties( schema ?? m.root ) : [];
     }
 
-    /** The property at a path (a removed one is absent). */
+    /** The written property at a path (a removed one, an absent locked one and an implicit section are not). */
     node( path: string ): EditorNode | undefined {
         const n = this.#byPath().get( path.toLowerCase() );
-        return n && n.origin !== 'Removed' && n.kind !== 'Absent' ? n : undefined;
+        return n && n.origin !== 'Removed' && n.kind !== 'Absent' && n.kind !== 'Implicit' ? n : undefined;
     }
 
     /** Whether a key is not shown (the paths are case insensitive). */

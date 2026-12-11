@@ -349,6 +349,86 @@ public class EditorAppSetsTests
     }
 
     [Test]
+    public void the_real_objects_and_the_singletons_of_the_sets_are_there_without_a_section()
+    {
+        static PackageAnalysis Typed( string id, string fullName, string kind, string name )
+            => new()
+            {
+                PackageId = id,
+                Version = "1.0.0",
+                Assemblies =
+                [
+                    new AssemblyAnalysis
+                    {
+                        Name = id,
+                        Role = AssemblyRole.Model,
+                        Types = [new TypeAnalysis { FullName = fullName, CSharpName = fullName, Configurable = new CK.Configurator.Catalog.ConfigurableType( kind, name, false ) }]
+                    }
+                ]
+            };
+        var catalog = CatalogModel.Create( TestHelper.Monitor, _source,
+        [
+            Typed( "CK.Demo", "Sample.Demo", "ConfigurableSingleton", "Demo" ),
+            Typed( "CK.Written", "Sample.Written", "ConfigurableSingleton", "Written" ),
+            Typed( "CK.Sql", "Sample.Sql", "ConfigurableRealObject", "SqlServer" ),
+            Package( "CK.Mail", "Sample.Mail", "Mail" )
+        ] ).ShouldNotBeNull();
+        // Two Apps in the AppContext A: $A1 excludes the real object, $A2 holds it.
+        var a1 = new EditorAppSet( "AppContexts:A:Apps:$A1", "$A1", "A1.App.csproj", ["A1.App"], ["CK.Demo", "CK.Written", "CK.Sql", "CK.Mail"], [],
+                                   ["CK.Demo", "CK.Written", "CK.Sql", "CK.Mail"], new Dictionary<string, IReadOnlyList<string>>(), [], [], ["Sample.Sql, CK.Sql"] );
+        a1.Result = new AppSetResult
+        {
+            Models = ["CK.Demo", "CK.Written", "CK.Sql", "CK.Mail"],
+            Kept = ["CK.Demo", "CK.Written", "CK.Sql", "CK.Mail"],
+            ExcludedModelTypes = [new ExcludedModelType { Type = "Sample.Sql", ExcludedBy = "Sample.Sql, CK.Sql" }]
+        };
+        a1.ComputeTypes( catalog );
+        var a2 = new EditorAppSet( "AppContexts:A:Apps:$A2", "$A2", "A2.App.csproj", ["A2.App"], ["CK.Sql"], [],
+                                   ["CK.Sql"], new Dictionary<string, IReadOnlyList<string>>(), [], [], [] );
+        a2.Result = new AppSetResult { Models = ["CK.Sql"], Kept = ["CK.Sql"] };
+        a2.ComputeTypes( catalog );
+        // A set that is not computed adds nothing.
+        var notComputed = new EditorAppSet( "AppContexts:B:App", "$B", "B.App.csproj", ["B.App"], ["CK.Demo"], [],
+                                            ["CK.Demo"], new Dictionary<string, IReadOnlyList<string>>(), [], [], [] );
+        IReadOnlyList<EditorNodeData> nodes =
+        [
+            new( "AppContexts", "AppContexts", 0, "Object", null, null ),
+            new( "AppContexts:A", "A", 1, "Object", null, null ),
+            new( "AppContexts:A:RootPath", "RootPath", 2, "String", "\"A\"", null ),
+            new( "AppContexts:A:Apps", "Apps", 2, "Object", null, null ),
+            new( "AppContexts:A:Apps:$A1", "$A1", 3, "Object", null, null ),
+            new( "AppContexts:A:Apps:$A1:written", "written", 4, "Object", null, null ),
+            new( "AppContexts:A:Apps:$A2", "$A2", 3, "Object", null, null ),
+            new( "AppContexts:B", "B", 1, "Object", null, null ),
+            new( "AppContexts:B:App", "App", 2, "Object", null, null )
+        ];
+        var result = EditorAppSets.AddImplicit( nodes, [a1, a2, notComputed], catalog );
+        // The real object before the Apps of its AppContext (one App holds it), the singletons at the end of their App; a
+        // written one (whatever its case) is not added.
+        result.Select( n => $"{n.Path}/{n.Depth}/{n.Kind}" ).ShouldBe(
+        [
+            "AppContexts/0/Object",
+            "AppContexts:A/1/Object",
+            "AppContexts:A:RootPath/2/String",
+            "AppContexts:A:SqlServer/2/Implicit",
+            "AppContexts:A:Apps/2/Object",
+            "AppContexts:A:Apps:$A1/3/Object",
+            "AppContexts:A:Apps:$A1:written/4/Object",
+            "AppContexts:A:Apps:$A1:Demo/4/Implicit",
+            "AppContexts:A:Apps:$A2/3/Object",
+            "AppContexts:B/1/Object",
+            "AppContexts:B:App/2/Object"
+        ] );
+        // The App that excludes the real object of its AppContext: an Info.
+        var problems = new List<EditorProblemData>();
+        EditorAppSets.Check( [a1, a2], result, catalog, isCentral: false, problems );
+        problems.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+            p => p.Path.ShouldBe( "AppContexts:A:Apps:$A1" ),
+            p => p.Severity.ShouldBe( "Info" ),
+            p => p.Message.ShouldBe( "The real object 'SqlServer' of the AppContext is excluded from the App '$A1' ('Sample.Sql, CK.Sql'): it is there in '$A2' only." ) );
+    }
+
+    [Test]
     public void a_type_that_an_excluded_base_type_excludes_is_excluded_by_its_entry()
     {
         // The worker applies the engine's rule (Liskov): Sample.Audit implements Sample.IAuditing that the App excludes.

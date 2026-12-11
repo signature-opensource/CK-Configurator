@@ -27,7 +27,7 @@ static class EditorDefaults
         foreach( var n in nodes ) byPath.TryAdd( n.Path, n );
         foreach( var n in nodes )
         {
-            if( n.TypeName == null || n.Kind is not ("Object" or "Boolean") || n.Value == "false" ) continue;
+            if( n.TypeName == null || n.Kind is not ("Object" or "Boolean" or EditorAppSets.ImplicitKind) || n.Value == "false" ) continue;
             var t = EditorAnnotations.FindType( catalog, n.TypeName, n.Role );
             // The model: the keys of the section.
             if( t?.ConfigurationSchema is { } schema ) Walk( n.Path, schema, schema["$defs"] as JsonObject, byPath, result, [] );

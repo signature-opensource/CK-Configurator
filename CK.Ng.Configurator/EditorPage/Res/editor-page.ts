@@ -285,8 +285,13 @@ export interface RenameDialog {
     readonly newPrefix?: string;
 }
 
+/** A configurable real object or singleton: removing its section resets it to its defaults (it has no activation). */
+function isResetRole( n: EditorNode ): boolean {
+    return n.role === 'RealObject' || n.role === 'Singleton';
+}
+
 /** The roles that "Destroy this..." names (any other property is "Destroy this property..."). */
-const destroyRoles = new Set( ['AppContext', 'RealObject', 'App', 'Singleton', 'Party', 'PartyDefaults', 'PartyFeature',
+const destroyRoles = new Set( ['AppContext', 'App', 'Party', 'PartyDefaults', 'PartyFeature',
                                'PartyFeatureOption', 'Client', 'Remote', 'HostSection', 'ClientFeature', 'ClientFeatureOption'] );
 
 export interface RemoveStructureDialog {
@@ -498,7 +503,8 @@ export class EditorPage {
     /** The "Add an AppContext" or "Add an App" dialog (shown when not null). */
     readonly structureDialog = signal<StructureDialog | null>( null );
     /** The confirmation of "Destroy this..." (or "Remove here..." in a deployment) of a property (shown when not null). */
-    readonly destroyConfirm = signal<{ path: string } | null>( null );
+    /** "Destroy this..." of a property, or "Reset to its defaults..." of a configurable real object or singleton (reset). */
+    readonly destroyConfirm = signal<{ path: string, reset: boolean } | null>( null );
     /** The confirmation of a removal of an AppContext or of an App (shown when not null). */
     readonly removeStructure = signal<RemoveStructureDialog | null>( null );
     /** The confirmation of the closing of the solution (shown when true). */
@@ -652,6 +658,11 @@ export class EditorPage {
         return n.kind === 'Absent';
     }
 
+    /** Whether a configurable real object or singleton is there without a section (its type is in the set): its defaults. */
+    isImplicit( n: EditorNode ): boolean {
+        return n.kind === 'Implicit';
+    }
+
     readonly selectedProblems = computed( () => {
         const path = this.selectedPath();
         return path ? this.problems().filter( p => p.path === path ) : [];
@@ -676,9 +687,10 @@ export class EditorPage {
     } );
 
     /**
-     * The palette: what the catalog offers at the selected property. An AppContext: its configurable real objects; an
-     * App: its configurable singletons; a party: the party features; a client: the client features; a feature or a
-     * client feature: its options.
+     * The palette: what the catalog offers at the selected property. A party: the party features; a client: the client
+     * features; a feature or a client feature: its options. A configurable real object or singleton is never offered: it
+     * has no activation (T1), it is there when its type is in the set (the tree shows it, "its defaults" when it has no
+     * section).
      */
     readonly palette = computed<ReadonlyArray<PaletteItem>>( () => {
         const n = this.selected();
@@ -687,12 +699,6 @@ export class EditorPage {
         const present = new Set( ( this.state()?.nodes ?? [] ).filter( c => c.path.startsWith( n.path + ':' ) && c.depth === n.depth + 1 ).map( c => c.name.toLowerCase() ) );
         let offered: ConfigurableTypeInfo[] = [];
         switch( n.role ) {
-            case 'AppContext':
-                offered = types.filter( t => t.kind === 'ConfigurableRealObject' );
-                break;
-            case 'App':
-                offered = types.filter( t => t.kind === 'ConfigurableSingleton' );
-                break;
             case 'Party':
             case 'Remote':
             case 'PartyDefaults':
@@ -980,11 +986,14 @@ export class EditorPage {
         return path ? this.state()?.appContexts.find( c => c.path.toLowerCase() === path ) : undefined;
     } );
 
-    /** The properties of the view by their path in lower case (the paths are case insensitive); a removed one is absent. */
+    /**
+     * The written properties of the view by their path in lower case (the paths are case insensitive); a removed one, an
+     * absent locked one and an implicit real object or singleton are not.
+     */
     readonly #nodesByPath = computed( () => {
         const m = new Map<string, EditorNode>();
         for( const n of this.state()?.nodes ?? [] ) {
-            if( n.origin !== 'Removed' && n.kind !== 'Absent' ) m.set( n.path.toLowerCase(), n );
+            if( n.origin !== 'Removed' && n.kind !== 'Absent' && n.kind !== 'Implicit' ) m.set( n.path.toLowerCase(), n );
         }
         return m;
     } );
@@ -1443,7 +1452,7 @@ export class EditorPage {
     readonly selectedSchema = computed( () => {
         const n = this.selected();
         const schema = this.selectedType()?.configurationSchema;
-        return n && schema && (n.kind === 'Object' || n.value === 'true') ? schema : undefined;
+        return n && schema && (n.kind === 'Object' || n.kind === 'Implicit' || n.value === 'true') ? schema : undefined;
     } );
 
     /** A key written by the form of a model: its section and the missing objects of its path are created. */
@@ -1838,10 +1847,31 @@ export class EditorPage {
         this.jsonOpen.set( true );
     }
 
-    /** The label of the removal of a property: "Destroy this AppContext...", "Destroy this option..." or "Remove here..." in a deployment. */
+    /**
+     * The label of the removal of a property: "Destroy this AppContext...", "Destroy this option...", "Reset to its
+     * defaults..." for a configurable real object or singleton (it stays: it has no activation), or "Remove here..." in a
+     * deployment.
+     */
     destroyKey( n: EditorNode ): string {
         if( this.isDeploymentView() ) return 'CK.Configurator.Editor.RemoveHere';
+        if( isResetRole( n ) ) return 'CK.Configurator.Editor.Reset.Menu';
         return 'CK.Configurator.Editor.Destroy.' + (n.role && destroyRoles.has( n.role ) ? n.role : 'Property');
+    }
+
+    /**
+     * The exclusions that take a configurable real object or singleton away (V3, central view): its type from its App,
+     * or from each App of its AppContext that holds it (a real object).
+     */
+    exclusionsOf( n: EditorNode ): ReadonlyArray<{ app: EditorApp, entry: string }> {
+        if( this.isDeploymentView() || !isResetRole( n ) ) return [];
+        const t = this.typeOf( n );
+        if( !t ) return [];
+        const entry = `${t.typeName}, ${t.assemblyName}`;
+        const parent = n.path.substring( 0, n.path.length - n.name.length - 1 ).toLowerCase();
+        return ( this.state()?.apps ?? [] )
+                .filter( a => n.role === 'Singleton' ? a.appPath.toLowerCase() === parent : a.appPath.toLowerCase().startsWith( parent + ':' ) )
+                .filter( a => a.configurableTypes.includes( t.typeName ) )
+                .map( app => ( { app, entry } ) );
     }
 
     /**
@@ -1860,7 +1890,7 @@ export class EditorPage {
                 return;
             }
         }
-        this.destroyConfirm.set( { path: n.path } );
+        this.destroyConfirm.set( { path: n.path, reset: !this.isDeploymentView() && isResetRole( n ) } );
     }
 
     async confirmDestroyAsync(): Promise<void> {

@@ -1691,7 +1691,8 @@ public interface IEditorNode : IPoco
     /// Gets or sets the kind of the value: "Object", "Array", "String", "Number", "Boolean" or "Null"; or "Absent" for a
     /// value that is not in the document but that a literal pattern of a <c>"$LOCK"</c> locks (at Compile, the build burns
     /// its absence: no configuration can set it). An absent property is below the deepest property of its path that
-    /// exists: its name is the rest of its path.
+    /// exists: its name is the rest of its path. "Implicit" for a configurable real object or singleton that the document
+    /// doesn't write while its type is in the computed set of an App: it is there with its defaults (it has no activation).
     /// </summary>
     string Kind { get; set; }
 

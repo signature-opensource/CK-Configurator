@@ -293,7 +293,8 @@ public static class ConfigurationChecker
         {
             var name = declaring.Configurable?.Name ?? n.Name;
             Roles[n.Path] = (role, name);
-            if( n.Kind == "Boolean" && n.Value == "true" ) return;
+            // True, or not written (the set of an App holds it): its defaults.
+            if( (n.Kind == "Boolean" && n.Value == "true") || n.Kind == EditorAppSets.ImplicitKind ) return;
             if( n.Kind != "Object" )
             {
                 Error( n.Path, $"The {kind} '{n.Name}' must be true or a section: it has no activation (it applies when {(role == "RealObject" ? "an App" : "the App")} contains it)." );

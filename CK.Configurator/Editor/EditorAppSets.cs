@@ -288,6 +288,12 @@ sealed class EditorAppSets
 {
     const StringComparison _comparison = StringComparison.OrdinalIgnoreCase;
 
+    /// <summary>
+    /// The kind of a configurable real object or singleton that the document doesn't write: its type is in the set of an
+    /// App, so it is there with its defaults (it has no activation, T1). Writing one of its values writes its section.
+    /// </summary>
+    public const string ImplicitKind = "Implicit";
+
     readonly Dictionary<string, (AppSetResult? Result, string? Error)> _cache = new( StringComparer.Ordinal );
     IReadOnlyList<EditorAppSet> _current = [];
     IReadOnlyDictionary<string, IReadOnlyList<EditorAppSet>> _deployments = new Dictionary<string, IReadOnlyList<EditorAppSet>>();
@@ -901,6 +907,68 @@ sealed class EditorAppSets
     }
 
     /// <summary>
+    /// Adds to the properties of a view the configurable real objects and singletons that are there without a section
+    /// (<see cref="ImplicitKind"/>): a singleton whose type is in the computed set of its App, a real object whose type is
+    /// in the computed set of an App of its AppContext. They are inserted at the end of their App, before the Apps of
+    /// their AppContext. A set that is not computed adds nothing.
+    /// </summary>
+    /// <param name="nodes">The properties of the view (in document order).</param>
+    /// <param name="sets">The sets of the Apps of the view (<see cref="For"/>).</param>
+    /// <param name="catalog">The catalog.</param>
+    /// <returns>The properties with the implicit ones.</returns>
+    public static IReadOnlyList<EditorNodeData> AddImplicit( IReadOnlyList<EditorNodeData> nodes, IReadOnlyList<EditorAppSet> sets, Catalog.Catalog catalog )
+    {
+        // The names to add by the path of their App or AppContext.
+        var byParent = new Dictionary<string, SortedSet<string>>( StringComparer.OrdinalIgnoreCase );
+        foreach( var set in sets )
+        {
+            if( set.Result == null ) continue;
+            foreach( var fullName in set.ConfigurableTypes )
+            {
+                if( catalog.FindType( fullName )?.Type.Configurable is not { } c ) continue;
+                var parent = c.Kind switch
+                {
+                    "ConfigurableSingleton" => set.AppPath,
+                    "ConfigurableRealObject" => AppContextPath( set ),
+                    _ => null
+                };
+                if( parent == null ) continue;
+                if( !byParent.TryGetValue( parent, out var names ) ) byParent.Add( parent, names = new SortedSet<string>( StringComparer.OrdinalIgnoreCase ) );
+                names.Add( c.Name );
+            }
+        }
+        if( byParent.Count == 0 ) return nodes;
+        var result = new List<EditorNodeData>( nodes );
+        foreach( var (parentPath, names) in byParent )
+        {
+            int i = result.FindIndex( n => n.Path.Equals( parentPath, _comparison ) );
+            if( i < 0 || result[i].Kind != "Object" ) continue;
+            var parent = result[i];
+            var written = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
+            int insert = -1;
+            int end = i + 1;
+            for( ; end < result.Count && result[end].Depth > parent.Depth; ++end )
+            {
+                var n = result[end];
+                if( n.Depth != parent.Depth + 1 ) continue;
+                written.Add( n.Name );
+                if( insert < 0 && (n.Name.Equals( "App", _comparison ) || n.Name.Equals( "Apps", _comparison )) ) insert = end;
+            }
+            result.InsertRange( insert < 0 ? end : insert,
+                                names.Where( x => !written.Contains( x ) )
+                                     .Select( x => new EditorNodeData( $"{parent.Path}:{x}", x, parent.Depth + 1, ImplicitKind, null, null ) ) );
+        }
+        return result;
+    }
+
+    // The path of the AppContext of an App ("AppContexts:Front" for "AppContexts:Front:App" or "AppContexts:Front:Apps:$Front").
+    static string? AppContextPath( EditorAppSet set )
+    {
+        var segments = set.AppPath.Split( ':' );
+        return segments.Length >= 3 ? $"{segments[0]}:{segments[1]}" : null;
+    }
+
+    /// <summary>
     /// Checks the sets of the Apps: their packages and exclusions in the central view, the sections of their
     /// configurable types in every view.
     /// </summary>
@@ -924,6 +992,29 @@ sealed class EditorAppSets
         {
             if( isCentral ) CheckPackages( set, nodes, catalog, packageOfAssembly, problems );
             if( set.Result != null ) CheckSections( set, set.Result, nodes, catalog, packageOfAssembly, isCentral, problems );
+        }
+        CheckSharedRealObjects( sets, nodes, catalog, problems );
+    }
+
+    // A real object is there in the AppContext when one of its Apps holds it: an App that excludes it doesn't have it.
+    static void CheckSharedRealObjects( IReadOnlyList<EditorAppSet> sets, IReadOnlyList<EditorNodeData> nodes, Catalog.Catalog catalog, List<EditorProblemData> problems )
+    {
+        foreach( var set in sets )
+        {
+            if( set.Result == null || AppContextPath( set ) is not { } appContext ) continue;
+            foreach( var e in set.ExcludedConfigurableTypes )
+            {
+                if( catalog.FindType( e.TypeName )?.Type.Configurable is not { Kind: "ConfigurableRealObject" } c ) continue;
+                var others = sets.Where( o => o != set
+                                              && o.Result != null
+                                              && appContext.Equals( AppContextPath( o ), _comparison )
+                                              && o.ConfigurableTypes.Contains( e.TypeName, StringComparer.Ordinal ) )
+                                 .Select( o => o.AppName )
+                                 .ToList();
+                if( others.Count == 0 ) continue;
+                problems.Add( new EditorProblemData( NodePath( nodes, set.AppPath ), "Info",
+                                                     $"The real object '{c.Name}' of the AppContext is excluded from the App '{set.AppName}'{(e.Entry != null ? $" ('{e.Entry}')" : "")}: it is there in {Names( others )} only." ) );
+            }
         }
     }
 

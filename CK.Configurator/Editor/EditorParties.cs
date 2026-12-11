@@ -53,7 +53,7 @@ static class EditorParties
         var byPath = new Dictionary<string, EditorNodeData>( StringComparer.OrdinalIgnoreCase );
         foreach( var n in nodes )
         {
-            if( n.Origin != EditorTree.RemovedOrigin && n.Kind != EditorAnnotations.AbsentKind ) byPath[n.Path] = n;
+            if( n.Origin != EditorTree.RemovedOrigin && n.Kind != EditorAnnotations.AbsentKind && n.Kind != EditorAppSets.ImplicitKind ) byPath[n.Path] = n;
         }
         var (domain, environment) = DomainAndEnvironment( central, view, byPath );
         var parties = new List<EditorPartyData>();
