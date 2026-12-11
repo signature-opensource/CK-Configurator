@@ -303,26 +303,25 @@
                                 }
                             }
                             @if ( selectedAppContext(); as ctx ) {
-                                <!-- Q5: the packages of the AppContext, one column per App; an empty cell adds the package to its
-                                     App (the Add dialog, preselected, with its preview). Nothing is written at the AppContext level. -->
+                                <!-- Q5: the packages of the AppContext, one column per App (first), then the package; an empty
+                                     cell adds the package to its App (the Add dialog, preselected, with its preview). Nothing is
+                                     written at the AppContext level. -->
                                 <div class="ck-editor-app">
-                                    <span class="header">{{ 'CK.Configurator.Editor.AppContext.Packages' | translate }}</span>
                                     <span class="sub">{{ 'CK.Configurator.Editor.AppContext.PackagesHelp' | translate }}</span>
                                     <table class="ck-editor-context-packages">
                                         <thead>
                                             <tr>
-                                                <th></th>
                                                 @for ( a of ctx.apps; track a.appPath ) {
-                                                    <th><a (click)="select( a.appPath )">{{ a.appName }}</a></th>
+                                                    <th class="ck-editor-context-app"><a (click)="select( a.appPath )">{{ a.appName }}</a></th>
                                                 }
+                                                <th></th>
                                             </tr>
                                         </thead>
                                         <tbody>
                                             @for ( r of appContextPackages(); track r.packageId ) {
                                                 <tr>
-                                                    <td><code>{{ r.packageId }}</code></td>
                                                     @for ( c of r.cells; track c.app.appPath ) {
-                                                        <td [class]="'ck-editor-context-' + c.state">
+                                                        <td class="ck-editor-context-app" [class]="'ck-editor-context-' + c.state">
                                                             @switch ( c.state ) {
                                                                 @case ( 'head' ) {
                                                                     <fa-icon [icon]="packageIcons.head" nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.Package.Head' | translate" />
@@ -338,6 +337,7 @@
                                                             }
                                                         </td>
                                                     }
+                                                    <td><code>{{ r.packageId }}</code></td>
                                                 </tr>
                                             }
                                         </tbody>
