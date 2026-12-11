@@ -307,15 +307,15 @@
                                      a package is added to an App or removed from it on the page of the App only. -->
                                 <div class="ck-editor-app">
                                     @if ( selectedAppContextRealObjects().length > 0 ) {
-                                        <!-- A real object comes with the package of an App of the AppContext, configured by its section or its defaults. -->
+                                        <!-- A real object comes with the package of an App of the AppContext: its name selects it (its configuration). -->
                                         <span class="ck-editor-label">{{ 'CK.Configurator.Editor.AppContext.RealObjects' | translate }}</span>
                                         @for ( r of selectedAppContextRealObjects(); track r.type.typeName ) {
                                             <div class="ck-editor-app-entry" nz-tooltip [nzTooltipTitle]="r.type.summary">
-                                                <span>{{ r.type.name }}</span> <span class="sub">{{ r.type.isLocal ? ( 'CK.Configurator.Editor.LocalCode' | translate: { assembly: r.type.packageId } ) : r.type.packageId }}</span>
+                                                <a (click)="select( ctx.path + ':' + r.type.name )">{{ r.type.name }}</a>
+                                                <span class="ck-editor-app-package">({{ r.type.isLocal ? ( 'CK.Configurator.Editor.LocalCode' | translate: { assembly: r.type.packageId } ) : r.type.packageId }})</span>
                                                 @if ( r.apps.length < ctx.apps.length ) {
-                                                    <span class="sub">{{ 'CK.Configurator.Editor.AppContext.InApps' | translate: { apps: r.apps.join( ', ' ) } }}</span>
+                                                    <span class="ck-editor-app-package">{{ 'CK.Configurator.Editor.AppContext.InApps' | translate: { apps: r.apps.join( ', ' ) } }}</span>
                                                 }
-                                                <a (click)="select( ctx.path + ':' + r.type.name )">{{ (hasProperty( ctx.path + ':' + r.type.name ) ? 'CK.Configurator.Editor.App.ItsSection' : 'CK.Configurator.Editor.App.ItsDefaults') | translate }}</a>
                                             </div>
                                         }
                                     }
@@ -367,16 +367,12 @@
                                      removed, a brought package excluded) and its "ExcludedTypes". -->
                                 <div class="ck-editor-app">
                                     @if ( selectedAppSingletons().length > 0 ) {
-                                        <!-- M4: a singleton comes with its package (no checkbox), configured by its section or its defaults. -->
+                                        <!-- M4: a singleton comes with its package (no checkbox): its name selects it (its configuration). -->
                                         <span class="ck-editor-label">{{ 'CK.Configurator.Editor.App.Singletons' | translate }}</span>
                                         @for ( t of selectedAppSingletons(); track t.typeName ) {
                                             <div class="ck-editor-app-entry" nz-tooltip [nzTooltipTitle]="t.summary">
-                                                <span>{{ t.name }}</span> <span class="sub">{{ t.isLocal ? ( 'CK.Configurator.Editor.LocalCode' | translate: { assembly: t.packageId } ) : t.packageId }}</span>
-                                                @if ( hasProperty( a.appPath + ':' + t.name ) ) {
-                                                    <a (click)="select( a.appPath + ':' + t.name )">{{ 'CK.Configurator.Editor.App.ItsSection' | translate }}</a>
-                                                } @else {
-                                                    <a (click)="select( a.appPath + ':' + t.name )">{{ 'CK.Configurator.Editor.App.ItsDefaults' | translate }}</a>
-                                                }
+                                                <a (click)="select( a.appPath + ':' + t.name )">{{ t.name }}</a>
+                                                <span class="ck-editor-app-package">({{ t.isLocal ? ( 'CK.Configurator.Editor.LocalCode' | translate: { assembly: t.packageId } ) : t.packageId }})</span>
                                             </div>
                                         }
                                     }

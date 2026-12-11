@@ -327,8 +327,6 @@
     "CK.Configurator.Editor.Commands.PostHandlers": "Post-traitements",
     "CK.Configurator.Editor.Commands.Route": "Route",
     "CK.Configurator.Editor.Commands.Handlers": "Gestionnaires",
-    "CK.Configurator.Editor.App.ItsSection": "sa section",
-    "CK.Configurator.Editor.App.ItsDefaults": "ses valeurs par défaut",
     "CK.Configurator.Editor.Structure.NewSolution": "Nouvelle solution...",
     "CK.Configurator.Editor.Structure.NewSolutionTitle": "Nouvelle solution",
     "CK.Configurator.Editor.Structure.SolutionFolder": "Le dossier de la solution (nouveau ou vide)",
