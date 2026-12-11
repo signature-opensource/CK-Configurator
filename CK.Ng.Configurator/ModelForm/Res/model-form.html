@@ -11,7 +11,7 @@
     @for ( p of properties( schema ); track p.name ) {
         @let keyPath = path + ':' + p.name;
         @let n = node( keyPath );
-        @if ( !isHidden( keyPath ) ) {
+        @if ( isShown( p, keyPath ) ) {
             <div class="ck-model-form-row" [class.ck-model-form-absent]="!n" [class.ck-model-form-inherited]="!!n?.origin && n?.origin !== 'Deployment'">
                 <div class="ck-model-form-label">
                     @if ( isFolded( p ) ) {

@@ -57,6 +57,11 @@ export interface ModelProperty {
     readonly entryEnumValues?: ReadonlyArray<string>;
     /** The external schema of an opaque section. */
     readonly schemaUri?: string;
+    /**
+     * The "SealedSection" key that the schema declares in every object: it seals a section of a "Defaults" only
+     * (elsewhere the reader refuses it), so a form shows it only there.
+     */
+    readonly sealedSection: boolean;
 }
 
 /** A model: its JSON Schema, its nested models resolved. */
@@ -119,7 +124,8 @@ export class ModelSchema {
                 perDeployment: !!p['x-ck-perDeployment'],
                 enumValues: p['enum'],
                 model: nested,
-                schemaUri
+                schemaUri,
+                sealedSection: !!p['x-ck-sealedSection']
             };
         } );
     }
@@ -151,6 +157,8 @@ export function schemaKeys( schemaText: string ): ReadonlyArray<SchemaKey> {
         const required: ReadonlyArray<string> = model['required'] ?? [];
         for( const name of Object.keys( properties ) ) {
             const p: JsonSchema = properties[name];
+            // "SealedSection" is no key of the model: a "Defaults" seals one of its sections with it.
+            if( p['x-ck-sealedSection'] ) continue;
             const flags: string[] = [];
             if( p['x-ck-level'] ) flags.push( p['x-ck-level'] );
             if( p['x-ck-secret'] ) flags.push( p['x-ck-level'] === 'Compile' ? 'secret (burnt in the binary)' : 'secret' );

@@ -121,6 +121,17 @@ export class ModelForm {
         return this.#hidden().has( path.toLowerCase() );
     }
 
+    /**
+     * Whether a property is shown: not {@link hidden}, and a "SealedSection" only in a section of a "Defaults" (an
+     * ancestor of its section is a "Defaults"): elsewhere it seals nothing.
+     */
+    isShown( p: ModelProperty, keyPath: string ): boolean {
+        if( this.isHidden( keyPath ) ) return false;
+        if( !p.sealedSection ) return true;
+        const segments = keyPath.toLowerCase().split( ':' );
+        return segments.slice( 0, -2 ).includes( 'defaults' );
+    }
+
     defaultedValue( path: string ): EditorDefaultedValue | undefined {
         return this.#defaultedByPath().get( path.toLowerCase() );
     }

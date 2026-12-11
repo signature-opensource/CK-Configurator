@@ -139,7 +139,9 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   or an uri, a fieldset for a nested model, one fieldset per entry of a dictionary and "Add an entry", the JSON editor
   for another list and an opaque section with a link to its schema), "required", its level (a Compile key is burnt in
   the binary, a Compile secret's value included), secret and per deployment flags, its lock and its origin, its documentation, and for an absent key the value that it takes from a `Defaults`
-  level or the default of the model; the page can hide keys (`hidden`: the ones that it edits elsewhere). An edit writes the key (`ISetValueCommand` with `CreatePath`); "Reset to default"
+  level or the default of the model; the page can hide keys (`hidden`: the ones that it edits elsewhere); the
+  `"SealedSection"` that the schema declares in every object is shown only in a section of a `Defaults` (elsewhere it
+  seals nothing), and the catalog's table of the keys never shows it. An edit writes the key (`ISetValueCommand` with `CreatePath`); "Reset to default"
   removes it ("Revert to inherited" in a deployment); a secret property offers "Make it a secret" (in the central view,
   the value can stay as the development default of the handle, which the form and the property panel show; the fix of
   a secret written as a value opens it with this choice). The form is driven by

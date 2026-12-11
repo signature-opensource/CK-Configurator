@@ -71,7 +71,8 @@ namespace CK.Configurator;
 ///   <item>
 ///   The sealed sections (<c>"SealedSection": true</c>, the rule of CK.ConfigurationReader's reader): a section or a value
 ///   whose levels (<see cref="EditorLevels"/>) have a sealed farther level is an error; a "SealedSection" that is not a
-///   boolean is an error.
+///   boolean is an error. Only a section of a "Defaults" can be sealed: elsewhere (nothing is nearer) it is an error,
+///   and so is a sealed <c>"Defaults:App"</c> (every App is a nearer level of it: CK.Engine.Configuration's projection).
 ///   </item>
 /// </list>
 /// The keys of a section are free (a section is not declared yet, unless its type has a configuration model).
@@ -147,6 +148,17 @@ public static class ConfigurationChecker
                                                  StringComparer.OrdinalIgnoreCase );
         }
 
+        // A section of a "Defaults": one of its ancestors is a "Defaults" (the "Defaults" itself is a bag, not a section).
+        static bool IsInDefaults( string path )
+        {
+            var segments = path.Split( ':' );
+            for( int i = 0; i < segments.Length - 1; ++i )
+            {
+                if( segments[i].Equals( "Defaults", StringComparison.OrdinalIgnoreCase ) ) return true;
+            }
+            return false;
+        }
+
         static string ParentPath( string path )
         {
             int i = path.LastIndexOf( ':' );
@@ -193,7 +205,10 @@ public static class ConfigurationChecker
             foreach( var c in Children( n.Path ) )
             {
                 if( c.Name.Equals( "App", StringComparison.OrdinalIgnoreCase ) ) CheckApp( c );
-                else if( !c.Name.Equals( "$PER_DEPLOYMENT", StringComparison.OrdinalIgnoreCase ) && !c.Name.Equals( "$LOCK", StringComparison.OrdinalIgnoreCase ) )
+                // A "SealedSection" here is reported by CheckSealedSections (a "Defaults" can't be sealed).
+                else if( !c.Name.Equals( "$PER_DEPLOYMENT", StringComparison.OrdinalIgnoreCase )
+                         && !c.Name.Equals( "$LOCK", StringComparison.OrdinalIgnoreCase )
+                         && !c.Name.Equals( SealedSectionKey, StringComparison.OrdinalIgnoreCase ) )
                 {
                     Warn( c.Path, $"Unknown key '{c.Name}' in \"Defaults\": the defaults are the ones of every App (\"Defaults:App\")." );
                 }
@@ -261,6 +276,8 @@ public static class ConfigurationChecker
             foreach( var k in Children( app.Path ) )
             {
                 if( k.Name.StartsWith( '$' ) || AppContextConfiguration.AppStructuralKeys.Contains( k.Name ) ) continue;
+                // Reported by CheckSealedSections (an App can't be sealed).
+                if( k.Name.Equals( SealedSectionKey, StringComparison.OrdinalIgnoreCase ) ) continue;
                 if( AppContextConfiguration.RetiredAppKeys.Contains( k.Name ) )
                 {
                     Error( k.Path, $"An App has no \"{k.Name}\": its packages are the references of its App project (its heads and what they bring), its \"Types\" adds single types." );
@@ -844,8 +861,17 @@ public static class ConfigurationChecker
             foreach( var n in _byPath.Values )
             {
                 if( !n.Name.Equals( SealedSectionKey, StringComparison.OrdinalIgnoreCase ) ) continue;
-                if( n.Kind != "Boolean" ) Error( n.Path, $"\"{SealedSectionKey}\" must be true or false." );
-                else if( n.Value == "true" ) sealedPaths.Add( ParentPath( n.Path ) );
+                var section = ParentPath( n.Path );
+                if( !IsInDefaults( section ) )
+                {
+                    Error( n.Path, $"'{n.Path}' seals nothing: only a section of a \"Defaults\" can be sealed (a nearer level can't redefine it)." );
+                }
+                else if( section.Equals( "Defaults:App", StringComparison.OrdinalIgnoreCase ) )
+                {
+                    Error( n.Path, "\"Defaults:App\" can't be sealed: every App is a nearer level of it (seal its sections instead)." );
+                }
+                else if( n.Kind != "Boolean" ) Error( n.Path, $"\"{SealedSectionKey}\" must be true or false." );
+                else if( n.Value == "true" ) sealedPaths.Add( section );
             }
             if( sealedPaths.Count == 0 ) return;
             foreach( var n in _byPath.Values )

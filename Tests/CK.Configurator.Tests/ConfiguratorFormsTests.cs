@@ -267,7 +267,7 @@ public class ConfiguratorFormsTests
     {
         // Not redefined: no problem ("SealedSection" is reserved in every object, a dictionary included).
         Check( "{}", defaults: """{ "Keys": { "Days": 3, "SealedSection": true } }""" ).ShouldBeEmpty();
-        Check( """{ "Endpoint": { "Url": "https://example.com", "Lifetimes": { "A": "00:01:00", "SealedSection": true } } }""" ).ShouldBeEmpty();
+        Check( "{}", defaults: """{ "Endpoint": { "Lifetimes": { "A": "00:01:00", "SealedSection": true } } }""" ).ShouldBeEmpty();
         // The party redefines it, a value included.
         // The section is reported (as the reader does), not each of its keys.
         var p = Check( """{ "Keys": { "Days": 4 } }""", defaults: """{ "Keys": { "Days": 3, "SealedSection": true } }""" ).ShouldHaveSingleItem();
@@ -276,5 +276,25 @@ public class ConfiguratorFormsTests
         Check( """{ "Keys": false }""", defaults: """{ "Keys": { "Days": 3, "SealedSection": true } }""" ).ShouldHaveSingleItem().Path.ShouldBe( _local + ":Keys" );
         // Not a boolean.
         Check( "{}", defaults: """{ "Keys": { "SealedSection": "yes" } }""" ).ShouldHaveSingleItem().Message.ShouldBe( "\"SealedSection\" must be true or false." );
+    }
+
+    [Test]
+    public void a_SealedSection_outside_a_Defaults_seals_nothing_and_is_an_error()
+    {
+        // The own section of a party (nothing is nearer), whatever its value: the rule of CK.ConfigurationReader.
+        foreach( var value in new[] { "true", "false" } )
+        {
+            var p = Check( $$"""{ "Endpoint": { "Url": "https://example.com", "Lifetimes": { "A": "00:01:00", "SealedSection": {{value}} } } }""" ).ShouldHaveSingleItem();
+            p.Path.ShouldBe( _local + ":Endpoint:Lifetimes:SealedSection" );
+            p.Message.ShouldBe( $"'{_local}:Endpoint:Lifetimes:SealedSection' seals nothing: only a section of a \"Defaults\" can be sealed (a nearer level can't redefine it)." );
+        }
+        static EditorProblemData[] Central( string text ) => ConfigurationChecker.Check( ConfiguratorEditorService.ReadNodes( text ), _catalog ).Problems.ToArray();
+        // A "Defaults" itself is a bag, not a section.
+        Central( """{ "Defaults": { "SealedSection": true } }""" ).ShouldHaveSingleItem().Message
+            .ShouldBe( "'Defaults:SealedSection' seals nothing: only a section of a \"Defaults\" can be sealed (a nearer level can't redefine it)." );
+        // "Defaults:App" is a section of a "Defaults", but every App redefines it (CK.Engine.Configuration's projection).
+        var app = Central( """{ "Defaults": { "App": { "SealedSection": true } } }""" ).ShouldHaveSingleItem();
+        app.Path.ShouldBe( "Defaults:App:SealedSection" );
+        app.Message.ShouldBe( "\"Defaults:App\" can't be sealed: every App is a nearer level of it (seal its sections instead)." );
     }
 }

@@ -81,7 +81,9 @@ into the standard result of the command (`IEditorState` is an `IStandardResultPa
   a key in none is an error. Then the configurable types known by the catalog (a key of a party that is no feature is a warning: the
   build leaves it to the run time), an option under another owner, a configurable type that is not `true`, `false` or a
   section (`false` turns it off, on an opt-in type too: it is what the switch of the form writes), the syntax of `"$LOCK"`, `"$PER_DEPLOYMENT"` and `{ "$SECRET": "..." }` (with its
-  optional `"$DEV_DEFAULT"`, a warning in a deployment that never uses it), a secret written as a plain value (in the
+  optional `"$DEV_DEFAULT"`, a warning in a deployment that never uses it), the sealed sections (CK.ConfigurationReader's
+  rule: a nearer level that redefines a sealed section is an error; a `"SealedSection"` outside a `"Defaults"` seals
+  nothing and is an error, and so is a sealed `Defaults:App`: every App is a nearer level of it), a secret written as a plain value (in the
   central view, its fix `EditorProblemData.MakeSecretFix` makes it a handle whose development default is the value), the requirements of a declared feature
   ([`EditorRequirements`](Editor/EditorRequirements.cs): its `[Requires]`, a feature or an abstraction that features
   implement; as the build and the run time check them, a required feature or abstraction is in its scope, a client or
