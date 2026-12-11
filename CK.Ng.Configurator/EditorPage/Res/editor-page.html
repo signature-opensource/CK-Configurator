@@ -314,6 +314,13 @@
                                                 @for ( a of ctx.apps; track a.appPath ) {
                                                     <th class="ck-editor-context-app"><a (click)="select( a.appPath )">{{ a.appName }}</a></th>
                                                 }
+                                                <!-- "Add an App": its column comes here. -->
+                                                <th class="ck-editor-context-app">
+                                                    <button nz-button nzType="text" nzSize="small" (click)="startAddApp( ctx.name )" [disabled]="busy()"
+                                                            nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.Structure.AddApp' | translate">
+                                                        <fa-icon [icon]="addIcon" />
+                                                    </button>
+                                                </th>
                                                 <th></th>
                                             </tr>
                                         </thead>
@@ -337,6 +344,7 @@
                                                             }
                                                         </td>
                                                     }
+                                                    <td></td>
                                                     <td><code>{{ r.packageId }}</code></td>
                                                 </tr>
                                             }
@@ -1057,12 +1065,17 @@
                     <span>{{ (d.kind === 'App' ? 'CK.Configurator.Editor.Structure.Party' : 'CK.Configurator.Editor.Structure.AppContextName') | translate }}</span>
                     <input nz-input [ngModel]="d.name" (ngModelChange)="updateStructure( { name: $event } )" />
                     <span class="ck-explanation">{{ (d.kind === 'App' ? 'CK.Configurator.Editor.Structure.AppHelp' : 'CK.Configurator.Editor.Structure.AppContextHelp') | translate }}</span>
-                    <span>{{ 'CK.Configurator.Editor.Structure.Packages' | translate }}</span>
-                    <nz-select nzMode="multiple" nzShowSearch [ngModel]="d.packages" (ngModelChange)="updateStructure( { packages: $event } )">
-                        @for ( p of packageIds(); track p ) {
-                            <nz-option [nzValue]="p" [nzLabel]="p" />
-                        }
-                    </nz-select>
+                    @if ( d.kind === 'App' ) {
+                        <!-- A new App has CK.AppIdentity only: its packages are added once it exists (its column, its App). -->
+                        <span class="ck-explanation">{{ 'CK.Configurator.Editor.Structure.AppPackages' | translate: { package: d.packages[0] } }}</span>
+                    } @else {
+                        <span>{{ 'CK.Configurator.Editor.Structure.Packages' | translate }}</span>
+                        <nz-select nzMode="multiple" nzShowSearch [ngModel]="d.packages" (ngModelChange)="updateStructure( { packages: $event } )">
+                            @for ( p of packageIds(); track p ) {
+                                <nz-option [nzValue]="p" [nzLabel]="p" />
+                            }
+                        </nz-select>
+                    }
                     <span class="ck-explanation">{{ 'CK.Configurator.Editor.Structure.WritesFiles' | translate }}</span>
                 </div>
             }

@@ -2,7 +2,7 @@ import { Component, computed, DestroyRef, effect, inject, signal, untracked } fr
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
-import { faBars, faHouse, faLink, faThumbtack } from '@fortawesome/free-solid-svg-icons';
+import { faBars, faHouse, faLink, faPlus, faThumbtack } from '@fortawesome/free-solid-svg-icons';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { NzAlertModule } from 'ng-zorro-antd/alert';
 import { NzBadgeModule } from 'ng-zorro-antd/badge';
@@ -424,6 +424,8 @@ export class EditorPage {
     readonly treeToggleIcon = faBars;
     /** The icons of a package of an App: a head (a reference of its App project), a transitive one (brought by a head). */
     readonly packageIcons = { head: faThumbtack, transitive: faLink };
+    /** The (+) of "Add an App" in the packages of an AppContext. */
+    readonly addIcon = faPlus;
     /** The JSON text of the value being edited. */
     readonly valueText = signal( '' );
     /**
@@ -739,7 +741,7 @@ export class EditorPage {
         if( !path || this.isDeploymentView() || !/^appcontexts:[^:]+$/i.test( path ) ) return undefined;
         const prefix = path.toLowerCase() + ':';
         const apps = this.state()?.apps.filter( a => a.appPath.toLowerCase().startsWith( prefix ) ) ?? [];
-        return apps.length > 0 ? { path, apps } : undefined;
+        return apps.length > 0 ? { path, name: path.substring( path.indexOf( ':' ) + 1 ), apps } : undefined;
     } );
 
     /**
@@ -2203,9 +2205,9 @@ export class EditorPage {
         this.structureDialog.set( { kind: 'AppContext', name: '', packages: this.packageIds().includes( defaultAppPackage ) ? [defaultAppPackage] : [] } );
     }
 
-    /** Opens the "Add an App" dialog of an AppContext. */
+    /** Opens the "Add an App" dialog of an AppContext: the new App has CK.AppIdentity only (its packages are added once it exists). */
     startAddApp( appContext: string ): void {
-        this.structureDialog.set( { kind: 'App', appContext, name: '', packages: this.packageIds().includes( defaultAppPackage ) ? [defaultAppPackage] : [] } );
+        this.structureDialog.set( { kind: 'App', appContext, name: '', packages: [defaultAppPackage] } );
     }
 
     /** Updates the dialog of an AppContext or of an App. */
