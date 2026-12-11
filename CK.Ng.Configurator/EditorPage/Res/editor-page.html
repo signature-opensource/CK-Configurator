@@ -167,7 +167,7 @@
                                     <code>{{ id.party.fullName ?? id.party.party }}</code>
                                     <button nz-button nzSize="small" (click)="startNames( id )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Identity.Names' | translate }}</button>
                                 </div>
-                                <span class="sub">{{ (id.party.isDerived ? 'CK.Configurator.Editor.Identity.FullNameDerived' : id.party.fullName ? 'CK.Configurator.Editor.Identity.FullNameWritten' : 'CK.Configurator.Editor.Identity.NoDomain') | translate }}</span>
+                                <span class="ck-explanation">{{ (id.party.isDerived ? 'CK.Configurator.Editor.Identity.FullNameDerived' : id.party.fullName ? 'CK.Configurator.Editor.Identity.FullNameWritten' : 'CK.Configurator.Editor.Identity.NoDomain') | translate }}</span>
                                 <ng-container *ngTemplateOutlet="identityEntries; context: { title: 'Clients', entries: id.clients }" />
                                 @if ( !isDeploymentView() ) {
                                     <div><button nz-button nzSize="small" (click)="startAddClient( id.path )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Identity.AddClient' | translate }}</button></div>
@@ -307,7 +307,7 @@
                                      cell adds the package to its App (the Add dialog, preselected, with its preview). Nothing is
                                      written at the AppContext level. -->
                                 <div class="ck-editor-app">
-                                    <span class="sub">{{ 'CK.Configurator.Editor.AppContext.PackagesHelp' | translate }}</span>
+                                    <span class="ck-explanation">{{ 'CK.Configurator.Editor.AppContext.PackagesHelp' | translate }}</span>
                                     <table class="ck-editor-context-packages">
                                         <thead>
                                             <tr>
@@ -433,7 +433,7 @@
                                         @if ( ac.error ) {
                                             <nz-alert nzType="warning" nzShowIcon [nzMessage]="ac.error" />
                                         } @else if ( !ac.builtAt ) {
-                                            <span class="sub">{{ 'CK.Configurator.Editor.Commands.NotBuilt' | translate }}</span>
+                                            <span class="ck-explanation">{{ 'CK.Configurator.Editor.Commands.NotBuilt' | translate }}</span>
                                         } @else {
                                             <span class="sub">{{ 'CK.Configurator.Editor.Commands.AsOf' | translate: { date: buildDate( ac.builtAt ) } }}</span>
                                             @if ( ac.changedSince ) {
@@ -535,7 +535,7 @@
                                 }
                                 @if ( t.specializations.length > 0 ) {
                                     <span class="header">{{ 'CK.Configurator.Editor.Specializations' | translate }}</span>
-                                    <span class="sub">{{ 'CK.Configurator.Editor.SpecializationsNote' | translate }}</span>
+                                    <span class="ck-explanation">{{ 'CK.Configurator.Editor.SpecializationsNote' | translate }}</span>
                                     @for ( s of t.specializations; track s.typeName ) {
                                         <div class="ck-editor-specialization">
                                             {{ s.typeName }} <nz-tag>{{ s.packageId }}</nz-tag>
@@ -755,7 +755,7 @@
                         <div class="ck-editor-level">
                             <span class="sub">{{ shortPath( d.path ) }}</span>
                             @if ( !levelApp()?.isComputed ) {
-                                <span class="sub">{{ 'CK.Configurator.Editor.Level.NotComputed' | translate }}</span>
+                                <span class="ck-explanation">{{ 'CK.Configurator.Editor.Level.NotComputed' | translate }}</span>
                             }
                             @for ( i of levelItems(); track i.type.typeName ) {
                                 <div class="ck-editor-level-item" [class.ck-editor-level-excluded]="i.state === 'Excluded'" nz-tooltip [nzTooltipTitle]="i.type.summary">
@@ -906,7 +906,7 @@
                             </div>
                             <div class="ck-editor-impact">
                                 @if ( pickedIds().length === 0 ) {
-                                    <span class="sub">{{ 'CK.Configurator.Editor.Opened.CheckSome' | translate }}</span>
+                                    <span class="ck-explanation">{{ 'CK.Configurator.Editor.Opened.CheckSome' | translate }}</span>
                                 } @else if ( pickerImpactLoading() ) {
                                     <span class="sub">{{ 'CK.Configurator.Editor.App.Computing' | translate }}</span>
                                 } @else if ( pickerImpact(); as i ) {
@@ -950,7 +950,7 @@
                             } @else {
                                 <span class="sub">{{ 'CK.Configurator.Editor.App.ListingTypes' | translate }}</span>
                             }
-                            <span class="sub">{{ 'CK.Configurator.Editor.App.AddTypeHelp' | translate }}</span>
+                            <span class="ck-explanation">{{ 'CK.Configurator.Editor.App.AddTypeHelp' | translate }}</span>
                         </div>
                     }
                 </ng-container>
@@ -986,7 +986,7 @@
                                 @if ( i.hasRequirers && i.requirers.length > 0 ) {
                                     <span>{{ 'CK.Configurator.Editor.App.WithRequirersHelp' | translate: { names: i.requirers.join( ', ' ) } }}</span>
                                 } @else if ( !i.hasRequirers ) {
-                                    <span class="sub">{{ 'CK.Configurator.Editor.App.NoRequirers' | translate }}</span>
+                                    <span class="ck-explanation">{{ 'CK.Configurator.Editor.App.NoRequirers' | translate }}</span>
                                 }
                             }
                         } @else {
@@ -1056,14 +1056,14 @@
                 <div class="ck-editor-structure">
                     <span>{{ (d.kind === 'App' ? 'CK.Configurator.Editor.Structure.Party' : 'CK.Configurator.Editor.Structure.AppContextName') | translate }}</span>
                     <input nz-input [ngModel]="d.name" (ngModelChange)="updateStructure( { name: $event } )" />
-                    <span class="sub">{{ (d.kind === 'App' ? 'CK.Configurator.Editor.Structure.AppHelp' : 'CK.Configurator.Editor.Structure.AppContextHelp') | translate }}</span>
+                    <span class="ck-explanation">{{ (d.kind === 'App' ? 'CK.Configurator.Editor.Structure.AppHelp' : 'CK.Configurator.Editor.Structure.AppContextHelp') | translate }}</span>
                     <span>{{ 'CK.Configurator.Editor.Structure.Packages' | translate }}</span>
                     <nz-select nzMode="multiple" nzShowSearch [ngModel]="d.packages" (ngModelChange)="updateStructure( { packages: $event } )">
                         @for ( p of packageIds(); track p ) {
                             <nz-option [nzValue]="p" [nzLabel]="p" />
                         }
                     </nz-select>
-                    <span class="sub">{{ 'CK.Configurator.Editor.Structure.WritesFiles' | translate }}</span>
+                    <span class="ck-explanation">{{ 'CK.Configurator.Editor.Structure.WritesFiles' | translate }}</span>
                 </div>
             }
         </ng-container>
@@ -1109,8 +1109,8 @@
                             <input nz-input [ngModel]="d.newName" (ngModelChange)="onRenameInput( $event )" (keydown.enter)="confirmRenameAsync()" />
                         </nz-input-wrapper>
                     }
-                    @if ( d.prefix ) { <span class="sub">{{ 'CK.Configurator.Editor.Rename.Prefix' | translate: { prefix: d.prefix } }}</span> }
-                    @if ( d.withApp ) { <span class="sub">{{ 'CK.Configurator.Editor.Rename.WithApp' | translate: { name: d.name } }}</span> }
+                    @if ( d.prefix ) { <span class="ck-explanation">{{ 'CK.Configurator.Editor.Rename.Prefix' | translate: { prefix: d.prefix } }}</span> }
+                    @if ( d.withApp ) { <span class="ck-explanation">{{ 'CK.Configurator.Editor.Rename.WithApp' | translate: { name: d.name } }}</span> }
                     @if ( renameImpact(); as i ) {
                         @if ( i.error ) {
                             <nz-alert nzType="error" [nzMessage]="i.error" />
@@ -1139,7 +1139,7 @@
                             </div>
                         }
                     }
-                    <span class="sub">{{ 'CK.Configurator.Editor.Structure.GitUndo' | translate }}</span>
+                    <span class="ck-explanation">{{ 'CK.Configurator.Editor.Structure.GitUndo' | translate }}</span>
                 </div>
             }
         </ng-container>
@@ -1189,7 +1189,7 @@
                         } @else {
                             <span>{{ 'CK.Configurator.Editor.Profile.NoMove' | translate }}</span>
                         }
-                        <span class="sub">{{ 'CK.Configurator.Editor.Profile.Undo' | translate }}</span>
+                        <span class="ck-explanation">{{ 'CK.Configurator.Editor.Profile.Undo' | translate }}</span>
                     }
                 } @else {
                     <span class="sub">{{ 'CK.Configurator.Editor.App.Computing' | translate }}</span>
@@ -1210,7 +1210,7 @@
             @if ( removeStructure(); as d ) {
                 <div class="ck-editor-structure">
                     <span>{{ (d.kind === 'App' ? 'CK.Configurator.Editor.Structure.RemoveAppText' : 'CK.Configurator.Editor.Structure.RemoveAppContextText') | translate: { name: d.name } }}</span>
-                    <span class="sub">{{ 'CK.Configurator.Editor.Structure.GitUndo' | translate }}</span>
+                    <span class="ck-explanation">{{ 'CK.Configurator.Editor.Structure.GitUndo' | translate }}</span>
                 </div>
             }
         </ng-container>
@@ -1237,7 +1237,7 @@
                         }
                     </div>
                     @let ds = domainSource( party );
-                    <span class="sub">{{ ds.key | translate: { segments: ds.segments } }}</span>
+                    <span class="ck-explanation">{{ ds.key | translate: { segments: ds.segments } }}</span>
 
                     <span class="ck-editor-label">{{ 'CK.Configurator.Editor.Names.Party' | translate }}</span>
                     <div class="ck-editor-party">
@@ -1246,19 +1246,19 @@
                             <button nz-button nzSize="small" (click)="renamePartyFromNames()" [disabled]="busy()">{{ 'CK.Configurator.Editor.Rename.Button' | translate }}</button>
                         }
                     </div>
-                    <span class="sub">{{ (isSingleApp( party.appPath ) ? 'CK.Configurator.Editor.Names.PartyFromAppContext' : 'CK.Configurator.Editor.Names.PartyFromApp') | translate }}</span>
+                    <span class="ck-explanation">{{ (isSingleApp( party.appPath ) ? 'CK.Configurator.Editor.Names.PartyFromAppContext' : 'CK.Configurator.Editor.Names.PartyFromApp') | translate }}</span>
 
                     <span class="ck-editor-label">{{ 'CK.Configurator.Editor.Names.Environment' | translate }}</span>
                     <div class="ck-editor-party"><code>{{ party.environment }}</code></div>
-                    <span class="sub">{{ environmentSource() | translate }}</span>
+                    <span class="ck-explanation">{{ environmentSource() | translate }}</span>
 
                     <span class="ck-editor-label">{{ 'CK.Configurator.Editor.Identity.FullName' | translate }}</span>
                     @if ( isFullNameEditable( party ) ) {
                         <input nz-input [(ngModel)]="d.fullName" [placeholder]="party.isFleet && party.isDerived ? (party.fullName ?? '') : ''" (keyup.enter)="applyFullNameAsync()" />
-                        <span class="sub">{{ (party.isFleet ? 'CK.Configurator.Editor.Names.FullNameFleet' : 'CK.Configurator.Editor.Names.FullNameNoDomain') | translate }}</span>
+                        <span class="ck-explanation">{{ (party.isFleet ? 'CK.Configurator.Editor.Names.FullNameFleet' : 'CK.Configurator.Editor.Names.FullNameNoDomain') | translate }}</span>
                     } @else {
                         <div class="ck-editor-party"><code>{{ party.fullName }}</code></div>
-                        <span class="sub">{{ 'CK.Configurator.Editor.Identity.FullNameDerived' | translate }}</span>
+                        <span class="ck-explanation">{{ 'CK.Configurator.Editor.Identity.FullNameDerived' | translate }}</span>
                     }
                 </div>
             }
@@ -1284,7 +1284,7 @@
                 <div class="ck-editor-structure">
                     <input nz-input [ngModel]="d.name" (ngModelChange)="addClientDialog.set( { identityPath: d.identityPath, name: $event } )"
                            [placeholder]="'CK.Configurator.Editor.Identity.ClientName' | translate" (keyup.enter)="confirmAddClientAsync()" />
-                    <span class="sub">{{ 'CK.Configurator.Editor.Identity.ClientNameInfo' | translate }}</span>
+                    <span class="ck-explanation">{{ 'CK.Configurator.Editor.Identity.ClientNameInfo' | translate }}</span>
                 </div>
             }
         </ng-container>
@@ -1303,7 +1303,7 @@
                 <div class="ck-editor-structure">
                     <input nz-input [ngModel]="d.name" (ngModelChange)="addRemoteDialog.set( { identity: d.identity, name: $event, reverse: d.reverse } )"
                            [placeholder]="'CK.Configurator.Editor.Identity.RemoteName' | translate" (keyup.enter)="confirmAddRemoteAsync()" />
-                    <span class="sub">{{ 'CK.Configurator.Editor.Identity.RemoteNameInfo' | translate }}</span>
+                    <span class="ck-explanation">{{ 'CK.Configurator.Editor.Identity.RemoteNameInfo' | translate }}</span>
                     @if ( addRemoteApps().length > 0 ) {
                         <div class="ck-editor-party">
                             <span class="sub">{{ 'CK.Configurator.Editor.Identity.RemoteApps' | translate }}</span>
@@ -1339,7 +1339,7 @@
             @if ( destroyConfirm(); as d ) {
                 <div class="ck-editor-structure">
                     <span>{{ (d.reset ? 'CK.Configurator.Editor.Reset.Text' : isDeploymentView() ? 'CK.Configurator.Editor.Destroy.HereText' : 'CK.Configurator.Editor.Destroy.Text') | translate: { name: shortPath( d.path ) } }}</span>
-                    <span class="sub">{{ 'CK.Configurator.Editor.Destroy.Undo' | translate }}</span>
+                    <span class="ck-explanation">{{ 'CK.Configurator.Editor.Destroy.Undo' | translate }}</span>
                 </div>
             }
         </ng-container>
@@ -1414,7 +1414,7 @@
                     <input nz-input [ngModel]="d.globalDomainPrefix" [placeholder]="d.domain"
                            (ngModelChange)="updateNewSolution( { globalDomainPrefix: $event } )" />
                     @if ( d.mode === 'ckli' ) {
-                        <span class="sub">{{ 'CK.Configurator.Editor.Structure.NewCKliSolutionHelp' | translate }}</span>
+                        <span class="ck-explanation">{{ 'CK.Configurator.Editor.Structure.NewCKliSolutionHelp' | translate }}</span>
                         @if ( ckliWorld(); as w ) {
                             @if ( !w.problem && ckliName() && !ckliClash() ) {
                                 <label nz-checkbox [ngModel]="d.confirmed" (ngModelChange)="updateNewSolution( { confirmed: $event } )">
@@ -1422,7 +1422,7 @@
                             }
                         }
                     } @else {
-                        <span class="sub">{{ 'CK.Configurator.Editor.Structure.NewSolutionHelp' | translate }}</span>
+                        <span class="ck-explanation">{{ 'CK.Configurator.Editor.Structure.NewSolutionHelp' | translate }}</span>
                     }
                     <!-- The profile of the solution: the opened catalog ("New solution..." needs one). -->
                     @if ( source.opened(); as o ) {

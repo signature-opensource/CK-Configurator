@@ -35,7 +35,7 @@
                     @if ( isHandle( keyPath ) ) {
                         <span class="sub">{{ 'CK.Configurator.Editor.SecretOf' | translate: { name: n!.secretName } }}</span>
                         @if ( n!.secretDevDefault !== undefined && n!.secretDevDefault !== null ) {
-                            <span class="sub">{{ 'CK.Configurator.Editor.SecretDevDefaultOf' | translate: { value: n!.secretDevDefault } }}</span>
+                            <span class="ck-explanation">{{ 'CK.Configurator.Editor.SecretDevDefaultOf' | translate: { value: n!.secretDevDefault } }}</span>
                         }
                     } @else {
                         @switch ( p.kind ) {
@@ -77,7 +77,7 @@
                                 <!-- string, timespan, uuid, uri: checked by the backend (its problems). -->
                                 <input nz-input #s [ngModel]="value( keyPath ) ?? ''" [placeholder]="effective( keyPath, p )?.text ?? ''"
                                        (keyup.enter)="writeText( keyPath, s.value )" (blur)="writeText( keyPath, s.value )" [disabled]="disabled()" />
-                                @if ( p.kind === 'timespan' ) { <span class="sub">{{ 'CK.Configurator.ModelForm.TimeSpanHint' | translate }}</span> }
+                                @if ( p.kind === 'timespan' ) { <span class="ck-explanation">{{ 'CK.Configurator.ModelForm.TimeSpanHint' | translate }}</span> }
                             }
                         }
                     }
@@ -140,7 +140,7 @@
                                     }
                                     @default {
                                         <input nz-input #ev [ngModel]="value( entryPath ) ?? ''" (keyup.enter)="writeText( entryPath, ev.value )" (blur)="writeText( entryPath, ev.value )" [disabled]="disabled()" />
-                                        @if ( p.entryKind === 'timespan' ) { <span class="sub">{{ 'CK.Configurator.ModelForm.TimeSpanHint' | translate }}</span> }
+                                        @if ( p.entryKind === 'timespan' ) { <span class="ck-explanation">{{ 'CK.Configurator.ModelForm.TimeSpanHint' | translate }}</span> }
                                     }
                                 }
                                 @if ( canReset( en ) ) {
