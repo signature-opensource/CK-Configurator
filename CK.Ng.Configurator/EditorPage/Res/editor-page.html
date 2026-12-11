@@ -308,7 +308,7 @@
                                 <div class="ck-editor-app">
                                     @if ( selectedAppContextRealObjects().length > 0 ) {
                                         <!-- A real object comes with the package of an App of the AppContext, configured by its section or its defaults. -->
-                                        <span class="sub">{{ 'CK.Configurator.Editor.AppContext.RealObjects' | translate }}</span>
+                                        <span class="ck-editor-label">{{ 'CK.Configurator.Editor.AppContext.RealObjects' | translate }}</span>
                                         @for ( r of selectedAppContextRealObjects(); track r.type.typeName ) {
                                             <div class="ck-editor-app-entry" nz-tooltip [nzTooltipTitle]="r.type.summary">
                                                 <span>{{ r.type.name }}</span> <span class="sub">{{ r.type.isLocal ? ( 'CK.Configurator.Editor.LocalCode' | translate: { assembly: r.type.packageId } ) : r.type.packageId }}</span>
@@ -319,6 +319,7 @@
                                             </div>
                                         }
                                     }
+                                    <span class="ck-editor-label">{{ 'CK.Configurator.Editor.Packages' | translate }}</span>
                                     <span class="ck-explanation">{{ 'CK.Configurator.Editor.AppContext.PackagesHelp' | translate }}</span>
                                     <table class="ck-editor-context-packages">
                                         <thead>
@@ -367,7 +368,7 @@
                                 <div class="ck-editor-app">
                                     @if ( selectedAppSingletons().length > 0 ) {
                                         <!-- M4: a singleton comes with its package (no checkbox), configured by its section or its defaults. -->
-                                        <span class="sub">{{ 'CK.Configurator.Editor.App.Singletons' | translate }}</span>
+                                        <span class="ck-editor-label">{{ 'CK.Configurator.Editor.App.Singletons' | translate }}</span>
                                         @for ( t of selectedAppSingletons(); track t.typeName ) {
                                             <div class="ck-editor-app-entry" nz-tooltip [nzTooltipTitle]="t.summary">
                                                 <span>{{ t.name }}</span> <span class="sub">{{ t.isLocal ? ( 'CK.Configurator.Editor.LocalCode' | translate: { assembly: t.packageId } ) : t.packageId }}</span>
@@ -379,6 +380,7 @@
                                             </div>
                                         }
                                     }
+                                    <span class="ck-editor-label">{{ 'CK.Configurator.Editor.Packages' | translate }}</span>
                                     <div>
                                         <button nz-button nzSize="small" (click)="startAddPackageAsync( a )" [disabled]="busy()">{{ 'CK.Configurator.Editor.App.Add' | translate }}</button>
                                         <button nz-button nzSize="small" (click)="startAddTypeAsync( a )" [disabled]="busy()">{{ 'CK.Configurator.Editor.App.AddType' | translate }}</button>
