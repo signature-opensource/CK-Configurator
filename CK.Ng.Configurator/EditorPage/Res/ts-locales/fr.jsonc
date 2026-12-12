@@ -162,6 +162,7 @@
     "CK.Configurator.Editor.Packages": "Packages",
     "CK.Configurator.Editor.AppContext.RealObjects": "{{count}} objets réels configurables",
     "CK.Configurator.Editor.AppContext.InApps": "dans {{apps}}",
+    "CK.Configurator.Editor.AppContext.Transitive": "Dépendances transitives ({{count}})",
     "CK.Configurator.Editor.AppContext.PackagesHelp": "Un package s'ajoute à une App, ou s'en retire, sur la page de l'App (son nom au-dessus de sa colonne).",
     "CK.Configurator.Editor.AppContext.Excluded": "exclu",
     "CK.Configurator.Editor.AppContext.Cut": "coupé",

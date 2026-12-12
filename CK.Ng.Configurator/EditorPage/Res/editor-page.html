@@ -333,29 +333,49 @@
                                                 <th></th>
                                             </tr>
                                         </thead>
+                                        <!-- The packages that are a head of at least one App, then the only transitive ones below a
+                                             toggle row: one table, the same columns. -->
                                         <tbody>
-                                            @for ( r of appContextPackages(); track r.packageId ) {
-                                                <tr>
-                                                    @for ( c of r.cells; track c.app.appPath ) {
-                                                        <td class="ck-editor-context-app" [class]="'ck-editor-context-' + c.state">
-                                                            @switch ( c.state ) {
-                                                                @case ( 'head' ) {
-                                                                    <fa-icon [icon]="packageIcons.head" nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.Package.Head' | translate" />
-                                                                }
-                                                                @case ( 'brought' ) {
-                                                                    <fa-icon [icon]="packageIcons.transitive" nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.Package.TransitiveBy' | translate: { by: c.by.join( ', ' ) }" />
-                                                                }
-                                                                @case ( 'excluded' ) { {{ 'CK.Configurator.Editor.AppContext.Excluded' | translate }} }
-                                                                @case ( 'cut' ) { {{ 'CK.Configurator.Editor.AppContext.Cut' | translate }} }
-                                                            }
-                                                        </td>
-                                                    }
-                                                    <td></td>
-                                                    <td><code>{{ r.packageId }}</code></td>
-                                                </tr>
+                                            @for ( r of appContextDirectPackages(); track r.packageId ) {
+                                                <ng-container [ngTemplateOutlet]="contextPackageRow" [ngTemplateOutletContext]="{ $implicit: r }" />
                                             }
                                         </tbody>
+                                        @if ( appContextTransitivePackages().length > 0 ) {
+                                            <tbody>
+                                                <tr>
+                                                    <td class="ck-editor-context-toggle" [attr.colspan]="ctx.apps.length + 2">
+                                                        <a (click)="transitiveOpen.set( !transitiveOpen() )">{{ transitiveOpen() ? '&#9660;' : '&#9654;' }}
+                                                            {{ 'CK.Configurator.Editor.AppContext.Transitive' | translate: { count: appContextTransitivePackages().length } }}</a>
+                                                    </td>
+                                                </tr>
+                                                @if ( transitiveOpen() ) {
+                                                    @for ( r of appContextTransitivePackages(); track r.packageId ) {
+                                                        <ng-container [ngTemplateOutlet]="contextPackageRow" [ngTemplateOutletContext]="{ $implicit: r }" />
+                                                    }
+                                                }
+                                            </tbody>
+                                        }
                                     </table>
+                                    <ng-template #contextPackageRow let-r>
+                                        <tr>
+                                            @for ( c of r.cells; track c.app.appPath ) {
+                                                <td class="ck-editor-context-app" [class]="'ck-editor-context-' + c.state">
+                                                    @switch ( c.state ) {
+                                                        @case ( 'head' ) {
+                                                            <fa-icon [icon]="packageIcons.head" nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.Package.Head' | translate" />
+                                                        }
+                                                        @case ( 'brought' ) {
+                                                            <fa-icon [icon]="packageIcons.transitive" nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.Package.TransitiveBy' | translate: { by: c.by.join( ', ' ) }" />
+                                                        }
+                                                        @case ( 'excluded' ) { {{ 'CK.Configurator.Editor.AppContext.Excluded' | translate }} }
+                                                        @case ( 'cut' ) { {{ 'CK.Configurator.Editor.AppContext.Cut' | translate }} }
+                                                    }
+                                                </td>
+                                            }
+                                            <td></td>
+                                            <td><code>{{ r.packageId }}</code></td>
+                                        </tr>
+                                    </ng-template>
                                 </div>
                             }
                             @if ( selectedApp(); as a ) {

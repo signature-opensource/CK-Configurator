@@ -830,6 +830,15 @@ export class EditorPage {
                                       || x.packageId.localeCompare( y.packageId ) );
     } );
 
+    /** The packages of the selected AppContext that are a head of at least one of its Apps (always shown). */
+    readonly appContextDirectPackages = computed( () => this.appContextPackages().filter( r => r.hasHead ) );
+
+    /** The packages of the selected AppContext that are only transitive (no head in any App): below a toggle. */
+    readonly appContextTransitivePackages = computed( () => this.appContextPackages().filter( r => !r.hasHead ) );
+
+    /** Whether the transitive packages of an AppContext are shown (closed by default). */
+    readonly transitiveOpen = signal( false );
+
     /** The projects of the selected App (any view), from the central configuration: the App, its "Types" or its "ExcludedTypes". */
     readonly selectedAppProjects = computed<EditorAppProjects | undefined>( () => {
         const p = this.selectedPath()?.toLowerCase();
