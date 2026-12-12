@@ -1405,8 +1405,8 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     }
 
     /// <summary>
-    /// Gets the packages of the catalog that can be added to an App (C5): the Model packages that are not in its set,
-    /// ranked: the packages of a configurable singleton or real object first ("Aspect"), then the ones whose
+    /// Gets the packages of the catalog that can be added to an App (C5): the Model packages that are not in its set
+    /// (but CK.AppHost, <see cref="EditorAppSets.IsHostOnly"/>), ranked: the packages of a configurable singleton or real object first ("Aspect"), then the ones whose
     /// requirements are in the set and open them ("Satisfied"), in the set but not all of them open it ("Unopened"),
     /// partly in the set ("PartlySatisfied"), the others ("Other"). The requirements of a package are the first Model
     /// packages of the catalog that its dependencies reach, through the other ones
@@ -1430,7 +1430,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             var result = new List<EditorAppCandidate>();
             foreach( var p in catalog.Packages )
             {
-                if( !p.IsModel || kept.Contains( p.PackageId ) ) continue;
+                if( !p.IsModel || kept.Contains( p.PackageId ) || EditorAppSets.IsHostOnly( p.PackageId ) ) continue;
                 // A local project of the App is its code: a PackageReference of the same name would duplicate it.
                 if( set.LocalProjects.Contains( p.PackageId, StringComparer.OrdinalIgnoreCase ) ) continue;
                 var requirements = EditorAppSets.ModelRequirements( p, byId );
@@ -1666,8 +1666,9 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         return catalog.Packages.FirstOrDefault( p => p.PackageId.Equals( packageId, StringComparison.OrdinalIgnoreCase ) );
     }
 
-    // A package of the catalog that can be added to an App: an unknown one is an error, and a tombstone of the profile
-    // (it fails the build of its consumers) is never added.
+    // A package of the catalog that can be added to an App: an unknown one is an error, a tombstone of the profile
+    // (it fails the build of its consumers) is never added, nor CK.AppHost (the package of a Host: an App may have it
+    // only through a package that brings it, CK.AppHost.Desktop for instance).
     internal static Catalog.PackageAnalysis GetAddablePackage( Catalog.Catalog catalog, string packageId )
     {
         var package = FindPackage( catalog, packageId )
@@ -1675,6 +1676,10 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         if( catalog.Source.Profile.IsTombstone( package.PackageId ) )
         {
             Throw.CKException( $"The package '{package.PackageId}' is a tombstone of the profile '{catalog.Source.Profile.Version}': it is retired{Because( package.Description )}." );
+        }
+        if( EditorAppSets.IsHostOnly( package.PackageId ) )
+        {
+            Throw.CKException( $"'{package.PackageId}' is the package of a Host: it is never added to an App." );
         }
         return package;
     }

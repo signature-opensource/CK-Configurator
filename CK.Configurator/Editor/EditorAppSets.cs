@@ -745,13 +745,22 @@ sealed class EditorAppSets
     };
 
     /// <summary>
-    /// Gets the Model assemblies in the set of an App: the kept ones of its computed set; without it (the worker failed,
-    /// an old profile), the Model assemblies of its references but the excluded packages (S17: an excluded package is
+    /// Gets whether a package belongs to a Host only: CK.AppHost (<see cref="SolutionFiles.AppHostPackage"/>), the bootstrap
+    /// of a Host. An App never references it; it may have it through a package that brings it (CK.AppHost.Desktop and the
+    /// other runners are App packages).
+    /// </summary>
+    /// <param name="packageId">The package identifier.</param>
+    /// <returns>True for CK.AppHost.</returns>
+    public static bool IsHostOnly( string packageId ) => packageId.Equals( SolutionFiles.AppHostPackage, StringComparison.OrdinalIgnoreCase );
+
+    /// <summary>
+    /// Gets the Model packages in the set of an App: the kept ones of its computed set; without it (the worker failed,
+    /// an old profile), the Model packages of its references but the excluded ones (S17: an excluded package is
     /// not in the set; what an exclusion cuts is unknown without the computed set).
     /// </summary>
     /// <param name="set">The set of the App.</param>
     /// <param name="catalog">The catalog.</param>
-    /// <returns>The assembly names (case insensitive).</returns>
+    /// <returns>The package identifiers (case insensitive).</returns>
     internal static HashSet<string> InSet( EditorAppSet set, Catalog.Catalog catalog )
     {
         if( set.Result != null ) return new HashSet<string>( set.Result.Kept, StringComparer.OrdinalIgnoreCase );
@@ -1014,8 +1023,15 @@ sealed class EditorAppSets
                 problems.Add( new EditorProblemData( typesPath, "Error", $"{message} '{p}' is not a package of the catalog." ) );
             }
         }
+        // A PackageReference to CK.AppHost: the package of a Host, never of an App (a runner package may bring it).
+        foreach( var h in set.Heads.Where( IsHostOnly ) )
+        {
+            problems.Add( new EditorProblemData( appPath, "Warning",
+                                                 $"The App project references '{h}', the package of a Host: an App never references it, remove the reference.",
+                                                 Fix: EditorProblemData.RemoveReferenceFix, FixArgument: h ) );
+        }
         // A PackageReference that another head brings: optimized out, the set is the same (never silently).
-        foreach( var h in set.RedundantHeads )
+        foreach( var h in set.RedundantHeads.Where( h => !IsHostOnly( h ) ) )
         {
             problems.Add( new EditorProblemData( appPath, "Info",
                                                  $"The PackageReference '{h}' of the App project is brought by {Names( set.BroughtBy[h] )}: it can be optimized out (the set is the same; the package then comes at the version that they require).",

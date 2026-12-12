@@ -194,6 +194,40 @@ public class EditorAppSetsTests
     }
 
     [Test]
+    public void CK_AppHost_is_never_a_package_of_an_App()
+    {
+        // CK.AppHost is the package of a Host (a Model: its IAppHostRunner is a real object). CK.AppHost.Desktop brings
+        // it: a runner is an App package.
+        var catalog = CatalogModel.Create( TestHelper.Monitor, _source,
+        [
+            Package( "CK.Mail", "Sample.Mail", "Mail" ),
+            new PackageAnalysis { PackageId = "CK.AppHost", Version = "1.0.0", Assembly = new AssemblyAnalysis { Name = "CK.AppHost", Role = AssemblyRole.Model } },
+            new PackageAnalysis
+            {
+                PackageId = "CK.AppHost.Desktop",
+                Version = "1.0.0",
+                Dependencies = [new PackageDependency( "CK.AppHost", "[1.0.0, )" )],
+                Assembly = new AssemblyAnalysis { Name = "CK.AppHost.Desktop", Role = AssemblyRole.Model }
+            }
+        ] ).ShouldNotBeNull();
+        // Never added.
+        Should.Throw<CKException>( () => ConfiguratorEditorService.GetAddablePackage( catalog, "ck.apphost" ) )
+              .Message.ShouldBe( "'CK.AppHost' is the package of a Host: it is never added to an App." );
+        ConfiguratorEditorService.GetAddablePackage( catalog, "CK.AppHost.Desktop" ).PackageId.ShouldBe( "CK.AppHost.Desktop" );
+        // A reference to it is removed (even when a runner brings it: the reference is removed, not optimized out).
+        var set = Set( ["A.App"],
+                       heads: ["CK.Mail", "CK.AppHost", "CK.AppHost.Desktop"],
+                       references: ["CK.Mail", "CK.AppHost", "CK.AppHost.Desktop"],
+                       broughtBy: new Dictionary<string, IReadOnlyList<string>> { ["CK.AppHost"] = ["CK.AppHost.Desktop"] } );
+        var problems = new List<EditorProblemData>();
+        EditorAppSets.Check( [set], [], catalog, isCentral: true, problems );
+        var p = problems.Where( p => p.FixArgument == "CK.AppHost" ).ShouldHaveSingleItem();
+        p.Severity.ShouldBe( "Warning" );
+        p.Fix.ShouldBe( EditorProblemData.RemoveReferenceFix );
+        p.Message.ShouldBe( "The App project references 'CK.AppHost', the package of a Host: an App never references it, remove the reference." );
+    }
+
+    [Test]
     public void the_requirements_of_a_candidate_are_the_first_Model_packages_of_its_dependencies()
     {
         // CK.Candidate depends on CK.Direct (a Model), on CK.Abstractions (no Model) that depends on CK.Deep (a Model) and on

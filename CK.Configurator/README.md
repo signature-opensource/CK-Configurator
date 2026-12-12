@@ -129,7 +129,8 @@ into the standard result of the command (`IEditorState` is an `IStandardResultPa
   not in the catalog of the source: its types are known once it is analyzed (below, "The local code"); what it brings
   (its references) is read in its project files. The central view reports: a package in the `"Types"` (an error: they have single
   types only; fix `EditorProblemData.MakeReferenceFix` when a package of the catalog has its assembly,
-  `EditorProblemData.RemoveTypesEntryFix` for a local project), a head that another head brings (an Info, never
+  `EditorProblemData.RemoveTypesEntryFix` for a local project), a `PackageReference` to CK.AppHost (a warning, fix
+  `EditorProblemData.RemoveReferenceFix`: below), a head that another head brings (an Info, never
   silent: fix `EditorProblemData.OptimizeOutFix`, the set is the same and the package then comes at the version that
   the others require), an excluded head that nothing else brings (a warning, as in the engine: fix
   `EditorProblemData.RemoveReferenceFix` removes the reference and its exclusion; `ExcludeAppPackageAsync` refuses
@@ -223,6 +224,10 @@ into the standard result of the command (`IEditorState` is an `IStandardResultPa
     references a retired package is an error at the same place as the version warnings, with the reason (the
     description of the tombstone); its version is never aligned on the tombstone (neither "AlignVersions" nor
     `ChangeProfileAsync` moves it).
+  - **CK.AppHost is never added to an App.** It is the package of a Host (its bootstrap, `SolutionFiles.AppHostPackage`,
+    `EditorAppSets.IsHostOnly`): it is never a candidate nor added, and a `PackageReference` to it in an App project is
+    a warning whose fix removes it. An App may have it through a package that brings it: CK.AppHost.Desktop and the
+    other runners are App packages.
   - `ChangeProfileAsync` changes the profile of the solution: its `"$configurator"` and the versions of the packages
     that the new profile produces, in one edit (one undo; the documents must be saved).
     `GetProfileChangeImpactAsync` shows it first, without changing anything: the versions that move, and the
