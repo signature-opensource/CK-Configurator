@@ -547,10 +547,6 @@
                             @if ( canDestroy( n ) ) {
                                 <div><button nz-button nzDanger (click)="startDestroy( n )" [disabled]="busy()">{{ destroyKey( n ) | translate }}</button></div>
                             }
-                            @for ( x of exclusionsOf( n ); track x.app.appPath ) {
-                                <!-- V3: a real object or a singleton leaves by the exclusion of its type. -->
-                                <div><button nz-button nzDanger (click)="startExcludeAsync( x.app, x.entry )" [disabled]="busy()">{{ 'CK.Configurator.Editor.ExcludeFrom' | translate: { name: x.app.appName } }}</button></div>
-                            }
                             @if ( n.kind === 'Boolean' || n.kind === 'String' || n.kind === 'Object' ) {
                                 <!-- The source text of the value (comments included), preceded by the comment above the property: any edit of both. -->
                                 <details class="ck-editor-json" [open]="jsonOpen()" (toggle)="jsonOpen.set( $any( $event.target ).open )">

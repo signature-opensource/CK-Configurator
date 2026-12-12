@@ -179,7 +179,6 @@ public sealed class ConfiguratorCatalogHandlers : ISingletonAutoService
             } ) ) );
             i.TypeName = type.FullName;
             i.PackageId = package.PackageId;
-            i.AssemblyName = package.Assemblies.FirstOrDefault( a => a.Types.Contains( type ) )?.Name ?? package.PackageId;
             i.IsLocal = package.IsLocal;
             i.PerDeployment.AddRange( type.PerDeployment );
             i.Secrets.AddRange( type.Secrets );

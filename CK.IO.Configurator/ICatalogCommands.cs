@@ -199,12 +199,6 @@ public interface IConfigurableTypeInfo : IPoco
     string PackageId { get; set; }
 
     /// <summary>
-    /// Gets or sets the name of the assembly of the type: <c>"TypeName, AssemblyName"</c> is the entry of the
-    /// <c>"ExcludedTypes"</c> of an App that excludes it.
-    /// </summary>
-    string AssemblyName { get; set; }
-
-    /// <summary>
     /// Gets or sets whether the type is the local code of an App (a project of the solution: <see cref="PackageId"/> is
     /// its assembly name). The editor state has them (<see cref="IEditorState.LocalTypes"/>), never the catalog.
     /// </summary>

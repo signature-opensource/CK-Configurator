@@ -74,7 +74,9 @@ into the standard result of the command (`IEditorState` is an `IStandardResultPa
   their defaults (`true`, or no section) are checked like a section, their required keys included (they must come from
   a "Defaults"; an error otherwise). Writing one of their values writes their section; removing their section resets
   them to their defaults; only the exclusion of their type takes them away. The editor never offers to "add" them and
-  never writes `true`. The configurator never guesses the most specialized type (the catalog holds every package and not the
+  never writes `true`; it doesn't offer their exclusion either: the types that take them as a constructor parameter
+  would stay (the type sets don't relate them yet), an exclusion written by hand is reported by the engine at build
+  time. The configurator never guesses the most specialized type (the catalog holds every package and not the
   type set of an App): the keys of the type that declares the name are checked strictly against its schema, a key that
   only specializations have is a warning that names them and their packages, "valid only if the AppContext holds it"
   (the App, for a singleton), its value is checked against the schema of each of them (an error when none accepts it),

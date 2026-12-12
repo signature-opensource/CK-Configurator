@@ -286,7 +286,8 @@ export interface RenameDialog {
 
 /**
  * A configurable real object or singleton: it has no activation, its section is its configuration (written or not), it
- * is never destroyed: it leaves by the exclusion of its type.
+ * is never destroyed. The editor doesn't exclude its type: its consumers would stay (their constructor parameters are not
+ * relations of the type sets yet, see the engine refactoring).
  */
 function isConfigurableObject( n: EditorNode ): boolean {
     return n.role === 'RealObject' || n.role === 'Singleton';
@@ -1934,27 +1935,11 @@ export class EditorPage {
 
     /**
      * Whether a property can be removed: a written one, but a configurable real object or singleton of the central view
-     * (it leaves by the exclusion of its type, see {@link exclusionsOf}; in a deployment, its overlay can be removed).
+     * (in a deployment, its overlay can be removed).
      */
     canDestroy( n: EditorNode ): boolean {
         return n.origin !== 'Removed' && n.kind !== 'Absent' && n.kind !== 'Implicit'
                && (this.isDeploymentView() || !isConfigurableObject( n ));
-    }
-
-    /**
-     * The exclusions that take a configurable real object or singleton away (V3, central view): its type from its App,
-     * or from each App of its AppContext that holds it (a real object).
-     */
-    exclusionsOf( n: EditorNode ): ReadonlyArray<{ app: EditorApp, entry: string }> {
-        if( this.isDeploymentView() || !isConfigurableObject( n ) ) return [];
-        const t = this.typeOf( n );
-        if( !t ) return [];
-        const entry = `${t.typeName}, ${t.assemblyName}`;
-        const parent = n.path.substring( 0, n.path.length - n.name.length - 1 ).toLowerCase();
-        return ( this.state()?.apps ?? [] )
-                .filter( a => n.role === 'Singleton' ? a.appPath.toLowerCase() === parent : a.appPath.toLowerCase().startsWith( parent + ':' ) )
-                .filter( a => a.configurableTypes.includes( t.typeName ) )
-                .map( app => ( { app, entry } ) );
     }
 
     /**
