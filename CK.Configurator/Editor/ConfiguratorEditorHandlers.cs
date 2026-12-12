@@ -69,20 +69,17 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
             {
                 foreach( var p in catalog.Packages.Where( p => p.IsLocal ) )
                 {
-                    foreach( var t in p.Assemblies.SelectMany( a => a.Types ).Where( t => t.Configurable != null ) )
+                    foreach( var t in p.Types.Where( t => t.Configurable != null ) )
                     {
                         state.LocalTypes.Add( ConfiguratorCatalogHandlers.ToInfo( pocos, catalog, p, t ) );
                     }
-                    foreach( var a in p.Assemblies )
+                    state.LocalAssemblies.Add( pocos.Create<IEditorLocalAssembly>( l =>
                     {
-                        state.LocalAssemblies.Add( pocos.Create<IEditorLocalAssembly>( l =>
-                        {
-                            l.Name = a.Name;
-                            l.Types.AddRange( a.Types.Where( t => t.Kinds != Catalog.CKomposableKinds.None )
-                                                                .Select( ShortName )
-                                                                .Order( StringComparer.Ordinal ) );
-                        } ) );
-                    }
+                        l.Name = p.PackageId;
+                        l.Types.AddRange( p.Types.Where( t => t.Kinds != Catalog.CKomposableKinds.None )
+                                                 .Select( ShortName )
+                                                 .Order( StringComparer.Ordinal ) );
+                    } ) );
                 }
             }
             foreach( var v in s.DefaultedValues )
@@ -160,17 +157,16 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
                         } ) );
                     }
                     app.ExcludedPackages.AddRange( a.ExcludedPackages );
-                    app.ExcludedPackageIds.AddRange( a.ExcludedPackageIds );
                     app.ExcludedTypes.AddRange( a.ExcludedTypes );
                     app.IsComputed = a.Result != null;
                     if( a.Result != null )
                     {
-                        foreach( var k in a.KeptAssemblies )
+                        foreach( var k in a.KeptPackages )
                         {
-                            app.Kept.Add( pocos.Create<IEditorKeptAssembly>( e =>
+                            app.Kept.Add( pocos.Create<IEditorKeptPackage>( e =>
                             {
-                                e.Assembly = k.Assembly;
                                 e.PackageId = k.PackageId;
+                                e.IsLocal = k.IsLocal;
                                 e.IsHead = k.IsHead;
                                 e.BroughtBy.AddRange( k.BroughtBy );
                             } ) );

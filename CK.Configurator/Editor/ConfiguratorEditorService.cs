@@ -1009,17 +1009,16 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         var written = new List<string>();
         foreach( var package in packages )
         {
-            var assemblies = package.Assemblies.Select( a => a.Name ).ToList();
-            var pExcluded = set.ExcludedPackages.Where( e => assemblies.Contains( e, StringComparer.OrdinalIgnoreCase ) ).ToList();
-            var pWritten = set.WrittenPackages.Where( w => assemblies.Contains( w, StringComparer.OrdinalIgnoreCase ) ).ToList();
+            var pExcluded = set.ExcludedPackages.Where( e => e.Equals( package.PackageId, StringComparison.OrdinalIgnoreCase ) ).ToList();
+            var pWritten = set.WrittenPackages.Where( w => w.Equals( package.PackageId, StringComparison.OrdinalIgnoreCase ) ).ToList();
             var cutBy = EditorAppSets.CutBy( set, catalog, package );
             if( cutBy.Count > 0 )
             {
                 Throw.CKException( $"'{package.PackageId}' is cut by the exclusion of {EditorAppSets.Names( cutBy )}: only what it excludes brings it. Include it again, or exclude its types instead of the package." );
             }
-            if( pExcluded.Count == 0 && pWritten.Count == 0 && !package.Assemblies.Any( a => a.Role == Catalog.AssemblyRole.Model ) )
+            if( pExcluded.Count == 0 && pWritten.Count == 0 && !package.IsModel )
             {
-                Throw.CKException( $"The package '{package.PackageId}' has no Model assembly: it brings no type to an App." );
+                Throw.CKException( $"The package '{package.PackageId}' is not a Model: it brings no type to an App." );
             }
             excluded.AddRange( pExcluded );
             written.AddRange( pWritten );
@@ -1072,9 +1071,9 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             monitor.Info( $"The App '{set.AppName}' already has the package '{package.PackageId}' in the deployment '{deployment.Name}'." );
             return;
         }
-        if( !package.Assemblies.Any( a => a.Role == Catalog.AssemblyRole.Model ) )
+        if( !package.IsModel )
         {
-            Throw.CKException( $"The package '{package.PackageId}' has no Model assembly: it brings no type to an App." );
+            Throw.CKException( $"The package '{package.PackageId}' is not a Model: it brings no type to an App." );
         }
         var arrayPath = $"{CentralDeployment.SettingsKey}:Apps:{set.AppName}:Packages";
         var json = System.Text.Json.JsonSerializer.Serialize( package.PackageId );
@@ -1113,8 +1112,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                               ?? Throw.CKException<string>( $"The project '{project.FilePath}' has no PackageReference '{head}'." );
             var (builder, builderText) = SyncBuilderEngines( monitor, set, catalog, RemainingReferences( set, head ) );
             // The exclusions of a removed head that nothing else brings match nothing anymore: they go with it.
-            var packageOfAssembly = EditorAppSets.PackageOfAssembly( catalog );
-            var dead = set.ExcludedPackages.Where( p => set.FindRootHead( p, packageOfAssembly ) is { } h && h.Equals( head, StringComparison.OrdinalIgnoreCase ) )
+            var dead = set.ExcludedPackages.Where( p => set.FindRootHead( p ) is { } h && h.Equals( head, StringComparison.OrdinalIgnoreCase ) )
                                            .ToList();
             var central = GetCentral();
             var centralText = dead.Count == 0
@@ -1286,11 +1284,11 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     static void CheckNotRootHead( EditorAppSet set, Catalog.Catalog catalog, string normalized )
     {
         if( !normalized.StartsWith( "*,", StringComparison.Ordinal ) ) return;
-        var assembly = normalized[2..].Trim();
-        var head = set.FindRootHead( assembly, EditorAppSets.PackageOfAssembly( catalog ) );
+        var package = normalized[2..].Trim();
+        var head = set.FindRootHead( package );
         if( head == null ) return;
         Throw.CKException( set.LocalHeads.Contains( head, StringComparer.OrdinalIgnoreCase )
-                            ? $"'{assembly}' is a local project that the project of the App '{set.AppName}' references: remove its ProjectReference rather than excluding it."
+                            ? $"'{package}' is a local project that the project of the App '{set.AppName}' references: remove its ProjectReference rather than excluding it."
                             : $"'{head}' is a PackageReference of the project of the App '{set.AppName}' that nothing else brings: remove it rather than excluding it." );
     }
 
@@ -1407,11 +1405,11 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     }
 
     /// <summary>
-    /// Gets the packages of the catalog that can be added to an App (C5): the ones with a Model assembly that is not in
-    /// its set, ranked: the packages of a configurable singleton or real object first ("Aspect"), then the ones whose
+    /// Gets the packages of the catalog that can be added to an App (C5): the Model packages that are not in its set,
+    /// ranked: the packages of a configurable singleton or real object first ("Aspect"), then the ones whose
     /// requirements are in the set and open them ("Satisfied"), in the set but not all of them open it ("Unopened"),
-    /// partly in the set ("PartlySatisfied"), the others ("Other"). The requirements of a package are the first packages
-    /// of the catalog with a Model assembly that its dependencies reach, through the packages without one
+    /// partly in the set ("PartlySatisfied"), the others ("Other"). The requirements of a package are the first Model
+    /// packages of the catalog that its dependencies reach, through the other ones
     /// (<see cref="EditorAppSets.ModelRequirements"/>: the infrastructure packages are ignored, what they bring is not).
     /// A package of the set opens the packages that require it (J1): by its presence, or, when it brings features (party
     /// features, client features), once one of them is declared in the App (<see cref="EditorAppSets.ClosedPackages"/>).
@@ -1425,9 +1423,6 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         try
         {
             var (set, catalog) = GetAppSet( path );
-            var models = catalog.Packages.ToDictionary( p => p.PackageId,
-                                                        p => p.Assemblies.Where( a => a.Role == Catalog.AssemblyRole.Model ).Select( a => a.Name ).ToList(),
-                                                        StringComparer.OrdinalIgnoreCase );
             // Without the computed set: the Models of the references but the excluded packages.
             var kept = EditorAppSets.InSet( set, catalog );
             var byId = catalog.Packages.ToDictionary( p => p.PackageId, StringComparer.OrdinalIgnoreCase );
@@ -1435,15 +1430,14 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             var result = new List<EditorAppCandidate>();
             foreach( var p in catalog.Packages )
             {
-                var m = models[p.PackageId];
-                if( m.Count == 0 || m.All( kept.Contains ) ) continue;
+                if( !p.IsModel || kept.Contains( p.PackageId ) ) continue;
                 // A local project of the App is its code: a PackageReference of the same name would duplicate it.
                 if( set.LocalProjects.Contains( p.PackageId, StringComparer.OrdinalIgnoreCase ) ) continue;
                 var requirements = EditorAppSets.ModelRequirements( p, byId );
-                var missing = requirements.Where( r => !models[r].All( kept.Contains ) ).ToList();
+                var missing = requirements.Where( r => !kept.Contains( r ) ).ToList();
                 var closedBy = requirements.Where( closed.ContainsKey ).Select( r => new EditorClosedRequirement( r, closed[r] ) ).ToList();
                 var openedBy = requirements.Where( r => !missing.Contains( r ) && !closed.ContainsKey( r ) ).ToList();
-                var types = p.Assemblies.SelectMany( a => a.Types );
+                var types = p.Types;
                 string rank = types.Any( t => t.Singleton != null || t.RealObject != null )
                                 ? "Aspect"
                                 : missing.Count == 0
@@ -1550,7 +1544,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     }
 
     // What adding packages to an App brings: the ones that no other of them brings become heads (their PackageReference),
-    // with the heads that they bring optimized out; the exclusions of their assemblies are removed.
+    // with the heads that they bring optimized out; their exclusions are removed.
     async Task<EditorAppPackageImpact> ComputeAddImpactAsync( IActivityMonitor monitor,
                                                               EditorAppSet set,
                                                               Catalog.Catalog catalog,
@@ -1561,13 +1555,13 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         var dependencies = EditorAppSets.CatalogDependencies( catalog );
         var newHeads = NewHeads( set, packages, dependencies );
         var optimizedOut = newHeads.SelectMany( h => BroughtHeads( set, h, dependencies ) ).Distinct( StringComparer.OrdinalIgnoreCase ).ToList();
-        var assemblies = packages.SelectMany( p => p.Assemblies ).Select( a => a.Name ).ToList();
+        var ids = packages.Select( p => p.PackageId ).ToList();
         var request = new Catalog.AppSetRequest
         {
             References = newHeads.Count > 0
                             ? EditorAppSets.CloseReferences( set.References.Concat( newHeads.Select( h => h.PackageId ) ), dependencies )
                             : set.References,
-            ExcludedPackages = set.ExcludedPackages.Where( e => !assemblies.Contains( e, StringComparer.OrdinalIgnoreCase ) ).ToList(),
+            ExcludedPackages = set.ExcludedPackages.Where( e => !ids.Contains( e, StringComparer.OrdinalIgnoreCase ) ).ToList(),
             ExcludedTypes = set.ExcludedTypes
         };
         var heads = newHeads.Select( h => h.PackageId ).ToList();

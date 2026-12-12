@@ -303,22 +303,28 @@ public static class WorkerProgram
             }
             using( monitor.OpenInfo( $"Analyzing '{id}@{version}'." ) )
             {
-                var assemblies = new List<AssemblyAnalysis>();
-                foreach( var name in names )
+                // One package is one assembly: the one named as the package, the others are ignored. A package without
+                // it is out of the scope of the configurator (a tombstone, a meta package): no assembly.
+                AssemblyAnalysis? assembly = null;
+                var name = names.FirstOrDefault( n => n.Equals( id, StringComparison.OrdinalIgnoreCase ) );
+                if( name == null )
                 {
-                    if( !result.AssemblyCache.Assemblies.TryGetValue( name, out var cached ) )
-                    {
-                        monitor.Warn( $"Assembly '{name}' of '{id}' has not been loaded by the assembly cache." );
-                        continue;
-                    }
-                    assemblies.Add( analyzer.Analyze( cached ) );
+                    monitor.Info( $"Package '{id}' has no assembly '{id}': it has no analysis of its own." );
+                }
+                else if( !result.AssemblyCache.Assemblies.TryGetValue( name, out var cached ) )
+                {
+                    monitor.Warn( $"Assembly '{name}' of '{id}' has not been loaded by the assembly cache." );
+                }
+                else
+                {
+                    assembly = analyzer.Analyze( cached );
                 }
                 metadata.TryGetValue( $"{id}/{version}", out var m );
                 cache.Save( new PackageAnalysis
                 {
                     PackageId = id,
                     Version = version,
-                    Assemblies = assemblies,
+                    Assembly = assembly,
                     Readme = m?.ReadmeFile != null ? File.ReadAllText( m.ReadmeFile ) : null,
                     Description = m?.Description,
                     Dependencies = m?.Dependencies ?? []

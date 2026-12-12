@@ -29,74 +29,71 @@ public class ConfigurationCheckerTests
         {
             PackageId = "Sample",
             Version = "1.0.0",
-            Assemblies =
-            [
-                new AssemblyAnalysis
-                {
-                    Name = "Sample",
-                    // A key of the central configuration that a contributor reads ("Domain" and "GlobalDomainPrefix" are
-                    // the central configuration's own keys: no package declares them).
-                    CentralKeys = [new CentralKey( "Environment", [] )],
-                    // The sections of the host (CK.AppHost declares them).
-                    HostSections = [new HostSection( "Logging", "https://json.schemastore.org/appsettings.json#/definitions/logging", null, null ),
-                                    new HostSection( "CK-Monitoring", null, null, null )],
-                    Types =
-                    [
-                        // A configurable real object (its own model). Its specializations are in other packages.
-                        new TypeAnalysis
-                        {
-                            FullName = "Sample.SqlServerConfiguration",
-                            CSharpName = "SqlServerConfiguration",
-                            RealObject = "SqlServer",
-                            Configurable = new ConfigurableType( "ConfigurableRealObject", "SqlServer", false ),
-                            ConfigurationModel = "Sample.SqlServerConfiguration",
-                            ConfigurationSchema = (JsonObject)JsonNode.Parse( """{ "type": "object", "properties": { "Db": { "type": "string" } }, "additionalProperties": false }""" )!
-                        },
-                        // A configurable singleton (its own model). Its specialization is in another package.
-                        new TypeAnalysis
-                        {
-                            FullName = "Sample.GlobalizationConfiguration",
-                            CSharpName = "GlobalizationConfiguration",
-                            Singleton = "Globalization",
-                            Configurable = new ConfigurableType( "ConfigurableSingleton", "Globalization", false ),
-                            ConfigurationModel = "Sample.GlobalizationConfiguration",
-                            ConfigurationSchema = (JsonObject)JsonNode.Parse( """{ "type": "object", "properties": { "ActiveCultures": { "type": "string" } }, "additionalProperties": false }""" )!
-                        },
-                        // A configurable singleton with a secret and a value per deployment (relative to its section).
-                        new TypeAnalysis
-                        {
-                            FullName = "Sample.DemoConfiguration",
-                            CSharpName = "DemoConfiguration",
-                            Singleton = "Demo",
-                            Configurable = new ConfigurableType( "ConfigurableSingleton", "Demo", false ),
-                            ConfigurationModel = "Sample.DemoConfiguration",
-                            Secrets = ["Singleton:AlbertPassword"],
-                            PerDeployment = ["Singleton:Address"],
-                            ConfigurationSchema = (JsonObject)JsonNode.Parse( """{ "type": "object", "properties": { "AlbertPassword": {}, "Address": { "type": "string" } }, "additionalProperties": false }""" )!
-                        },
-                        // A configurable real object with a secret and a value per deployment (relative to its section).
-                        new TypeAnalysis
-                        {
-                            FullName = "Sample.VaultConfiguration",
-                            CSharpName = "VaultConfiguration",
-                            RealObject = "Vault",
-                            Configurable = new ConfigurableType( "ConfigurableRealObject", "Vault", false ),
-                            ConfigurationModel = "Sample.VaultConfiguration",
-                            Secrets = ["RealObject:Password"],
-                            PerDeployment = ["RealObject:Url"],
-                            ConfigurationSchema = (JsonObject)JsonNode.Parse( """{ "type": "object", "properties": { "Password": {}, "Url": { "type": "string" } }, "additionalProperties": false }""" )!
-                        },
-                        Configurable( "Sample.HttpEndpoint", "PartyFeature", "HttpEndpoint" ),
-                        Configurable( "Sample.InProcess", "PartyFeatureOption", "InProcess", owners: ["Sample.HttpEndpoint"] ),
-                        Configurable( "Sample.AuthCenter", "PartyFeature", "AuthCenter" ),
-                        Configurable( "Sample.Oidc", "PartyFeatureOption", "Oidc", owners: ["Sample.AuthCenter"], secrets: ["Party:*:ClientSecret"] ),
-                        Configurable( "Sample.Core", "PartyFeature", "Core", optOut: true ),
-                        Configurable( "Sample.PartyClient", "PartyFeature", "PartyClient", schema: TestAppIdentity.PartyClientSchema ),
-                        TestAppIdentity.Type,
-                        Configurable( "Sample.NgApp", "PartyClientFeature", "NgApp" )
-                    ]
-                }
-            ]
+            Assembly = new AssemblyAnalysis
+            {
+                Name = "Sample",
+                // A key of the central configuration that a contributor reads ("Domain" and "GlobalDomainPrefix" are
+                // the central configuration's own keys: no package declares them).
+                CentralKeys = [new CentralKey( "Environment", [] )],
+                // The sections of the host (CK.AppHost declares them).
+                HostSections = [new HostSection( "Logging", "https://json.schemastore.org/appsettings.json#/definitions/logging", null, null ),
+                                new HostSection( "CK-Monitoring", null, null, null )],
+                Types =
+                [
+                    // A configurable real object (its own model). Its specializations are in other packages.
+                    new TypeAnalysis
+                    {
+                        FullName = "Sample.SqlServerConfiguration",
+                        CSharpName = "SqlServerConfiguration",
+                        RealObject = "SqlServer",
+                        Configurable = new ConfigurableType( "ConfigurableRealObject", "SqlServer", false ),
+                        ConfigurationModel = "Sample.SqlServerConfiguration",
+                        ConfigurationSchema = (JsonObject)JsonNode.Parse( """{ "type": "object", "properties": { "Db": { "type": "string" } }, "additionalProperties": false }""" )!
+                    },
+                    // A configurable singleton (its own model). Its specialization is in another package.
+                    new TypeAnalysis
+                    {
+                        FullName = "Sample.GlobalizationConfiguration",
+                        CSharpName = "GlobalizationConfiguration",
+                        Singleton = "Globalization",
+                        Configurable = new ConfigurableType( "ConfigurableSingleton", "Globalization", false ),
+                        ConfigurationModel = "Sample.GlobalizationConfiguration",
+                        ConfigurationSchema = (JsonObject)JsonNode.Parse( """{ "type": "object", "properties": { "ActiveCultures": { "type": "string" } }, "additionalProperties": false }""" )!
+                    },
+                    // A configurable singleton with a secret and a value per deployment (relative to its section).
+                    new TypeAnalysis
+                    {
+                        FullName = "Sample.DemoConfiguration",
+                        CSharpName = "DemoConfiguration",
+                        Singleton = "Demo",
+                        Configurable = new ConfigurableType( "ConfigurableSingleton", "Demo", false ),
+                        ConfigurationModel = "Sample.DemoConfiguration",
+                        Secrets = ["Singleton:AlbertPassword"],
+                        PerDeployment = ["Singleton:Address"],
+                        ConfigurationSchema = (JsonObject)JsonNode.Parse( """{ "type": "object", "properties": { "AlbertPassword": {}, "Address": { "type": "string" } }, "additionalProperties": false }""" )!
+                    },
+                    // A configurable real object with a secret and a value per deployment (relative to its section).
+                    new TypeAnalysis
+                    {
+                        FullName = "Sample.VaultConfiguration",
+                        CSharpName = "VaultConfiguration",
+                        RealObject = "Vault",
+                        Configurable = new ConfigurableType( "ConfigurableRealObject", "Vault", false ),
+                        ConfigurationModel = "Sample.VaultConfiguration",
+                        Secrets = ["RealObject:Password"],
+                        PerDeployment = ["RealObject:Url"],
+                        ConfigurationSchema = (JsonObject)JsonNode.Parse( """{ "type": "object", "properties": { "Password": {}, "Url": { "type": "string" } }, "additionalProperties": false }""" )!
+                    },
+                    Configurable( "Sample.HttpEndpoint", "PartyFeature", "HttpEndpoint" ),
+                    Configurable( "Sample.InProcess", "PartyFeatureOption", "InProcess", owners: ["Sample.HttpEndpoint"] ),
+                    Configurable( "Sample.AuthCenter", "PartyFeature", "AuthCenter" ),
+                    Configurable( "Sample.Oidc", "PartyFeatureOption", "Oidc", owners: ["Sample.AuthCenter"], secrets: ["Party:*:ClientSecret"] ),
+                    Configurable( "Sample.Core", "PartyFeature", "Core", optOut: true ),
+                    Configurable( "Sample.PartyClient", "PartyFeature", "PartyClient", schema: TestAppIdentity.PartyClientSchema ),
+                    TestAppIdentity.Type,
+                    Configurable( "Sample.NgApp", "PartyClientFeature", "NgApp" )
+                ]
+            }
         },
         // Two independent specializations of the real object "SqlServer" (the keys of their base and their own). They
         // both declare "Mode", with another type.
@@ -114,25 +111,22 @@ public class ConfigurationCheckerTests
         {
             PackageId = packageId,
             Version = "1.0.0",
-            Assemblies =
-            [
-                new AssemblyAnalysis
-                {
-                    Name = packageId,
-                    Types =
-                    [
-                        new TypeAnalysis
-                        {
-                            FullName = fullName,
-                            CSharpName = csharpName,
-                            RealObject = realObject,
-                            Singleton = singleton,
-                            ConfigurationModel = fullName,
-                            ConfigurationSchema = (JsonObject)JsonNode.Parse( $$"""{ "type": "object", "properties": {{properties}}, "additionalProperties": false }""" )!
-                        }
-                    ]
-                }
-            ]
+            Assembly = new AssemblyAnalysis
+            {
+                Name = packageId,
+                Types =
+                [
+                    new TypeAnalysis
+                    {
+                        FullName = fullName,
+                        CSharpName = csharpName,
+                        RealObject = realObject,
+                        Singleton = singleton,
+                        ConfigurationModel = fullName,
+                        ConfigurationSchema = (JsonObject)JsonNode.Parse( $$"""{ "type": "object", "properties": {{properties}}, "additionalProperties": false }""" )!
+                    }
+                ]
+            }
         };
 
     static (EditorNodeData[] Nodes, EditorProblemData[] Problems) Check( string text )
@@ -273,26 +267,23 @@ public class ConfigurationCheckerTests
         {
             PackageId = "Sample",
             Version = "1.0.0",
-            Assemblies =
-            [
-                new AssemblyAnalysis
-                {
-                    Name = "Sample",
-                    Types =
-                    [
-                        Configurable( "Sample.AuthCenter", "PartyFeature", "AuthCenter" ),
-                        Configurable( "Sample.MailSender", "PartyFeature", "MailSender" ),
-                        TestAppIdentity.Type,
-                        Configurable( "Sample.Password", "PartyFeatureOption", "Password", owners: ["Sample.AuthCenter"] ),
-                        Requiring( Configurable( "Sample.PasswordLost", "PartyFeatureOption", "PasswordLost", owners: ["Sample.AuthCenter"] ),
-                                   "Sample.Password", "Sample.MailSender" ),
-                        Requiring( Configurable( "Sample.AutoLost", "PartyFeatureOption", "AutoLost", optOut: true, owners: ["Sample.AuthCenter"] ),
-                                   "Sample.PasswordLost" ),
-                        Requiring( Configurable( "Sample.Audit", "PartyFeatureOption", "Audit", optOut: true, owners: ["Sample.AuthCenter"] ),
-                                   "Sample.AutoLost" )
-                    ]
-                }
-            ]
+            Assembly = new AssemblyAnalysis
+            {
+                Name = "Sample",
+                Types =
+                [
+                    Configurable( "Sample.AuthCenter", "PartyFeature", "AuthCenter" ),
+                    Configurable( "Sample.MailSender", "PartyFeature", "MailSender" ),
+                    TestAppIdentity.Type,
+                    Configurable( "Sample.Password", "PartyFeatureOption", "Password", owners: ["Sample.AuthCenter"] ),
+                    Requiring( Configurable( "Sample.PasswordLost", "PartyFeatureOption", "PasswordLost", owners: ["Sample.AuthCenter"] ),
+                               "Sample.Password", "Sample.MailSender" ),
+                    Requiring( Configurable( "Sample.AutoLost", "PartyFeatureOption", "AutoLost", optOut: true, owners: ["Sample.AuthCenter"] ),
+                               "Sample.PasswordLost" ),
+                    Requiring( Configurable( "Sample.Audit", "PartyFeatureOption", "Audit", optOut: true, owners: ["Sample.AuthCenter"] ),
+                               "Sample.AutoLost" )
+                ]
+            }
         }
     ] );
 
@@ -314,29 +305,26 @@ public class ConfigurationCheckerTests
         {
             PackageId = "Sample",
             Version = "1.0.0",
-            Assemblies =
-            [
-                new AssemblyAnalysis
-                {
-                    Name = "Sample",
-                    Types =
-                    [
-                        TestAppIdentity.Type,
-                        Configurable( "Sample.PartyClient", "PartyFeature", "PartyClient", schema: TestAppIdentity.PartyClientSchema ),
-                        Configurable( "Sample.HttpEndpoint", "PartyFeature", "HttpEndpoint" ),
-                        Configurable( "Sample.TypeScript", "PartyClientFeature", "TypeScript" ),
-                        new TypeAnalysis
-                        {
-                            FullName = "Sample.NgApp",
-                            CSharpName = "Sample.NgApp",
-                            Configurable = new ConfigurableType( "PartyClientFeature", "NgApp", false, "Client" ),
-                            Relations = [new TypeRelation( "Requires", "Sample.TypeScript", IsOptional: false )],
-                            Abstractions = ["Sample.IWebAppBuild"]
-                        },
-                        Requiring( Configurable( "Sample.Hosting", "PartyClientFeature", "Hosting" ), "Sample.HttpEndpoint", "Sample.IWebAppBuild" )
-                    ]
-                }
-            ]
+            Assembly = new AssemblyAnalysis
+            {
+                Name = "Sample",
+                Types =
+                [
+                    TestAppIdentity.Type,
+                    Configurable( "Sample.PartyClient", "PartyFeature", "PartyClient", schema: TestAppIdentity.PartyClientSchema ),
+                    Configurable( "Sample.HttpEndpoint", "PartyFeature", "HttpEndpoint" ),
+                    Configurable( "Sample.TypeScript", "PartyClientFeature", "TypeScript" ),
+                    new TypeAnalysis
+                    {
+                        FullName = "Sample.NgApp",
+                        CSharpName = "Sample.NgApp",
+                        Configurable = new ConfigurableType( "PartyClientFeature", "NgApp", false, "Client" ),
+                        Relations = [new TypeRelation( "Requires", "Sample.TypeScript", IsOptional: false )],
+                        Abstractions = ["Sample.IWebAppBuild"]
+                    },
+                    Requiring( Configurable( "Sample.Hosting", "PartyClientFeature", "Hosting" ), "Sample.HttpEndpoint", "Sample.IWebAppBuild" )
+                ]
+            }
         }
     ] );
 
@@ -386,31 +374,28 @@ public class ConfigurationCheckerTests
         {
             PackageId = "Sample",
             Version = "1.0.0",
-            Assemblies =
-            [
-                new AssemblyAnalysis
-                {
-                    Name = "Sample",
-                    Types =
-                    [
-                        TestAppIdentity.Type,
-                        Configurable( "Sample.Mail", "PartyFeature", "Mail" ),
-                        Requiring( Configurable( "Sample.Audit", "PartyFeature", "Audit" ), "Sample.Mail" ),
-                        new TypeAnalysis { FullName = "Sample.Http", CSharpName = "Sample.Http", Configurable = new ConfigurableType( "PartyFeature", "Http", false, "Local" ) },
-                        Requiring( Configurable( "Sample.Probe", "PartyFeature", "Probe" ), "Sample.Http" ),
-                        new TypeAnalysis
-                        {
-                            FullName = "Sample.Center",
-                            CSharpName = "Sample.Center",
-                            Configurable = new ConfigurableType( "PartyFeature", "Center", false, "Local" ),
-                            Relations = [new TypeRelation( "Requires", "Sample.Mail", IsOptional: false )]
-                        },
-                        new TypeAnalysis { FullName = "Sample.CenterRemote", CSharpName = "Sample.CenterRemote", Configurable = new ConfigurableType( "PartyFeature", "CenterRemote", false, "Remote" ) },
-                        Configurable( "Sample.Sender", "PartyFeature", "Sender" ),
-                        Requiring( Configurable( "Sample.Notify", "PartyFeatureOption", "Notify", owners: ["Sample.Sender"] ), "Sample.Mail" )
-                    ]
-                }
-            ]
+            Assembly = new AssemblyAnalysis
+            {
+                Name = "Sample",
+                Types =
+                [
+                    TestAppIdentity.Type,
+                    Configurable( "Sample.Mail", "PartyFeature", "Mail" ),
+                    Requiring( Configurable( "Sample.Audit", "PartyFeature", "Audit" ), "Sample.Mail" ),
+                    new TypeAnalysis { FullName = "Sample.Http", CSharpName = "Sample.Http", Configurable = new ConfigurableType( "PartyFeature", "Http", false, "Local" ) },
+                    Requiring( Configurable( "Sample.Probe", "PartyFeature", "Probe" ), "Sample.Http" ),
+                    new TypeAnalysis
+                    {
+                        FullName = "Sample.Center",
+                        CSharpName = "Sample.Center",
+                        Configurable = new ConfigurableType( "PartyFeature", "Center", false, "Local" ),
+                        Relations = [new TypeRelation( "Requires", "Sample.Mail", IsOptional: false )]
+                    },
+                    new TypeAnalysis { FullName = "Sample.CenterRemote", CSharpName = "Sample.CenterRemote", Configurable = new ConfigurableType( "PartyFeature", "CenterRemote", false, "Remote" ) },
+                    Configurable( "Sample.Sender", "PartyFeature", "Sender" ),
+                    Requiring( Configurable( "Sample.Notify", "PartyFeatureOption", "Notify", owners: ["Sample.Sender"] ), "Sample.Mail" )
+                ]
+            }
         }
     ] );
 
@@ -554,15 +539,12 @@ public class ConfigurationCheckerTests
             {
                 PackageId = "Req",
                 Version = "1.0.0",
-                Assemblies =
-                [
-                    new AssemblyAnalysis
-                    {
-                        Name = "Req",
-                        Types = [Required( "Req.Db", "ConfigurableRealObject", "Db", realObject: true ),
-                                 Required( "Req.Settings", "ConfigurableSingleton", "Settings", realObject: false )]
-                    }
-                ]
+                Assembly = new AssemblyAnalysis
+                {
+                    Name = "Req",
+                    Types = [Required( "Req.Db", "ConfigurableRealObject", "Db", realObject: true ),
+                             Required( "Req.Settings", "ConfigurableSingleton", "Settings", realObject: false )]
+                }
             }
         ] ).ShouldNotBeNull();
         // The implicit properties in document order (as EditorAppSets.AddImplicit inserts them): at the end of their parent.

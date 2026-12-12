@@ -26,7 +26,7 @@ public class SolutionTests
             PackageId = id,
             Version = "1.0.0",
             Dependencies = dependencies.Select( d => new PackageDependency( d, "[1.0.0, )" ) ).ToList(),
-            Assemblies = [new AssemblyAnalysis { Name = id, Role = role, RequiredEngines = (requires ?? []).Select( r => new RequiredEngine( r, null ) ).ToList() }]
+            Assembly = new AssemblyAnalysis { Name = id, Role = role, RequiredEngines = (requires ?? []).Select( r => new RequiredEngine( r, null ) ).ToList() }
         };
 
     // A catalog whose models require engines:

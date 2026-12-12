@@ -142,9 +142,9 @@ public static class ConfigurationChecker
                 if( !_children.TryGetValue( parent, out var list ) ) _children.Add( parent, list = new List<EditorNodeData>() );
                 list.Add( n );
             }
-            _centralKeys = new HashSet<string>( catalog.Packages.SelectMany( p => p.Assemblies ).SelectMany( a => a.CentralKeys ).Select( k => k.Key ),
+            _centralKeys = new HashSet<string>( catalog.Packages.SelectMany( p => p.Assembly?.CentralKeys ?? [] ).Select( k => k.Key ),
                                                 StringComparer.OrdinalIgnoreCase );
-            _hostSections = new HashSet<string>( catalog.Packages.SelectMany( p => p.Assemblies ).SelectMany( a => a.HostSections ).Select( s => s.Name ),
+            _hostSections = new HashSet<string>( catalog.Packages.SelectMany( p => p.Assembly?.HostSections ?? [] ).Select( s => s.Name ),
                                                  StringComparer.OrdinalIgnoreCase );
         }
 
@@ -651,7 +651,7 @@ public static class ConfigurationChecker
         static bool IsActive( TypeAnalysis t, EditorNodeData? declaration )
             => declaration != null ? !IsOff( declaration ) : t.Configurable!.OptOut;
 
-        IEnumerable<TypeAnalysis> AllTypes => _catalog.Packages.SelectMany( p => p.Assemblies ).SelectMany( a => a.Types );
+        IEnumerable<TypeAnalysis> AllTypes => _catalog.Packages.SelectMany( p => p.Types );
 
         void CheckRequirements()
         {

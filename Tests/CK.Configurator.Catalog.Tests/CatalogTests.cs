@@ -67,27 +67,24 @@ public class CatalogTests
         {
             PackageId = "CK.Sample",
             Version = "1.0.0",
-            Assemblies =
-            [
-                new AssemblyAnalysis
-                {
-                    Name = "CK.Sample",
-                    Role = AssemblyRole.Model,
-                    RequiredEngines = [new RequiredEngine( "CK.Sample.Engine", null )],
-                    Types =
-                    [
-                        new TypeAnalysis
-                        {
-                            FullName = "CK.Sample.SampleFeature",
-                            CSharpName = "CK.Sample.SampleFeature",
-                            ResourceGroup = ResourceGroupKind.Package,
-                            Configurable = new ConfigurableType( "PartyFeature", "Sample", true ),
-                            PerDeployment = ["Party:Address"],
-                            Relations = [new TypeRelation( "Requires", "CK.Other.OtherFeature", true )]
-                        }
-                    ]
-                }
-            ]
+            Assembly = new AssemblyAnalysis
+            {
+                Name = "CK.Sample",
+                Role = AssemblyRole.Model,
+                RequiredEngines = [new RequiredEngine( "CK.Sample.Engine", null )],
+                Types =
+                [
+                    new TypeAnalysis
+                    {
+                        FullName = "CK.Sample.SampleFeature",
+                        CSharpName = "CK.Sample.SampleFeature",
+                        ResourceGroup = ResourceGroupKind.Package,
+                        Configurable = new ConfigurableType( "PartyFeature", "Sample", true ),
+                        PerDeployment = ["Party:Address"],
+                        Relations = [new TypeRelation( "Requires", "CK.Other.OtherFeature", true )]
+                    }
+                ]
+            }
         };
         var json = Encoding.UTF8.GetString( CatalogJson.Write( a ) );
         json.ShouldNotContain( "\"Locks\"" );
@@ -97,8 +94,44 @@ public class CatalogTests
 
         var back = CatalogJson.Read( Encoding.UTF8.GetBytes( json ) );
         Encoding.UTF8.GetString( CatalogJson.Write( back ) ).ShouldBe( json );
-        back.Assemblies[0].Types[0].Locks.ShouldBeEmpty();
-        back.Assemblies[0].Types[0].Relations.Single().ShouldBe( new TypeRelation( "Requires", "CK.Other.OtherFeature", true ) );
+        back.Types[0].Locks.ShouldBeEmpty();
+        back.Types[0].Relations.Single().ShouldBe( new TypeRelation( "Requires", "CK.Other.OtherFeature", true ) );
+    }
+
+    [Test]
+    public void a_package_without_its_assembly_is_ignored_but_a_tombstone()
+    {
+        // One package is one assembly of the same name: CK.Meta has none (a meta package), CK.Retired is a tombstone of
+        // the profile (its description says what replaces it).
+        var root = Path.Combine( TestHelper.TestProjectFolder, "bin", "OneAssemblyTest" );
+        if( Directory.Exists( root ) ) Directory.Delete( root, recursive: true );
+        var cache = new CatalogCache( root );
+        cache.Save( new PackageAnalysis
+        {
+            PackageId = "CK.Model",
+            Version = "1.0.0",
+            Assembly = new AssemblyAnalysis { Name = "CK.Model", Role = AssemblyRole.Model }
+        } );
+        cache.Save( new PackageAnalysis { PackageId = "CK.Meta", Version = "1.0.0" } );
+        cache.Save( new PackageAnalysis { PackageId = "CK.Retired", Version = "1.0.0", Description = "Deprecated: CK.Model replaces it." } );
+        var profile = """
+            {
+              "StackUrl": "https://github.com/signature-opensource/CK-Stack",
+              "World": "CK",
+              "Version": "2026.12.12",
+              "IsDeprecated": false,
+              "Repositories": [
+                { "Url": "https://github.com/signature-opensource/A", "Id": "K-pyHHOdeTo", "Packages": [ "CK.Model@1.0.0", "CK.Meta@1.0.0", "CK.Retired@1.0.0" ] }
+              ],
+              "Tombstones": [ "CK.Retired" ],
+              "Retired": [ "CK.Retired@1.0.0" ]
+            }
+            """;
+        var source = new CatalogSource( PublishedProfile.Parse( Encoding.UTF8.GetBytes( profile ) ),
+                                        [new PublishedFeed( "NuGet", "https://api.nuget.org/v3/index.json" )] );
+        var catalog = Catalog.Load( TestHelper.Monitor, source, cache ).ShouldNotBeNull();
+        catalog.Packages.Select( p => p.PackageId ).ShouldBe( ["CK.Model", "CK.Retired"] );
+        catalog.Packages.Single( p => p.PackageId == "CK.Retired" ).IsModel.ShouldBeFalse();
     }
 
     [Test]
@@ -235,7 +268,7 @@ public class CatalogTests
 
         // The CKomposable Types: what the engine handles, kept even when they declare nothing else (a service
         // implementation, a Poco, a configuration model). A type may be several of them.
-        CKomposableKinds KindsOf( string fullName ) => catalog.Packages.SelectMany( p => p.Assemblies ).SelectMany( a => a.Types )
+        CKomposableKinds KindsOf( string fullName ) => catalog.Packages.SelectMany( p => p.Types )
                                                               .Single( t => t.FullName == fullName ).Kinds;
         globalization.Type.Kinds.ShouldBe( CKomposableKinds.AutoService | CKomposableKinds.ConfigurationModel );
         KindsOf( "CK.AppIdentity.TransportLayer.TcpSocketTransportTypeService" ).ShouldBe( CKomposableKinds.AutoService );
@@ -247,7 +280,7 @@ public class CatalogTests
 
         // The DynamicConfiguration commands are declared (their families are the catalog's work).
         var dynamic = catalog.Packages.Single( p => p.PackageId == "CK.IO.DynamicConfiguration" );
-        dynamic.Assemblies.SelectMany( a => a.Types ).Where( t => t.Command != null ).ShouldNotBeEmpty();
+        dynamic.Types.Where( t => t.Command != null ).ShouldNotBeEmpty();
 
         // A second run has nothing to do.
         (await CatalogWorker.AnalyzeAsync( TestHelper.Monitor, source, cache, Path.Combine( bin, "Worker" ), analyzer )).ShouldBeTrue();
@@ -489,9 +522,9 @@ public class CatalogTests
             ngApp.Relations.ShouldContain( r => r.Kind == "Requires" && r.Target == "CK.TypeScript.TypeScriptClientFeature" );
         }
         // The declarations of the engines (when the profile has the AppIdentity engine).
-        var centralKeys = catalog.Packages.SelectMany( p => p.Assemblies ).SelectMany( a => a.CentralKeys.Select( k => $"{a.Name}:{k.Key}" ) );
+        var centralKeys = catalog.Packages.SelectMany( p => (p.Assembly?.CentralKeys ?? []).Select( k => $"{p.PackageId}:{k.Key}" ) );
         TestHelper.Monitor.Info( $"Central keys: '{centralKeys.Concatenate( "', '" )}'." );
-        var partyKeys = catalog.Packages.SelectMany( p => p.Assemblies ).SelectMany( a => a.PerDeployment.Select( k => $"{a.Name}:{k}" ) );
+        var partyKeys = catalog.Packages.SelectMany( p => (p.Assembly?.PerDeployment ?? []).Select( k => $"{p.PackageId}:{k}" ) );
         TestHelper.Monitor.Info( $"Party values per deployment: '{partyKeys.Concatenate( "', '" )}'." );
         if( catalog.Packages.FirstOrDefault( p => p.PackageId == "CK.AppIdentity.HttpEndpoint" ) == null ) return;
 

@@ -33,7 +33,7 @@ public sealed class LocalCodeAnalysis
     {
         PackageId = a.Analysis.Name,
         Version = PackageAnalysis.LocalVersion,
-        Assemblies = [a.Analysis]
+        Assembly = a.Analysis
     } );
 }
 

@@ -50,63 +50,60 @@ public class ConfiguratorFormsTests
         {
             PackageId = "Sample",
             Version = "1.0.0",
-            Assemblies =
-            [
-                new AssemblyAnalysis
-                {
-                    Name = "Sample",
-                    Types =
-                    [
-                        new TypeAnalysis
-                        {
-                            FullName = "Sample.Endpoint",
-                            CSharpName = "Endpoint",
-                            Configurable = new ConfigurableType( "PartyFeature", "Endpoint", false, "Party" ),
-                            ConfigurationSchema = (JsonObject)JsonNode.Parse( _schema )!
-                        },
-                        // A feature whose model has a Compile key, one without any model, and one with a key read on the
-                        // party's own section only.
-                        new TypeAnalysis
-                        {
-                            FullName = "Sample.Build",
-                            CSharpName = "Build",
-                            Configurable = new ConfigurableType( "PartyFeature", "Build", false, "Party" ),
-                            ConfigurationSchema = (JsonObject)JsonNode.Parse( """{ "type": "object", "properties": { "Port": { "type": "integer", "x-ck-level": "Compile" } }, "additionalProperties": false }""" )!
-                        },
-                        new TypeAnalysis
-                        {
-                            FullName = "Sample.Bare",
-                            CSharpName = "Bare",
-                            Configurable = new ConfigurableType( "PartyFeature", "Bare", false, "Party" )
-                        },
-                        new TypeAnalysis
-                        {
-                            FullName = "Sample.Keys",
-                            CSharpName = "Keys",
-                            Configurable = new ConfigurableType( "PartyFeature", "Keys", false, "Party" ),
-                            ConfigurationSchema = (JsonObject)JsonNode.Parse( """{ "type": "object", "properties": { "Anchors": { "type": "string", "x-ck-noDefaults": true }, "Days": { "type": "integer" } }, "additionalProperties": false }""" )!
-                        },
-                        new TypeAnalysis
-                        {
-                            FullName = "Sample.Opt",
-                            CSharpName = "Opt",
-                            Configurable = new ConfigurableType( "PartyFeatureOption", "Opt", false, "Party" ),
-                            OptionOwners = ["Sample.Endpoint"]
-                        },
-                        // A configurable singleton.
-                        new TypeAnalysis
-                        {
-                            FullName = "Sample.Runner",
-                            CSharpName = "Runner",
-                            Singleton = "Runner",
-                            Configurable = new ConfigurableType( "ConfigurableSingleton", "Runner", false )
-                        },
-                        TestAppIdentity.Type
-                    ],
-                    // A section of the host.
-                    HostSections = [new HostSection( "Logging", null, null, null )]
-                }
-            ]
+            Assembly = new AssemblyAnalysis
+            {
+                Name = "Sample",
+                Types =
+                [
+                    new TypeAnalysis
+                    {
+                        FullName = "Sample.Endpoint",
+                        CSharpName = "Endpoint",
+                        Configurable = new ConfigurableType( "PartyFeature", "Endpoint", false, "Party" ),
+                        ConfigurationSchema = (JsonObject)JsonNode.Parse( _schema )!
+                    },
+                    // A feature whose model has a Compile key, one without any model, and one with a key read on the
+                    // party's own section only.
+                    new TypeAnalysis
+                    {
+                        FullName = "Sample.Build",
+                        CSharpName = "Build",
+                        Configurable = new ConfigurableType( "PartyFeature", "Build", false, "Party" ),
+                        ConfigurationSchema = (JsonObject)JsonNode.Parse( """{ "type": "object", "properties": { "Port": { "type": "integer", "x-ck-level": "Compile" } }, "additionalProperties": false }""" )!
+                    },
+                    new TypeAnalysis
+                    {
+                        FullName = "Sample.Bare",
+                        CSharpName = "Bare",
+                        Configurable = new ConfigurableType( "PartyFeature", "Bare", false, "Party" )
+                    },
+                    new TypeAnalysis
+                    {
+                        FullName = "Sample.Keys",
+                        CSharpName = "Keys",
+                        Configurable = new ConfigurableType( "PartyFeature", "Keys", false, "Party" ),
+                        ConfigurationSchema = (JsonObject)JsonNode.Parse( """{ "type": "object", "properties": { "Anchors": { "type": "string", "x-ck-noDefaults": true }, "Days": { "type": "integer" } }, "additionalProperties": false }""" )!
+                    },
+                    new TypeAnalysis
+                    {
+                        FullName = "Sample.Opt",
+                        CSharpName = "Opt",
+                        Configurable = new ConfigurableType( "PartyFeatureOption", "Opt", false, "Party" ),
+                        OptionOwners = ["Sample.Endpoint"]
+                    },
+                    // A configurable singleton.
+                    new TypeAnalysis
+                    {
+                        FullName = "Sample.Runner",
+                        CSharpName = "Runner",
+                        Singleton = "Runner",
+                        Configurable = new ConfigurableType( "ConfigurableSingleton", "Runner", false )
+                    },
+                    TestAppIdentity.Type
+                ],
+                // A section of the host.
+                HostSections = [new HostSection( "Logging", null, null, null )]
+            }
         }
     ] );
 

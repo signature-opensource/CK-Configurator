@@ -1342,10 +1342,10 @@ export class EditorPage {
         const f = this.candidateFilter().trim().toLowerCase();
         const selected = new Set( d.selected.map( s => s.toLowerCase() ) );
         const added = new Set( this.impact()?.newPackages.map( p => p.toLowerCase() ) ?? [] );
-        const excluded = new Set( app?.excludedPackageIds.filter( p => !!p ).map( p => p!.toLowerCase() ) ?? [] );
+        const excluded = new Set( app?.excludedPackages.map( p => p.toLowerCase() ) ?? [] );
         const rows = new Map<string, Omit<AddPackageRow, 'before' | 'match' | 'after'>>();
         for( const k of app?.kept ?? [] ) {
-            if( !k.packageId ) continue;
+            if( k.isLocal ) continue;
             const info = this.#packagesById().get( k.packageId.toLowerCase() );
             rows.set( k.packageId.toLowerCase(), {
                 packageId: k.packageId,

@@ -28,22 +28,20 @@ public sealed class Catalog
         _singletons = new Dictionary<string, List<(PackageAnalysis, TypeAnalysis)>>( StringComparer.OrdinalIgnoreCase );
         foreach( var p in packages )
         {
-            foreach( var a in p.Assemblies )
+            if( p.Assembly is not { } a ) continue;
+            foreach( var t in a.Types )
             {
-                foreach( var t in a.Types )
+                _types.TryAdd( t.FullName, (p, a, t) );
+                if( t.Configurable != null )
                 {
-                    _types.TryAdd( t.FullName, (p, a, t) );
-                    if( t.Configurable != null )
+                    if( !_configurables.TryGetValue( t.Configurable.Name, out var list ) )
                     {
-                        if( !_configurables.TryGetValue( t.Configurable.Name, out var list ) )
-                        {
-                            _configurables.Add( t.Configurable.Name, list = new List<(PackageAnalysis, TypeAnalysis)>() );
-                        }
-                        list.Add( (p, t) );
+                        _configurables.Add( t.Configurable.Name, list = new List<(PackageAnalysis, TypeAnalysis)>() );
                     }
-                    if( t.RealObject != null ) Add( _realObjects, t.RealObject, p, t );
-                    if( t.Singleton != null ) Add( _singletons, t.Singleton, p, t );
+                    list.Add( (p, t) );
                 }
+                if( t.RealObject != null ) Add( _realObjects, t.RealObject, p, t );
+                if( t.Singleton != null ) Add( _singletons, t.Singleton, p, t );
             }
         }
         _commandsByInterface = CommandFamily.Compute( monitor, _types );
@@ -71,7 +69,8 @@ public sealed class Catalog
 
     /// <summary>
     /// Loads the catalog of a source from the cache. Every package of the source must have been analyzed
-    /// (see <see cref="CatalogWorker.AnalyzeAsync"/>).
+    /// (see <see cref="CatalogWorker.AnalyzeAsync"/>). A package without its assembly (<see cref="PackageAnalysis.Assembly"/>)
+    /// is out of the scope of the configurator: it is ignored, except a tombstone of the profile of the source.
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
     /// <param name="source">The source.</param>
@@ -89,9 +88,13 @@ public sealed class Catalog
                 monitor.Error( $"Package '{p}' has not been analyzed." );
                 success = false;
             }
-            else
+            else if( a.Assembly != null || source.Profile.IsTombstone( a.PackageId ) )
             {
                 packages.Add( a );
+            }
+            else
+            {
+                monitor.Trace( $"Package '{p}' has no assembly '{a.PackageId}': it is ignored." );
             }
         }
         return success ? new Catalog( monitor, source, packages ) : null;

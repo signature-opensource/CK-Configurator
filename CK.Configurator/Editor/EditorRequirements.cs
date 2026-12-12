@@ -29,7 +29,7 @@ static class EditorRequirements
                 yield return new EditorRequirement( r.Target, target, [] );
                 continue;
             }
-            var implementations = catalog.Packages.SelectMany( p => p.Assemblies ).SelectMany( a => a.Types )
+            var implementations = catalog.Packages.SelectMany( p => p.Types )
                                          .Where( t => t.Configurable != null && t.Abstractions.Contains( r.Target, StringComparer.Ordinal ) )
                                          .DistinctBy( t => t.FullName )
                                          .ToList();

@@ -391,7 +391,7 @@ static class SolutionFiles
         var todo = new Queue<string>();
         foreach( var id in EditorAppSets.CloseReferences( packages, dependencies ) )
         {
-            foreach( var a in byId[id].Assemblies.Where( a => a.Role is Catalog.AssemblyRole.Model or Catalog.AssemblyRole.ModelDefiner ) )
+            if( byId[id].Assembly is { Role: Catalog.AssemblyRole.Model or Catalog.AssemblyRole.ModelDefiner } a )
             {
                 foreach( var e in a.RequiredEngines ) todo.Enqueue( e.Name );
             }
@@ -402,7 +402,7 @@ static class SolutionFiles
             // An engine, and what it brings, can require other engines.
             foreach( var p in EditorAppSets.CloseReferences( [e], dependencies ) )
             {
-                foreach( var r in byId[p].Assemblies.SelectMany( a => a.RequiredEngines ) ) todo.Enqueue( r.Name );
+                foreach( var r in byId[p].Assembly?.RequiredEngines ?? [] ) todo.Enqueue( r.Name );
             }
         }
         return required;
@@ -477,13 +477,13 @@ static class SolutionFiles
     }
 
     /// <summary>
-    /// Gets whether a package is an engine: a package of the catalog with an engine assembly.
+    /// Gets whether a package is an engine: a package of the catalog whose assembly is an engine.
     /// </summary>
     /// <param name="catalog">The catalog.</param>
     /// <param name="packageId">The package identifier.</param>
     /// <returns>True for an engine.</returns>
     public static bool IsEngine( Catalog.Catalog catalog, string packageId )
         => catalog.Packages.Any( p => p.PackageId.Equals( packageId, StringComparison.OrdinalIgnoreCase )
-                                      && p.Assemblies.Any( a => a.Role == Catalog.AssemblyRole.Engine ) );
+                                      && p.Assembly?.Role == Catalog.AssemblyRole.Engine );
     #endregion
 }

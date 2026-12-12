@@ -23,15 +23,12 @@ public class EditorAppSetsTests
             PackageId = id,
             Version = "1.0.0",
             Dependencies = dependencies,
-            Assemblies =
-            [
-                new AssemblyAnalysis
-                {
-                    Name = id,
-                    Role = AssemblyRole.Model,
-                    Types = [new TypeAnalysis { FullName = fullName, CSharpName = fullName, Configurable = new CK.Configurator.Catalog.ConfigurableType( "PartyFeature", name, false, "Party" ) }]
-                }
-            ]
+            Assembly = new AssemblyAnalysis
+            {
+                Name = id,
+                Role = AssemblyRole.Model,
+                Types = [new TypeAnalysis { FullName = fullName, CSharpName = fullName, Configurable = new CK.Configurator.Catalog.ConfigurableType( "PartyFeature", name, false, "Party" ) }]
+            }
         };
 
     // A source without tombstones: what a package command of these tests checks of its profile.
@@ -179,14 +176,14 @@ public class EditorAppSetsTests
     [Test]
     public void a_package_command_takes_a_package_identifier_only()
     {
-        // "CK.Bundle" has the assembly "CK.Inner": the name of an assembly is not a package (S16).
+        // One package is one assembly of the same name: a package is found by its identifier, case ignored.
         var catalog = CatalogModel.Create( TestHelper.Monitor, _source,
         [
             new PackageAnalysis
             {
                 PackageId = "CK.Bundle",
                 Version = "1.0.0",
-                Assemblies = [new AssemblyAnalysis { Name = "CK.Inner", Role = AssemblyRole.Model }]
+                Assembly = new AssemblyAnalysis { Name = "CK.Bundle", Role = AssemblyRole.Model }
             }
         ] ).ShouldNotBeNull();
         ConfiguratorEditorService.FindPackage( catalog, "ck.bundle" ).ShouldNotBeNull().PackageId.ShouldBe( "CK.Bundle" );
@@ -194,10 +191,6 @@ public class EditorAppSetsTests
         ConfiguratorEditorService.ResolvePackages( catalog, [" CK.Bundle "] ).ShouldBe( [("CK.Bundle", "1.0.0")] );
         Should.Throw<CKException>( () => ConfiguratorEditorService.ResolvePackages( catalog, ["CK.Inner"] ) )
               .Message.ShouldBe( "The package 'CK.Inner' is not in the catalog." );
-        // The excluded packages of a set have their package identifiers (S19: "Include again" previews the package).
-        var set = Set( ["A.App"], heads: ["CK.Bundle"], references: ["CK.Bundle"], excludedPackages: ["CK.Inner", "Not.In.Catalog"] );
-        set.ComputeTypes( catalog );
-        set.ExcludedPackageIds.ShouldBe( ["CK.Bundle", null] );
     }
 
     [Test]
@@ -207,7 +200,7 @@ public class EditorAppSetsTests
         // CK.Core (no Model, no Model below it), and on a package outside the catalog.
         static PackageDependency On( string id ) => new( id, "[1.0.0, )" );
         static PackageAnalysis Basic( string id, params PackageDependency[] dependencies )
-            => new() { PackageId = id, Version = "1.0.0", Dependencies = dependencies, Assemblies = [new AssemblyAnalysis { Name = id, Role = AssemblyRole.Basic }] };
+            => new() { PackageId = id, Version = "1.0.0", Dependencies = dependencies, Assembly = new AssemblyAnalysis { Name = id, Role = AssemblyRole.Basic } };
         var catalog = CatalogModel.Create( TestHelper.Monitor, _source,
         [
             Package( "CK.Candidate", "Sample.Candidate", "Candidate", On( "CK.Direct" ), On( "CK.Abstractions" ), On( "Not.In.Catalog" ) ),
@@ -232,8 +225,8 @@ public class EditorAppSetsTests
                 PackageId = id,
                 Version = "1.0.0",
                 Dependencies = [],
-                Assemblies = [new AssemblyAnalysis { Name = id, Role = AssemblyRole.Model,
-                                                     Types = types.Select( t => new TypeAnalysis { FullName = $"Sample.{t.Name}", CSharpName = $"Sample.{t.Name}", Configurable = t } ).ToArray() }]
+                Assembly = new AssemblyAnalysis { Name = id, Role = AssemblyRole.Model,
+                                                 Types = types.Select( t => new TypeAnalysis { FullName = $"Sample.{t.Name}", CSharpName = $"Sample.{t.Name}", Configurable = t } ).ToArray() }
             };
         var catalog = CatalogModel.Create( TestHelper.Monitor, _source,
         [
@@ -271,28 +264,25 @@ public class EditorAppSetsTests
             {
                 PackageId = "Sample",
                 Version = "1.0.0",
-                Assemblies =
-                [
-                    new AssemblyAnalysis
-                    {
-                        Name = "Sample",
-                        Role = AssemblyRole.Model,
-                        Types =
-                        [
-                            new TypeAnalysis { FullName = "Sample.TypeScript", CSharpName = "Sample.TypeScript",
-                                               Configurable = new CK.Configurator.Catalog.ConfigurableType( "PartyClientFeature", "TypeScript", false, "Client" ) },
-                            new TypeAnalysis { FullName = "Sample.NgApp", CSharpName = "Sample.NgApp",
-                                               Configurable = new CK.Configurator.Catalog.ConfigurableType( "PartyClientFeature", "NgApp", false, "Client" ),
-                                               Relations = [new TypeRelation( "Requires", "Sample.TypeScript", IsOptional: false )],
-                                               Abstractions = ["Sample.IWebAppBuild"] },
-                            new TypeAnalysis { FullName = "Sample.Hosting", CSharpName = "Sample.Hosting",
-                                               Configurable = new CK.Configurator.Catalog.ConfigurableType( "PartyClientFeature", "Hosting", false, "Client" ),
-                                               Relations = [new TypeRelation( "Requires", "Sample.IWebAppBuild", IsOptional: false ),
-                                                            new TypeRelation( "Requires", "Not.In.Catalog", IsOptional: false ),
-                                                            new TypeRelation( "Requires", "Sample.TypeScript", IsOptional: true )] }
-                        ]
-                    }
-                ]
+                Assembly = new AssemblyAnalysis
+                {
+                    Name = "Sample",
+                    Role = AssemblyRole.Model,
+                    Types =
+                    [
+                        new TypeAnalysis { FullName = "Sample.TypeScript", CSharpName = "Sample.TypeScript",
+                                           Configurable = new CK.Configurator.Catalog.ConfigurableType( "PartyClientFeature", "TypeScript", false, "Client" ) },
+                        new TypeAnalysis { FullName = "Sample.NgApp", CSharpName = "Sample.NgApp",
+                                           Configurable = new CK.Configurator.Catalog.ConfigurableType( "PartyClientFeature", "NgApp", false, "Client" ),
+                                           Relations = [new TypeRelation( "Requires", "Sample.TypeScript", IsOptional: false )],
+                                           Abstractions = ["Sample.IWebAppBuild"] },
+                        new TypeAnalysis { FullName = "Sample.Hosting", CSharpName = "Sample.Hosting",
+                                           Configurable = new CK.Configurator.Catalog.ConfigurableType( "PartyClientFeature", "Hosting", false, "Client" ),
+                                           Relations = [new TypeRelation( "Requires", "Sample.IWebAppBuild", IsOptional: false ),
+                                                        new TypeRelation( "Requires", "Not.In.Catalog", IsOptional: false ),
+                                                        new TypeRelation( "Requires", "Sample.TypeScript", IsOptional: true )] }
+                    ]
+                }
             }
         ] ).ShouldNotBeNull();
         var items = EditorLevelItems.Compute( [], catalog, null, "AppContexts:A:App:AppIdentity:Local:PartyClient:Admin", "PartyClientFeature", null );
@@ -356,15 +346,12 @@ public class EditorAppSetsTests
             {
                 PackageId = id,
                 Version = "1.0.0",
-                Assemblies =
-                [
-                    new AssemblyAnalysis
-                    {
-                        Name = id,
-                        Role = AssemblyRole.Model,
-                        Types = [new TypeAnalysis { FullName = fullName, CSharpName = fullName, Configurable = new CK.Configurator.Catalog.ConfigurableType( kind, name, false ) }]
-                    }
-                ]
+                Assembly = new AssemblyAnalysis
+                {
+                    Name = id,
+                    Role = AssemblyRole.Model,
+                    Types = [new TypeAnalysis { FullName = fullName, CSharpName = fullName, Configurable = new CK.Configurator.Catalog.ConfigurableType( kind, name, false ) }]
+                }
             };
         var catalog = CatalogModel.Create( TestHelper.Monitor, _source,
         [
@@ -462,18 +449,15 @@ public class EditorAppSetsTests
             {
                 PackageId = "CK.Mixed",
                 Version = "1.0.0",
-                Assemblies =
-                [
-                    new AssemblyAnalysis
-                    {
-                        Name = "CK.Mixed",
-                        Role = AssemblyRole.Model,
-                        Types = [Type( "Sample.Feature", "PartyFeature", "Feature", true ),
-                                 Type( "Sample.Resources", "OptionalResourceGroup", "Resources", true ),
-                                 Type( "Sample.OptIn", "PartyFeatureOption", "OptIn", false ),
-                                 Type( "Sample.Singleton", "ConfigurableSingleton", "Singleton", false )]
-                    }
-                ]
+                Assembly = new AssemblyAnalysis
+                {
+                    Name = "CK.Mixed",
+                    Role = AssemblyRole.Model,
+                    Types = [Type( "Sample.Feature", "PartyFeature", "Feature", true ),
+                             Type( "Sample.Resources", "OptionalResourceGroup", "Resources", true ),
+                             Type( "Sample.OptIn", "PartyFeatureOption", "OptIn", false ),
+                             Type( "Sample.Singleton", "ConfigurableSingleton", "Singleton", false )]
+                }
             }
         ] ).ShouldNotBeNull();
         EditorAppSets.OptOutTypes( withOptOut, ["CK.Mixed"] ).ShouldBe( ["Feature (PartyFeature)", "Resources (OptionalResourceGroup)"] );
@@ -491,7 +475,7 @@ public class EditorAppSetsTests
     }
 
     [Test]
-    public void a_kept_assembly_says_why_it_is_in_the_set()
+    public void a_kept_package_says_why_it_is_in_the_set()
     {
         // Audit is a head; Mail is a head that Audit brings too; Far is brought by Mail; A.App is the local code.
         var set = Set( ["A.App"],
@@ -500,12 +484,12 @@ public class EditorAppSetsTests
                        broughtBy: new Dictionary<string, IReadOnlyList<string>> { ["CK.Mail"] = ["CK.Audit"], ["CK.Far"] = ["CK.Mail", "CK.Audit"] } );
         set.Result = new AppSetResult { Models = ["CK.Audit", "CK.Mail", "CK.Far", "A.App"], Kept = ["CK.Audit", "CK.Mail", "CK.Far", "A.App"] };
         set.ComputeTypes( _catalog );
-        set.KeptAssemblies.Select( k => (k.Assembly, k.PackageId, k.IsHead, string.Join( ",", k.BroughtBy )) ).ShouldBe(
+        set.KeptPackages.Select( k => (k.PackageId, k.IsLocal, k.IsHead, string.Join( ",", k.BroughtBy )) ).ShouldBe(
         [
-            ("CK.Audit", "CK.Audit", true, ""),
-            ("CK.Mail", "CK.Mail", true, "CK.Audit"),
-            ("CK.Far", "CK.Far", false, "CK.Mail,CK.Audit"),
-            ("A.App", null, false, "")
+            ("CK.Audit", false, true, ""),
+            ("CK.Mail", false, true, "CK.Audit"),
+            ("CK.Far", false, false, "CK.Mail,CK.Audit"),
+            ("A.App", true, false, "")
         ] );
     }
 
@@ -1028,7 +1012,7 @@ public class EditorAppSetsTests
         // tested with a fake catalog).
         candidates.ShouldAllBe( c => c.CutBy.Count == 0 );
         // A local project of the App is not a candidate: its PackageReference would duplicate it.
-        opened.Catalog.Packages.Single( p => p.PackageId == "CK.IO.DynamicConfiguration" ).Assemblies.ShouldContain( a => a.Role == CK.Configurator.Catalog.AssemblyRole.Model );
+        opened.Catalog.Packages.Single( p => p.PackageId == "CK.IO.DynamicConfiguration" ).IsModel.ShouldBeTrue();
         candidates.ShouldNotContain( c => c.PackageId == "CK.IO.DynamicConfiguration" );
         candidates.Single( c => c.PackageId == "CK.AppIdentity.PartyClient" ).IsReferenced.ShouldBeFalse();
         var impact = await editor.GetAppPackageImpactAsync( TestHelper.Monitor, app, "CK.AppIdentity.PartyClient" );

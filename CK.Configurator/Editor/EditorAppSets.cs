@@ -111,24 +111,22 @@ public sealed class EditorAppSet
     public IEnumerable<string> RedundantHeads => Heads.Where( BroughtBy.ContainsKey );
 
     /// <summary>
-    /// Finds the head that an excluded package (<c>"*, Assembly"</c>) is when nothing else brings it: excluding it is
-    /// removing its reference while the reference stays (the engine warns too: an excluded root).
+    /// Finds the head that an excluded package (<c>"*, X"</c>) is when nothing else brings it: excluding it is removing
+    /// its reference while the reference stays (the engine warns too: an excluded root).
     /// </summary>
-    /// <param name="assembly">The assembly name of the excluded package.</param>
-    /// <param name="packageOfAssembly">The catalog package of an assembly.</param>
+    /// <param name="package">The excluded package (the assembly name of a local project).</param>
     /// <returns>The head (a package identifier or the assembly name of a local project), null when it is not one.</returns>
-    internal string? FindRootHead( string assembly, IReadOnlyDictionary<string, string> packageOfAssembly )
+    internal string? FindRootHead( string package )
     {
-        var local = LocalHeads.FirstOrDefault( h => h.Equals( assembly, StringComparison.OrdinalIgnoreCase ) );
+        var local = LocalHeads.FirstOrDefault( h => h.Equals( package, StringComparison.OrdinalIgnoreCase ) );
         if( local != null ) return local;
-        var package = packageOfAssembly.GetValueOrDefault( assembly ) ?? assembly;
         var head = Heads.FirstOrDefault( h => h.Equals( package, StringComparison.OrdinalIgnoreCase ) );
         return head == null || BroughtBy.ContainsKey( head ) ? null : head;
     }
 
     /// <summary>
-    /// Gets the packages written in the <c>"Types"</c> (the assembly names of the <c>"*, Assembly"</c>): an error, the
-    /// packages of an App are the references of its App project.
+    /// Gets the packages written in the <c>"Types"</c> (the X of the <c>"*, X"</c>): an error, the packages of an App
+    /// are the references of its App project.
     /// </summary>
     public IReadOnlyList<string> WrittenPackages { get; }
 
@@ -138,15 +136,9 @@ public sealed class EditorAppSet
     public IReadOnlyList<string> WrittenTypes { get; }
 
     /// <summary>
-    /// Gets the excluded packages.
+    /// Gets the excluded packages (the <c>"*, X"</c> entries: one package is one assembly, X is the package identifier).
     /// </summary>
     public IReadOnlyList<string> ExcludedPackages { get; }
-
-    /// <summary>
-    /// Gets the package identifiers of the <see cref="ExcludedPackages"/> (their assembly names), in the same order: null
-    /// for an assembly that no package of the catalog has (empty while the catalog is not opened).
-    /// </summary>
-    public IReadOnlyList<string?> ExcludedPackageIds { get; private set; } = [];
 
     /// <summary>
     /// Gets the excluded single types (their names as written).
@@ -174,10 +166,10 @@ public sealed class EditorAppSet
     public IReadOnlyList<EditorExcludedType> ExcludedConfigurableTypes { get; private set; } = [];
 
     /// <summary>
-    /// Gets the Model assemblies of the set with why they are in it: their package and the heads that bring it (empty
-    /// when it is not computed).
+    /// Gets the Model packages of the set with why they are in it: the local code, a head, or the heads that bring it
+    /// (empty when it is not computed).
     /// </summary>
-    public IReadOnlyList<EditorKeptAssembly> KeptAssemblies { get; private set; } = [];
+    public IReadOnlyList<EditorKeptPackage> KeptPackages { get; private set; } = [];
 
     internal string Key { get; }
 
@@ -186,12 +178,6 @@ public sealed class EditorAppSet
     // The local code of the App is in its set (a root): only a single type entry excludes one of its types.
     internal void ComputeTypes( Catalog.Catalog catalog )
     {
-        var packageOfAssembly = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
-        foreach( var p in catalog.Packages )
-        {
-            foreach( var a in p.Assemblies ) packageOfAssembly.TryAdd( a.Name, p.PackageId );
-        }
-        ExcludedPackageIds = ExcludedPackages.Select( e => packageOfAssembly.GetValueOrDefault( e ) ).ToList();
         if( Result == null ) return;
         var kept = new HashSet<string>( Result.Kept, StringComparer.OrdinalIgnoreCase );
         var cut = new HashSet<string>( Result.Cut, StringComparer.OrdinalIgnoreCase );
@@ -205,7 +191,7 @@ public sealed class EditorAppSet
             if( p.IsLocal )
             {
                 if( !LocalProjects.Contains( p.PackageId, StringComparer.OrdinalIgnoreCase ) ) continue;
-                foreach( var t in p.Assemblies.SelectMany( a => a.Types ) )
+                foreach( var t in p.Types )
                 {
                     if( t.Configurable == null ) continue;
                     if( FindLocalExclusion( p.PackageId, t.FullName ) is string entry ) excluded.Add( new EditorExcludedType( t.FullName, entry ) );
@@ -213,30 +199,25 @@ public sealed class EditorAppSet
                 }
                 continue;
             }
-            foreach( var a in p.Assemblies )
+            var id = p.PackageId;
+            foreach( var t in p.Types )
             {
-                foreach( var t in a.Types )
-                {
-                    if( t.Configurable == null ) continue;
-                    if( excludedTypes.TryGetValue( t.FullName, out var entry ) ) excluded.Add( new EditorExcludedType( t.FullName, entry ) );
-                    else if( kept.Contains( a.Name ) ) inSet.Add( t.FullName );
-                    else if( excludedPackages.Contains( a.Name ) ) excluded.Add( new EditorExcludedType( t.FullName, $"*, {a.Name}" ) );
-                    else if( cut.Contains( a.Name ) ) excluded.Add( new EditorExcludedType( t.FullName, null ) );
-                }
+                if( t.Configurable == null ) continue;
+                if( excludedTypes.TryGetValue( t.FullName, out var entry ) ) excluded.Add( new EditorExcludedType( t.FullName, entry ) );
+                else if( kept.Contains( id ) ) inSet.Add( t.FullName );
+                else if( excludedPackages.Contains( id ) ) excluded.Add( new EditorExcludedType( t.FullName, $"*, {id}" ) );
+                else if( cut.Contains( id ) ) excluded.Add( new EditorExcludedType( t.FullName, null ) );
             }
         }
         ConfigurableTypes = inSet;
         ExcludedConfigurableTypes = excluded;
-        // Why an assembly is in the set: the local code, a head (its package), or what brings its package.
-        KeptAssemblies = Result.Kept.Select( k =>
-        {
-            if( LocalProjects.Contains( k, StringComparer.OrdinalIgnoreCase ) ) return new EditorKeptAssembly( k, null, false, [] );
-            var package = packageOfAssembly.GetValueOrDefault( k ) ?? k;
-            return new EditorKeptAssembly( k,
-                                           package,
-                                           Heads.Contains( package, StringComparer.OrdinalIgnoreCase ),
-                                           BroughtBy.GetValueOrDefault( package ) ?? [] );
-        } ).ToList();
+        // Why a package is in the set: the local code, a head, or what brings it.
+        KeptPackages = Result.Kept.Select( k => LocalProjects.Contains( k, StringComparer.OrdinalIgnoreCase )
+                                                    ? new EditorKeptPackage( k, true, false, [] )
+                                                    : new EditorKeptPackage( k,
+                                                                             false,
+                                                                             Heads.Contains( k, StringComparer.OrdinalIgnoreCase ),
+                                                                             BroughtBy.GetValueOrDefault( k ) ?? [] ) ).ToList();
     }
 
     /// <summary>
@@ -262,13 +243,13 @@ public sealed class EditorAppSet
 }
 
 /// <summary>
-/// A Model assembly of the set of an App, with why it is in it.
+/// A Model package of the set of an App, with why it is in it.
 /// </summary>
-/// <param name="Assembly">The assembly name.</param>
-/// <param name="PackageId">Its package, null when it is the local code of the App.</param>
-/// <param name="IsHead">Whether its package is a head of the App (a <c>PackageReference</c> of its App project).</param>
-/// <param name="BroughtBy">The heads that bring its package (package identifiers, or the assembly names of local projects).</param>
-public sealed record EditorKeptAssembly( string Assembly, string? PackageId, bool IsHead, IReadOnlyList<string> BroughtBy );
+/// <param name="PackageId">The package identifier (the assembly name of a local project).</param>
+/// <param name="IsLocal">Whether it is the local code of the App (its project or a local project).</param>
+/// <param name="IsHead">Whether it is a head of the App (a <c>PackageReference</c> of its App project).</param>
+/// <param name="BroughtBy">The heads that bring it (package identifiers, or the assembly names of local projects).</param>
+public sealed record EditorKeptPackage( string PackageId, bool IsLocal, bool IsHead, IReadOnlyList<string> BroughtBy );
 
 /// <summary>
 /// A configurable type that the exclusions of an App take out of its set.
@@ -590,7 +571,7 @@ sealed class EditorAppSets
     }
 
     /// <summary>
-    /// Gets the configurable types of a set: the ones of its kept assemblies that no single type entry excludes (the
+    /// Gets the configurable types of a set: the ones of its kept packages that no single type entry excludes (the
     /// worker tells them: <see cref="AppSetResult.ExcludedModelTypes"/>).
     /// </summary>
     /// <param name="catalog">The catalog.</param>
@@ -600,27 +581,25 @@ sealed class EditorAppSets
     {
         var keptSet = new HashSet<string>( result.Kept, StringComparer.OrdinalIgnoreCase );
         var excluded = new HashSet<string>( result.ExcludedModelTypes.Select( e => e.Type ), StringComparer.Ordinal );
-        return catalog.Packages.SelectMany( p => p.Assemblies )
-                               .Where( a => keptSet.Contains( a.Name ) )
-                               .SelectMany( a => a.Types )
+        return catalog.Packages.Where( p => keptSet.Contains( p.PackageId ) )
+                               .SelectMany( p => p.Types )
                                .Where( t => t.Configurable != null && !excluded.Contains( t.FullName ) )
                                .Select( t => t.FullName )
                                .ToList();
     }
 
     /// <summary>
-    /// Gets the opt-in configurable types of Model assemblies, available to declare ("Name (Kind)": the features, the
+    /// Gets the opt-in configurable types of Model packages, available to declare ("Name (Kind)": the features, the
     /// options, the singletons; a configurable real object belongs to the AppContext).
     /// </summary>
     /// <param name="catalog">The catalog.</param>
-    /// <param name="assemblies">The assembly names.</param>
+    /// <param name="packages">The package identifiers.</param>
     /// <returns>The types, ordered.</returns>
-    public static IReadOnlyList<string> OptInTypes( Catalog.Catalog catalog, IEnumerable<string> assemblies )
+    public static IReadOnlyList<string> OptInTypes( Catalog.Catalog catalog, IEnumerable<string> packages )
     {
-        var names = new HashSet<string>( assemblies, StringComparer.OrdinalIgnoreCase );
-        return catalog.Packages.SelectMany( p => p.Assemblies )
-                               .Where( a => names.Contains( a.Name ) )
-                               .SelectMany( a => a.Types )
+        var names = new HashSet<string>( packages, StringComparer.OrdinalIgnoreCase );
+        return catalog.Packages.Where( p => names.Contains( p.PackageId ) )
+                               .SelectMany( p => p.Types )
                                .Where( t => t.Configurable is { OptOut: false } c && c.Kind != "ConfigurableRealObject" )
                                .Select( t => $"{t.Configurable!.Name} ({t.Configurable.Kind})" )
                                .Distinct()
@@ -629,19 +608,18 @@ sealed class EditorAppSets
     }
 
     /// <summary>
-    /// Gets the opt-out configurable types of Model assemblies, that come on with them unless the configuration turns them
+    /// Gets the opt-out configurable types of Model packages, that come on with them unless the configuration turns them
     /// off ("Name (Kind)"): whatever their kind (party features and options, client feature options, optional resource
     /// groups...); a singleton or a real object has no activation (never opt-out).
     /// </summary>
     /// <param name="catalog">The catalog.</param>
-    /// <param name="assemblies">The assembly names.</param>
+    /// <param name="packages">The package identifiers.</param>
     /// <returns>The types, ordered.</returns>
-    public static IReadOnlyList<string> OptOutTypes( Catalog.Catalog catalog, IEnumerable<string> assemblies )
+    public static IReadOnlyList<string> OptOutTypes( Catalog.Catalog catalog, IEnumerable<string> packages )
     {
-        var names = new HashSet<string>( assemblies, StringComparer.OrdinalIgnoreCase );
-        return catalog.Packages.SelectMany( p => p.Assemblies )
-                               .Where( a => names.Contains( a.Name ) )
-                               .SelectMany( a => a.Types )
+        var names = new HashSet<string>( packages, StringComparer.OrdinalIgnoreCase );
+        return catalog.Packages.Where( p => names.Contains( p.PackageId ) )
+                               .SelectMany( p => p.Types )
                                .Where( t => t.Configurable is { OptOut: true } )
                                .Select( t => $"{t.Configurable!.Name} ({t.Configurable.Kind})" )
                                .Distinct()
@@ -650,8 +628,8 @@ sealed class EditorAppSets
     }
 
     /// <summary>
-    /// Gets the names of the other Apps whose set has a package: one of its assemblies is kept (its references when the
-    /// set is not computed).
+    /// Gets the names of the other Apps whose set has a package: it is kept (in their references when the set is not
+    /// computed).
     /// </summary>
     /// <param name="sets">The sets of the Apps.</param>
     /// <param name="set">The set of the App that is not considered.</param>
@@ -659,10 +637,9 @@ sealed class EditorAppSets
     /// <returns>The names of the Apps.</returns>
     public static IReadOnlyList<string> OtherAppsWith( IEnumerable<EditorAppSet> sets, EditorAppSet set, Catalog.PackageAnalysis package )
     {
-        var assemblies = package.Assemblies.Select( a => a.Name ).ToList();
         return sets.Where( s => s != set
                                 && (s.Result != null
-                                        ? s.Result.Kept.Any( k => assemblies.Contains( k, StringComparer.OrdinalIgnoreCase ) )
+                                        ? s.Result.Kept.Contains( package.PackageId, StringComparer.OrdinalIgnoreCase )
                                         : s.References.Contains( package.PackageId, StringComparer.OrdinalIgnoreCase )) )
                    .Select( s => s.AppName )
                    .ToList();
@@ -780,10 +757,8 @@ sealed class EditorAppSets
         if( set.Result != null ) return new HashSet<string>( set.Result.Kept, StringComparer.OrdinalIgnoreCase );
         var references = new HashSet<string>( set.References, StringComparer.OrdinalIgnoreCase );
         var excluded = new HashSet<string>( set.ExcludedPackages, StringComparer.OrdinalIgnoreCase );
-        return new HashSet<string>( catalog.Packages.Where( p => references.Contains( p.PackageId ) )
-                                                    .SelectMany( p => p.Assemblies )
-                                                    .Where( a => a.Role == Catalog.AssemblyRole.Model && !excluded.Contains( a.Name ) )
-                                                    .Select( a => a.Name ),
+        return new HashSet<string>( catalog.Packages.Where( p => p.IsModel && references.Contains( p.PackageId ) && !excluded.Contains( p.PackageId ) )
+                                                    .Select( p => p.PackageId ),
                                     StringComparer.OrdinalIgnoreCase );
     }
 
@@ -793,7 +768,7 @@ sealed class EditorAppSets
     /// <param name="package">The package.</param>
     /// <returns>Its feature types.</returns>
     internal static IEnumerable<Catalog.TypeAnalysis> FeatureTypes( Catalog.PackageAnalysis package )
-        => package.Assemblies.SelectMany( a => a.Types ).Where( t => t.Configurable?.Kind is "PartyFeature" or "PartyClientFeature" );
+        => package.Types.Where( t => t.Configurable?.Kind is "PartyFeature" or "PartyClientFeature" );
 
     /// <summary>
     /// Gets the packages of the set of an App that don't open the packages that require them (J1): the ones that bring
@@ -826,8 +801,7 @@ sealed class EditorAppSets
         var result = new Dictionary<string, IReadOnlyList<string>>( StringComparer.OrdinalIgnoreCase );
         foreach( var p in catalog.Packages )
         {
-            var models = p.Assemblies.Where( a => a.Role == Catalog.AssemblyRole.Model ).Select( a => a.Name ).ToList();
-            if( models.Count == 0 || !models.All( kept.Contains ) ) continue;
+            if( !p.IsModel || !kept.Contains( p.PackageId ) ) continue;
             var features = FeatureTypes( p ).ToList();
             if( features.Count == 0 ) continue;
             bool open = features.Any( t =>
@@ -841,8 +815,8 @@ sealed class EditorAppSets
     }
 
     /// <summary>
-    /// Gets the requirements of a package (C4/C5): the first packages of the catalog with a Model assembly that its
-    /// dependencies reach, through the packages without one (an ".Abstractions" package that depends on a Model package);
+    /// Gets the requirements of a package (C4/C5): the first Model packages of the catalog that its dependencies reach,
+    /// through the other ones (an ".Abstractions" package that depends on a Model package);
     /// a Model package stops the walk (its own requirements are its business), a package outside the catalog is not
     /// followed (its dependencies are unknown).
     /// </summary>
@@ -861,49 +835,35 @@ sealed class EditorAppSets
             foreach( var d in p.Dependencies )
             {
                 if( !visited.Add( d.PackageId ) || !packages.TryGetValue( d.PackageId, out var dp ) ) continue;
-                if( dp.Assemblies.Any( a => a.Role == Catalog.AssemblyRole.Model ) ) result.Add( dp.PackageId );
+                if( dp.IsModel ) result.Add( dp.PackageId );
                 else Walk( dp );
             }
         }
     }
 
     /// <summary>
-    /// Gets the exclusions that cut a package from the set of an App: the excluded packages (<c>"*, Assembly"</c> entries)
-    /// that bring it, when its Model assemblies are cut and none of them is excluded itself. Adding it can't bring it back:
-    /// the roots of the engine are the head assemblies of the bin, and an excluded package that references it keeps it
-    /// out whatever the App project references.
+    /// Gets the exclusions that cut a Model package from the set of an App: the excluded packages (<c>"*, X"</c> entries)
+    /// that bring it, when it is cut and not excluded itself. Adding it can't bring it back: the roots of the engine are
+    /// the head assemblies of the bin, and an excluded package that references it keeps it out whatever the App project
+    /// references.
     /// </summary>
     /// <param name="set">The set of the App.</param>
     /// <param name="catalog">The catalog.</param>
     /// <param name="package">The package.</param>
-    /// <returns>The <c>"*, Assembly"</c> entries that cut it, empty when it is not cut (or excluded itself).</returns>
+    /// <returns>The <c>"*, X"</c> entries that cut it, empty when it is not cut (or excluded itself).</returns>
     internal static IReadOnlyList<string> CutBy( EditorAppSet set, Catalog.Catalog catalog, Catalog.PackageAnalysis package )
     {
-        if( set.Result == null ) return [];
-        var models = package.Assemblies.Where( a => a.Role == Catalog.AssemblyRole.Model ).Select( a => a.Name ).ToList();
-        if( models.Count == 0
-            || !models.All( m => set.Result.Cut.Contains( m, StringComparer.OrdinalIgnoreCase ) )
-            || models.Any( m => set.ExcludedPackages.Contains( m, StringComparer.OrdinalIgnoreCase ) ) )
+        if( set.Result == null
+            || !package.IsModel
+            || !set.Result.Cut.Contains( package.PackageId, StringComparer.OrdinalIgnoreCase )
+            || set.ExcludedPackages.Contains( package.PackageId, StringComparer.OrdinalIgnoreCase ) )
         {
             return [];
         }
         var dependencies = CatalogDependencies( catalog );
-        var packageOfAssembly = PackageOfAssembly( catalog );
-        return set.ExcludedPackages.Where( e => CloseReferences( [packageOfAssembly.GetValueOrDefault( e ) ?? e], dependencies )
-                                                    .Contains( package.PackageId, StringComparer.OrdinalIgnoreCase ) )
+        return set.ExcludedPackages.Where( e => CloseReferences( [e], dependencies ).Contains( package.PackageId, StringComparer.OrdinalIgnoreCase ) )
                                    .Select( e => $"*, {e}" )
                                    .ToList();
-    }
-
-    // The catalog package of each assembly.
-    internal static Dictionary<string, string> PackageOfAssembly( Catalog.Catalog catalog )
-    {
-        var packageOfAssembly = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
-        foreach( var p in catalog.Packages )
-        {
-            foreach( var a in p.Assemblies ) packageOfAssembly.TryAdd( a.Name, p.PackageId );
-        }
-        return packageOfAssembly;
     }
 
     /// <summary>
@@ -987,11 +947,10 @@ sealed class EditorAppSets
                               List<EditorProblemData> problems )
     {
         if( sets.Count == 0 ) return;
-        var packageOfAssembly = PackageOfAssembly( catalog );
         foreach( var set in sets )
         {
-            if( isCentral ) CheckPackages( set, nodes, catalog, packageOfAssembly, problems );
-            if( set.Result != null ) CheckSections( set, set.Result, nodes, catalog, packageOfAssembly, isCentral, problems );
+            if( isCentral ) CheckPackages( set, nodes, catalog, problems );
+            if( set.Result != null ) CheckSections( set, set.Result, nodes, catalog, isCentral, problems );
         }
         CheckSharedRealObjects( sets, nodes, catalog, problems );
     }
@@ -1021,7 +980,6 @@ sealed class EditorAppSets
     static void CheckPackages( EditorAppSet set,
                                IReadOnlyList<EditorNodeData> nodes,
                                Catalog.Catalog catalog,
-                               Dictionary<string, string> packageOfAssembly,
                                List<EditorProblemData> problems )
     {
         var appPath = NodePath( nodes, set.AppPath );
@@ -1046,14 +1004,14 @@ sealed class EditorAppSets
                 problems.Add( new EditorProblemData( typesPath, "Error", $"{message} '{p}' is its local code: remove the entry.",
                                                      Fix: EditorProblemData.RemoveTypesEntryFix, FixArgument: $"*, {p}" ) );
             }
-            else if( packageOfAssembly.TryGetValue( p, out var packageId ) )
+            else if( catalog.Packages.FirstOrDefault( c => c.PackageId.Equals( p, StringComparison.OrdinalIgnoreCase ) ) is { } package )
             {
-                problems.Add( new EditorProblemData( typesPath, "Error", $"{message} Make '{packageId}' a reference of the App project.",
-                                                     Fix: EditorProblemData.MakeReferenceFix, FixArgument: packageId ) );
+                problems.Add( new EditorProblemData( typesPath, "Error", $"{message} Make '{package.PackageId}' a reference of the App project.",
+                                                     Fix: EditorProblemData.MakeReferenceFix, FixArgument: package.PackageId ) );
             }
             else
             {
-                problems.Add( new EditorProblemData( typesPath, "Error", $"{message} No package of the catalog has the assembly '{p}'." ) );
+                problems.Add( new EditorProblemData( typesPath, "Error", $"{message} '{p}' is not a package of the catalog." ) );
             }
         }
         // A PackageReference that another head brings: optimized out, the set is the same (never silently).
@@ -1066,7 +1024,7 @@ sealed class EditorAppSets
         // An excluded head that nothing else brings (the engine warns too): its reference is removed, never excluded.
         foreach( var p in set.ExcludedPackages )
         {
-            var head = set.FindRootHead( p, packageOfAssembly );
+            var head = set.FindRootHead( p );
             if( head == null ) continue;
             if( set.LocalHeads.Contains( head, StringComparer.OrdinalIgnoreCase ) )
             {
@@ -1114,7 +1072,6 @@ sealed class EditorAppSets
                                AppSetResult r,
                                IReadOnlyList<EditorNodeData> nodes,
                                Catalog.Catalog catalog,
-                               Dictionary<string, string> packageOfAssembly,
                                bool isCentral,
                                List<EditorProblemData> problems )
     {
@@ -1125,32 +1082,29 @@ sealed class EditorAppSets
         {
             if( n.Role == null || n.TypeName == null || !_typedRoles.Contains( n.Role ) ) continue;
             if( !n.Path.StartsWith( prefix, _comparison ) || n.Value == "false" ) continue;
-            var assemblies = catalog.FindConfigurable( n.TypeName )
-                                    .Select( c => catalog.FindType( c.Type.FullName )?.Assembly.Name )
-                                    .Where( a => a != null )
-                                    .Select( a => a! )
-                                    .Distinct( StringComparer.OrdinalIgnoreCase )
-                                    .ToList();
+            var packages = catalog.FindConfigurable( n.TypeName )
+                                  .Select( c => c.Package.PackageId )
+                                  .Distinct( StringComparer.OrdinalIgnoreCase )
+                                  .ToList();
             // Unknown to the catalog (the checker says so), in the set, or its local code.
-            if( assemblies.Count == 0
-                || assemblies.Any( kept.Contains )
-                || assemblies.Any( a => set.LocalProjects.Contains( a, StringComparer.OrdinalIgnoreCase ) ) )
+            if( packages.Count == 0
+                || packages.Any( kept.Contains )
+                || packages.Any( p => set.LocalProjects.Contains( p, StringComparer.OrdinalIgnoreCase ) ) )
             {
                 continue;
             }
-            var a = assemblies[0];
+            var packageId = packages[0];
             // The local code of another App: no package brings it.
             if( catalog.FindConfigurable( n.TypeName ).All( c => c.Package.IsLocal ) )
             {
                 problems.Add( new EditorProblemData( n.Path, "Warning",
-                                                     $"'{n.TypeName}' is not in the set of the App '{set.AppName}': it is the local code '{a}' of another App (a type of the local code exists only in its App)." ) );
+                                                     $"'{n.TypeName}' is not in the set of the App '{set.AppName}': it is the local code '{packageId}' of another App (a type of the local code exists only in its App)." ) );
                 continue;
             }
-            var packageId = packageOfAssembly.GetValueOrDefault( a, a );
-            if( assemblies.Any( cut.Contains ) )
+            if( packages.Any( cut.Contains ) )
             {
                 problems.Add( new EditorProblemData( n.Path, "Warning",
-                                                     $"'{n.TypeName}' is not in the set of the App '{set.AppName}': its package '{a}' is cut by an exclusion." ) );
+                                                     $"'{n.TypeName}' is not in the set of the App '{set.AppName}': its package '{packageId}' is cut by an exclusion." ) );
             }
             else if( isCentral )
             {

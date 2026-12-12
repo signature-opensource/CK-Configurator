@@ -46,7 +46,7 @@ static class EditorAnchors
                                                    CatalogModel catalog,
                                                    Func<TypeAnalysis, IEnumerable<(string Path, T Item)>> select )
     {
-        var types = catalog.Packages.SelectMany( p => p.Assemblies ).SelectMany( a => a.Types )
+        var types = catalog.Packages.SelectMany( p => p.Types )
                            .Where( t => t.Configurable != null )
                            .Select( t => (Type: t, Declarations: select( t ).ToList()) )
                            .Where( t => t.Declarations.Count > 0 )

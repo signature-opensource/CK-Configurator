@@ -55,7 +55,7 @@ static class EditorLevelItems
         foreach( var e in set?.ExcludedConfigurableTypes ?? [] ) excluded.TryAdd( e.TypeName, e );
         var result = new List<(string Name, EditorLevelItem Item)>();
         var seen = new HashSet<string>( StringComparer.Ordinal );
-        foreach( var t in catalog.Packages.SelectMany( p => p.Assemblies ).SelectMany( a => a.Types ) )
+        foreach( var t in catalog.Packages.SelectMany( p => p.Types ) )
         {
             if( t.Configurable is not { } c || c.Kind != typeKind || !seen.Add( t.FullName ) ) continue;
             if( ownerTypeName != null && !t.OptionOwners.Contains( ownerTypeName, StringComparer.Ordinal ) ) continue;

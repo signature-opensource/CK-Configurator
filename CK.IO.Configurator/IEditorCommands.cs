@@ -1239,15 +1239,9 @@ public interface IEditorApp : IPoco
     IList<IEditorBroughtPackage> Brought { get; }
 
     /// <summary>
-    /// Gets the excluded packages.
+    /// Gets the excluded packages (one package is one assembly: the <c>"*, X"</c> entries name the packages).
     /// </summary>
     IList<string> ExcludedPackages { get; }
-
-    /// <summary>
-    /// Gets the package identifiers of the <see cref="ExcludedPackages"/> (their assembly names), in the same order: null
-    /// for an assembly that no package of the catalog has.
-    /// </summary>
-    IList<string?> ExcludedPackageIds { get; }
 
     /// <summary>
     /// Gets the excluded single types.
@@ -1260,12 +1254,12 @@ public interface IEditorApp : IPoco
     bool IsComputed { get; set; }
 
     /// <summary>
-    /// Gets the Model assemblies of the set, with why they are in it.
+    /// Gets the Model packages of the set, with why they are in it.
     /// </summary>
-    IList<IEditorKeptAssembly> Kept { get; }
+    IList<IEditorKeptPackage> Kept { get; }
 
     /// <summary>
-    /// Gets the Model assemblies that an exclusion cuts.
+    /// Gets the Model packages that an exclusion cuts.
     /// </summary>
     IList<string> Cut { get; }
 
@@ -1304,28 +1298,27 @@ public interface IEditorLocalAssembly : IPoco
 }
 
 /// <summary>
-/// A Model assembly of the set of an App, with why it is in it: the local code, its package as a head, or the heads that
-/// bring its package.
+/// A Model package of the set of an App, with why it is in it: the local code, a head, or the heads that bring it.
 /// </summary>
-public interface IEditorKeptAssembly : IPoco
+public interface IEditorKeptPackage : IPoco
 {
     /// <summary>
-    /// Gets or sets the assembly name.
+    /// Gets or sets the package identifier (the assembly name of a local project).
     /// </summary>
-    string Assembly { get; set; }
+    string PackageId { get; set; }
 
     /// <summary>
-    /// Gets or sets its package, null when it is the local code of the App (its project or a local project).
+    /// Gets or sets whether it is the local code of the App (its project or a local project).
     /// </summary>
-    string? PackageId { get; set; }
+    bool IsLocal { get; set; }
 
     /// <summary>
-    /// Gets or sets whether its package is a head of the App (a <c>PackageReference</c> of its App project).
+    /// Gets or sets whether it is a head of the App (a <c>PackageReference</c> of its App project).
     /// </summary>
     bool IsHead { get; set; }
 
     /// <summary>
-    /// Gets the heads that bring its package (package identifiers, or the assembly names of local projects).
+    /// Gets the heads that bring it (package identifiers, or the assembly names of local projects).
     /// </summary>
     IList<string> BroughtBy { get; }
 }

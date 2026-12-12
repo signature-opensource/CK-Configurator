@@ -7,7 +7,8 @@ whose generated `Program.cs` is `return CK.Configurator.Catalog.Worker.WorkerPro
 discover mode on `AppContext.BaseDirectory`; the assemblies are opened in parallel first: an antivirus scans a new file
 when it is first opened, and the first launch after a build waited for 400 scans in a row, 17 s instead of 5 s), maps each requested package to its runtime assemblies
 (`WorkerProgram.ReadPackageAssemblies` reads the `project.assets.json`) and saves the `PackageAnalysis` of each one in
-the `CatalogCache`.
+the `CatalogCache`. One package is one assembly: the worker analyzes the assembly named as the package and ignores the
+others; a package without it (a tombstone, a meta package) is saved without an assembly.
 
 The role of an assembly is its `AssemblyKind` (engine, model, model definer, or basic). Only the types of a model are
 analyzed: its type set when the assembly cache computed it, its exported types otherwise. The assembly attributes are

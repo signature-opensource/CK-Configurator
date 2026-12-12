@@ -41,7 +41,7 @@ public class CommandFamilyTests
         {
             PackageId = id,
             Version = "1.0.0",
-            Assemblies = [new AssemblyAnalysis { Name = id, Role = AssemblyRole.Model, Types = types }]
+            Assembly = new AssemblyAnalysis { Name = id, Role = AssemblyRole.Model, Types = types }
         };
     }
 

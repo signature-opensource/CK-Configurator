@@ -28,27 +28,24 @@ public class EditorLevelItemsTests
         {
             PackageId = "CK.Levels",
             Version = "1.0.0",
-            Assemblies =
-            [
-                new AssemblyAnalysis
-                {
-                    Name = "CK.Levels",
-                    Role = AssemblyRole.Model,
-                    Types = [Type( "Sample.Mail", "PartyFeature", "Mail", false ),
-                             Type( "Sample.Transport", "PartyFeature", "Transport", true ),
-                             Type( "Sample.Audit", "PartyFeature", "Audit", true ),
-                             Type( "Sample.Zone", "PartyFeature", "Zone", true ),
-                             Type( "Sample.Retry", "PartyFeatureOption", "Retry", true, "Sample.Transport" ),
-                             Type( "Sample.Trace", "PartyFeatureOption", "Trace", false, "Sample.Transport" ),
-                             Type( "Sample.Format", "PartyFeatureOption", "Format", false, "Sample.Mail" )]
-                }
-            ]
+            Assembly = new AssemblyAnalysis
+            {
+                Name = "CK.Levels",
+                Role = AssemblyRole.Model,
+                Types = [Type( "Sample.Mail", "PartyFeature", "Mail", false ),
+                         Type( "Sample.Transport", "PartyFeature", "Transport", true ),
+                         Type( "Sample.Audit", "PartyFeature", "Audit", true ),
+                         Type( "Sample.Zone", "PartyFeature", "Zone", true ),
+                         Type( "Sample.Retry", "PartyFeatureOption", "Retry", true, "Sample.Transport" ),
+                         Type( "Sample.Trace", "PartyFeatureOption", "Trace", false, "Sample.Transport" ),
+                         Type( "Sample.Format", "PartyFeatureOption", "Format", false, "Sample.Mail" )]
+            }
         },
         new PackageAnalysis
         {
             PackageId = "CK.Far",
             Version = "1.0.0",
-            Assemblies = [new AssemblyAnalysis { Name = "CK.Far", Role = AssemblyRole.Model, Types = [Type( "Sample.Far", "PartyFeature", "Far", true )] }]
+            Assembly = new AssemblyAnalysis { Name = "CK.Far", Role = AssemblyRole.Model, Types = [Type( "Sample.Far", "PartyFeature", "Far", true )] }
         }
     ] ).ShouldNotBeNull();
 

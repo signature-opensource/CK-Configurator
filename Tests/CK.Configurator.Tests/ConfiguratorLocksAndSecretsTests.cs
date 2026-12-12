@@ -267,25 +267,22 @@ public class ConfiguratorLocksAndSecretsTests
             {
                 PackageId = "Sample",
                 Version = "1.0.0",
-                Assemblies =
-                [
-                    new AssemblyAnalysis
-                    {
-                        Name = "Sample",
-                        Types =
-                        [
-                            new TypeAnalysis
-                            {
-                                FullName = "Sample.HttpEndpoint",
-                                CSharpName = "HttpEndpoint",
-                                Configurable = new ConfigurableType( "PartyFeature", "HttpEndpoint", false, "Local" ),
-                                Locks = [new ConfigurationLock( "Party:Kestrel", "Compile", null )],
-                                PropertyLevels = [new PropertyLevel( "Urls", "Init" )]
-                            },
-                            TestAppIdentity.Type
-                        ]
-                    }
-                ]
+                Assembly = new AssemblyAnalysis
+                {
+                    Name = "Sample",
+                    Types =
+                    [
+                        new TypeAnalysis
+                        {
+                            FullName = "Sample.HttpEndpoint",
+                            CSharpName = "HttpEndpoint",
+                            Configurable = new ConfigurableType( "PartyFeature", "HttpEndpoint", false, "Local" ),
+                            Locks = [new ConfigurationLock( "Party:Kestrel", "Compile", null )],
+                            PropertyLevels = [new PropertyLevel( "Urls", "Init" )]
+                        },
+                        TestAppIdentity.Type
+                    ]
+                }
             }
         ] );
         var text = """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "HttpEndpoint": { "Urls": "x", "Kestrel": { "A": 1 } } } } } } } }""";

@@ -3,8 +3,8 @@ using System.Collections.Generic;
 namespace CK.Configurator.Catalog;
 
 /// <summary>
-/// What a package version declares that the configurator needs: its assemblies, their role and the declarations of
-/// their types. An analysis is immutable: it is computed once per package version (and per <see cref="Format"/>) and
+/// What a package version declares that the configurator needs: its assembly, its role and the declarations of its
+/// types. One package is one assembly: the one named as the package (see <see cref="Assembly"/>). An analysis is immutable: it is computed once per package version (and per <see cref="Format"/>) and
 /// kept in the <see cref="CatalogCache"/>.
 /// <para>
 /// It is what the package declares, nothing more: the closures (what a selection brings in) and the command families
@@ -17,7 +17,7 @@ public sealed class PackageAnalysis
     /// The format of the analyses. It is part of the key of an analysis in the cache: an analysis written by an older
     /// analyzer is not read, the package is analyzed again.
     /// </summary>
-    public const int Format = 3;
+    public const int Format = 4;
 
     /// <summary>
     /// Gets the package identifier.
@@ -30,10 +30,23 @@ public sealed class PackageAnalysis
     public required string Version { get; init; }
 
     /// <summary>
-    /// Gets the assemblies of the package (its runtime assemblies). Empty for a package without assembly (a
-    /// tombstone, a meta package).
+    /// Gets the assembly of the package: its runtime assembly named as the package (one package is one assembly: its
+    /// other assemblies are ignored). Null for a package without it: it is out of the scope of the configurator (the
+    /// <see cref="Catalog"/> ignores it), except a tombstone (it has no assembly: its description says what replaces it).
     /// </summary>
-    public IReadOnlyList<AssemblyAnalysis> Assemblies { get => field ?? []; init; }
+    public AssemblyAnalysis? Assembly { get; init; }
+
+    /// <summary>
+    /// Gets the types of its <see cref="Assembly"/> (empty without one).
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<TypeAnalysis> Types => Assembly?.Types ?? [];
+
+    /// <summary>
+    /// Gets whether its <see cref="Assembly"/> is a <see cref="AssemblyRole.Model"/>.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsModel => Assembly?.Role == AssemblyRole.Model;
 
     /// <summary>
     /// Gets the readme of the package (its NuGet readme, the <c>docs/Package.md</c> of a project of the stack), in
