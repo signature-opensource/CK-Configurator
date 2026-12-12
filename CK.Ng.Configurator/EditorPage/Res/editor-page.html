@@ -364,7 +364,7 @@
                                                 </td>
                                             }
                                             <td></td>
-                                            <td><code>{{ r.packageId }}</code></td>
+                                            <td><code nz-tooltip [nzTooltipTitle]="packageTooltip( r.packageId )">{{ r.packageId }}</code></td>
                                         </tr>
                                     </ng-template>
                                 </div>
@@ -409,7 +409,7 @@
                                             <div class="ck-editor-add-list">
                                                 @for ( r of addRows(); track r.packageId ) {
                                                     <div class="ck-editor-add-row" [class]="'ck-editor-add-' + r.state" (click)="toggleAddSelection( r )"
-                                                         nz-tooltip [nzTooltipTitle]="r.description">
+                                                         nz-tooltip [nzTooltipTitle]="packageTooltip( r.packageId )">
                                                         <span class="ck-editor-add-icon">
                                                             @switch ( r.state ) {
                                                                 @case ( 'head' ) {
@@ -506,7 +506,7 @@
                                             <td class="ck-editor-context-app" [class]="'ck-editor-context-' + r.cells[0].state">
                                                 <ng-container [ngTemplateOutlet]="packageState" [ngTemplateOutletContext]="{ $implicit: r.cells[0] }" />
                                             </td>
-                                            <td><code>{{ r.packageId }}</code></td>
+                                            <td><code nz-tooltip [nzTooltipTitle]="packageTooltip( r.packageId )">{{ r.packageId }}</code></td>
                                             <td>
                                                 @if ( r.cells[0].state === 'head' ) {
                                                     <a (click)="startRemovePackageAsync( app, r.packageId )">{{ 'CK.Configurator.Editor.Remove' | translate }}</a>
@@ -935,7 +935,7 @@
                             <div class="ck-editor-candidates">
                                 @for ( r of pickerRows(); track r.candidate.packageId ) {
                                     <div class="ck-editor-picked" [style.padding-left.px]="4 + r.depth * 24" [class.ck-editor-unavailable]="!r.available"
-                                         nz-tooltip [nzTooltipTitle]="r.candidate.description">
+                                         nz-tooltip [nzTooltipTitle]="packageTooltip( r.candidate.packageId )">
                                         <label nz-checkbox [ngModel]="r.available && isPicked( r.candidate.packageId )" [nzDisabled]="!r.available || busy()"
                                                (ngModelChange)="togglePicked( r.candidate.packageId, $event )">{{ r.candidate.packageId }}</label>
                                         @if ( r.candidate.isReferenced ) {

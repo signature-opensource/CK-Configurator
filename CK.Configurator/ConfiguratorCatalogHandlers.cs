@@ -315,6 +315,7 @@ public sealed class ConfiguratorCatalogHandlers : ISingletonAutoService
                                  x.VersionRange = d.VersionRange;
                              } ) ) );
                              i.ConfigurableTypes.AddRange( types[p.PackageId].Order( System.StringComparer.Ordinal ) );
+                             i.CKomposableTypeCount = p.Types.Count( t => t.Kinds != Catalog.CKomposableKinds.None );
                              i.Commands.AddRange( commands[p.PackageId].Order( System.StringComparer.Ordinal ) );
                          } ) )
                          .ToList();

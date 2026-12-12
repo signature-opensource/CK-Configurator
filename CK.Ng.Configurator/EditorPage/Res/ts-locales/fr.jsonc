@@ -159,6 +159,8 @@
     "CK.Configurator.Editor.AppContext.Excluded": "exclu",
     "CK.Configurator.Editor.AppContext.Cut": "coupé",
     "CK.Configurator.Editor.Package.Head": "tête",
+    "CK.Configurator.Editor.Package.TypesOne": "(1 type CKomposable)",
+    "CK.Configurator.Editor.Package.TypesCount": "({{count}} types CKomposable)",
     "CK.Configurator.Editor.Package.Transitive": "Transitif",
     "CK.Configurator.Editor.Package.TransitiveBy": "Transitif (apporté par {{by}})",
     "CK.Configurator.Editor.AppContext.BuilderFolder": "Dossier du Builder",

@@ -170,7 +170,7 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   "Add a package..." opens a panel in the page, in place of its button: a filter (no autofill) and the Model packages of the catalog
   (but CK.AppHost, the package of a Host), alphabetically. Each typed character filters them (their identifier contains the text, its match
   highlighted). The Model packages of the set are grayed, with their head or transitive icon; an excluded one
-  ("excluded": adding it would include it again) or a cut one ("cut by") can't be selected; the description of a package is its tooltip, the names of its configurable types follow it. A
+  ("excluded": adding it would include it again) or a cut one ("cut by") can't be selected; the tooltip of a package is the package tooltip (below), the names of its configurable types follow it. A
   click selects a package (the head icon) or unselects it; the impact of the selection
   (`IGetAppPackagesImpactQCommand`) grays at once the packages that it brings (the transitive icon) and says the heads
   optimized out, the opt-out configurable types that come on and the new problems. "Add N packages" (the selected ones
@@ -204,9 +204,11 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   (central view): the domain and its "GlobalDomainPrefix" (empty for none), the resulting project prefix, then what
   the rename changes (`IGetDomainRenameImpactQCommand`): a warning when the full names of the parties change, and the
   moves of the projects of the Apps when their prefix changes (`IRenameDomainCommand`).
+- **The package tooltip** (the packages of an AppContext and of an App, "Add a package...", the packages of a new App):
+  "({n} CKomposable Types)" (`ICatalogPackageInfo.CKomposableTypeCount`), then the description of the package.
 - **The packages of an AppContext** (central view, the AppContext selected): one row per package that one of its Apps
   references, one column per App, first (the head icon: "head"; the transitive icon, grayed: "Transitive (brought by
-  ...)" in its tooltip; excluded or cut; or empty), then the package; the heads (in any App) first, then, below a
+  ...)" in its tooltip; excluded or cut; or empty), then the package (the package tooltip); the heads (in any App) first, then, below a
   toggle row ("Transitive dependencies (n)", closed by default), the others. It is read only: a package is added to an App or removed from it on the page of the App only. A last column
   (+) adds an App ("Add an App...": its party name; its .App project references CK.AppIdentity only).
 - **The packages that a feature opens** (J3-J5): a declared feature (a party feature or a client feature, not `false`)

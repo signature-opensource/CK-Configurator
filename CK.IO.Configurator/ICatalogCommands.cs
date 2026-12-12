@@ -437,6 +437,12 @@ public interface ICatalogPackageInfo : IPoco
     IList<string> ConfigurableTypes { get; }
 
     /// <summary>
+    /// Gets or sets the number of its CKomposable Types: the types of interest of the configurator (real objects, auto
+    /// services, Pocos, resource groups and configuration models).
+    /// </summary>
+    int CKomposableTypeCount { get; set; }
+
+    /// <summary>
     /// Gets the names of the commands that have an interface in it (see <see cref="ICommandInfo.Name"/>).
     /// </summary>
     IList<string> Commands { get; }

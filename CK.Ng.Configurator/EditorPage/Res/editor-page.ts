@@ -107,11 +107,10 @@ export interface AddPackageDialog {
  */
 export type AddPackageRowState = 'head' | 'brought' | 'selected' | 'added' | 'excluded' | 'cut' | 'free';
 
-/** A package of the "Add a package" panel: a package of the catalog with a Model assembly. */
+/** A package of the "Add a package" panel: a Model package of the catalog. */
 export interface AddPackageRow {
     readonly packageId: string;
     readonly state: AddPackageRowState;
-    readonly description: string | null | undefined;
     /** The names of its configurable types. */
     readonly configurableTypes: ReadonlyArray<string>;
     /** The exclusions that cut it (state 'cut'). */
@@ -848,6 +847,15 @@ export class EditorPage {
     /** Whether the CKomposable Types of the local code of an App are listed (closed by default). */
     readonly localCodeOpen = signal( false );
 
+    /** The tooltip of a package: its number of CKomposable Types, then its description. */
+    packageTooltip( packageId: string ): string {
+        const info = this.#packagesById().get( packageId.toLowerCase() );
+        if( !info ) return '';
+        const count = this.#translate.instant( info.cKomposableTypeCount === 1 ? 'CK.Configurator.Editor.Package.TypesOne' : 'CK.Configurator.Editor.Package.TypesCount',
+                                               { count: info.cKomposableTypeCount } );
+        return info.description ? `${count} ${info.description}` : count;
+    }
+
     #packageRows( apps: ReadonlyArray<EditorApp> ): ReadonlyArray<AppContextPackageRow> {
         const ids = new Map<string, string>();
         for( const a of apps ) {
@@ -1350,7 +1358,6 @@ export class EditorPage {
             rows.set( k.packageId.toLowerCase(), {
                 packageId: k.packageId,
                 state: k.isHead ? 'head' : 'brought',
-                description: info?.description,
                 configurableTypes: info?.configurableTypes.map( t => t.substring( Math.max( t.lastIndexOf( '.' ), t.lastIndexOf( '+' ) ) + 1 ) ) ?? [],
                 cutBy: []
             } );
@@ -1363,7 +1370,7 @@ export class EditorPage {
                                               : excluded.has( id ) ? 'excluded'
                                               : c.cutBy.length > 0 ? 'cut'
                                               : 'free';
-            rows.set( id, { packageId: c.packageId, state, description: c.description, configurableTypes: c.configurableTypes, cutBy: c.cutBy } );
+            rows.set( id, { packageId: c.packageId, state, configurableTypes: c.configurableTypes, cutBy: c.cutBy } );
         }
         const result: AddPackageRow[] = [];
         for( const r of rows.values() ) {
