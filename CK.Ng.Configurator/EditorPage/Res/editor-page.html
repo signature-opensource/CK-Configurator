@@ -218,7 +218,7 @@
                                      its node, an inherited one names the "Defaults" property that gives it. The modal edits. -->
                                 <span class="ck-editor-label">{{ ('CK.Configurator.Editor.Level.List.' + k) | translate }}</span>
                                 @for ( i of selectedLevelItems(); track i.type.typeName ) {
-                                    <div class="ck-editor-app-entry" nz-tooltip [nzTooltipTitle]="i.type.summary">
+                                    <div class="ck-editor-app-entry" nz-tooltip [nzTooltipTitle]="typeTip( i.type )">
                                         @if ( nodeAt( n.path + ':' + i.type.name ); as item ) {
                                             <a (click)="select( item.path )"><b>{{ i.type.name }}</b></a>
                                         } @else {
@@ -307,7 +307,7 @@
                                         <!-- A real object comes with the package of an App of the AppContext: its name selects it (its configuration). -->
                                         <span class="ck-editor-label">{{ 'CK.Configurator.Editor.AppContext.RealObjects' | translate }}</span>
                                         @for ( r of selectedAppContextRealObjects(); track r.type.typeName ) {
-                                            <div class="ck-editor-app-entry" nz-tooltip [nzTooltipTitle]="r.type.summary">
+                                            <div class="ck-editor-app-entry" nz-tooltip [nzTooltipTitle]="typeTip( r.type )">
                                                 <a (click)="select( ctx.path + ':' + r.type.name )">{{ r.type.name }}</a>
                                                 <span class="ck-editor-app-package">({{ r.type.isLocal ? ( 'CK.Configurator.Editor.LocalCode' | translate: { assembly: r.type.packageId } ) : r.type.packageId }})</span>
                                                 @if ( r.apps.length < ctx.apps.length ) {
@@ -367,7 +367,7 @@
                                         <!-- M4: a singleton comes with its package (no checkbox): its name selects it (its configuration). -->
                                         <span class="ck-editor-label">{{ 'CK.Configurator.Editor.App.Singletons' | translate }}</span>
                                         @for ( t of selectedAppSingletons(); track t.typeName ) {
-                                            <div class="ck-editor-app-entry" nz-tooltip [nzTooltipTitle]="t.summary">
+                                            <div class="ck-editor-app-entry" nz-tooltip [nzTooltipTitle]="typeTip( t )">
                                                 <a (click)="select( a.appPath + ':' + t.name )">{{ t.name }}</a>
                                                 <span class="ck-editor-app-package">({{ t.isLocal ? ( 'CK.Configurator.Editor.LocalCode' | translate: { assembly: t.packageId } ) : t.packageId }})</span>
                                             </div>
@@ -537,10 +537,17 @@
                             }
 
                             @if ( selectedType(); as t ) {
-                                <span class="header ck-editor-doc-title">{{ t.name }} <span class="sub">({{ t.isLocal ? ( 'CK.Configurator.Editor.LocalCode' | translate: { assembly: t.packageId } ) : t.packageId }})</span></span>
-                                <ck-markdown [text]="t.summary" />
-                                @if ( t.remarks ) {
-                                    <ck-markdown class="ck-editor-remarks" [text]="t.remarks" />
+                                <span class="ck-editor-label ck-editor-doc-title">{{ t.name }} ({{ t.isLocal ? ( 'CK.Configurator.Editor.LocalCode' | translate: { assembly: t.packageId } ) : t.packageId }})</span>
+                                @if ( isPackageDocumented( t ) ) {
+                                    <!-- A configurable real object or singleton is documented by its package (its docs/Package.md). -->
+                                    @if ( selectedPackageReadme(); as readme ) {
+                                        <ck-markdown [text]="readme" />
+                                    }
+                                } @else {
+                                    <ck-markdown [text]="t.summary" />
+                                    @if ( t.remarks ) {
+                                        <ck-markdown class="ck-editor-remarks" [text]="t.remarks" />
+                                    }
                                 }
                                 @if ( t.specializations.length > 0 ) {
                                     <span class="header">{{ 'CK.Configurator.Editor.Specializations' | translate }}</span>
@@ -640,7 +647,7 @@
                         @if ( palette().length > 0 ) {
                             <span class="header">{{ 'CK.Configurator.Editor.Palette' | translate }}</span>
                             @for ( item of palette(); track item.type.typeName ) {
-                                <div class="ck-editor-palette-item" nz-tooltip [nzTooltipTitle]="item.type.summary">
+                                <div class="ck-editor-palette-item" nz-tooltip [nzTooltipTitle]="typeTip( item.type )">
                                     <span [class.ck-editor-present]="item.present">{{ item.type.name }}</span>
                                     <span class="sub">{{ activationKey( item.type ) | translate }}</span>
                                     @if ( !item.present ) {
@@ -767,7 +774,7 @@
                                 <span class="ck-explanation">{{ 'CK.Configurator.Editor.Level.NotComputed' | translate }}</span>
                             }
                             @for ( i of levelItems(); track i.type.typeName ) {
-                                <div class="ck-editor-level-item" [class.ck-editor-level-excluded]="i.state === 'Excluded'" nz-tooltip [nzTooltipTitle]="i.type.summary">
+                                <div class="ck-editor-level-item" [class.ck-editor-level-excluded]="i.state === 'Excluded'" nz-tooltip [nzTooltipTitle]="typeTip( i.type )">
                                     <label nz-checkbox [ngModel]="i.state === 'On'" (ngModelChange)="toggleItemAsync( i, $event )" [nzDisabled]="busy() || i.state === 'Excluded'">{{ i.type.name }}</label>
                                     <span class="sub">{{ activationKey( i.type ) | translate }}</span>
                                     @if ( i.requires.length > 0 ) {

@@ -131,7 +131,9 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   replacing the one of the property; in a deployment, the text that its overlay writes), "Destroy this {role}..." ("Destroy this AppContext...", "Destroy
   this option...", "Destroy this property..." without a role; "Remove here..." in a deployment) that asks for a
   confirmation (Undo restores the property; an AppContext or an App is destroyed with its projects, see below), and the
-  documentation of its type (its summary and remarks, in Markdown). The properties are added by the form of the model
+  documentation of its type (its summary and remarks, in Markdown; a configurable real object or singleton of a package
+  is documented by its package: the readme of the package, its `docs/Package.md`, and in the tooltips of its name the
+  description of the package, the first paragraph of it). The properties are added by the form of the model
   and the palette, or in the JSON text of their object.
 - **The form of a modeled section** (`ck-model-form`, `ModelFormComponent`: the selected section's type has a
   configuration model, its JSON Schema in the catalog): every property of the model, present or not, its editor by

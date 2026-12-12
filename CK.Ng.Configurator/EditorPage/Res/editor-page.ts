@@ -27,7 +27,7 @@ import {
     GetAppPackageImpactQCommand, GetEditorStateQCommand, HttpCrisEndpoint, IncludeAgainCommand, LockPropertyCommand, MakeSecretCommand,
     MarkdownComponent, ModelForm, OpenSolutionCommand, FolderPicker, RedoCommand, ReloadCommand, RemoveAppPackageCommand,
     RemoveAppTypeCommand, RemoveLockEntryCommand, RemovePropertyCommand, RevertPropertyCommand, SaveCommand, SetCatalogSourceCommand, SetValueCommand, UndoCommand,
-    UnlockPropertyCommand
+    UnlockPropertyCommand, GetPackageQCommand
 } from '@local/ck-gen';
 
 /** A row of the tree: a property and its problems (its own and the ones below it). */
@@ -671,6 +671,59 @@ export class EditorPage {
     /** The configurable type of the selected property (its documentation), from the opened catalog. */
     readonly selectedType = computed( () => this.typeOf( this.selected() ) );
 
+    /** The packages of the opened catalog, by identifier (lower case). */
+    readonly #packagesById = computed( () => new Map( this.source.packages().map( p => [p.packageId.toLowerCase(), p] ) ) );
+
+    /**
+     * Whether a type is documented by its package (its "docs/Package.md", the readme of the package) rather than by the
+     * Xml documentation of the type: a configurable real object or singleton is its package's object (the local code
+     * has no package: its Xml documentation).
+     */
+    isPackageDocumented( t: ConfigurableTypeInfo ): boolean {
+        return !t.isLocal
+               && (t.kind === 'ConfigurableRealObject' || t.kind === 'ConfigurableSingleton')
+               && !!this.#packagesById().get( t.packageId.toLowerCase() )?.hasReadme;
+    }
+
+    /**
+     * The tooltip of a type: for a type documented by its package, the description of the package (the first paragraph
+     * of its "docs/Package.md"), otherwise the summary of the type.
+     */
+    typeTip( t: ConfigurableTypeInfo ): string | undefined {
+        return this.isPackageDocumented( t )
+                ? this.#packagesById().get( t.packageId.toLowerCase() )?.description ?? t.summary
+                : t.summary;
+    }
+
+    /** The readmes read, by package identifier and version: undefined while it is read. */
+    readonly #readmes = signal<ReadonlyMap<string, string | undefined>>( new Map() );
+
+    #readmeKey( t: ConfigurableTypeInfo ): string {
+        return `${t.packageId.toLowerCase()}/${this.#packagesById().get( t.packageId.toLowerCase() )?.version}`;
+    }
+
+    /** The readme of the package of the selected type, when it documents it (undefined while it is read). */
+    readonly selectedPackageReadme = computed( () => {
+        const t = this.selectedType();
+        return t && this.isPackageDocumented( t ) ? this.#readmes().get( this.#readmeKey( t ) ) : undefined;
+    } );
+
+    async #loadReadmeAsync( t: ConfigurableTypeInfo ): Promise<void> {
+        const key = this.#readmeKey( t );
+        this.#readmes.set( new Map( this.#readmes() ).set( key, undefined ) );
+        try {
+            const c = this.source.source( new GetPackageQCommand() );
+            c.packageId = t.packageId;
+            const p = await this.#cris.sendOrThrowAsync( c );
+            this.#readmes.set( new Map( this.#readmes() ).set( key, p?.readme ?? '' ) );
+        } catch {
+            // Read again on the next selection.
+            const m = new Map( this.#readmes() );
+            m.delete( key );
+            this.#readmes.set( m );
+        }
+    }
+
     /** Whether the opened catalog is the one of the document. */
     readonly catalogMismatch = computed( () => {
         const s = this.state();
@@ -1249,6 +1302,13 @@ export class EditorPage {
             if( o?.world === s.catalogWorld && o.version === s.catalogVersion ) return;
             if( untracked( () => this.source.opening() ) ) return;
             void this.openCatalogAsync( s.catalogWorld, s.catalogVersion );
+        } );
+        // The readme of the package that documents the selected type is read once.
+        effect( () => {
+            const t = this.selectedType();
+            if( t && this.isPackageDocumented( t ) && !untracked( () => this.#readmes().has( this.#readmeKey( t ) ) ) ) {
+                untracked( () => void this.#loadReadmeAsync( t ) );
+            }
         } );
         // The value input follows the selection.
         effect( () => {
