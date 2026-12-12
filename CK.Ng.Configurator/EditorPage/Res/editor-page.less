@@ -141,7 +141,6 @@
         .ck-editor-remote-app { cursor: pointer; }
         // The full name of the party of an App ("AppIdentity") and its names.
         .ck-editor-party { display: flex; gap: 8px; align-items: baseline; }
-        .ck-editor-app-set { font-size: 12px; }
         // The package of a configurable singleton or real object (and the Apps that hold a real object): as the "brought by" of the set.
         .ck-editor-app-package { font-size: 12px; }
         // The commands of an App (D1), as its last build describes them.
@@ -154,7 +153,22 @@
             dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 8px; margin: 2px 0 6px 16px; }
             dd { margin: 0; }
         }
-        .ck-editor-app-cut { text-decoration: line-through; }
+        // The inline "Add a package" panel of an App: the filter, the list (the packages of the set and the ones that the
+        // selection brings grayed), what the selection brings, Cancel and Add.
+        .ck-editor-add-panel {
+            display: flex; flex-direction: column; gap: 4px; align-self: stretch;
+            padding: 6px; border: 1px solid rgba(128, 128, 128, 0.35); border-radius: 4px; font-size: 12px;
+            .ck-editor-add-list { max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; }
+            .ck-editor-add-row { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; padding: 1px 4px; }
+            .ck-editor-add-icon { display: inline-block; width: 14px; }
+            .ck-editor-add-free, .ck-editor-add-selected { cursor: pointer; }
+            .ck-editor-add-free:hover { background: rgba(24, 144, 255, 0.06); }
+            .ck-editor-add-selected { background: rgba(24, 144, 255, 0.15); }
+            .ck-editor-add-head, .ck-editor-add-brought, .ck-editor-add-added, .ck-editor-add-cut { opacity: 0.5; }
+            // The match of the filter, as the search of the Ant Design tree.
+            .ck-editor-filter-match { color: #f50; }
+            .ck-editor-add-buttons { display: flex; gap: 8px; justify-content: flex-end; }
+        }
         .ck-editor-app-brought code { opacity: 0.55; }
         // The packages of an AppContext (Q5).
         .ck-editor-context-packages {
@@ -195,7 +209,7 @@
     }
 }
 
-// The "Add a package" dialog (a modal: outside the page).
+// The "Add packages..." picker of a feature (a modal: outside the page).
 .ck-editor-add-package {
     display: flex;
     gap: 16px;
@@ -207,15 +221,6 @@
         flex-direction: column;
         gap: 2px;
     }
-    .ck-editor-candidate {
-        display: flex;
-        gap: 6px;
-        align-items: baseline;
-        flex-wrap: wrap;
-        cursor: pointer;
-        padding: 2px 4px;
-    }
-    .ck-editor-selected { background: rgba(24, 144, 255, 0.15); }
     // A row of the "Add packages..." picker of a feature (J4): indented under the checked package that opens it.
     .ck-editor-picked { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; padding: 2px 4px; }
     .ck-editor-unavailable { opacity: 0.55; }

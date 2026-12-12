@@ -160,19 +160,23 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   package (a key of a specialization is valid only if the AppContext holds it: a warning). Then **the problems** of the document: a click selects the property.
 - **The packages of an App** (central view: the App, its `"Types"` or its `"ExcludedTypes"` selected): its project file
   (the first line of the pane), "Add a package...", "Add a type..." (a dialog: an assembly qualified name for the `"Types"`, the public types of the
-  assemblies of its packages suggested as it is typed, `IGetAppTypeCandidatesQCommand`), its computed set (below), its exclusions ("Include again": a single type at once; a package opens "Add a package" with it selected and its impact, what comes back and the opt-out types that come on, before its "Add" includes it again), "Exclude" (a package `"*, Assembly"` or a type name; every "Exclude"
+  assemblies of its packages suggested as it is typed, `IGetAppTypeCandidatesQCommand`), its packages (below), its exclusions ("Include again": a single type at once; a package opens "Add a package" with it selected and its impact, what comes back and the opt-out types that come on, before its "Add" includes it again), "Exclude" (a package `"*, Assembly"` or a type name; every "Exclude"
   opens a dialog, `IGetExclusionImpactQCommand`: what leaves the set and the requirements it breaks, then "Exclude it
-  alone" or "Exclude with what requires it") and its local code. Its computed
-  set lists the assemblies kept, each with why ("local", the head icon, or the transitive icon and "brought by" the
-  heads that bring its package; the icons have their tooltip), "Remove"
-  on a head (the `PackageReference` of its App project: a dialog that shows what leaves the set and says when the App has
-  no package left), "Exclude" on the others,
-  then the cut ones
-  (`IEditorState.Apps`). "Add a package..." is a dialog: the ranked candidates (`IGetAppPackageCandidatesQCommand`,
-  filtered by a package or a configurable type name) and, for the selected one, what it brings
-  (`IGetAppPackageImpactQCommand`: its `PackageReference` or nothing, the heads optimized out, the packages that enter
-  the set, the opt-out configurable types that come on, the opt-in configurable types that it makes available to declare,
-  the other Apps that already have it, the new problems). The fixes of the set of an App ("Add the
+  alone" or "Exclude with what requires it") and its local code. Its packages are a table, as the ones of an
+  AppContext (below) with the single column of the App (`IEditorState.Apps`): its heads, "Remove" on each (the
+  `PackageReference` of its App project: a dialog that shows what leaves the set and says when the App has no package
+  left), then, below a toggle row, the others (brought, excluded or cut by an exclusion). A package that a head brings is
+  never excluded from there: its exclusion is written by "Exclude".
+  "Add a package..." opens a panel in the page, in place of its buttons: a filter and the packages of the catalog that
+  have a Model assembly, alphabetically. Each typed character filters them (their identifier contains the text, its match
+  highlighted). The Model packages of the set are grayed, with their head or transitive icon; a cut one can't be
+  selected ("cut by"); the description of a package is its tooltip, the names of its configurable types follow it. A
+  click selects a package (the head icon) or unselects it; the impact of the selection
+  (`IGetAppPackagesImpactQCommand`) grays at once the packages that it brings (the transitive icon) and says the heads
+  optimized out, the opt-out configurable types that come on and the new problems. "Add N packages" (the selected ones
+  and what they bring) adds the selection in one edit (`IAddAppPackagesCommand`: the ones that no other brings become
+  heads); "Cancel" closes the panel. The candidates are the ones of `IGetAppPackageCandidatesQCommand`; the packages of
+  the set come from the computed set of the App. The fixes of the set of an App ("Add the
   package", "Make it a reference", "Optimize out", "Remove from the Types", "Remove the exclusion", "Exclude as well", and on an AppContext
   "Synchronize the engines of the Builder")
   are buttons on the problems of the selected property and links in the problems pane. The App panel has two
@@ -202,8 +206,8 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   moves of the projects of the Apps when their prefix changes (`IRenameDomainCommand`).
 - **The packages of an AppContext** (central view, the AppContext selected): one row per package that one of its Apps
   references, one column per App, first (the head icon: "head"; the transitive icon, grayed: "Transitive (brought by
-  ...)" in its tooltip; excluded or cut; or empty), then the package; the heads (in any App) first, then the transitive
-  ones. It is read only: a package is added to an App or removed from it on the page of the App only. A last column
+  ...)" in its tooltip; excluded or cut; or empty), then the package; the heads (in any App) first, then, below a
+  toggle row ("Transitive dependencies (n)", closed by default), the others. It is read only: a package is added to an App or removed from it on the page of the App only. A last column
   (+) adds an App ("Add an App...": its party name; its .App project references CK.AppIdentity only).
 - **The packages that a feature opens** (J3-J5): a declared feature (a party feature or a client feature, not `false`)
   shows, in the central view, the number of the packages that it opens (the candidates of its App that require its
@@ -211,8 +215,8 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   without features shows below it the packages that it opens in turn (one with features opens them once one of them is
   declared); a package that needs something else is greyed with what it misses. The impact of the checked packages
   (`IGetAppPackagesImpactQCommand`) says which ones become heads and which come with them; "Add" adds them in one edit
-  (`IAddAppPackagesCommand`). In "Add a package...", an "Unopened" candidate says which package of the set doesn't open
-  it and the features to declare.
+  (`IAddAppPackagesCommand`). In "Add a package...", a selected candidate that a package of the set doesn't open says
+  which one and the features to declare.
 - **The modal of a level** ("Edit features..." on a party, a remote, a `"Defaults"` of parties or a client; "Edit
   options..." on a feature or a client feature; also in the contextual menu): the configurable types of its kind in
   the set of the App (every type of the catalog when the set is not computed) and the excluded ones, each with what it

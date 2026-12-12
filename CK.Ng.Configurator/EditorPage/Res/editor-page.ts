@@ -89,10 +89,36 @@ export interface SecretDialog {
     /** True once the backend said that a development secret of this name has another value. */
     readonly askOverwrite: boolean;
 }
-/** The "Add a package" dialog of an App. */
+/**
+ * The "Add a package" panel of an App (inline in its page): the packages that a click selected. The ones that no other of
+ * them brings become heads, the others come with them (AddAppPackagesCommand).
+ */
 export interface AddPackageDialog {
     readonly appPath: string;
     readonly appName: string;
+    /** The selected packages, in their click order. */
+    readonly selected: ReadonlyArray<string>;
+}
+
+/**
+ * The state of a package of the "Add a package" panel: in the set of the App (a head, brought: grayed), selected, brought
+ * by the selection (its impact: grayed), cut by an exclusion (adding it can't bring it back) or free (a click selects it).
+ */
+export type AddPackageRowState = 'head' | 'brought' | 'selected' | 'added' | 'cut' | 'free';
+
+/** A package of the "Add a package" panel: a package of the catalog with a Model assembly. */
+export interface AddPackageRow {
+    readonly packageId: string;
+    readonly state: AddPackageRowState;
+    readonly description: string | null | undefined;
+    /** The names of its configurable types. */
+    readonly configurableTypes: ReadonlyArray<string>;
+    /** The exclusions that cut it (state 'cut'). */
+    readonly cutBy: ReadonlyArray<string>;
+    /** The identifier around the match of the filter (highlighted), all in before when there is no filter. */
+    readonly before: string;
+    readonly match: string;
+    readonly after: string;
 }
 
 /** The "Remove a head" dialog of an App: what leaves its set. */
@@ -104,10 +130,10 @@ export interface RemovePackageDialog {
     readonly headCount: number;
 }
 
-/** The state of a package in an App of an AppContext (Q5): excluded and cut first, then head, brought, or absent. */
+/** The state of a package in an App (Q5): excluded and cut first, then head, brought, or absent. */
 export type AppContextCellState = 'excluded' | 'cut' | 'head' | 'brought' | 'none';
 
-/** A cell of the packages of an AppContext: a package in one of its Apps. */
+/** A cell of the packages of an AppContext or of an App: a package in one App. */
 export interface AppContextCell {
     readonly app: EditorApp;
     readonly state: AppContextCellState;
@@ -115,7 +141,7 @@ export interface AppContextCell {
     readonly by: ReadonlyArray<string>;
 }
 
-/** A row of the packages of an AppContext: a package that one of its Apps references, and its state in each App. */
+/** A row of the packages of an AppContext or of an App: a package that one of the Apps references, and its state in each App. */
 export interface AppContextPackageRow {
     readonly packageId: string;
     readonly cells: ReadonlyArray<AppContextCell>;
@@ -451,13 +477,16 @@ export class EditorPage {
     /** The "Make it a secret" dialog (shown when not null). */
     readonly secretDialog = signal<SecretDialog | null>( null );
 
-    /** The "Add a package" dialog (shown when not null), its ranked candidates, their filter, the selected one and its impact. */
+    /**
+     * The "Add a package" panel (shown in the page of its App when not null), the candidates of the App, the filter of
+     * the panel and the impact of its selection.
+     */
     readonly addDialog = signal<AddPackageDialog | null>( null );
     readonly candidates = signal<ReadonlyArray<AppPackageCandidate>>( [] );
     readonly candidateFilter = signal( '' );
-    readonly selectedCandidate = signal<AppPackageCandidate | null>( null );
     readonly impact = signal<AppPackageImpact | null>( null );
     readonly impactLoading = signal( false );
+    #addQuery = 0;
     /** The "Remove a head" dialog (shown when not null) and its impact. */
     readonly removeDialog = signal<RemovePackageDialog | null>( null );
     readonly removeImpact = signal<AppPackageImpact | null>( null );
@@ -804,18 +833,37 @@ export class EditorPage {
      * brought), its state in each App; the heads (in any App) first, then the transitive ones. Nothing is written at the
      * AppContext level.
      */
-    readonly appContextPackages = computed<ReadonlyArray<AppContextPackageRow>>( () => {
-        const ctx = this.selectedAppContext();
-        if( !ctx ) return [];
+    readonly appContextPackages = computed( () => this.#packageRows( this.selectedAppContext()?.apps ?? [] ) );
+
+    /** The packages of the selected AppContext that are a head of at least one of its Apps (always shown). */
+    readonly appContextDirectPackages = computed( () => this.appContextPackages().filter( r => r.hasHead ) );
+
+    /** The packages of the selected AppContext that are only transitive (no head in any App): below a toggle. */
+    readonly appContextTransitivePackages = computed( () => this.appContextPackages().filter( r => !r.hasHead ) );
+
+    /** The packages of the selected App, as the ones of an AppContext: its heads, then the others below a toggle. */
+    readonly appPackages = computed( () => {
+        const a = this.selectedApp();
+        return this.#packageRows( a ? [a] : [] );
+    } );
+
+    readonly appDirectPackages = computed( () => this.appPackages().filter( r => r.hasHead ) );
+
+    readonly appTransitivePackages = computed( () => this.appPackages().filter( r => !r.hasHead ) );
+
+    /** Whether the transitive packages of the page (an AppContext, an App) are shown (closed by default). */
+    readonly transitiveOpen = signal( false );
+
+    #packageRows( apps: ReadonlyArray<EditorApp> ): ReadonlyArray<AppContextPackageRow> {
         const ids = new Map<string, string>();
-        for( const a of ctx.apps ) {
+        for( const a of apps ) {
             for( const p of [...a.heads, ...a.brought.map( b => b.packageId )] ) {
                 if( !ids.has( p.toLowerCase() ) ) ids.set( p.toLowerCase(), p );
             }
         }
         const has = ( list: ReadonlyArray<string>, p: string ) => list.some( x => x.toLowerCase() === p.toLowerCase() );
         const rows = [...ids.values()].map( packageId => {
-            const cells = ctx.apps.map( app => {
+            const cells = apps.map( app => {
                 const brought = app.brought.find( b => b.packageId.toLowerCase() === packageId.toLowerCase() );
                 const state: AppContextCellState = has( app.excludedPackages, packageId ) ? 'excluded'
                                                     : has( app.cut, packageId ) ? 'cut'
@@ -828,16 +876,7 @@ export class EditorPage {
         } );
         return rows.sort( ( x, y ) => (x.hasHead === y.hasHead ? 0 : x.hasHead ? -1 : 1)
                                       || x.packageId.localeCompare( y.packageId ) );
-    } );
-
-    /** The packages of the selected AppContext that are a head of at least one of its Apps (always shown). */
-    readonly appContextDirectPackages = computed( () => this.appContextPackages().filter( r => r.hasHead ) );
-
-    /** The packages of the selected AppContext that are only transitive (no head in any App): below a toggle. */
-    readonly appContextTransitivePackages = computed( () => this.appContextPackages().filter( r => !r.hasHead ) );
-
-    /** Whether the transitive packages of an AppContext are shown (closed by default). */
-    readonly transitiveOpen = signal( false );
+    }
 
     /** The projects of the selected App (any view), from the central configuration: the App, its "Types" or its "ExcludedTypes". */
     readonly selectedAppProjects = computed<EditorAppProjects | undefined>( () => {
@@ -1297,11 +1336,63 @@ export class EditorPage {
         return this.runAsync( c );
     }
 
-    /** The candidates of the "Add a package" dialog that match its filter (a package or one of its configurable types). */
-    readonly filteredCandidates = computed( () => {
+    /**
+     * The packages of the "Add a package" panel that match its filter (their identifier contains it), alphabetically: the
+     * Model packages of the set of the App (grayed), then its candidates, selected, brought by the selection (its impact),
+     * cut or free.
+     */
+    readonly addRows = computed<ReadonlyArray<AddPackageRow>>( () => {
+        const d = this.addDialog();
+        if( !d ) return [];
+        const app = this.state()?.apps.find( a => a.appPath === d.appPath );
         const f = this.candidateFilter().trim().toLowerCase();
-        const all = this.candidates();
-        return f ? all.filter( c => c.packageId.toLowerCase().includes( f ) || c.configurableTypes.some( t => t.toLowerCase().includes( f ) ) ) : all;
+        const selected = new Set( d.selected.map( s => s.toLowerCase() ) );
+        const added = new Set( this.impact()?.newPackages.map( p => p.toLowerCase() ) ?? [] );
+        const rows = new Map<string, Omit<AddPackageRow, 'before' | 'match' | 'after'>>();
+        for( const k of app?.kept ?? [] ) {
+            if( !k.packageId ) continue;
+            const info = this.#packagesById().get( k.packageId.toLowerCase() );
+            rows.set( k.packageId.toLowerCase(), {
+                packageId: k.packageId,
+                state: k.isHead ? 'head' : 'brought',
+                description: info?.description,
+                configurableTypes: info?.configurableTypes.map( t => t.substring( Math.max( t.lastIndexOf( '.' ), t.lastIndexOf( '+' ) ) + 1 ) ) ?? [],
+                cutBy: []
+            } );
+        }
+        for( const c of this.candidates() ) {
+            const id = c.packageId.toLowerCase();
+            if( rows.has( id ) ) continue;
+            const state: AddPackageRowState = selected.has( id ) ? 'selected'
+                                              : added.has( id ) ? 'added'
+                                              : c.cutBy.length > 0 ? 'cut'
+                                              : 'free';
+            rows.set( id, { packageId: c.packageId, state, description: c.description, configurableTypes: c.configurableTypes, cutBy: c.cutBy } );
+        }
+        const result: AddPackageRow[] = [];
+        for( const r of rows.values() ) {
+            const i = f ? r.packageId.toLowerCase().indexOf( f ) : 0;
+            if( i < 0 ) continue;
+            result.push( f ? { ...r, before: r.packageId.substring( 0, i ), match: r.packageId.substring( i, i + f.length ), after: r.packageId.substring( i + f.length ) }
+                           : { ...r, before: r.packageId, match: '', after: '' } );
+        }
+        return result.sort( ( x, y ) => x.packageId.localeCompare( y.packageId ) );
+    } );
+
+    /** The number of packages that the selection of the "Add a package" panel adds to the set: the selected and what they bring. */
+    readonly addNewCount = computed( () => {
+        const d = this.addDialog();
+        if( !d ) return 0;
+        return new Set( [...d.selected, ...this.impact()?.newPackages ?? []].map( p => p.toLowerCase() ) ).size;
+    } );
+
+    /** The requirements of the selected candidates that are in the set but don't open them (J1): none of their features is declared. */
+    readonly addClosedBy = computed( () => {
+        const selected = new Set( this.addDialog()?.selected.map( s => s.toLowerCase() ) ?? [] );
+        const seen = new Set<string>();
+        return this.candidates().filter( c => selected.has( c.packageId.toLowerCase() ) )
+                                .flatMap( c => c.closedBy )
+                                .filter( r => !seen.has( r.packageId.toLowerCase() ) && !!seen.add( r.packageId.toLowerCase() ) );
     } );
 
     constructor() {
@@ -1982,52 +2073,83 @@ export class EditorPage {
         return [...a.excludedPackages.map( p => `*, ${p}` ), ...a.excludedTypes];
     }
 
-    /** Opens the "Add a package" dialog of an App: its ranked candidates. */
+    /**
+     * Opens the "Add a package" panel of an App (inline in its page, selected if needed): its candidates. A preselected
+     * package (the fix "Add the package X", "Include again" a package) is selected, its impact computed; when it is not a
+     * candidate, nothing is opened (false is returned). A cut one is shown filtered: it can't be selected.
+     */
     async startAddPackageAsync( a: EditorApp, preselected?: string ): Promise<boolean> {
         const c = new GetAppPackageCandidatesQCommand();
         c.appPath = a.appPath;
         const candidates = await this.#sendAsync<AppPackageCandidate[]>( c );
         if( !candidates ) return false;
-        this.candidates.set( candidates );
-        this.candidateFilter.set( preselected ?? '' );
-        this.selectedCandidate.set( null );
-        this.impact.set( null );
-        this.addDialog.set( { appPath: a.appPath, appName: a.appName } );
-        // "Add to $X..." of the packages of an AppContext (Q5): the package is selected, its impact computed.
         const p = preselected?.toLowerCase();
         const candidate = p ? candidates.find( x => x.packageId.toLowerCase() === p ) : undefined;
-        if( candidate ) await this.selectCandidateAsync( candidate );
+        if( p && !candidate ) return false;
+        const selectable = !!candidate && candidate.cutBy.length === 0;
+        this.candidates.set( candidates );
+        this.candidateFilter.set( candidate && !selectable ? candidate.packageId : '' );
+        this.#addQuery++;
+        this.impact.set( null );
+        this.impactLoading.set( false );
+        // The panel is in the page of the App: "Include again" from the modal of a level shows it there.
+        this.levelDialog.set( null );
+        if( this.selectedApp()?.appPath !== a.appPath ) this.select( a.appPath );
+        const selected = selectable ? [candidate!.packageId] : [];
+        this.addDialog.set( { appPath: a.appPath, appName: a.appName, selected } );
+        void this.#loadAddImpactAsync( a.appPath, selected );
         return !!candidate;
     }
 
-    /** Selects a candidate: its impact is computed (a set of the App with it). */
-    async selectCandidateAsync( candidate: AppPackageCandidate ): Promise<void> {
+    /** A click on a package of the "Add a package" panel: a free one is selected, a selected one is not anymore. */
+    toggleAddSelection( r: AddPackageRow ): void {
         const d = this.addDialog();
-        if( !d ) return;
-        this.selectedCandidate.set( candidate );
-        this.impact.set( null );
+        if( !d || ( r.state !== 'free' && r.state !== 'selected' ) ) return;
+        const id = r.packageId.toLowerCase();
+        const selected = r.state === 'selected' ? d.selected.filter( s => s.toLowerCase() !== id ) : [...d.selected, r.packageId];
+        this.addDialog.set( { ...d, selected } );
+        void this.#loadAddImpactAsync( d.appPath, selected );
+    }
+
+    /** Computes the impact of the selection of the "Add a package" panel: the previous one stays until it is known. */
+    async #loadAddImpactAsync( appPath: string, ids: ReadonlyArray<string> ): Promise<void> {
+        const query = ++this.#addQuery;
+        if( ids.length === 0 ) {
+            this.impact.set( null );
+            this.impactLoading.set( false );
+            return;
+        }
         this.impactLoading.set( true );
-        const c = new GetAppPackageImpactQCommand();
-        c.appPath = d.appPath;
-        c.packageId = candidate.packageId;
+        const c = new GetAppPackagesImpactQCommand();
+        c.appPath = appPath;
+        c.packageIds.push( ...ids );
         try {
             const impact = await this.#cris.sendOrThrowAsync( c ) as AppPackageImpact;
-            // Another candidate may have been selected meanwhile.
-            if( this.selectedCandidate() === candidate ) this.impact.set( impact );
+            if( query === this.#addQuery ) this.impact.set( impact );
         } catch( e ) {
-            this.error.set( String( e ) );
+            if( query === this.#addQuery ) this.error.set( String( e ) );
         } finally {
-            if( this.selectedCandidate() === candidate ) this.impactLoading.set( false );
+            if( query === this.#addQuery ) this.impactLoading.set( false );
         }
     }
 
-    /** Adds the selected candidate of the dialog. */
-    async addSelectedPackageAsync(): Promise<void> {
+    /** Adds the selection of the "Add a package" panel in one edit (J5): the ones that no other brings become heads. */
+    async addSelectedPackagesAsync(): Promise<void> {
         const d = this.addDialog();
-        const candidate = this.selectedCandidate();
-        if( !d || !candidate ) return;
-        await this.addPackageAsync( d.appPath, candidate.packageId );
-        if( !this.error() ) this.addDialog.set( null );
+        if( !d || d.selected.length === 0 ) return;
+        const c = new AddAppPackagesCommand();
+        c.appPath = d.appPath;
+        c.packageIds.push( ...d.selected );
+        await this.runAsync( c );
+        if( !this.error() ) this.closeAddPanel();
+    }
+
+    /** Closes the "Add a package" panel. */
+    closeAddPanel(): void {
+        this.#addQuery++;
+        this.addDialog.set( null );
+        this.impact.set( null );
+        this.impactLoading.set( false );
     }
 
     /**

@@ -360,16 +360,7 @@
                                         <tr>
                                             @for ( c of r.cells; track c.app.appPath ) {
                                                 <td class="ck-editor-context-app" [class]="'ck-editor-context-' + c.state">
-                                                    @switch ( c.state ) {
-                                                        @case ( 'head' ) {
-                                                            <fa-icon [icon]="packageIcons.head" nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.Package.Head' | translate" />
-                                                        }
-                                                        @case ( 'brought' ) {
-                                                            <fa-icon [icon]="packageIcons.transitive" nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.Package.TransitiveBy' | translate: { by: c.by.join( ', ' ) }" />
-                                                        }
-                                                        @case ( 'excluded' ) { {{ 'CK.Configurator.Editor.AppContext.Excluded' | translate }} }
-                                                        @case ( 'cut' ) { {{ 'CK.Configurator.Editor.AppContext.Cut' | translate }} }
-                                                    }
+                                                    <ng-container [ngTemplateOutlet]="packageState" [ngTemplateOutletContext]="{ $implicit: c }" />
                                                 </td>
                                             }
                                             <td></td>
@@ -378,6 +369,19 @@
                                     </ng-template>
                                 </div>
                             }
+                            <!-- The state of a package in an App (a cell of the packages of an AppContext or of an App). -->
+                            <ng-template #packageState let-c>
+                                @switch ( c.state ) {
+                                    @case ( 'head' ) {
+                                        <fa-icon [icon]="packageIcons.head" nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.Package.Head' | translate" />
+                                    }
+                                    @case ( 'brought' ) {
+                                        <fa-icon [icon]="packageIcons.transitive" nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.Package.TransitiveBy' | translate: { by: c.by.join( ', ' ) }" />
+                                    }
+                                    @case ( 'excluded' ) { {{ 'CK.Configurator.Editor.AppContext.Excluded' | translate }} }
+                                    @case ( 'cut' ) { {{ 'CK.Configurator.Editor.AppContext.Cut' | translate }} }
+                                }
+                            </ng-template>
                             @if ( selectedApp(); as a ) {
                                 <!-- The packages of the App (central view): its App project, its computed set (a head can be
                                      removed, a brought package excluded) and its "ExcludedTypes". -->
@@ -392,49 +396,118 @@
                                         </div>
                                     }
                                     <span class="ck-editor-label">{{ 'CK.Configurator.Editor.Packages' | translate }}</span>
-                                    <div>
-                                        <button nz-button nzSize="small" (click)="startAddPackageAsync( a )" [disabled]="busy()">{{ 'CK.Configurator.Editor.App.Add' | translate }}</button>
-                                        <button nz-button nzSize="small" (click)="startAddTypeAsync( a )" [disabled]="busy()">{{ 'CK.Configurator.Editor.App.AddType' | translate }}</button>
-                                    </div>
+                                    @if ( addDialog()?.appPath === a.appPath ) {
+                                        <!-- The inline "Add a package" panel: the Model packages of the catalog, the ones of the set grayed;
+                                             a click selects a free one (or unselects it), what the selection brings is grayed at once. -->
+                                        <div class="ck-editor-add-panel">
+                                            <input nz-input nzSize="small" [placeholder]="'CK.Configurator.Editor.App.Filter' | translate"
+                                                   [ngModel]="candidateFilter()" (ngModelChange)="candidateFilter.set( $event )" />
+                                            <div class="ck-editor-add-list">
+                                                @for ( r of addRows(); track r.packageId ) {
+                                                    <div class="ck-editor-add-row" [class]="'ck-editor-add-' + r.state" (click)="toggleAddSelection( r )"
+                                                         nz-tooltip [nzTooltipTitle]="r.description">
+                                                        <span class="ck-editor-add-icon">
+                                                            @switch ( r.state ) {
+                                                                @case ( 'head' ) {
+                                                                    <fa-icon [icon]="packageIcons.head" nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.Package.Head' | translate" />
+                                                                }
+                                                                @case ( 'selected' ) {
+                                                                    <fa-icon [icon]="packageIcons.head" />
+                                                                }
+                                                                @case ( 'brought' ) {
+                                                                    <fa-icon [icon]="packageIcons.transitive" nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.Package.Transitive' | translate" />
+                                                                }
+                                                                @case ( 'added' ) {
+                                                                    <fa-icon [icon]="packageIcons.transitive" />
+                                                                }
+                                                            }
+                                                        </span>
+                                                        <span>{{ r.before }}<span class="ck-editor-filter-match">{{ r.match }}</span>{{ r.after }}</span>
+                                                        @if ( r.configurableTypes.length > 0 ) {
+                                                            <span class="sub">{{ r.configurableTypes.join( ', ' ) }}</span>
+                                                        }
+                                                        @if ( r.state === 'cut' ) {
+                                                            <nz-tag nzColor="orange" nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.App.CutByHelp' | translate: { package: r.packageId, by: r.cutBy.join( ', ' ) }">
+                                                                {{ 'CK.Configurator.Editor.App.CutBy' | translate: { by: r.cutBy.join( ', ' ) } }}
+                                                            </nz-tag>
+                                                        }
+                                                    </div>
+                                                } @empty {
+                                                    <span class="sub">{{ 'CK.Configurator.Editor.App.NoCandidate' | translate }}</span>
+                                                }
+                                            </div>
+                                            @if ( impactLoading() ) {
+                                                <span class="sub">{{ 'CK.Configurator.Editor.App.Computing' | translate }}</span>
+                                            } @else if ( impact(); as i ) {
+                                                @if ( i.optimizedOut.length > 0 ) {
+                                                    <span class="sub">{{ 'CK.Configurator.Editor.App.OptimizesOut' | translate: { packages: i.optimizedOut.join( ', ' ) } }}</span>
+                                                }
+                                                @if ( i.optOutComponents.length > 0 ) {
+                                                    <span class="sub">{{ 'CK.Configurator.Editor.App.OptOut' | translate: { names: i.optOutComponents.join( ', ' ) } }}</span>
+                                                }
+                                                @for ( p of i.problems; track $index ) {
+                                                    <nz-alert nzType="error" nzShowIcon [nzMessage]="p" />
+                                                }
+                                            }
+                                            @for ( r of addClosedBy(); track r.packageId ) {
+                                                <span class="sub">{{ 'CK.Configurator.Editor.App.Unopened' | translate: { package: r.packageId, features: r.features.join( ', ' ) } }}</span>
+                                            }
+                                            <div class="ck-editor-add-buttons">
+                                                <button nz-button nzSize="small" (click)="closeAddPanel()">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
+                                                <button nz-button nzSize="small" nzType="primary" (click)="addSelectedPackagesAsync()"
+                                                        [disabled]="busy() || impactLoading() || addDialog()!.selected.length === 0">
+                                                    {{ ( addNewCount() === 1 ? 'CK.Configurator.Editor.App.AddOne' : 'CK.Configurator.Editor.App.AddCount' ) | translate: { count: addNewCount() } }}
+                                                </button>
+                                            </div>
+                                        </div>
+                                    } @else {
+                                        <div>
+                                            <button nz-button nzSize="small" (click)="startAddPackageAsync( a )" [disabled]="busy()">{{ 'CK.Configurator.Editor.App.Add' | translate }}</button>
+                                            <button nz-button nzSize="small" (click)="startAddTypeAsync( a )" [disabled]="busy()">{{ 'CK.Configurator.Editor.App.AddType' | translate }}</button>
+                                        </div>
+                                    }
                                     @if ( a.error ) {
                                         <nz-alert nzType="warning" nzShowIcon [nzMessage]="a.error" />
                                     }
-                                    @if ( a.isComputed ) {
-                                        <details class="ck-editor-app-set" open>
-                                            <summary>{{ 'CK.Configurator.Editor.App.Set' | translate: { count: a.kept.length } }}</summary>
-                                            @for ( k of a.kept; track k.assembly ) {
-                                                <!-- Q1: why it is in the set: the local code, a head, or the heads that bring its package. -->
-                                                <div class="ck-editor-app-entry">
-                                                    <code>{{ k.assembly }}</code>
-                                                    @if ( k.packageId == null ) {
-                                                        <nz-tag>{{ 'CK.Configurator.Editor.App.Local' | translate }}</nz-tag>
-                                                    } @else {
-                                                        @if ( k.packageId.toLowerCase() !== k.assembly.toLowerCase() ) {
-                                                            <span class="sub">{{ 'CK.Configurator.Editor.App.InPackage' | translate: { package: k.packageId } }}</span>
-                                                        }
-                                                        @if ( k.isHead ) {
-                                                            <fa-icon [icon]="packageIcons.head" nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.Package.Head' | translate" />
-                                                        }
-                                                        @if ( k.broughtBy.length > 0 ) {
-                                                            <fa-icon [icon]="packageIcons.transitive" nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.Package.Transitive' | translate" />
-                                                            <span class="sub">{{ 'CK.Configurator.Editor.App.BroughtBy' | translate: { by: k.broughtBy.join( ', ' ) } }}</span>
-                                                        }
-                                                        @if ( k.isHead ) {
-                                                            <a (click)="startRemovePackageAsync( a, k.packageId! )">{{ 'CK.Configurator.Editor.Remove' | translate }}</a>
-                                                        } @else {
-                                                            <a (click)="startExcludeAsync( a, '*, ' + k.assembly )">{{ 'CK.Configurator.Editor.App.Exclude' | translate }}</a>
+                                    <!-- Its packages, as the ones of an AppContext: the heads (Remove), then the others below a toggle row
+                                         (brought, excluded or cut by an exclusion). -->
+                                    @if ( appPackages().length > 0 ) {
+                                        <table class="ck-editor-context-packages">
+                                            <tbody>
+                                                @for ( r of appDirectPackages(); track r.packageId ) {
+                                                    <ng-container [ngTemplateOutlet]="appPackageRow" [ngTemplateOutletContext]="{ $implicit: r, app: a }" />
+                                                }
+                                            </tbody>
+                                            @if ( appTransitivePackages().length > 0 ) {
+                                                <tbody>
+                                                    <tr>
+                                                        <td class="ck-editor-context-toggle" colspan="3">
+                                                            <a (click)="transitiveOpen.set( !transitiveOpen() )">{{ transitiveOpen() ? '&#9660;' : '&#9654;' }}
+                                                                {{ 'CK.Configurator.Editor.AppContext.Transitive' | translate: { count: appTransitivePackages().length } }}</a>
+                                                        </td>
+                                                    </tr>
+                                                    @if ( transitiveOpen() ) {
+                                                        @for ( r of appTransitivePackages(); track r.packageId ) {
+                                                            <ng-container [ngTemplateOutlet]="appPackageRow" [ngTemplateOutletContext]="{ $implicit: r, app: a }" />
                                                         }
                                                     }
-                                                </div>
+                                                </tbody>
                                             }
-                                            @if ( a.cut.length > 0 ) {
-                                                <span class="sub">{{ 'CK.Configurator.Editor.App.Cut' | translate }}</span>
-                                                @for ( k of a.cut; track k ) {
-                                                    <div class="ck-editor-app-entry"><code class="ck-editor-app-cut">{{ k }}</code></div>
-                                                }
-                                            }
-                                        </details>
+                                        </table>
                                     }
+                                    <ng-template #appPackageRow let-r let-app="app">
+                                        <tr>
+                                            <td class="ck-editor-context-app" [class]="'ck-editor-context-' + r.cells[0].state">
+                                                <ng-container [ngTemplateOutlet]="packageState" [ngTemplateOutletContext]="{ $implicit: r.cells[0] }" />
+                                            </td>
+                                            <td><code>{{ r.packageId }}</code></td>
+                                            <td>
+                                                @if ( r.cells[0].state === 'head' ) {
+                                                    <a (click)="startRemovePackageAsync( app, r.packageId )">{{ 'CK.Configurator.Editor.Remove' | translate }}</a>
+                                                }
+                                            </td>
+                                        </tr>
+                                    </ng-template>
                                     @if ( excludedEntries( a ).length > 0 ) {
                                         <span class="sub">{{ 'CK.Configurator.Editor.App.Excluded' | translate }}</span>
                                         @for ( e of excludedEntries( a ); track e ) {
@@ -818,71 +891,7 @@
                 </ng-template>
             </nz-modal>
 
-            <!-- "Add a package": the ranked candidates (C5) and the impact of the selected one (C6). -->
-            <nz-modal [nzVisible]="!!addDialog()" [nzTitle]="'CK.Configurator.Editor.App.AddTitle' | translate: { name: addDialog()?.appName }"
-                      nzWidth="900px" (nzOnCancel)="addDialog.set( null )" [nzFooter]="addFooter">
-                <ng-container *nzModalContent>
-                    <ng-container [ngTemplateOutlet]="modalError" />
-                    <div class="ck-editor-add-package">
-                        <div class="ck-editor-candidates">
-                            <input nz-input [placeholder]="'CK.Configurator.Editor.App.Filter' | translate" [ngModel]="candidateFilter()" (ngModelChange)="candidateFilter.set( $event )" />
-                            @for ( c of filteredCandidates(); track c.packageId ) {
-                                <div class="ck-editor-candidate" [class.ck-editor-selected]="selectedCandidate()?.packageId === c.packageId"
-                                     (click)="selectCandidateAsync( c )" nz-tooltip [nzTooltipTitle]="c.description">
-                                    <span>{{ c.packageId }}</span>
-                                    <nz-tag>{{ ('CK.Configurator.Editor.App.Rank.' + c.rank) | translate }}</nz-tag>
-                                    @if ( c.isReferenced ) {
-                                        <nz-tag nzColor="green">{{ 'CK.Configurator.Editor.App.Referenced' | translate }}</nz-tag>
-                                    }
-                                    @if ( c.cutBy.length > 0 ) {
-                                        <nz-tag nzColor="orange">{{ 'CK.Configurator.Editor.App.CutBy' | translate: { by: c.cutBy.join( ', ' ) } }}</nz-tag>
-                                    }
-                                    @if ( c.configurableTypes.length > 0 ) {
-                                        <span class="sub">{{ c.configurableTypes.join( ', ' ) }}</span>
-                                    }
-                                </div>
-                            } @empty {
-                                <span class="sub">{{ 'CK.Configurator.Editor.App.NoCandidate' | translate }}</span>
-                            }
-                        </div>
-                        <div class="ck-editor-impact">
-                            @if ( selectedCandidate(); as c ) {
-                                <span class="header">{{ c.packageId }} <span class="sub">{{ c.version }}</span></span>
-                                @if ( c.description ) {
-                                    <span class="sub">{{ c.description }}</span>
-                                }
-                                @if ( c.missingRequirements.length > 0 ) {
-                                    <span>{{ 'CK.Configurator.Editor.App.Missing' | translate: { packages: c.missingRequirements.join( ', ' ) } }}</span>
-                                }
-                                @for ( r of c.closedBy; track r.packageId ) {
-                                    <span>{{ 'CK.Configurator.Editor.App.Unopened' | translate: { package: r.packageId, features: r.features.join( ', ' ) } }}</span>
-                                }
-                                @if ( c.cutBy.length > 0 ) {
-                                    <nz-alert nzType="warning" nzShowIcon [nzMessage]="'CK.Configurator.Editor.App.CutByHelp' | translate: { package: c.packageId, by: c.cutBy.join( ', ' ) }" />
-                                }
-                                @if ( impactLoading() ) {
-                                    <span class="sub">{{ 'CK.Configurator.Editor.App.Computing' | translate }}</span>
-                                } @else if ( impact(); as i ) {
-                                    @if ( i.addsReference ) {
-                                        <span>{{ 'CK.Configurator.Editor.App.AddsReference' | translate: { package: i.packageId, version: c.version } }}</span>
-                                    } @else {
-                                        <span>{{ 'CK.Configurator.Editor.App.NothingWritten' | translate }}</span>
-                                    }
-                                    <ng-container *ngTemplateOutlet="impactDetails; context: { $implicit: i }" />
-                                }
-                            } @else {
-                                <span class="sub">{{ 'CK.Configurator.Editor.App.SelectCandidate' | translate }}</span>
-                            }
-                        </div>
-                    </div>
-                </ng-container>
-                <ng-template #addFooter>
-                    <button nz-button (click)="addDialog.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
-                    <button nz-button nzType="primary" (click)="addSelectedPackageAsync()" [disabled]="busy() || !selectedCandidate() || selectedCandidate()!.cutBy.length > 0">{{ 'CK.Configurator.Editor.Add' | translate }}</button>
-                </ng-template>
-            </nz-modal>
-
-            <!-- What adding packages brings (the "Add a package" dialog and the "Add packages..." picker of a feature). -->
+            <!-- What adding packages brings (the "Add packages..." picker of a feature). -->
             <ng-template #impactDetails let-i>
                 @if ( i.optimizedOut.length > 0 ) {
                     <span>{{ 'CK.Configurator.Editor.App.OptimizesOut' | translate: { packages: i.optimizedOut.join( ', ' ) } }}</span>
