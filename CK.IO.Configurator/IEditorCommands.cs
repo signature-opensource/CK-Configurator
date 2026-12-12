@@ -1107,6 +1107,12 @@ public interface IEditorState : IStandardResultPart
     IList<IConfigurableTypeInfo> LocalTypes { get; }
 
     /// <summary>
+    /// Gets the assemblies of the local code of the Apps (the projects of the solution, analyzed by the check of the
+    /// builders) with their CKomposable Types. Empty while the catalog is not opened or the local code is not analyzed.
+    /// </summary>
+    IList<IEditorLocalAssembly> LocalAssemblies { get; }
+
+    /// <summary>
     /// Gets the files that the commands edit besides the views: the projects that they loaded (App projects, Builder
     /// projects) since the solution was opened or reloaded, and the development secrets once a command changed them.
     /// Saving writes the dirty ones with the views.
@@ -1277,6 +1283,24 @@ public interface IEditorApp : IPoco
     /// Gets the configurable types that the exclusions take out of the set.
     /// </summary>
     IList<IEditorExcludedType> ExcludedConfigurableTypes { get; }
+}
+
+/// <summary>
+/// An analyzed assembly of the local code (a project of the solution) and its CKomposable Types: the types of interest of
+/// the configurator, that the engine handles (real objects, auto services and their implementations, Poco interfaces,
+/// resource groups, configuration models).
+/// </summary>
+public interface IEditorLocalAssembly : IPoco
+{
+    /// <summary>
+    /// Gets or sets the assembly name.
+    /// </summary>
+    string Name { get; set; }
+
+    /// <summary>
+    /// Gets the C# names of its CKomposable Types, ordered.
+    /// </summary>
+    IList<string> Types { get; }
 }
 
 /// <summary>

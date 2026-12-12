@@ -1,10 +1,12 @@
+using System;
 using System.Collections.Generic;
 using System.Text.Json.Nodes;
 
 namespace CK.Configurator.Catalog;
 
 /// <summary>
-/// The declarations of a type that matter to the configurator. A type that declares nothing is not in the analysis.
+/// The declarations of a type that matter to the configurator. A type that declares nothing and is no CKomposable Type
+/// (<see cref="Kinds"/>) is not in the analysis.
 /// </summary>
 public sealed class TypeAnalysis
 {
@@ -23,6 +25,12 @@ public sealed class TypeAnalysis
     /// Gets whether the type is a resource group, a resource package or neither.
     /// </summary>
     public ResourceGroupKind ResourceGroup { get; init; }
+
+    /// <summary>
+    /// Gets what makes the type a CKomposable Type (a type of interest of the configurator), <see cref="CKomposableKinds.None"/>
+    /// when it is not one.
+    /// </summary>
+    public CKomposableKinds Kinds { get; init; }
 
     /// <summary>
     /// Gets the configurable type declaration (<c>IConfigurableTypeAttribute</c>) when the type is configurable.
@@ -144,6 +152,45 @@ public sealed class TypeAnalysis
     /// </summary>
     /// <returns>The C# name.</returns>
     public override string ToString() => CSharpName;
+}
+
+/// <summary>
+/// What makes a type a CKomposable Type: a type of interest of the configurator, that the engine handles. A type may be
+/// several of them (a configurable singleton is an auto service and its own configuration model). The definers (the
+/// abstract types of the engine) are not analyzed: they are none.
+/// </summary>
+[Flags]
+public enum CKomposableKinds
+{
+    /// <summary>
+    /// Not a CKomposable Type.
+    /// </summary>
+    None = 0,
+
+    /// <summary>
+    /// A real object (<c>IRealObject</c>).
+    /// </summary>
+    RealObject = 1,
+
+    /// <summary>
+    /// An auto service (<c>IAutoService</c>): a service interface or a class that implements one.
+    /// </summary>
+    AutoService = 2,
+
+    /// <summary>
+    /// A Poco interface (<c>IPoco</c>).
+    /// </summary>
+    Poco = 4,
+
+    /// <summary>
+    /// A resource group (<c>IResourceGroup</c>, a resource package included).
+    /// </summary>
+    ResourceGroup = 8,
+
+    /// <summary>
+    /// A configuration model (<c>IConfigurationModel</c>).
+    /// </summary>
+    ConfigurationModel = 16
 }
 
 /// <summary>

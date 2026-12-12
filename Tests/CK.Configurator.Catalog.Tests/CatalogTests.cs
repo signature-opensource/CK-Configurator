@@ -233,6 +233,18 @@ public class CatalogTests
         schema["$schema"]!.GetValue<string>().ShouldBe( "https://json-schema.org/draft/2020-12/schema" );
         schema["properties"]!["ActiveCultures"].ShouldNotBeNull();
 
+        // The CKomposable Types: what the engine handles, kept even when they declare nothing else (a service
+        // implementation, a Poco, a configuration model). A type may be several of them.
+        CKomposableKinds KindsOf( string fullName ) => catalog.Packages.SelectMany( p => p.Assemblies ).SelectMany( a => a.Types )
+                                                              .Single( t => t.FullName == fullName ).Kinds;
+        globalization.Type.Kinds.ShouldBe( CKomposableKinds.AutoService | CKomposableKinds.ConfigurationModel );
+        KindsOf( "CK.AppIdentity.TransportLayer.TcpSocketTransportTypeService" ).ShouldBe( CKomposableKinds.AutoService );
+        KindsOf( "CK.AppIdentity.TransportLayer.ITransportTypeService" ).ShouldBe( CKomposableKinds.AutoService );
+        KindsOf( "CK.AppIdentity.TransportLayer.TransportFeatureDriver" ).ShouldBe( CKomposableKinds.AutoService | CKomposableKinds.ResourceGroup );
+        KindsOf( "CK.AppIdentity.TransportLayer.TransportConfiguration" ).ShouldBe( CKomposableKinds.ConfigurationModel );
+        KindsOf( "CK.AppIdentity.HttpEndpointHostRegistration" ).ShouldBe( CKomposableKinds.RealObject );
+        KindsOf( "CK.IO.DynamicConfiguration.IRunPropertyInfo" ).ShouldBe( CKomposableKinds.Poco );
+
         // The DynamicConfiguration commands are declared (their families are the catalog's work).
         var dynamic = catalog.Packages.Single( p => p.PackageId == "CK.IO.DynamicConfiguration" );
         dynamic.Assemblies.SelectMany( a => a.Types ).Where( t => t.Command != null ).ShouldNotBeEmpty();
@@ -373,6 +385,14 @@ public class CatalogTests
                 public string? Name { get; init; }
             }
             """ );
+        // A service that declares nothing for the configurator: a CKomposable Type all the same.
+        File.WriteAllText( Path.Combine( solution, "LocalApp", "DemoService.cs" ), """
+            using CK.Core;
+            namespace LocalApp;
+            public sealed class DemoService : ISingletonAutoService
+            {
+            }
+            """ );
         var analyzer = AnalyzerReference.FromProject( Path.Combine( TestHelper.SolutionFolder,
                                                                     "CK.Configurator.Catalog.Worker",
                                                                     "CK.Configurator.Catalog.Worker.csproj" ) );
@@ -382,6 +402,9 @@ public class CatalogTests
         var analysis = (await CatalogWorker.AnalyzeLocalAsync( TestHelper.Monitor, source, solution, apps, local, worker, analyzer )).ShouldNotBeNull();
         analysis.Assemblies.Select( a => a.Analysis.Name ).ShouldBe( local );
         analysis.Assemblies.ShouldAllBe( a => a.Analysis.Role == AssemblyRole.Model );
+        analysis.Assemblies[0].Analysis.Types.Where( t => t.Kinds != CKomposableKinds.None ).Select( t => t.FullName )
+                .ShouldBe( ["LocalApp.DemoConfiguration", "LocalApp.DemoService"] );
+        analysis.Assemblies[0].Analysis.Types.Single( t => t.FullName == "LocalApp.DemoService" ).Kinds.ShouldBe( CKomposableKinds.AutoService );
 
         // The analysis round trips.
         var back = CatalogJson.ReadLocal( CatalogJson.WriteLocal( analysis ) );

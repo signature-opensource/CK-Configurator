@@ -514,8 +514,27 @@
                                             </td>
                                         </tr>
                                     </ng-template>
-                                    @if ( a.localProjects.length > 0 ) {
-                                        <span class="ck-editor-label">{{ 'CK.Configurator.Editor.App.LocalCode' | translate: { projects: a.localProjects.join( ', ' ) } }}</span>
+                                    <!-- Its local code: the CKomposable Types of the App project and of the projects that it references
+                                         (by project when it references some), once their build is analyzed. -->
+                                    @if ( selectedAppLocalCode(); as lc ) {
+                                        @if ( lc.count === null ) {
+                                            <span class="ck-editor-label">{{ 'CK.Configurator.Editor.App.LocalCode' | translate: { project: lc.appProject } }}</span>
+                                        } @else if ( lc.count === 0 ) {
+                                            <span class="ck-editor-label">{{ 'CK.Configurator.Editor.App.LocalCodeNone' | translate: { project: lc.appProject } }}</span>
+                                        } @else {
+                                            <a class="ck-editor-label ck-editor-local-toggle" (click)="localCodeOpen.set( !localCodeOpen() )">{{ localCodeOpen() ? '&#9660;' : '&#9654;' }}
+                                                {{ ( lc.count === 1 ? 'CK.Configurator.Editor.App.LocalCodeOne' : 'CK.Configurator.Editor.App.LocalCodeCount' ) | translate: { project: lc.appProject, count: lc.count } }}</a>
+                                            @if ( localCodeOpen() ) {
+                                                @for ( p of lc.projects; track p.name ) {
+                                                    @if ( lc.projects.length > 1 ) {
+                                                        <div class="ck-editor-app-entry"><code>{{ p.name }}</code><span class="sub">({{ p.types!.length }})</span></div>
+                                                    }
+                                                    @for ( t of p.types; track t ) {
+                                                        <div class="ck-editor-app-entry" [class.ck-editor-local-type]="lc.projects.length > 1"><code>{{ t }}</code></div>
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
                                 </div>
                             }

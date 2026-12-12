@@ -60,7 +60,8 @@ the `Fix` that the editor offers: "WriteHere" for an inherited value per deploym
 "OptimizeOut", "RemoveReference", "RemoveTypesEntry", "RemoveExclusion", "Exclude", applied by the App package commands below with the `Path` of the
 problem as their `AppPath`) and
 the status of that check (`CheckStatus`, `CheckIsStale`), the configurable types of the local code of the Apps that
-the check analyzed (`LocalTypes`: `IConfigurableTypeInfo` with `IsLocal`, the assembly name as `PackageId`), the values that the absent keys of the modeled sections take
+the check analyzed (`LocalTypes`: `IConfigurableTypeInfo` with `IsLocal`, the assembly name as `PackageId`), its
+analyzed assemblies with the short C# names of their CKomposable Types (`LocalAssemblies`: `IEditorLocalAssembly`), the values that the absent keys of the modeled sections take
 from a `Defaults` level (`IEditorDefaultedValue`: path, value, the property that gives it), the parties of the Apps
 (`IEditorParty`: the App, its party name, its domain, its environment, its full name, whether it is derived, whether
 the App is a fleet: the name of an App is its party name, its full name is `{Domain}[/{segments}]/{Party}/{Environment}`,

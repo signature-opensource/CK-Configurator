@@ -274,10 +274,11 @@ sealed class TypeAnalyzer
                                 ? ResourceGroupKind.Group
                                 : ResourceGroupKind.None;
 
+        var kinds = GetKinds( type );
         if( configurable == null && singleton == null && realObject == null && locks == null && secrets == null && perDeployment == null
             && relations == null && facts == null && typeScriptPackage == null && levels == null && command == null
             && optionOwners == null && abstractions == null && modelType == null
-            && groupKind == ResourceGroupKind.None )
+            && groupKind == ResourceGroupKind.None && kinds == CKomposableKinds.None )
         {
             return null;
         }
@@ -301,6 +302,7 @@ sealed class TypeAnalyzer
             FullName = type.FullName,
             CSharpName = t.CSharpName,
             ResourceGroup = groupKind,
+            Kinds = kinds,
             Configurable = configurable,
             Singleton = singleton,
             RealObject = realObject,
@@ -321,6 +323,18 @@ sealed class TypeAnalyzer
             Summary = ToMarkdown( documentation?.Element( "summary" ) ),
             Remarks = ToMarkdown( documentation?.Element( "remarks" ) )
         };
+    }
+
+    // What makes a type a CKomposable Type (the definers are not analyzed): a configuration model is a class.
+    static CKomposableKinds GetKinds( Type type )
+    {
+        var kinds = CKomposableKinds.None;
+        if( typeof( IRealObject ).IsAssignableFrom( type ) ) kinds |= CKomposableKinds.RealObject;
+        if( typeof( IAutoService ).IsAssignableFrom( type ) ) kinds |= CKomposableKinds.AutoService;
+        if( type.IsInterface && typeof( IPoco ).IsAssignableFrom( type ) ) kinds |= CKomposableKinds.Poco;
+        if( typeof( IResourceGroup ).IsAssignableFrom( type ) ) kinds |= CKomposableKinds.ResourceGroup;
+        if( type.IsClass && typeof( IConfigurationModel ).IsAssignableFrom( type ) ) kinds |= CKomposableKinds.ConfigurationModel;
+        return kinds;
     }
 
     // The configuration model of a type (its one configuration): a feature driver designates it by its base type, any

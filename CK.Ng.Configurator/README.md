@@ -159,7 +159,7 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   object or of a singleton has the keys of the type that declares it; its documentation lists the keys of its specializations in the catalog, each with its
   package (a key of a specialization is valid only if the AppContext holds it: a warning). Then **the problems** of the document: a click selects the property.
 - **The packages of an App** (central view: the App, its `"Types"` or its `"ExcludedTypes"` selected): its project file
-  (the first line of the pane), "Add a package...", its packages (below) and "Local code in" the projects of its local code (the App project and the local projects that it references: their configurable types come from the analysis of their build, marked "local code"). The page writes no
+  (the first line of the pane), "Add a package...", its packages (below) and its local code: the App project and the local projects that it references, analyzed from their build (their configurable types are marked "local code"). "Local code in {App project} contains N CKomposable Types" (or "has no CKomposable Types"; without a count while it is not analyzed, `IEditorState.LocalAssemblies`) opens their list, closed by default: their short C# names, under their project when the App project references some. The page writes no
   single type in the `"Types"` and no exclusion in the `"ExcludedTypes"`, nor removes one: they are edited as
   properties. The exclusions come back with the refactoring of the engine (the constructor parameters of a type require
   it); until then, an exclusion of the configuration only shows (an excluded or cut package, an excluded type of a

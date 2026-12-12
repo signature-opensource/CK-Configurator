@@ -830,6 +830,24 @@ export class EditorPage {
     /** Whether the transitive packages of the page (an AppContext, an App) are shown (closed by default). */
     readonly transitiveOpen = signal( false );
 
+    /**
+     * The local code of the selected App: its projects (the App project first, then the ones that it references) with
+     * their CKomposable Types (null while a project is not analyzed), their count when all of them are analyzed.
+     */
+    readonly selectedAppLocalCode = computed( () => {
+        const a = this.selectedApp();
+        if( !a || a.localProjects.length === 0 ) return undefined;
+        const analyzed = new Map( ( this.state()?.localAssemblies ?? [] ).map( l => [l.name.toLowerCase(), l.types] ) );
+        const projects = a.localProjects.map( name => ( { name, types: analyzed.get( name.toLowerCase() ) ?? null } ) );
+        const count = projects.every( p => p.types !== null )
+                        ? projects.reduce( ( n, p ) => n + p.types!.length, 0 )
+                        : null;
+        return { appProject: a.localProjects[0], projects, count };
+    } );
+
+    /** Whether the CKomposable Types of the local code of an App are listed (closed by default). */
+    readonly localCodeOpen = signal( false );
+
     #packageRows( apps: ReadonlyArray<EditorApp> ): ReadonlyArray<AppContextPackageRow> {
         const ids = new Map<string, string>();
         for( const a of apps ) {

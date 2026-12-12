@@ -38,6 +38,17 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
         }
     }
 
+    // The short C# form of a type: its C# name without its namespace ("Outer.Inner", "Cache<T>").
+    static string ShortName( Catalog.TypeAnalysis t )
+    {
+        var full = t.FullName;
+        int end = full.IndexOfAny( ['+', '`'] );
+        int dot = full.LastIndexOf( '.', end < 0 ? full.Length - 1 : end );
+        return dot > 0 && t.CSharpName.StartsWith( full.AsSpan( 0, dot + 1 ), StringComparison.Ordinal )
+                ? t.CSharpName.Substring( dot + 1 )
+                : t.CSharpName;
+    }
+
     static IEditorState ToState( PocoDirectory pocos, EditorSnapshot s )
     {
         return pocos.Create<IEditorState>( state =>
@@ -61,6 +72,16 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
                     foreach( var t in p.Assemblies.SelectMany( a => a.Types ).Where( t => t.Configurable != null ) )
                     {
                         state.LocalTypes.Add( ConfiguratorCatalogHandlers.ToInfo( pocos, catalog, p, t ) );
+                    }
+                    foreach( var a in p.Assemblies )
+                    {
+                        state.LocalAssemblies.Add( pocos.Create<IEditorLocalAssembly>( l =>
+                        {
+                            l.Name = a.Name;
+                            l.Types.AddRange( a.Types.Where( t => t.Kinds != Catalog.CKomposableKinds.None )
+                                                                .Select( ShortName )
+                                                                .Order( StringComparer.Ordinal ) );
+                        } ) );
                     }
                 }
             }
