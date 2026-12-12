@@ -232,8 +232,6 @@
     "CK.Configurator.Editor.App.Add": "Add a package...",
     "CK.Configurator.Editor.App.AddOne": "Add 1 package",
     "CK.Configurator.Editor.App.AddCount": "Add {{count}} packages",
-    "CK.Configurator.Editor.App.Excluded": "Excluded",
-    "CK.Configurator.Editor.App.IncludeAgain": "Include again",
     "CK.Configurator.Editor.App.LocalCode": "Local code in {{projects}}",
     "CK.Configurator.Editor.App.Filter": "Filter the packages",
     "CK.Configurator.Editor.App.Referenced": "referenced",

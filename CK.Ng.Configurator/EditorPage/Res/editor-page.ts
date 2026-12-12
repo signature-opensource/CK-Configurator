@@ -23,8 +23,8 @@ import {
     AppCommand, AppCommands, GetAppCommandsQCommand,
     GetCKliStacksQCommand, GetCKliWorldQCommand, RemoveAppCommand, RemoveAppContextCommand, EditorAppProjects, GetRenameImpactQCommand, GetDomainRenameImpactQCommand, GetValueTextQCommand, OpenSolutionItemCommand, RenameCommand, RenameDomainCommand, RenameImpact, AppPackageCandidate, AppPackageImpact, AddAppPackagesCommand, GetAppPackagesImpactQCommand, CatalogSource,
     ActivityIndicator, Breadcrumb, BreadcrumbItem, CatalogSourcePicker, CheckSolutionCommand, CloseSolutionCommand, ConfigurableTypeInfo, CreateDeploymentCommand, EditorApp,
-    EditorDocument, EditorNode, EditorParty, EditorProblem, EditorState, ExcludeAppPackageCommand, GetAppPackageCandidatesQCommand, GetLevelItemsQCommand, EditorLevelItem,
-    GetAppPackageImpactQCommand, GetEditorStateQCommand, HttpCrisEndpoint, IncludeAgainCommand, LockPropertyCommand, MakeSecretCommand,
+    EditorDocument, EditorNode, EditorParty, EditorProblem, EditorState, GetAppPackageCandidatesQCommand, GetLevelItemsQCommand, EditorLevelItem,
+    GetAppPackageImpactQCommand, GetEditorStateQCommand, HttpCrisEndpoint, LockPropertyCommand, MakeSecretCommand,
     MarkdownComponent, ModelForm, OpenSolutionCommand, FolderPicker, RedoCommand, ReloadCommand, RemoveAppPackageCommand,
     RemoveAppTypeCommand, RemoveLockEntryCommand, RemovePropertyCommand, RevertPropertyCommand, SaveCommand, SetCatalogSourceCommand, SetValueCommand, UndoCommand,
     UnlockPropertyCommand, GetPackageQCommand
@@ -102,9 +102,10 @@ export interface AddPackageDialog {
 
 /**
  * The state of a package of the "Add a package" panel: in the set of the App (a head, brought: grayed), selected, brought
- * by the selection (its impact: grayed), cut by an exclusion (adding it can't bring it back) or free (a click selects it).
+ * by the selection (its impact: grayed), excluded (adding it would include it again: no inclusion here), cut by an
+ * exclusion (adding it can't bring it back) or free (a click selects it).
  */
-export type AddPackageRowState = 'head' | 'brought' | 'selected' | 'added' | 'cut' | 'free';
+export type AddPackageRowState = 'head' | 'brought' | 'selected' | 'added' | 'excluded' | 'cut' | 'free';
 
 /** A package of the "Add a package" panel: a package of the catalog with a Model assembly. */
 export interface AddPackageRow {
@@ -345,7 +346,9 @@ export interface LevelItem {
 
 /** The configurable kinds that a level edits. */
 /** The fixes of the problems of the set of an App: applied by the App package commands (the path of the problem designates the App). */
-const appFixes = ['AddPackage', 'MakeReference', 'OptimizeOut', 'RemoveReference', 'RemoveTypesEntry', 'RemoveExclusion', 'Exclude', 'SyncEngines', 'AlignVersions', 'UseProfile'];
+// The fixes of the exclusions ("RemoveExclusion", "Exclude") are not offered: the exclusions come back with the
+// refactoring of the engine.
+const appFixes = ['AddPackage', 'MakeReference', 'OptimizeOut', 'RemoveReference', 'RemoveTypesEntry', 'SyncEngines', 'AlignVersions', 'UseProfile'];
 
 /** The files that mark the folder of a solution in the folder browser: its central configuration or its solution file. */
 const solutionMarkers = ['ckonf.json', '*.slnx'];
@@ -1321,6 +1324,7 @@ export class EditorPage {
         const f = this.candidateFilter().trim().toLowerCase();
         const selected = new Set( d.selected.map( s => s.toLowerCase() ) );
         const added = new Set( this.impact()?.newPackages.map( p => p.toLowerCase() ) ?? [] );
+        const excluded = new Set( app?.excludedPackageIds.filter( p => !!p ).map( p => p!.toLowerCase() ) ?? [] );
         const rows = new Map<string, Omit<AddPackageRow, 'before' | 'match' | 'after'>>();
         for( const k of app?.kept ?? [] ) {
             if( !k.packageId ) continue;
@@ -1338,6 +1342,7 @@ export class EditorPage {
             if( rows.has( id ) ) continue;
             const state: AddPackageRowState = selected.has( id ) ? 'selected'
                                               : added.has( id ) ? 'added'
+                                              : excluded.has( id ) ? 'excluded'
                                               : c.cutBy.length > 0 ? 'cut'
                                               : 'free';
             rows.set( id, { packageId: c.packageId, state, description: c.description, configurableTypes: c.configurableTypes, cutBy: c.cutBy } );
@@ -2041,37 +2046,18 @@ export class EditorPage {
         if( !this.error() ) this.destroyConfirm.set( null );
     }
 
-    /** The entries of the "ExcludedTypes" of an App: its packages ("*, Assembly") and its single types. */
-    excludedEntries( a: EditorApp ): string[] {
-        return [...a.excludedPackages.map( p => `*, ${p}` ), ...a.excludedTypes];
-    }
-
-    /**
-     * Opens the "Add a package" panel of an App (inline in its page, selected if needed): its candidates. A preselected
-     * package (the fix "Add the package X", "Include again" a package) is selected, its impact computed; when it is not a
-     * candidate, nothing is opened (false is returned). A cut one is shown filtered: it can't be selected.
-     */
-    async startAddPackageAsync( a: EditorApp, preselected?: string ): Promise<boolean> {
+    /** Opens the "Add a package" panel of an App (inline in its page): its candidates, nothing selected. */
+    async startAddPackageAsync( a: EditorApp ): Promise<void> {
         const c = new GetAppPackageCandidatesQCommand();
         c.appPath = a.appPath;
         const candidates = await this.#sendAsync<AppPackageCandidate[]>( c );
-        if( !candidates ) return false;
-        const p = preselected?.toLowerCase();
-        const candidate = p ? candidates.find( x => x.packageId.toLowerCase() === p ) : undefined;
-        if( p && !candidate ) return false;
-        const selectable = !!candidate && candidate.cutBy.length === 0;
+        if( !candidates ) return;
         this.candidates.set( candidates );
-        this.candidateFilter.set( candidate && !selectable ? candidate.packageId : '' );
+        this.candidateFilter.set( '' );
         this.#addQuery++;
         this.impact.set( null );
         this.impactLoading.set( false );
-        // The panel is in the page of the App: "Include again" from the modal of a level shows it there.
-        this.levelDialog.set( null );
-        if( this.selectedApp()?.appPath !== a.appPath ) this.select( a.appPath );
-        const selected = selectable ? [candidate!.packageId] : [];
-        this.addDialog.set( { appPath: a.appPath, appName: a.appName, selected } );
-        void this.#loadAddImpactAsync( a.appPath, selected );
-        return !!candidate;
+        this.addDialog.set( { appPath: a.appPath, appName: a.appName, selected: [] } );
     }
 
     /** A click on a package of the "Add a package" panel: a free one is selected, a selected one is not anymore. */
@@ -2192,42 +2178,6 @@ export class EditorPage {
     /** Removes an entry of the "Types" of an App. */
     removeTypeAsync( appPath: string, entry: string ): Promise<void> {
         const c = new RemoveAppTypeCommand();
-        c.appPath = appPath;
-        c.entry = entry;
-        return this.runAsync( c );
-    }
-
-    /** Excludes a package ("*, Assembly") or a single type from an App. */
-    async excludeAsync( appPath: string, entry: string ): Promise<void> {
-        const c = new ExcludeAppPackageCommand();
-        c.appPath = appPath;
-        c.entry = entry;
-        await this.runAsync( c );
-    }
-
-    /**
-     * "Include again" an entry of the "ExcludedTypes" of an App (S19): a single type at once; a package ("*, Assembly")
-     * through the "Add a package" dialog, the package selected and its impact shown first (what comes back, the opt-out
-     * types that come on), its "Add" includes it again. A package that is not a candidate (no Model assembly, out of the
-     * catalog) is included again at once.
-     */
-    async startIncludeAgainAsync( a: EditorApp, entry: string, packageId: string | null | undefined ): Promise<void> {
-        if( packageId && entry.trim().startsWith( '*' ) ) {
-            if( await this.startAddPackageAsync( a, packageId ) ) return;
-            this.addDialog.set( null );
-        }
-        await this.includeAgainAsync( a.appPath, entry );
-    }
-
-    /** The package identifier of an entry of the "ExcludedTypes" of an App, undefined for a single type or an unknown assembly. */
-    excludedPackageId( a: EditorApp, entry: string ): string | undefined {
-        const i = a.excludedPackages.findIndex( p => `*, ${p}` === entry );
-        return i >= 0 ? a.excludedPackageIds[i] ?? undefined : undefined;
-    }
-
-    /** Includes again an entry of the "ExcludedTypes" of an App at once (the fix of an exclusion that matches nothing). */
-    includeAgainAsync( appPath: string, entry: string ): Promise<void> {
-        const c = new IncludeAgainCommand();
         c.appPath = appPath;
         c.entry = entry;
         return this.runAsync( c );
@@ -2738,8 +2688,6 @@ export class EditorPage {
             case 'OptimizeOut': return this.removePackageAsync( p.path, arg );
             case 'RemoveReference': return this.removePackageAsync( p.path, arg );
             case 'RemoveTypesEntry': return this.removeTypeAsync( p.path, arg );
-            case 'RemoveExclusion': return this.includeAgainAsync( p.path, arg );
-            case 'Exclude': return this.excludeAsync( p.path, arg );
             case 'SyncEngines': return this.syncEnginesAsync( arg );
             case 'AlignVersions': return this.alignVersionsAsync( arg );
             case 'UseProfile': return this.useProfileAsync( arg );

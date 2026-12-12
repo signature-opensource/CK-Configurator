@@ -383,8 +383,9 @@
                                 }
                             </ng-template>
                             @if ( selectedApp(); as a ) {
-                                <!-- The packages of the App (central view): its App project, its computed set (a head can be
-                                     removed, a brought package excluded) and its "ExcludedTypes". -->
+                                <!-- The packages of the App (central view): its configurable singletons, its packages (a head can be
+                                     removed, a package added) and its local code. No exclusion is written here (the exclusions
+                                     come back with the refactoring of the engine): an exclusion of the configuration only shows. -->
                                 <div class="ck-editor-app">
                                     <!-- M4: a singleton comes with its package (no checkbox): its name selects it (its configuration).
                                          The label shows their count, 0 included. -->
@@ -428,6 +429,9 @@
                                                         <span>{{ r.before }}<span class="ck-editor-filter-match">{{ r.match }}</span>{{ r.after }}</span>
                                                         @if ( r.configurableTypes.length > 0 ) {
                                                             <span class="sub">{{ r.configurableTypes.join( ', ' ) }}</span>
+                                                        }
+                                                        @if ( r.state === 'excluded' ) {
+                                                            <nz-tag>{{ 'CK.Configurator.Editor.AppContext.Excluded' | translate }}</nz-tag>
                                                         }
                                                         @if ( r.state === 'cut' ) {
                                                             <nz-tag nzColor="orange" nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.App.CutByHelp' | translate: { package: r.packageId, by: r.cutBy.join( ', ' ) }">
@@ -510,15 +514,6 @@
                                             </td>
                                         </tr>
                                     </ng-template>
-                                    @if ( excludedEntries( a ).length > 0 ) {
-                                        <span class="sub">{{ 'CK.Configurator.Editor.App.Excluded' | translate }}</span>
-                                        @for ( e of excludedEntries( a ); track e ) {
-                                            <div class="ck-editor-app-entry">
-                                                <code>{{ e }}</code>
-                                                <a (click)="startIncludeAgainAsync( a, e, excludedPackageId( a, e ) )">{{ 'CK.Configurator.Editor.App.IncludeAgain' | translate }}</a>
-                                            </div>
-                                        }
-                                    }
                                     @if ( a.localProjects.length > 0 ) {
                                         <span class="ck-editor-label">{{ 'CK.Configurator.Editor.App.LocalCode' | translate: { projects: a.localProjects.join( ', ' ) } }}</span>
                                     }
@@ -868,7 +863,6 @@
                                         <nz-tag [nzColor]="i.type.optOut ? 'orange' : 'default'">{{ 'CK.Configurator.Editor.Level.Excluded' | translate }}</nz-tag>
                                         @if ( i.excludedBy ) {
                                             <code>{{ i.excludedBy }}</code>
-                                            <a (click)="startIncludeAgainAsync( levelApp()!, i.excludedBy, i.type.packageId )">{{ 'CK.Configurator.Editor.App.IncludeAgain' | translate }}</a>
                                         } @else {
                                             <span class="sub">{{ 'CK.Configurator.Editor.Level.Cut' | translate }}</span>
                                         }
