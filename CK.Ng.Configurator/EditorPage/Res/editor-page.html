@@ -519,23 +519,7 @@
                                     <div><button nz-button (click)="setValueAsync( n.path, valueText() )" [disabled]="busy() || valueText() === n.value">{{ 'CK.Configurator.Editor.Apply' | translate }}</button></div>
                                 }
                             }
-                            @if ( n.kind === 'Boolean' || n.kind === 'String' || n.kind === 'Object' ) {
-                                <!-- The source text of the value (comments included), preceded by the comment above the property: any edit of both. -->
-                                <details class="ck-editor-json" [open]="jsonOpen()" (toggle)="jsonOpen.set( $any( $event.target ).open )">
-                                    <summary>{{ 'CK.Configurator.Editor.AsJson' | translate }}</summary>
-                                    <textarea nz-input [rows]="n.kind === 'Object' ? 12 : 4" [ngModel]="jsonText()" (ngModelChange)="jsonText.set( $event )"></textarea>
-                                    <button nz-button (click)="setValueAsync( n.path, jsonText(), true )"
-                                            [disabled]="busy() || !jsonText().trim() || jsonSource() === null || jsonText() === jsonSource()">{{ 'CK.Configurator.Editor.Apply' | translate }}</button>
-                                </details>
-                            }
-                            @if ( n.origin !== 'Removed' && !isAbsent( n ) && !isImplicit( n ) ) {
-                                <div><button nz-button nzDanger (click)="startDestroy( n )" [disabled]="busy()">{{ destroyKey( n ) | translate }}</button></div>
-                            }
-                            @for ( x of exclusionsOf( n ); track x.app.appPath ) {
-                                <!-- V3: a real object or a singleton leaves by the exclusion of its type. -->
-                                <div><button nz-button (click)="startExcludeAsync( x.app, x.entry )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Reset.Exclude' | translate: { name: x.app.appName } }}</button></div>
-                            }
-
+                            <!-- The bottom of the page: the documentation of the type, the removal (or the exclusions), then "Edit as JSON". -->
                             @if ( selectedType(); as t ) {
                                 <span class="ck-editor-label ck-editor-doc-title">{{ t.name }} ({{ t.isLocal ? ( 'CK.Configurator.Editor.LocalCode' | translate: { assembly: t.packageId } ) : t.packageId }})</span>
                                 @if ( isPackageDocumented( t ) ) {
@@ -559,6 +543,22 @@
                                         </div>
                                     }
                                 }
+                            }
+                            @if ( canDestroy( n ) ) {
+                                <div><button nz-button nzDanger (click)="startDestroy( n )" [disabled]="busy()">{{ destroyKey( n ) | translate }}</button></div>
+                            }
+                            @for ( x of exclusionsOf( n ); track x.app.appPath ) {
+                                <!-- V3: a real object or a singleton leaves by the exclusion of its type. -->
+                                <div><button nz-button nzDanger (click)="startExcludeAsync( x.app, x.entry )" [disabled]="busy()">{{ 'CK.Configurator.Editor.ExcludeFrom' | translate: { name: x.app.appName } }}</button></div>
+                            }
+                            @if ( n.kind === 'Boolean' || n.kind === 'String' || n.kind === 'Object' ) {
+                                <!-- The source text of the value (comments included), preceded by the comment above the property: any edit of both. -->
+                                <details class="ck-editor-json" [open]="jsonOpen()" (toggle)="jsonOpen.set( $any( $event.target ).open )">
+                                    <summary>{{ 'CK.Configurator.Editor.AsJson' | translate }}</summary>
+                                    <textarea nz-input [rows]="n.kind === 'Object' ? 12 : 4" [ngModel]="jsonText()" (ngModelChange)="jsonText.set( $event )"></textarea>
+                                    <button nz-button (click)="setValueAsync( n.path, jsonText(), true )"
+                                            [disabled]="busy() || !jsonText().trim() || jsonSource() === null || jsonText() === jsonSource()">{{ 'CK.Configurator.Editor.Apply' | translate }}</button>
+                                </details>
                             }
                         } @else {
                             <!-- The home: the views, the solution, its structure (shortcuts to its AppContexts, Apps, parties and clients). -->
@@ -720,7 +720,7 @@
                                 <li nz-menu-item (click)="unlockAsync( m.path )">{{ 'CK.Configurator.Editor.Menu.Unlock' | translate }}</li>
                             }
                         }
-                        @if ( m.origin !== 'Removed' && !isAbsent( m ) && !isImplicit( m ) ) {
+                        @if ( canDestroy( m ) ) {
                             <li nz-menu-item nzDanger (click)="startDestroy( m )">{{ destroyKey( m ) | translate }}</li>
                         }
                         <li nz-menu-divider></li>
@@ -1344,13 +1344,13 @@
 
     <!-- "Destroy this..." of a property (Undo restores it); in a deployment, "Remove here...". -->
     <nz-modal [nzVisible]="!!destroyConfirm()"
-              [nzTitle]="(destroyConfirm()?.reset ? 'CK.Configurator.Editor.Reset.Title' : isDeploymentView() ? 'CK.Configurator.Editor.Destroy.HereTitle' : 'CK.Configurator.Editor.Destroy.Title') | translate: { name: shortPath( destroyConfirm()?.path ?? '' ) }"
+              [nzTitle]="(isDeploymentView() ? 'CK.Configurator.Editor.Destroy.HereTitle' : 'CK.Configurator.Editor.Destroy.Title') | translate: { name: shortPath( destroyConfirm()?.path ?? '' ) }"
               (nzOnCancel)="destroyConfirm.set( null )" [nzFooter]="destroyFooter">
         <ng-container *nzModalContent>
             <ng-container [ngTemplateOutlet]="modalError" />
             @if ( destroyConfirm(); as d ) {
                 <div class="ck-editor-structure">
-                    <span>{{ (d.reset ? 'CK.Configurator.Editor.Reset.Text' : isDeploymentView() ? 'CK.Configurator.Editor.Destroy.HereText' : 'CK.Configurator.Editor.Destroy.Text') | translate: { name: shortPath( d.path ) } }}</span>
+                    <span>{{ (isDeploymentView() ? 'CK.Configurator.Editor.Destroy.HereText' : 'CK.Configurator.Editor.Destroy.Text') | translate: { name: shortPath( d.path ) } }}</span>
                     <span class="ck-explanation">{{ 'CK.Configurator.Editor.Destroy.Undo' | translate }}</span>
                 </div>
             }
@@ -1358,7 +1358,7 @@
         <ng-template #destroyFooter>
             <button nz-button (click)="destroyConfirm.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
             <button nz-button nzType="primary" nzDanger (click)="confirmDestroyAsync()" [disabled]="busy()">
-                {{ (destroyConfirm()?.reset ? 'CK.Configurator.Editor.Reset.Confirm' : isDeploymentView() ? 'CK.Configurator.Editor.Destroy.ConfirmHere' : 'CK.Configurator.Editor.Destroy.Confirm') | translate }}
+                {{ (isDeploymentView() ? 'CK.Configurator.Editor.Destroy.ConfirmHere' : 'CK.Configurator.Editor.Destroy.Confirm') | translate }}
             </button>
         </ng-template>
     </nz-modal>

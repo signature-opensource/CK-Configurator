@@ -284,8 +284,11 @@ export interface RenameDialog {
     readonly newPrefix?: string;
 }
 
-/** A configurable real object or singleton: removing its section resets it to its defaults (it has no activation). */
-function isResetRole( n: EditorNode ): boolean {
+/**
+ * A configurable real object or singleton: it has no activation, its section is its configuration (written or not), it
+ * is never destroyed: it leaves by the exclusion of its type.
+ */
+function isConfigurableObject( n: EditorNode ): boolean {
     return n.role === 'RealObject' || n.role === 'Singleton';
 }
 
@@ -504,8 +507,8 @@ export class EditorPage {
     /** The "Add an AppContext" or "Add an App" dialog (shown when not null). */
     readonly structureDialog = signal<StructureDialog | null>( null );
     /** The confirmation of "Destroy this..." (or "Remove here..." in a deployment) of a property (shown when not null). */
-    /** "Destroy this..." of a property, or "Reset to its defaults..." of a configurable real object or singleton (reset). */
-    readonly destroyConfirm = signal<{ path: string, reset: boolean } | null>( null );
+    /** "Destroy this..." of a property. */
+    readonly destroyConfirm = signal<{ path: string } | null>( null );
     /** The confirmation of a removal of an AppContext or of an App (shown when not null). */
     readonly removeStructure = signal<RemoveStructureDialog | null>( null );
     /** The confirmation of the closing of the solution (shown when true). */
@@ -1921,14 +1924,21 @@ export class EditorPage {
     }
 
     /**
-     * The label of the removal of a property: "Destroy this AppContext...", "Destroy this option...", "Reset to its
-     * defaults..." for a configurable real object or singleton (it stays: it has no activation), or "Remove here..." in a
-     * deployment.
+     * The label of the removal of a property: "Destroy this AppContext...", "Destroy this option...", or "Remove here..." in
+     * a deployment.
      */
     destroyKey( n: EditorNode ): string {
         if( this.isDeploymentView() ) return 'CK.Configurator.Editor.RemoveHere';
-        if( isResetRole( n ) ) return 'CK.Configurator.Editor.Reset.Menu';
         return 'CK.Configurator.Editor.Destroy.' + (n.role && destroyRoles.has( n.role ) ? n.role : 'Property');
+    }
+
+    /**
+     * Whether a property can be removed: a written one, but a configurable real object or singleton of the central view
+     * (it leaves by the exclusion of its type, see {@link exclusionsOf}; in a deployment, its overlay can be removed).
+     */
+    canDestroy( n: EditorNode ): boolean {
+        return n.origin !== 'Removed' && n.kind !== 'Absent' && n.kind !== 'Implicit'
+               && (this.isDeploymentView() || !isConfigurableObject( n ));
     }
 
     /**
@@ -1936,7 +1946,7 @@ export class EditorPage {
      * or from each App of its AppContext that holds it (a real object).
      */
     exclusionsOf( n: EditorNode ): ReadonlyArray<{ app: EditorApp, entry: string }> {
-        if( this.isDeploymentView() || !isResetRole( n ) ) return [];
+        if( this.isDeploymentView() || !isConfigurableObject( n ) ) return [];
         const t = this.typeOf( n );
         if( !t ) return [];
         const entry = `${t.typeName}, ${t.assemblyName}`;
@@ -1963,7 +1973,7 @@ export class EditorPage {
                 return;
             }
         }
-        this.destroyConfirm.set( { path: n.path, reset: !this.isDeploymentView() && isResetRole( n ) } );
+        this.destroyConfirm.set( { path: n.path } );
     }
 
     async confirmDestroyAsync(): Promise<void> {

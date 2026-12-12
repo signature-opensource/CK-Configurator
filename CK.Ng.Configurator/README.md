@@ -128,13 +128,15 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   one-sided connection is valid); its form doesn't show these keys nor the names. Then its problems, the comment written above it, its value (a switch for a boolean, a text for a string, JSON text otherwise; "Edit as JSON" replaces it by
   any value, for a boolean, a string or an object: the comment above the property then the source text of the value with
   its comments, read when the section opens, `IGetValueTextQCommand`; Apply writes both, the comment of the text
-  replacing the one of the property; in a deployment, the text that its overlay writes), "Destroy this {role}..." ("Destroy this AppContext...", "Destroy
-  this option...", "Destroy this property..." without a role; "Remove here..." in a deployment) that asks for a
-  confirmation (Undo restores the property; an AppContext or an App is destroyed with its projects, see below), and the
-  documentation of its type (its summary and remarks, in Markdown; a configurable real object or singleton of a package
-  is documented by its package: the readme of the package, its `docs/Package.md`, and in the tooltips of its name the
-  description of the package, the first paragraph of it). The properties are added by the form of the model
-  and the palette, or in the JSON text of their object.
+  replacing the one of the property; in a deployment, the text that its overlay writes). The bottom of the page is, in
+  this order: the documentation of its type (its summary and remarks, in Markdown; a configurable real object or
+  singleton of a package is documented by its package: the readme of the package, its `docs/Package.md`, and in the
+  tooltips of its name the description of the package, the first paragraph of it), "Destroy this {role}..." ("Destroy
+  this AppContext...", "Destroy this option...", "Destroy this property..." without a role; "Remove here..." in a
+  deployment) that asks for a confirmation (Undo restores the property; an AppContext or an App is destroyed with its
+  projects, see below) or, for a configurable real object or singleton of the central view (never destroyed: its section
+  is its configuration), "Exclude from $X..." for each App that holds its type, then "Edit as JSON". The properties
+  are added by the form of the model and the palette, or in the JSON text of their object.
 - **The form of a modeled section** (`ck-model-form`, `ModelFormComponent`: the selected section's type has a
   configuration model, its JSON Schema in the catalog): every property of the model, present or not, its editor by
   kind (a switch, a number, a select for an `enum`, tags for a list of strings, a text for a string, a time span, a uuid
