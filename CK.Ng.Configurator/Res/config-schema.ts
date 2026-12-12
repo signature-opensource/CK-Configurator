@@ -62,6 +62,11 @@ export interface ModelProperty {
      * (elsewhere the reader refuses it), so a form shows it only there.
      */
     readonly sealedSection: boolean;
+    /**
+     * Whether it is a reserved key of the reader ("Defaults", "SealedSection"): its description is an inline explanation
+     * of the key, not the documentation of the model.
+     */
+    readonly reserved: boolean;
 }
 
 /** A model: its JSON Schema, its nested models resolved. */
@@ -125,7 +130,8 @@ export class ModelSchema {
                 enumValues: p['enum'],
                 model: nested,
                 schemaUri,
-                sealedSection: !!p['x-ck-sealedSection']
+                sealedSection: !!p['x-ck-sealedSection'],
+                reserved: !!p['x-ck-sealedSection'] || !!p['x-ck-defaults']
             };
         } );
     }
