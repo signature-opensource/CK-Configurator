@@ -303,18 +303,17 @@
                                 <!-- Q5: the packages of the AppContext, one column per App (first), then the package: read only,
                                      a package is added to an App or removed from it on the page of the App only. -->
                                 <div class="ck-editor-app">
-                                    @if ( selectedAppContextRealObjects().length > 0 ) {
-                                        <!-- A real object comes with the package of an App of the AppContext: its name selects it (its configuration). -->
-                                        <span class="ck-editor-label">{{ 'CK.Configurator.Editor.AppContext.RealObjects' | translate }}</span>
-                                        @for ( r of selectedAppContextRealObjects(); track r.type.typeName ) {
-                                            <div class="ck-editor-app-entry" nz-tooltip [nzTooltipTitle]="typeTip( r.type )">
-                                                <a (click)="select( ctx.path + ':' + r.type.name )">{{ r.type.name }}</a>
-                                                <span class="ck-editor-app-package">({{ r.type.isLocal ? ( 'CK.Configurator.Editor.LocalCode' | translate: { assembly: r.type.packageId } ) : r.type.packageId }})</span>
-                                                @if ( r.apps.length < ctx.apps.length ) {
-                                                    <span class="ck-editor-app-package">{{ 'CK.Configurator.Editor.AppContext.InApps' | translate: { apps: r.apps.join( ', ' ) } }}</span>
-                                                }
-                                            </div>
-                                        }
+                                    <!-- A real object comes with the package of an App of the AppContext: its name selects it (its configuration).
+                                         The label shows their count, 0 included. -->
+                                    <span class="ck-editor-label">{{ 'CK.Configurator.Editor.AppContext.RealObjects' | translate: { count: selectedAppContextRealObjects().length } }}</span>
+                                    @for ( r of selectedAppContextRealObjects(); track r.type.typeName ) {
+                                        <div class="ck-editor-app-entry" nz-tooltip [nzTooltipTitle]="typeTip( r.type )">
+                                            <a (click)="select( ctx.path + ':' + r.type.name )">{{ r.type.name }}</a>
+                                            <span class="ck-editor-app-package">({{ r.type.isLocal ? ( 'CK.Configurator.Editor.LocalCode' | translate: { assembly: r.type.packageId } ) : r.type.packageId }})</span>
+                                            @if ( r.apps.length < ctx.apps.length ) {
+                                                <span class="ck-editor-app-package">{{ 'CK.Configurator.Editor.AppContext.InApps' | translate: { apps: r.apps.join( ', ' ) } }}</span>
+                                            }
+                                        </div>
                                     }
                                     <span class="ck-editor-label">{{ 'CK.Configurator.Editor.Packages' | translate }}</span>
                                     <span class="ck-explanation">{{ 'CK.Configurator.Editor.AppContext.PackagesHelp' | translate }}</span>
@@ -363,15 +362,14 @@
                                 <!-- The packages of the App (central view): its App project, its computed set (a head can be
                                      removed, a brought package excluded) and its "ExcludedTypes". -->
                                 <div class="ck-editor-app">
-                                    @if ( selectedAppSingletons().length > 0 ) {
-                                        <!-- M4: a singleton comes with its package (no checkbox): its name selects it (its configuration). -->
-                                        <span class="ck-editor-label">{{ 'CK.Configurator.Editor.App.Singletons' | translate }}</span>
-                                        @for ( t of selectedAppSingletons(); track t.typeName ) {
-                                            <div class="ck-editor-app-entry" nz-tooltip [nzTooltipTitle]="typeTip( t )">
-                                                <a (click)="select( a.appPath + ':' + t.name )">{{ t.name }}</a>
-                                                <span class="ck-editor-app-package">({{ t.isLocal ? ( 'CK.Configurator.Editor.LocalCode' | translate: { assembly: t.packageId } ) : t.packageId }})</span>
-                                            </div>
-                                        }
+                                    <!-- M4: a singleton comes with its package (no checkbox): its name selects it (its configuration).
+                                         The label shows their count, 0 included. -->
+                                    <span class="ck-editor-label">{{ 'CK.Configurator.Editor.App.Singletons' | translate: { count: selectedAppSingletons().length } }}</span>
+                                    @for ( t of selectedAppSingletons(); track t.typeName ) {
+                                        <div class="ck-editor-app-entry" nz-tooltip [nzTooltipTitle]="typeTip( t )">
+                                            <a (click)="select( a.appPath + ':' + t.name )">{{ t.name }}</a>
+                                            <span class="ck-editor-app-package">({{ t.isLocal ? ( 'CK.Configurator.Editor.LocalCode' | translate: { assembly: t.packageId } ) : t.packageId }})</span>
+                                        </div>
                                     }
                                     <span class="ck-editor-label">{{ 'CK.Configurator.Editor.Packages' | translate }}</span>
                                     <div>
