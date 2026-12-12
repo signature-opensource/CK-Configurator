@@ -399,8 +399,11 @@
                                     @if ( addDialog()?.appPath === a.appPath ) {
                                         <!-- The inline "Add a package" panel: the Model packages of the catalog, the ones of the set grayed;
                                              a click selects a free one (or unselects it), what the selection brings is grayed at once. -->
-                                        <div class="ck-editor-add-panel">
+                                        <!-- A click outside it closes it (Cancel); its filter is no form field: no autofill of the
+                                             browser or of a password manager. -->
+                                        <div class="ck-editor-add-panel" #addPanel>
                                             <input nz-input nzSize="small" [placeholder]="'CK.Configurator.Editor.App.Filter' | translate"
+                                                   autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other"
                                                    [ngModel]="candidateFilter()" (ngModelChange)="candidateFilter.set( $event )" />
                                             <div class="ck-editor-add-list">
                                                 @for ( r of addRows(); track r.packageId ) {
@@ -463,7 +466,6 @@
                                     } @else {
                                         <div>
                                             <button nz-button nzSize="small" (click)="startAddPackageAsync( a )" [disabled]="busy()">{{ 'CK.Configurator.Editor.App.Add' | translate }}</button>
-                                            <button nz-button nzSize="small" (click)="startAddTypeAsync( a )" [disabled]="busy()">{{ 'CK.Configurator.Editor.App.AddType' | translate }}</button>
                                         </div>
                                     }
                                     @if ( a.error ) {
@@ -517,13 +519,8 @@
                                             </div>
                                         }
                                     }
-                                    <div class="ck-editor-add">
-                                        <input nz-input [placeholder]="'CK.Configurator.Editor.App.ExcludePlaceholder' | translate" [ngModel]="excludeEntry()"
-                                               (ngModelChange)="excludeEntry.set( $event )" (keyup.enter)="excludeEntry().trim() && startExcludeAsync( a, excludeEntry().trim() )" />
-                                        <button nz-button nzSize="small" (click)="startExcludeAsync( a, excludeEntry().trim() )" [disabled]="busy() || !excludeEntry().trim()">{{ 'CK.Configurator.Editor.App.Exclude' | translate }}</button>
-                                    </div>
                                     @if ( a.localProjects.length > 0 ) {
-                                        <span class="sub">{{ 'CK.Configurator.Editor.App.LocalCode' | translate: { projects: a.localProjects.join( ', ' ) } }}</span>
+                                        <span class="ck-editor-label">{{ 'CK.Configurator.Editor.App.LocalCode' | translate: { projects: a.localProjects.join( ', ' ) } }}</span>
                                     }
                                 </div>
                             }
@@ -966,85 +963,6 @@
                 <ng-template #pickerFooter>
                     <button nz-button (click)="picker.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
                     <button nz-button nzType="primary" (click)="addPickedAsync()" [disabled]="busy() || pickedIds().length === 0">{{ 'CK.Configurator.Editor.Add' | translate }}</button>
-                </ng-template>
-            </nz-modal>
-
-            <!-- "Add a type" (Q6): an assembly qualified name for the "Types" of the App (the kind of an external type is
-                 declared by an adapter package, never here); the public types of the assemblies of its packages are suggested. -->
-            <nz-modal [nzVisible]="!!addTypeDialog()" [nzTitle]="'CK.Configurator.Editor.App.AddTypeTitle' | translate: { name: addTypeDialog()?.appName }"
-                      nzWidth="700px" (nzOnCancel)="addTypeDialog.set( null )" [nzFooter]="addTypeFooter">
-                <ng-container *nzModalContent>
-                    <ng-container [ngTemplateOutlet]="modalError" />
-                    @if ( addTypeDialog(); as d ) {
-                        <div class="ck-editor-impact">
-                            <input nz-input [ngModel]="d.typeName" (ngModelChange)="updateAddType( $event )" (keyup.enter)="addTypeAsync()"
-                                   placeholder="Namespace.Type, Assembly" list="ck-editor-type-candidates" />
-                            <datalist id="ck-editor-type-candidates">
-                                @for ( t of typeSuggestions(); track t ) {
-                                    <option [value]="t"></option>
-                                }
-                            </datalist>
-                            @if ( typeCandidates(); as c ) {
-                                <span class="sub">{{ 'CK.Configurator.Editor.App.TypeCandidates' | translate: { count: c.length } }}</span>
-                            } @else {
-                                <span class="sub">{{ 'CK.Configurator.Editor.App.ListingTypes' | translate }}</span>
-                            }
-                            <span class="ck-explanation">{{ 'CK.Configurator.Editor.App.AddTypeHelp' | translate }}</span>
-                        </div>
-                    }
-                </ng-container>
-                <ng-template #addTypeFooter>
-                    <button nz-button (click)="addTypeDialog.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
-                    <button nz-button nzType="primary" (click)="addTypeAsync()" [disabled]="busy() || !addTypeDialog()?.typeName?.trim()">{{ 'CK.Configurator.Editor.App.AddTypeOk' | translate }}</button>
-                </ng-template>
-            </nz-modal>
-
-            <!-- "Exclude" (Q2): the preview shows what leaves the set and the requirements it breaks; then "Exclude it alone" or
-                 "Exclude with what requires it" (one edit). -->
-            <nz-modal [nzVisible]="!!excludeDialog()" [nzTitle]="'CK.Configurator.Editor.App.ExcludeTitle' | translate: { entry: excludeDialog()?.entry, name: excludeDialog()?.appName }"
-                      (nzOnCancel)="excludeDialog.set( null )" [nzFooter]="excludeFooter">
-                <ng-container *nzModalContent>
-                    <ng-container [ngTemplateOutlet]="modalError" />
-                    <div class="ck-editor-impact">
-                        @if ( exclusionImpact(); as i ) {
-                            @if ( i.leaving.length > 0 ) {
-                                <span>{{ 'CK.Configurator.Editor.App.Leaving' | translate: { count: i.leaving.length } }}</span>
-                            } @else {
-                                <span>{{ 'CK.Configurator.Editor.App.NothingLeaves' | translate }}</span>
-                            }
-                            @for ( p of i.leaving; track p ) {
-                                <code>{{ p }}</code>
-                            }
-                            @if ( i.leavingTypes.length > 0 ) {
-                                <span>{{ 'CK.Configurator.Editor.App.LeavingTypes' | translate: { names: i.leavingTypes.join( ', ' ) } }}</span>
-                            }
-                            @for ( p of i.problems; track $index ) {
-                                <nz-alert nzType="error" nzShowIcon [nzMessage]="p" />
-                            }
-                            @if ( i.problems.length > 0 ) {
-                                @if ( i.hasRequirers && i.requirers.length > 0 ) {
-                                    <span>{{ 'CK.Configurator.Editor.App.WithRequirersHelp' | translate: { names: i.requirers.join( ', ' ) } }}</span>
-                                } @else if ( !i.hasRequirers ) {
-                                    <span class="ck-explanation">{{ 'CK.Configurator.Editor.App.NoRequirers' | translate }}</span>
-                                }
-                            }
-                        } @else {
-                            <span class="sub">{{ 'CK.Configurator.Editor.App.ComputingLeaving' | translate }}</span>
-                        }
-                    </div>
-                </ng-container>
-                <ng-template #excludeFooter>
-                    <button nz-button (click)="excludeDialog.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
-                    @if ( exclusionImpact(); as i ) {
-                        @if ( i.problems.length === 0 ) {
-                            <button nz-button nzType="primary" (click)="confirmExcludeAsync( false )" [disabled]="busy()">{{ 'CK.Configurator.Editor.App.Exclude' | translate }}</button>
-                        } @else {
-                            <button nz-button (click)="confirmExcludeAsync( false )" [disabled]="busy()">{{ 'CK.Configurator.Editor.App.ExcludeAlone' | translate }}</button>
-                            @if ( i.hasRequirers && i.requirers.length > 0 ) {
-                                <button nz-button nzType="primary" (click)="confirmExcludeAsync( true )" [disabled]="busy()">{{ 'CK.Configurator.Editor.App.ExcludeWithRequirers' | translate }}</button>
-                            }
-                        }
-                    }
                 </ng-template>
             </nz-modal>
 

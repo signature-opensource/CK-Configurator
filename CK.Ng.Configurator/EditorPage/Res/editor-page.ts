@@ -1,4 +1,4 @@
-import { Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
+import { Component, computed, DestroyRef, effect, ElementRef, HostListener, inject, signal, untracked, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
@@ -19,11 +19,11 @@ import { NzSwitchModule } from 'ng-zorro-antd/switch';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
 import {
-    AddAppCommand, AddAppContextCommand, AddRemoteCommand, AlignPackageVersionsCommand, ChangeProfileCommand, GetProfileChangeImpactQCommand, ProfileImpact, ProfileChange, AddAppPackageCommand, AddAppTypeCommand, SyncBuilderEnginesCommand, GetAppTypeCandidatesQCommand, AddPropertyCommand, CKliStacks, CKliWorld, CreateCKliSolutionCommand, CreateSolutionCommand,
+    AddAppCommand, AddAppContextCommand, AddRemoteCommand, AlignPackageVersionsCommand, ChangeProfileCommand, GetProfileChangeImpactQCommand, ProfileImpact, ProfileChange, AddAppPackageCommand, SyncBuilderEnginesCommand, AddPropertyCommand, CKliStacks, CKliWorld, CreateCKliSolutionCommand, CreateSolutionCommand,
     AppCommand, AppCommands, GetAppCommandsQCommand,
     GetCKliStacksQCommand, GetCKliWorldQCommand, RemoveAppCommand, RemoveAppContextCommand, EditorAppProjects, GetRenameImpactQCommand, GetDomainRenameImpactQCommand, GetValueTextQCommand, OpenSolutionItemCommand, RenameCommand, RenameDomainCommand, RenameImpact, AppPackageCandidate, AppPackageImpact, AddAppPackagesCommand, GetAppPackagesImpactQCommand, CatalogSource,
     ActivityIndicator, Breadcrumb, BreadcrumbItem, CatalogSourcePicker, CheckSolutionCommand, CloseSolutionCommand, ConfigurableTypeInfo, CreateDeploymentCommand, EditorApp,
-    EditorDocument, EditorNode, EditorParty, EditorProblem, EditorState, ExcludeAppPackageCommand, ExclusionImpact, GetExclusionImpactQCommand, GetAppPackageCandidatesQCommand, GetLevelItemsQCommand, EditorLevelItem,
+    EditorDocument, EditorNode, EditorParty, EditorProblem, EditorState, ExcludeAppPackageCommand, GetAppPackageCandidatesQCommand, GetLevelItemsQCommand, EditorLevelItem,
     GetAppPackageImpactQCommand, GetEditorStateQCommand, HttpCrisEndpoint, IncludeAgainCommand, LockPropertyCommand, MakeSecretCommand,
     MarkdownComponent, ModelForm, OpenSolutionCommand, FolderPicker, RedoCommand, ReloadCommand, RemoveAppPackageCommand,
     RemoveAppTypeCommand, RemoveLockEntryCommand, RemovePropertyCommand, RevertPropertyCommand, SaveCommand, SetCatalogSourceCommand, SetValueCommand, UndoCommand,
@@ -147,20 +147,6 @@ export interface AppContextPackageRow {
     readonly cells: ReadonlyArray<AppContextCell>;
     /** Whether it is a head in one of the Apps of the AppContext (the heads come first). */
     readonly hasHead: boolean;
-}
-
-/** The "Add a type" dialog of an App (Q6): an assembly qualified name for its "Types". */
-export interface AddTypeDialog {
-    readonly appPath: string;
-    readonly appName: string;
-    readonly typeName: string;
-}
-
-/** The "Exclude" dialog of an App (Q2): an entry of its "ExcludedTypes", previewed before it is written. */
-export interface ExcludeDialog {
-    readonly appPath: string;
-    readonly appName: string;
-    readonly entry: string;
 }
 
 /** The "New solution" dialog: its folder, its domain and the prefix of the domain that the names of the projects leave out. */
@@ -487,6 +473,8 @@ export class EditorPage {
     readonly impact = signal<AppPackageImpact | null>( null );
     readonly impactLoading = signal( false );
     #addQuery = 0;
+    /** The "Add a package" panel when it is shown: a click outside it closes it. */
+    readonly addPanel = viewChild<ElementRef<HTMLElement>>( 'addPanel' );
     /** The "Remove a head" dialog (shown when not null) and its impact. */
     readonly removeDialog = signal<RemovePackageDialog | null>( null );
     readonly removeImpact = signal<AppPackageImpact | null>( null );
@@ -497,21 +485,6 @@ export class EditorPage {
     readonly profileMoves = computed( () => this.#byProject( this.profileImpact()?.changes.filter( c => !!c.newVersion ) ) );
     /** The packages of the current profile that the new one doesn't produce (not changed), by project. */
     readonly profileAbsents = computed( () => this.#byProject( this.profileImpact()?.changes.filter( c => !c.newVersion ) ) );
-    /** The entry of the "Exclude" input of the App panel. */
-    readonly excludeEntry = signal( '' );
-    /** The "Exclude" dialog (shown when not null) and its impact. */
-    readonly excludeDialog = signal<ExcludeDialog | null>( null );
-    /** The "Add a type" dialog (shown when not null), the names it suggests (null while they are listed) and the first matches. */
-    readonly addTypeDialog = signal<AddTypeDialog | null>( null );
-    readonly typeCandidates = signal<string[] | null>( null );
-    readonly typeSuggestions = computed( () => {
-        const d = this.addTypeDialog();
-        const c = this.typeCandidates();
-        if( !d || !c ) return [];
-        const f = d.typeName.trim().toLowerCase();
-        return (f ? c.filter( t => t.toLowerCase().includes( f ) ) : c).slice( 0, 50 );
-    } );
-    readonly exclusionImpact = signal<ExclusionImpact | null>( null );
     /** The modal of a level (shown when not null). */
     readonly levelDialog = signal<LevelDialog | null>( null );
     /** The "New solution" dialog (shown when not null). */
@@ -2144,6 +2117,19 @@ export class EditorPage {
         if( !this.error() ) this.closeAddPanel();
     }
 
+    /**
+     * A click outside the "Add a package" panel closes it (Cancel). An overlay (a tooltip, a modal) is outside the panel
+     * in the document but not a click outside it.
+     */
+    @HostListener( 'document:mousedown', ['$event'] )
+    onDocumentMouseDown( e: MouseEvent ): void {
+        const panel = this.addPanel()?.nativeElement;
+        const target = e.target;
+        if( !this.addDialog() || !panel || !( target instanceof Element ) ) return;
+        if( panel.contains( target ) || target.closest( '.cdk-overlay-container' ) ) return;
+        this.closeAddPanel();
+    }
+
     /** Closes the "Add a package" panel. */
     closeAddPanel(): void {
         this.#addQuery++;
@@ -2211,79 +2197,12 @@ export class EditorPage {
         return this.runAsync( c );
     }
 
-    /** Opens the "Add a type" dialog of an App: the public types of the assemblies of its packages are listed. */
-    async startAddTypeAsync( a: EditorApp ): Promise<void> {
-        const d = { appPath: a.appPath, appName: a.appName, typeName: '' };
-        this.typeCandidates.set( null );
-        this.addTypeDialog.set( d );
-        const c = new GetAppTypeCandidatesQCommand();
-        c.appPath = a.appPath;
-        try {
-            const names = await this.#cris.sendOrThrowAsync( c ) as string[];
-            if( this.addTypeDialog()?.appPath === d.appPath ) this.typeCandidates.set( names );
-        } catch( e ) {
-            // The name can still be typed.
-            this.typeCandidates.set( [] );
-            this.error.set( String( e ) );
-        }
-    }
-
-    updateAddType( typeName: string ): void {
-        const d = this.addTypeDialog();
-        if( d ) this.addTypeDialog.set( { ...d, typeName } );
-    }
-
-    /** Adds the type of the "Add a type" dialog to the "Types" of its App. */
-    async addTypeAsync(): Promise<void> {
-        const d = this.addTypeDialog();
-        if( !d || !d.typeName.trim() ) return;
-        const c = new AddAppTypeCommand();
-        c.appPath = d.appPath;
-        c.typeName = d.typeName.trim();
-        await this.runAsync( c );
-        if( !this.error() ) this.addTypeDialog.set( null );
-    }
-
-    /** Opens the "Exclude" dialog of an App: what the exclusion takes out of its set is computed first. */
-    async startExcludeAsync( a: EditorApp, entry: string ): Promise<void> {
-        const d = { appPath: a.appPath, appName: a.appName, entry };
-        this.exclusionImpact.set( null );
-        this.excludeDialog.set( d );
-        const c = new GetExclusionImpactQCommand();
-        c.appPath = a.appPath;
-        c.entry = entry;
-        try {
-            const impact = await this.#cris.sendOrThrowAsync( c ) as ExclusionImpact;
-            if( this.excludeDialog() === d ) this.exclusionImpact.set( impact );
-        } catch( e ) {
-            this.error.set( String( e ) );
-            this.excludeDialog.set( null );
-        }
-    }
-
-    /** Excludes the entry of the "Exclude" dialog, alone or with what requires it (one edit). */
-    async confirmExcludeAsync( withRequirers: boolean ): Promise<void> {
-        const d = this.excludeDialog();
-        const i = this.exclusionImpact();
-        if( !d || !i ) return;
-        const c = new ExcludeAppPackageCommand();
-        c.appPath = d.appPath;
-        c.entry = d.entry;
-        if( withRequirers ) c.requirers.push( ...i.requirers );
-        await this.runAsync( c );
-        if( !this.error() ) {
-            this.excludeDialog.set( null );
-            if( d.entry === this.excludeEntry().trim() ) this.excludeEntry.set( '' );
-        }
-    }
-
     /** Excludes a package ("*, Assembly") or a single type from an App. */
     async excludeAsync( appPath: string, entry: string ): Promise<void> {
         const c = new ExcludeAppPackageCommand();
         c.appPath = appPath;
         c.entry = entry;
         await this.runAsync( c );
-        if( !this.error() && entry === this.excludeEntry().trim() ) this.excludeEntry.set( '' );
     }
 
     /**

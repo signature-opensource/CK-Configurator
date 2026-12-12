@@ -159,15 +159,13 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   object or of a singleton has the keys of the type that declares it; its documentation lists the keys of its specializations in the catalog, each with its
   package (a key of a specialization is valid only if the AppContext holds it: a warning). Then **the problems** of the document: a click selects the property.
 - **The packages of an App** (central view: the App, its `"Types"` or its `"ExcludedTypes"` selected): its project file
-  (the first line of the pane), "Add a package...", "Add a type..." (a dialog: an assembly qualified name for the `"Types"`, the public types of the
-  assemblies of its packages suggested as it is typed, `IGetAppTypeCandidatesQCommand`), its packages (below), its exclusions ("Include again": a single type at once; a package opens "Add a package" with it selected and its impact, what comes back and the opt-out types that come on, before its "Add" includes it again), "Exclude" (a package `"*, Assembly"` or a type name; every "Exclude"
-  opens a dialog, `IGetExclusionImpactQCommand`: what leaves the set and the requirements it breaks, then "Exclude it
-  alone" or "Exclude with what requires it") and its local code. Its packages are a table, as the ones of an
+  (the first line of the pane), "Add a package...", its packages (below), its exclusions ("Include again": a single type at once; a package opens "Add a package" with it selected and its impact, what comes back and the opt-out types that come on, before its "Add" includes it again) and "Local code in" the projects of its local code (the App project and the local projects that it references: their configurable types come from the analysis of their build, marked "local code"). The page writes no
+  single type in the `"Types"` and no exclusion in the `"ExcludedTypes"`: they are edited as properties (or by the fixes
+  below). Its packages are a table, as the ones of an
   AppContext (below) with the single column of the App (`IEditorState.Apps`): its heads, "Remove" on each (the
   `PackageReference` of its App project: a dialog that shows what leaves the set and says when the App has no package
-  left), then, below a toggle row, the others (brought, excluded or cut by an exclusion). A package that a head brings is
-  never excluded from there: its exclusion is written by "Exclude".
-  "Add a package..." opens a panel in the page, in place of its buttons: a filter and the packages of the catalog that
+  left), then, below a toggle row, the others (brought, excluded or cut by an exclusion).
+  "Add a package..." opens a panel in the page, in place of its button: a filter (no autofill) and the packages of the catalog that
   have a Model assembly, alphabetically. Each typed character filters them (their identifier contains the text, its match
   highlighted). The Model packages of the set are grayed, with their head or transitive icon; a cut one can't be
   selected ("cut by"); the description of a package is its tooltip, the names of its configurable types follow it. A
@@ -175,7 +173,7 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   (`IGetAppPackagesImpactQCommand`) grays at once the packages that it brings (the transitive icon) and says the heads
   optimized out, the opt-out configurable types that come on and the new problems. "Add N packages" (the selected ones
   and what they bring) adds the selection in one edit (`IAddAppPackagesCommand`: the ones that no other brings become
-  heads); "Cancel" closes the panel. The candidates are the ones of `IGetAppPackageCandidatesQCommand`; the packages of
+  heads); "Cancel", or a click outside the panel, closes it. The candidates are the ones of `IGetAppPackageCandidatesQCommand`; the packages of
   the set come from the computed set of the App. The fixes of the set of an App ("Add the
   package", "Make it a reference", "Optimize out", "Remove from the Types", "Remove the exclusion", "Exclude as well", and on an AppContext
   "Synchronize the engines of the Builder")
