@@ -2049,11 +2049,11 @@ export class EditorPage {
     }
 
     /**
-     * Whether a property can be removed: a written one, but a configurable real object or singleton of the central view
-     * (in a deployment, its overlay can be removed).
+     * Whether a property can be removed: a written one, but "AppContexts" (an AppContext is destroyed on its own) and a
+     * configurable real object or singleton of the central view (in a deployment, its overlay can be removed).
      */
     canDestroy( n: EditorNode ): boolean {
-        return n.origin !== 'Removed' && n.kind !== 'Absent' && n.kind !== 'Implicit'
+        return n.path !== 'AppContexts' && n.origin !== 'Removed' && n.kind !== 'Absent' && n.kind !== 'Implicit'
                && (this.isDeploymentView() || !isConfigurableObject( n ));
     }
 
