@@ -113,8 +113,16 @@
                     <legend>{{ p.name }}</legend>
                     @for ( e of entries( keyPath ); track e ) {
                         @if ( p.model ) {
+                            <!-- An entry of a dictionary of models: its name, its removal (in a deployment: its revert,
+                                 when its overlay writes it), then its model. -->
+                            @let modelEntry = node( keyPath + ':' + e );
                             <fieldset class="ck-model-form-nested">
-                                <legend>{{ e }}</legend>
+                                <legend>
+                                    {{ e }}
+                                    @if ( canReset( modelEntry ) ) {
+                                        <a class="ck-model-form-reset" (click)="!disabled() && reset.emit( modelEntry! )">{{ (deploymentView() ? 'CK.Configurator.Editor.Revert' : 'CK.Configurator.Editor.Remove') | translate }}</a>
+                                    }
+                                </legend>
                                 <ng-container *ngTemplateOutlet="modelTpl; context: { schema: p.model, path: keyPath + ':' + e }" />
                             </fieldset>
                         } @else {
