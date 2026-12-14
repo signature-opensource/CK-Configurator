@@ -562,7 +562,7 @@ public class EditorAppSetsTests
         problems.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
             p => p.Path.ShouldBe( "AppContexts:A:App:AppIdentity:Local:Transport" ),
             p => p.Severity.ShouldBe( "Error" ),
-            p => p.Message.ShouldBe( "The party feature 'Transport' (active without being written) requires the party feature 'KeyManagement' that the party doesn't have: turn 'Transport' off, or turn 'KeyManagement' on." ) );
+            p => p.Message.ShouldBe( "The party feature 'Transport' (active without being written) requires the party feature 'KeyManagement' that the party doesn't have: unplug 'Transport', or plug 'KeyManagement'." ) );
         // Written on: no problem.
         problems.Clear();
         nodes = [.. nodes.Take( 5 ), new( "AppContexts:A:App:AppIdentity:Local:KeyManagement", "KeyManagement", 5, "Boolean", "true", null )];

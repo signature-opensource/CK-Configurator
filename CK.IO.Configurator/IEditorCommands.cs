@@ -1479,6 +1479,34 @@ public interface IEditorLevelItem : IPoco
     /// (transitively). A feature whose requirement is missing fails its party (the run time doesn't turn it off).
     /// </summary>
     IList<string> TurnsOff { get; }
+
+    /// <summary>
+    /// Gets the full names of the items that are off and that plugging this one plugs with it: its requirements that a
+    /// single available item satisfies (transitively).
+    /// </summary>
+    IList<string> TurnsOn { get; }
+
+    /// <summary>
+    /// Gets the requirements of this item, when it is off, that are not on and that the user chooses: several items can
+    /// satisfy it (the implementations of an abstraction), or only items that another package brings.
+    /// </summary>
+    IList<IEditorLevelChoice> Choices { get; }
+}
+
+/// <summary>
+/// A requirement to satisfy when an item of a level is plugged (<see cref="IEditorLevelItem.Choices"/>).
+/// </summary>
+public interface IEditorLevelChoice : IPoco
+{
+    /// <summary>
+    /// Gets or sets the name of the requirement ("IWebAppBuild (NgApp, Vite)").
+    /// </summary>
+    string Requirement { get; set; }
+
+    /// <summary>
+    /// Gets the full names of the items of the level that satisfy it (in any state: off, excluded, of another package).
+    /// </summary>
+    IList<string> Candidates { get; }
 }
 
 /// <summary>

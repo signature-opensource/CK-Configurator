@@ -569,6 +569,15 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
             p.ExcludedBy = i.ExcludedBy;
             p.Requires.AddRange( i.Requires );
             p.TurnsOff.AddRange( i.TurnsOff );
+            p.TurnsOn.AddRange( i.TurnsOn );
+            foreach( var c in i.Choices )
+            {
+                p.Choices.Add( pocos.Create<IEditorLevelChoice>( x =>
+                {
+                    x.Requirement = c.Requirement;
+                    x.Candidates.AddRange( c.Candidates );
+                } ) );
+            }
         } ) ).ToList();
     }
 

@@ -155,6 +155,48 @@ public class EditorLevelItemsTests
     }
 
     [Test]
+    public void plugging_an_item_plugs_its_requirements_or_asks_to_choose()
+    {
+        static TypeAnalysis Feature( string name, string[] requires, string[]? abstractions = null )
+            => new()
+            {
+                FullName = $"Sample.{name}",
+                CSharpName = $"Sample.{name}",
+                Configurable = new ConfigurableType( "PartyFeature", name, false, "Party" ),
+                Relations = requires.Select( r => new TypeRelation( "Requires", $"Sample.{r}", IsOptional: false ) ).ToList(),
+                Abstractions = abstractions ?? []
+            };
+        // All opt-in (off). Channel requires Transport that requires KeyManagement: they are plugged with it. Hosting
+        // requires an IBuild that Ng and Vite implement: a choice.
+        var catalog = CatalogModel.Create( TestHelper.Monitor, null!,
+        [
+            new PackageAnalysis
+            {
+                PackageId = "CK.Chain",
+                Version = "1.0.0",
+                Assembly = new AssemblyAnalysis
+                {
+                    Name = "CK.Chain",
+                    Role = AssemblyRole.Model,
+                    Types = [Feature( "KeyManagement", [] ), Feature( "Transport", ["KeyManagement"] ), Feature( "Channel", ["Transport"] ),
+                             Feature( "Ng", [], ["Sample.IBuild"] ), Feature( "Vite", [], ["Sample.IBuild"] ), Feature( "Hosting", ["IBuild"] )]
+                }
+            }
+        ] ).ShouldNotBeNull();
+        var items = EditorLevelItems.Compute( [], catalog, null, _local, "PartyFeature", null );
+        var channel = items.Single( i => i.TypeName == "Sample.Channel" );
+        channel.TurnsOn.ShouldBe( ["Sample.KeyManagement", "Sample.Transport"] );
+        channel.Choices.ShouldBeEmpty();
+        var hosting = items.Single( i => i.TypeName == "Sample.Hosting" );
+        hosting.TurnsOn.ShouldBeEmpty();
+        hosting.Choices.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+            c => c.Requirement.ShouldBe( "IBuild (Ng, Vite)" ),
+            c => c.Candidates.ShouldBe( ["Sample.Ng", "Sample.Vite"] ) );
+        items.Single( i => i.TypeName == "Sample.KeyManagement" ).ShouldSatisfyAllConditions(
+            i => i.TurnsOn.ShouldBeEmpty(), i => i.Choices.ShouldBeEmpty() );
+    }
+
+    [Test]
     public void an_implicit_feature_is_not_written_on_its_level()
     {
         // The view has the features active in a party without being written there (EditorAppSets.AddImplicitParties):

@@ -254,7 +254,7 @@
                                     @if ( !app.isComputed ) { <span class="ck-explanation">{{ 'CK.Configurator.Editor.Level.NotComputed' | translate }}</span> }
                                 }
                                 @for ( i of levelAvailable(); track i.type.typeName ) {
-                                    <div class="ck-editor-level-item" [class.ck-editor-level-excluded]="i.state === 'Excluded'">
+                                    <div class="ck-editor-level-item" [class.ck-editor-level-excluded]="i.state === 'Excluded'" [class.ck-editor-level-off]="i.state === 'Off'">
                                         @if ( isDefaultsLevel( n ) ) {
                                             <nz-select nzSize="small" class="ck-editor-level-state" [ngModel]="defaultsState( n.path, i )"
                                                        (ngModelChange)="setDefaultsItemAsync( n.path, i, $event )" [nzDisabled]="busy() || i.state === 'Excluded'">
@@ -263,7 +263,11 @@
                                                 <nz-option nzValue="Off" [nzLabel]="'CK.Configurator.Editor.Level.State.Off' | translate" />
                                             </nz-select>
                                         } @else {
-                                            <label nz-checkbox [ngModel]="i.state === 'On' && !isTurningOff( i )" (ngModelChange)="toggleItemAsync( n.path, i, $event )" [nzDisabled]="busy() || i.state === 'Excluded'"></label>
+                                            @if ( i.state === 'On' ) {
+                                                <button nz-button nzSize="small" class="ck-editor-level-plug" (click)="unplugAsync( n.path, i )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Level.Unplug' | translate }}</button>
+                                            } @else {
+                                                <button nz-button nzSize="small" nzType="primary" nzGhost class="ck-editor-level-plug" (click)="plugAsync( n.path, i )" [disabled]="busy() || i.state === 'Excluded'">{{ 'CK.Configurator.Editor.Level.Plug' | translate }}</button>
+                                            }
                                         }
                                         @if ( itemNode( n.path, i ); as item ) {
                                             <a (click)="select( item.path )" nz-tooltip [nzTooltipTitle]="typeTip( i.type )"><b>{{ i.type.name }}</b></a>
@@ -1259,13 +1263,13 @@
         </ng-template>
     </nz-modal>
 
-    <!-- The confirmation of turning off an item that others require: they are turned off with it (one undo step). -->
-    <nz-modal [nzVisible]="!!turnOffDialog()" [nzTitle]="'CK.Configurator.Editor.Level.TurnOff.Title' | translate: { name: turnOffDialog()?.item?.type?.name }"
-              (nzOnCancel)="turnOffDialog.set( null )" [nzFooter]="turnOffFooter">
+    <!-- The confirmation of unplugging an item that others require: they are unplugged with it (one undo step). -->
+    <nz-modal [nzVisible]="!!unplugDialog()" [nzTitle]="'CK.Configurator.Editor.Level.UnplugDialog.Title' | translate: { name: unplugDialog()?.item?.type?.name }"
+              (nzOnCancel)="unplugDialog.set( null )" [nzFooter]="unplugFooter">
         <ng-container *nzModalContent>
             <ng-container [ngTemplateOutlet]="modalError" />
-            @if ( turnOffDialog(); as d ) {
-                <p>{{ 'CK.Configurator.Editor.Level.TurnOff.Text' | translate: { name: d.item.type.name } }}</p>
+            @if ( unplugDialog(); as d ) {
+                <p>{{ 'CK.Configurator.Editor.Level.UnplugDialog.Text' | translate: { name: d.item.type.name } }}</p>
                 <ul>
                     @for ( o of d.others; track o.type.typeName ) {
                         <li><b>{{ o.type.name }}</b> <span class="sub">{{ 'CK.Configurator.Editor.Level.Requires' | translate: { names: o.requires.join( ', ' ) } }}</span></li>
@@ -1273,9 +1277,48 @@
                 </ul>
             }
         </ng-container>
-        <ng-template #turnOffFooter>
-            <button nz-button (click)="turnOffDialog.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
-            <button nz-button nzType="primary" nzDanger (click)="confirmTurnOffAsync()" [disabled]="busy()">{{ 'CK.Configurator.Editor.Level.TurnOff.Confirm' | translate: { count: (turnOffDialog()?.others?.length ?? 0) + 1 } }}</button>
+        <ng-template #unplugFooter>
+            <button nz-button (click)="unplugDialog.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
+            <button nz-button nzType="primary" nzDanger (click)="confirmUnplugAsync()" [disabled]="busy()">{{ 'CK.Configurator.Editor.Level.UnplugDialog.Confirm' | translate: { count: (unplugDialog()?.others?.length ?? 0) + 1 } }}</button>
+        </ng-template>
+    </nz-modal>
+
+    <!-- The confirmation of plugging an item whose requirements are not plugged: the ones that are plugged with it, and the
+         requirements to choose (a candidate of another package needs its package: "Add the package" closes the dialog). -->
+    <nz-modal [nzVisible]="!!plugDialog()" [nzTitle]="'CK.Configurator.Editor.Level.PlugDialog.Title' | translate: { name: plugDialog()?.item?.type?.name }"
+              (nzOnCancel)="plugDialog.set( null )" [nzFooter]="plugFooter">
+        <ng-container *nzModalContent>
+            <ng-container [ngTemplateOutlet]="modalError" />
+            @if ( plugDialog(); as d ) {
+                @if ( d.turnsOn.length > 0 ) {
+                    <p>{{ 'CK.Configurator.Editor.Level.PlugDialog.Text' | translate: { name: d.item.type.name } }}</p>
+                    <ul>
+                        @for ( o of d.turnsOn; track o.type.typeName ) {
+                            <li><b>{{ o.type.name }}</b></li>
+                        }
+                    </ul>
+                }
+                @for ( c of d.choices; track c.requirement; let ci = $index ) {
+                    <p>{{ 'CK.Configurator.Editor.Level.PlugDialog.Choose' | translate: { name: d.item.type.name, requirement: c.requirement } }}</p>
+                    <nz-radio-group [ngModel]="c.selected" (ngModelChange)="choosePlugCandidate( ci, $event )" class="ck-editor-level-choices">
+                        @for ( o of c.candidates; track o.type.typeName ) {
+                            <div>
+                                <label nz-radio [nzValue]="o.type.typeName" [nzDisabled]="o.state !== 'Off'"><b>{{ o.type.name }}</b></label>
+                                @if ( o.state === 'Package' ) {
+                                    <a (click)="addCandidatePackageAsync( o )">{{ 'CK.Configurator.Editor.Level.AddPackage' | translate }}</a>
+                                    <code class="sub">{{ o.type.packageId }}</code>
+                                } @else if ( o.state === 'Excluded' ) {
+                                    <nz-tag>{{ 'CK.Configurator.Editor.Level.Excluded' | translate }}</nz-tag>
+                                }
+                            </div>
+                        }
+                    </nz-radio-group>
+                }
+            }
+        </ng-container>
+        <ng-template #plugFooter>
+            <button nz-button (click)="plugDialog.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
+            <button nz-button nzType="primary" (click)="confirmPlugAsync()" [disabled]="busy() || !plugValid()">{{ 'CK.Configurator.Editor.Level.PlugDialog.Confirm' | translate }}</button>
         </ng-template>
     </nz-modal>
 

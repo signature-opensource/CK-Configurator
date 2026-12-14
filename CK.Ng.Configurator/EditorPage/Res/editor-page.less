@@ -262,8 +262,13 @@
     padding-left: 16px;
     a { cursor: pointer; }
     .ck-editor-level-state { width: 130px; }
+    // Plug/Unplug: the same width, whatever its label.
+    .ck-editor-level-plug { flex: none; min-width: 92px; }
 }
 .ck-editor-level-excluded label, .ck-editor-level-excluded b { opacity: 0.5; }
+// An unplugged item is dimmed: the plugged ones stand out.
+.ck-editor-level-off b { opacity: 0.6; font-weight: normal; }
+.ck-editor-level-choices > div { display: flex; gap: 8px; align-items: center; padding: 2px 0; }
 .ck-editor-level-more {
     summary { cursor: pointer; font-size: 12px; opacity: 0.8; padding-left: 16px; }
     .ck-editor-level-item { padding-left: 32px; }

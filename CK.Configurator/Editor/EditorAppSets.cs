@@ -1098,7 +1098,7 @@ sealed class EditorAppSets
                 if( satisfiers.Count == 0 || satisfiers.Any( s => s.Configurable!.Kind != "PartyFeature" ) ) continue;
                 if( satisfiers.Any( s => IsActive( $"{local}:{s.Configurable!.SectionKey ?? s.Configurable.Name}" ) ) ) continue;
                 problems.Add( new EditorProblemData( n.Path, "Error",
-                                                     $"The party feature '{n.Name}' (active without being written) requires {(r.Type != null ? $"the party feature '{r.DisplayName}'" : r.DisplayName)} that the party doesn't have: turn '{n.Name}' off, or turn {(r.Type != null ? $"'{r.DisplayName}'" : "one of them")} on." ) );
+                                                     $"The party feature '{n.Name}' (active without being written) requires {(r.Type != null ? $"the party feature '{r.DisplayName}'" : r.DisplayName)} that the party doesn't have: unplug '{n.Name}', or plug {(r.Type != null ? $"'{r.DisplayName}'" : "one of them")}." ) );
             }
         }
 

@@ -239,11 +239,15 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   type of the catalog when the set is not computed; a party lists the features of its side: a local party never has a
   feature of the remotes) and the excluded ones, each with what it requires ("requires TypeScript"), its problems and
   a link to its property when it is written or active (an implicit feature). A declared feature whose requirement is
-  missing has an error with "Declare TypeScript", that declares it (`true`) where its scope has it. A party has an item
-  or not: a checkbox, that writes `true` or `false` where the level differs from what it inherits and removes what it
-  writes otherwise (its declaration or its section); turning off an item that others require (`IEditorLevelItem.TurnsOff`,
-  transitively: the run time doesn't turn a feature off when its requirement is missing, its party fails) asks for a
-  confirmation that lists them, and turns them off with it in one edit (`ISetValuesCommand`, one undo step); whether a type is opt-in or opt-out is not shown, only the
+  missing has an error with "Plug TypeScript", that declares it (`true`) where its scope has it. A party (or a feature,
+  for its options) plugs an item or not: a "Plug" or "Unplug" button (an unplugged item is dimmed), that writes `true`
+  or `false` where the level differs from what it inherits and removes what it writes otherwise (its declaration or its
+  section); several items change in one edit (`ISetValuesCommand`, one undo step). Unplugging an item that others
+  require (`IEditorLevelItem.TurnsOff`, transitively: the run time doesn't unplug a feature whose requirement is missing,
+  its party fails) asks for a confirmation that lists them and unplugs them with it. Plugging an item whose requirements
+  are not plugged asks for a confirmation that plugs them with it (`TurnsOn`: a requirement that a single available item
+  satisfies, transitively) and lets the user choose the others (`Choices`: an abstraction that several items implement,
+  or a requirement that only another package brings: "Add the package" closes the dialog); whether a type is opt-in or opt-out is not shown, only the
   `"Defaults"` above that gives the state, with a link to it. A `"Defaults"` declares an item or not: "not declared",
   "on" or "off". The backend computes them (`IGetLevelItemsQCommand`), as the run time finds what a level inherits (the
   central `"Defaults:App"` too, and the options of a feature in a `"Defaults"`); they are read again when the state
