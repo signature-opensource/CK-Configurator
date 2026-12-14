@@ -122,20 +122,24 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   between the paragraphs, wrapped at 120 columns; an empty comment removes it; one undo step. In a deployment, only a
   property that its overlay writes has its comment edited there. Then an App starts with its "Application folder" and its "Host folder" (each one with its project
   file, `IEditorAppContext.Apps`; links that the operating system opens, the IDE for a project file). The
-  `"AppIdentity"` of an App (an object or `true`) starts with its "Full name" (`IEditorState.Parties`: derived from the
-  name of the App, the domain and the environment of the view, or written: no domain, a fleet) and "Names...": its
-  domain, its party and its environment, where each one comes from and how to change it ("Rename the domain...",
-  "Rename..." of the App, or of the AppContext of a single App; a deployment's path can't be changed there), and the
-  full name when it is written (no domain, the pattern of a fleet). Then its remotes and its tenants, each with its keys
-  (its features), all of them selectable: the structure of the level. The clients are on the page of the "PartyClient"
-  feature of a local party (its "Local", or the one of a tenant), an opt-out feature that has its page before anything
-  is written (kind "Implicit"): its clients, each with its keys and "Remove" ("Revert" in a deployment, for what its
-  overlay writes), and "+ Add a client" that writes `"PartyClient:{Name}": {}` (the sections above it when they are
-  implicit) and selects it. A remote that is an App of the solution (`IEditorParty.RemotePaths`) has a tag "The App $X" that
-  selects the App; "+ Add a remote" writes `"Remotes:{Name}": {}` and selects it (`IAddRemoteCommand`): it lists the
-  Apps that the App doesn't have as remotes yet (their `RemoteKey`), and for a remote that is an App, "$Y also gets $X as
-  a remote" (checked by default) writes the other side of the connection in the same edit, unless $Y has it already (a
-  one-sided connection is valid); its form doesn't show these keys nor the names. Then its problems, its value (a switch for a boolean, a text for a string, JSON text otherwise; "Edit as JSON" replaces it by
+  `"AppIdentity"` of an App has a fixed structure, always in the tree (written or "Implicit"): its "Local", its
+  "Remotes" and its "Tenants"; a tenant has its "Local" and its "Remotes". Each part has its page, and its form is its
+  model in the schema of the `"AppIdentity"` (`ck-model-form`'s `submodel`): the page of the `"AppIdentity"` has the
+  settings of the level (the store, the strictness, its "Defaults"), the one of a tenant or of a remote its own keys.
+  The page of the "Local" of an App starts with its "Full name" (`IEditorState.Parties`: derived from the name of the
+  App, the domain and the environment of the view, or written: no domain, a fleet) and "Names...": its domain, its
+  party and its environment, where each one comes from and how to change it ("Rename the domain...", "Rename..." of
+  the App, or of the AppContext of a single App; a deployment's path can't be changed there), and the full name when
+  it is written (no domain, the pattern of a fleet); the names stay where the run time reads them (the
+  `"AppIdentity"`). The lists: the "Remotes", the "Tenants" and the clients of a "PartyClient" feature (an opt-out
+  feature that has its page before anything is written), each entry with its keys (its features) and "Remove"
+  ("Revert" in a deployment, for what its overlay writes), all of them selectable, then "+ Add a client", "+ Add a
+  tenant" or "+ Add a remote" that writes `"{Name}": {}` (the sections above it when they are implicit) and selects it.
+  A remote that is an App of the solution (`IEditorParty.RemotePaths`) has a tag "The App $X" that selects the App;
+  "+ Add a remote" of an App writes `"Remotes:{Name}": {}` (`IAddRemoteCommand`): it lists the Apps that the App
+  doesn't have as remotes yet (their `RemoteKey`), and for a remote that is an App, "$Y also gets $X as a remote"
+  (checked by default) writes the other side of the connection in the same edit, unless $Y has it already (a
+  one-sided connection is valid). Then its problems, its value (a switch for a boolean, a text for a string, JSON text otherwise; "Edit as JSON" replaces it by
   any value, for a boolean, a string or an object: the comment above the property then the source text of the value with
   its comments, read when the section opens, `IGetValueTextQCommand`; Apply writes both, the comment of the text
   replacing the one of the property; in a deployment, the text that its overlay writes). The bottom of the page is, in
@@ -146,7 +150,7 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   deployment) that asks for a confirmation (Undo restores the property; an AppContext or an App is destroyed with its
   projects, see below; a configurable real object or singleton of the central view is never destroyed: its section is
   its configuration, and its exclusion is not offered: its consumers would stay), then "Edit as JSON". The properties
-  are added by the form of the model and the palette, or in the JSON text of their object.
+  are added by the form of the model and the list of a level (its features, its options), or in the JSON text of their object.
 - **The form of a modeled section** (`ck-model-form`, `ModelFormComponent`: the selected section's type has a
   configuration model, its JSON Schema in the catalog): every property of the model, present or not, its editor by
   kind (a switch, a number, a select for an `enum`, tags for a list of strings, a text for a string, a time span, a uuid
@@ -163,11 +167,9 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
 - **The types** of the page are the ones of the opened catalog and the ones of the local code of the Apps
   (`IEditorState.LocalTypes`, once the check by the builders analyzed it): a type of the local code shows "local code
   (Assembly)" where a package type shows its package.
-- **The palette** (right): what the catalog offers at the selected property, added as `true`: the party features of a
-  party, the client features of a client, the options of a feature or of a client feature (each one opt-in or
-  opt-out), the configurable real objects of an AppContext, the configurable singletons of an App. The form of a real
-  object or of a singleton has the keys of the type that declares it; its documentation lists the keys of its specializations in the catalog, each with its
-  package (a key of a specialization is valid only if the AppContext holds it: a warning). Then **the problems** of the document: a click selects the property.
+- **The form of a real object or of a singleton** has the keys of the type that declares it; its documentation lists the keys of its specializations in the catalog, each with its
+  package (a key of a specialization is valid only if the AppContext holds it: a warning).
+- **The problems** of the document (right): a click selects the property.
 - **The packages of an App** (central view: the App, its `"Types"` or its `"ExcludedTypes"` selected): its project file
   (the first line of the pane), "+ Add Package", its packages (below) and its local code: the App project and the local projects that it references, analyzed from their build (their configurable types are marked "local code"). "Local code in {App project} contains N CKomposable Types" (or "has no CKomposable Types"; without a count while it is not analyzed, `IEditorState.LocalAssemblies`) opens their list, closed by default: their short C# names, under their project when the App project references some. The page writes no
   single type in the `"Types"` and no exclusion in the `"ExcludedTypes"`, nor removes one: they are edited as
@@ -232,21 +234,20 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   (`IGetAppPackagesImpactQCommand`) says which ones become heads and which come with them; "Add" adds them in one edit
   (`IAddAppPackagesCommand`). In "+ Add Package", a selected candidate that a package of the set doesn't open says
   which one and the features to declare.
-- **The modal of a level** ("Edit features..." on a party, a remote, a `"Defaults"` of parties or a client; "Edit
-  options..." on a feature or a client feature; also in the contextual menu): the configurable types of its kind in
-  the set of the App (every type of the catalog when the set is not computed) and the excluded ones, each with what it
-  requires ("requires TypeScript"). A declared feature whose requirement is missing has an error with "Declare
-  TypeScript", that declares it (`true`) where its scope has it. Each is on, off
-  or excluded, with where its state comes from: written here, a `"Defaults"` above (the property that gives it), or the
-  type (an opt-out one is on, an opt-in one off). The backend computes them (`IGetLevelItemsQCommand`), as the run time
-  finds what a level inherits (the central `"Defaults:App"` too, and the options of a feature in a `"Defaults"`); they
-  are read again when the state changes. Checking or unchecking writes `true` or `false` where the level differs from what it inherits,
-  and removes what it writes otherwise (its declaration or its section). An excluded type is greyed, with the entry
-  of the `"ExcludedTypes"` that excludes it (an opt-out one is flagged in orange), or "cut" when
-  another exclusion cuts its package.
-- **What a level has** (its detail, above "Edit features..." or "Edit options..."): the items that are on, read only,
-  from the same query as the modal: each with where its state comes from, its problems, a link to its node when it is
-  written here and a link to the `"Defaults"` property that gives it when it is inherited.
+- **The list of a level** (the page of a party, a remote, a `"Defaults"` of parties or a client: its features; of a
+  feature or a client feature: its options): the configurable types of its kind that the App has (in its set, every
+  type of the catalog when the set is not computed; a party lists the features of its side: a local party never has a
+  feature of the remotes) and the excluded ones, each with what it requires ("requires TypeScript"), its problems and
+  a link to its property when it is written or active (an implicit feature). A declared feature whose requirement is
+  missing has an error with "Declare TypeScript", that declares it (`true`) where its scope has it. A party has an item
+  or not: a checkbox, that writes `true` or `false` where the level differs from what it inherits and removes what it
+  writes otherwise (its declaration or its section); whether a type is opt-in or opt-out is not shown, only the
+  `"Defaults"` above that gives the state, with a link to it. A `"Defaults"` declares an item or not: "not declared",
+  "on" or "off". The backend computes them (`IGetLevelItemsQCommand`), as the run time finds what a level inherits (the
+  central `"Defaults:App"` too, and the options of a feature in a `"Defaults"`); they are read again when the state
+  changes. An excluded type is greyed, with the entry of the `"ExcludedTypes"` that excludes it, or "cut" when another
+  exclusion cuts its package. Then, folded, "{n} more features with a package": the types that another package brings
+  (the item state "Package"), each with its package and, in the central view, "Add the package" (`IAddAppPackageCommand`).
 - **The structure of the solution:** "New solution..." (by "Open") creates the solution "In a CKli stack" (offered when
   CKli is available: the stack, the folder of the repository in its World, its URL whose last part is its name, a name
   that the World has is refused, and the confirmation that a remote repository is created) or in an "Independent

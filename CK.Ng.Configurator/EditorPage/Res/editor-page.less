@@ -215,13 +215,6 @@
         display: flex;
         flex-direction: column;
         gap: 4px;
-        .ck-editor-palette-item {
-            display: flex;
-            gap: 8px;
-            align-items: baseline;
-            a { cursor: pointer; }
-        }
-        .ck-editor-present { opacity: 0.5; }
         .ck-editor-problem {
             cursor: pointer;
             font-size: 12px;
@@ -261,20 +254,19 @@
     code { margin-right: 4px; }
 }
 
-// The modal of a level (a modal: outside the page).
-.ck-editor-level {
+// A level in the page: its items (a checkbox, or the state of a "Defaults"), then the ones of another package (folded).
+.ck-editor-level-item {
     display: flex;
-    flex-direction: column;
-    gap: 4px;
-    max-height: 60vh;
-    overflow-y: auto;
-    .ck-editor-level-item {
-        display: flex;
-        gap: 8px;
-        align-items: baseline;
-        a { cursor: pointer; }
-    }
-    .ck-editor-level-excluded label { opacity: 0.5; }
+    gap: 8px;
+    align-items: center;
+    padding-left: 16px;
+    a { cursor: pointer; }
+    .ck-editor-level-state { width: 130px; }
+}
+.ck-editor-level-excluded label, .ck-editor-level-excluded b { opacity: 0.5; }
+.ck-editor-level-more {
+    summary { cursor: pointer; font-size: 12px; opacity: 0.8; padding-left: 16px; }
+    .ck-editor-level-item { padding-left: 32px; }
 }
 
 // The rename of an AppContext or of an App: what it changes (a modal: outside the page).

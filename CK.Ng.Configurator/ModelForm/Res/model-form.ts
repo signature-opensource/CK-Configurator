@@ -41,6 +41,11 @@ export interface ModelFormWrite {
 export class ModelForm {
     /** The JSON Schema of the model. */
     readonly schema = input.required<string>();
+    /**
+     * The names of the properties that lead to the model of the section from the root of the schema (empty: the root): a
+     * nested model, the model of the entries of a dictionary ("Tenants", "Local" for the local party of a tenant).
+     */
+    readonly submodel = input<ReadonlyArray<string>>( [] );
     /** The path of the section. */
     readonly path = input.required<string>();
     /** The properties of the view. */
@@ -69,6 +74,17 @@ export class ModelForm {
     readonly newEntry = signal<ReadonlyMap<string, string>>( new Map() );
 
     readonly model = computed( () => ModelSchema.parse( this.schema() ) );
+
+    /** The model of the section: the root of the schema or its submodel (undefined when the schema has none). */
+    readonly sectionModel = computed( () => {
+        const m = this.model();
+        let s: JsonSchema | undefined = m?.root;
+        for( const name of this.submodel() ) {
+            const lower = name.toLowerCase();
+            s = s ? m!.properties( s ).find( p => p.name.toLowerCase() === lower )?.model : undefined;
+        }
+        return s;
+    } );
 
     readonly #byPath = computed( () => {
         const m = new Map<string, EditorNode>();

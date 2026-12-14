@@ -6,8 +6,10 @@ using CatalogModel = CK.Configurator.Catalog.Catalog;
 namespace CK.Configurator;
 
 /// <summary>
-/// The items of the modal of a level (M1-M3, S18): the configurable types of its kind (the features of a party, the
-/// options of a feature, the same for a client) that are in the set of the App or excluded from it, with their state.
+/// The items of a level (M1-M3, S18): the configurable types of its kind (the features of a party, the options of a
+/// feature, the same for a client) that are in the set of the App or excluded from it, with their state, then the ones
+/// that another package brings (state "Package"). A party lists the features of its side only: a local party never has
+/// a feature of the remotes, a remote never has a feature of the local parties.
 /// What a level inherits is found in its levels (<see cref="EditorLevels"/>: its "Defaults" above, the central
 /// "Defaults:App"), as the run time finds it: the client only shows it.
 /// </summary>
@@ -36,7 +38,7 @@ static class EditorLevelItems
     /// <param name="path">The path of the level (a party, a "Defaults", a client, a feature).</param>
     /// <param name="typeKind">The kind of the configurable types (<see cref="TypeKindOf"/>).</param>
     /// <param name="ownerTypeName">For the options of a feature, the full name of the type of the feature.</param>
-    /// <returns>The items: by name, the excluded ones last.</returns>
+    /// <returns>The items: by name, the excluded ones, then the ones of another package, last.</returns>
     public static IReadOnlyList<EditorLevelItem> Compute( IReadOnlyList<EditorNodeData> nodes,
                                                           CatalogModel catalog,
                                                           EditorAppSet? set,
@@ -55,14 +57,31 @@ static class EditorLevelItems
         var excluded = new Dictionary<string, EditorExcludedType>( StringComparer.Ordinal );
         foreach( var e in set?.ExcludedConfigurableTypes ?? [] ) excluded.TryAdd( e.TypeName, e );
         var result = new List<(string Name, EditorLevelItem Item)>();
+        // The side of a party: its features are the ones of its side and the ones of every party ("Party").
+        var side = typeKind != "PartyFeature"
+                    ? null
+                    : path.EndsWith( ":Local", StringComparison.OrdinalIgnoreCase )
+                        ? "Local"
+                        : System.Text.RegularExpressions.Regex.IsMatch( path, ":Remotes:[^:]+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase )
+                            ? "Remote"
+                            : null;
         var seen = new HashSet<string>( StringComparer.Ordinal );
         foreach( var t in catalog.Packages.SelectMany( p => p.Types ) )
         {
             if( t.Configurable is not { } c || c.Kind != typeKind || !seen.Add( t.FullName ) ) continue;
             if( ownerTypeName != null && !t.OptionOwners.Contains( ownerTypeName, StringComparer.Ordinal ) ) continue;
+            if( side != null && c.ParentSectionKind != null && c.ParentSectionKind != "Party" && c.ParentSectionKind != side ) continue;
             var x = excluded.GetValueOrDefault( t.FullName );
-            if( inSet != null && !inSet.Contains( t.FullName ) && x == null ) continue;
             var key = $"{path}:{c.Name}";
+            if( inSet != null && !inSet.Contains( t.FullName ) && x == null )
+            {
+                // Another package brings it: the App must reference it (its local code is the one of another App).
+                if( catalog.FindType( t.FullName ) is { } found && !found.Package.IsLocal )
+                {
+                    result.Add( (c.Name, new EditorLevelItem( t.FullName, "Package", "Type", null, false, null )) );
+                }
+                continue;
+            }
             // The nearest level above that writes it (a value or a section), as the run time looks it up.
             var inherited = EditorLevels.Of( key ).Skip( 1 )
                                         .Select( l => byPath.GetValueOrDefault( l ) )
@@ -84,7 +103,7 @@ static class EditorLevelItems
                             : new EditorLevelItem( t.FullName, on ? "On" : "Off", "Type", null, inheritedOn, null );
             result.Add( (c.Name, item with { Requires = requires }) );
         }
-        return result.OrderBy( r => r.Item.State == "Excluded" ? 1 : 0 )
+        return result.OrderBy( r => r.Item.State switch { "Excluded" => 1, "Package" => 2, _ => 0 } )
                      .ThenBy( r => r.Name, StringComparer.Ordinal )
                      .Select( r => r.Item )
                      .ToList();
@@ -95,10 +114,13 @@ static class EditorLevelItems
 }
 
 /// <summary>
-/// An item of the modal of a level: a configurable type and its state there.
+/// An item of a level: a configurable type and its state there.
 /// </summary>
 /// <param name="TypeName">The full name of the type.</param>
-/// <param name="State">"On", "Off" or "Excluded" (the exclusions of the App take it out of its set).</param>
+/// <param name="State">
+/// "On", "Off", "Excluded" (the exclusions of the App take it out of its set) or "Package" (not in the set of the App:
+/// another package brings it, the App must reference it).
+/// </param>
 /// <param name="Source">
 /// Where the state comes from: "Here" (written on the level), "Defaults" (a level above: <paramref name="From"/>) or
 /// "Type" (opt-out: on, opt-in: off).

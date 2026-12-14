@@ -1667,7 +1667,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     }
 
     /// <summary>
-    /// Gets the items of the modal of a level (S18): the configurable types of its kind in the set of its App (all of
+    /// Gets the items of a level (S18): the configurable types of its kind in the set of its App (all of
     /// them when the set is not computed) or excluded from it, with their state there and where it comes from. What the
     /// level inherits is found in its levels (<see cref="EditorLevels"/>: its "Defaults" above, the central
     /// "Defaults:App"), as the run time finds it.
@@ -2269,7 +2269,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                 (nodes, var p) = ConfigurationChecker.Check( nodes, catalog );
                 problems.AddRange( p );
                 // The party features that are active in a local party without being written there.
-                nodes = EditorAppSets.AddImplicitFeatures( nodes, _appSets.Current, catalog );
+                nodes = EditorAppSets.AddImplicitParties( nodes, _appSets.Current, catalog );
                 EditorAppSets.Check( _appSets.Current, nodes, catalog, isCentral: true, problems );
                 _localCode.Check( _appSets.Current, problems );
                 CheckBuilderEngines( catalog, nodes, problems );
@@ -2290,7 +2290,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                 var roles = typed.ToDictionary( n => n.Path, StringComparer.OrdinalIgnoreCase );
                 nodes = nodes.Select( n => roles.TryGetValue( n.Path, out var t ) ? n with { Role = t.Role, TypeName = t.TypeName } : n ).ToList();
                 problems.AddRange( p );
-                nodes = EditorAppSets.AddImplicitFeatures( nodes, _appSets.For( d.Name ), catalog );
+                nodes = EditorAppSets.AddImplicitParties( nodes, _appSets.For( d.Name ), catalog );
                 EditorAppSets.Check( _appSets.For( d.Name ), nodes.Where( n => n.Origin != EditorTree.RemovedOrigin ).ToList(), catalog, isCentral: false, problems );
             }
             DeploymentChecker.Check( GetCentral().Text,

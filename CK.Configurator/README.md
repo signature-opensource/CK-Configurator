@@ -117,13 +117,14 @@ into the standard result of the command (`IEditorState` is an `IStandardResultPa
   `AddRemoteAsync` adds a remote to an App and, for a remote that is an App, its reverse (this App as a remote of the
   other one) in the same edit. Without its catalog, a document has an Info
   problem that says so. The keys of a section are free.
-- **A party feature has its page when it is active in a local party,** written or not
-  (`EditorAppSets.AddImplicitFeatures`, after the check: the checker checks what is written). The view has, with the
-  kind "Implicit" (a role "PartyFeature"), the features of the computed set of the App that are of the local parties
+- **The structure of an "AppIdentity" and a party feature active in a local party have their page,** written or not
+  (`EditorAppSets.AddImplicitParties`, after the check: the checker checks what is written). The view has, with the
+  kind "Implicit", the "Local" (a role "Party"), the "Remotes" and the "Tenants" of the "AppIdentity" of an App, the
+  "Local" and the "Remotes" of each of its tenants, and (a role "PartyFeature") the features of the computed set of the App that are of the local parties
   (parent section kind "Local" or "Party") and that the "Local" of its "AppIdentity", or of one of its tenants, doesn't
   write while they are active there: the nearest declaration in the levels of the "Local" is not `false` or, without
-  declaration, the feature is opt-out. The "Local" itself is there when it is not written (a role "Party"). Writing one
-  of their values writes their section; `false` turns an opt-out feature off.
+  declaration, the feature is opt-out. Writing one of their values writes their section; `false` turns an opt-out
+  feature off.
 - **The sets of the Apps** ([`EditorAppSets`](Editor/EditorAppSets.cs)): the set of each App of the central
   configuration is computed by the worker of the catalog (`CatalogWorkerServer.GetAppSetAsync`, started by the first
   one), as the engine computes it, and kept until what it depends on changes (`EditorAppSet`). The packages of an App
@@ -316,9 +317,10 @@ into the standard result of the command (`IEditorState` is an `IStandardResultPa
   the options of its owner are reserved keys. What only code checks (the model's `Validate`) is the builders'.
   [`EditorDefaults`](Editor/EditorDefaults.cs) gives the values that the absent keys of a modeled section take from a
   `Defaults` level (key by key, as the reader of the models), for the forms. `GetLevelItemsAsync`
-  ([`EditorLevelItems`](Editor/EditorLevelItems.cs)) gives the items of the modal of a level: the configurable types of
-  its kind in the set of the App or excluded from it, with their state and where it comes from (written there, the
-  nearest of its levels, `EditorLevels`: a `Defaults` above, the central `Defaults:App`; or the type). `SetValueAsync` with `createPath` writes a
+  ([`EditorLevelItems`](Editor/EditorLevelItems.cs)) gives the items of a level: the configurable types of its kind in
+  the set of the App or excluded from it (a party: the features of its side), with their state and where it comes from
+  (written there, the nearest of its levels, `EditorLevels`: a `Defaults` above, the central `Defaults:App`; or the
+  type), then the ones that another package brings (state "Package"). `SetValueAsync` with `createPath` writes a
   key with the missing objects of its path (a section that is `true` becomes an object).
 - **Once saved, the Builders check the configuration** ([`SolutionCheckRunner`](Editor/SolutionCheckRunner.cs)): the
   Builder of each of the `"AppContexts"` (`{RootPath}/{Name}.Builder`) is restored, built without running it

@@ -46,6 +46,19 @@ public class EditorLevelItemsTests
             PackageId = "CK.Far",
             Version = "1.0.0",
             Assembly = new AssemblyAnalysis { Name = "CK.Far", Role = AssemblyRole.Model, Types = [Type( "Sample.Far", "PartyFeature", "Far", true )] }
+        },
+        new PackageAnalysis
+        {
+            PackageId = "CK.Sides",
+            Version = "1.0.0",
+            Assembly = new AssemblyAnalysis
+            {
+                Name = "CK.Sides",
+                Role = AssemblyRole.Model,
+                Types = [new TypeAnalysis { FullName = "Sample.Center", CSharpName = "Sample.Center", Configurable = new ConfigurableType( "PartyFeature", "Center", false, "Local" ) },
+                         new TypeAnalysis { FullName = "Sample.CenterRemote", CSharpName = "Sample.CenterRemote", Configurable = new ConfigurableType( "PartyFeature", "CenterRemote", false, "Remote" ) },
+                         new TypeAnalysis { FullName = "Sample.Keys", CSharpName = "Sample.Keys", Configurable = new ConfigurableType( "PartyFeature", "Keys", true, "Party" ) }]
+            }
         }
     ] ).ShouldNotBeNull();
 
@@ -78,21 +91,38 @@ public class EditorLevelItemsTests
             Node( _local + ":Audit", "Boolean", "false" ),
         };
         var items = EditorLevelItems.Compute( nodes, _catalog, ComputedSet(), _local, "PartyFeature", null );
-        // Far is not in the set; Zone is excluded (last).
-        items.Select( i => i.TypeName ).ShouldBe( ["Sample.Audit", "Sample.Mail", "Sample.Transport", "Sample.Zone"] );
+        // Zone is excluded, then the features that are not in the set (their package brings them; CenterRemote is a
+        // feature of the remotes).
+        items.Select( i => i.TypeName ).ShouldBe( ["Sample.Audit", "Sample.Mail", "Sample.Transport", "Sample.Zone", "Sample.Center", "Sample.Far", "Sample.Keys"] );
+        items[5].ShouldBe( new EditorLevelItem( "Sample.Far", "Package", "Type", null, false, null ) );
         items[0].ShouldBe( new EditorLevelItem( "Sample.Audit", "Off", "Here", null, true, null ) );
         items[1].ShouldBe( new EditorLevelItem( "Sample.Mail", "On", "Defaults", "Defaults:App:AppIdentity:Local:Mail", true, null ) );
         items[2].ShouldBe( new EditorLevelItem( "Sample.Transport", "On", "Type", null, true, null ) );
         items[3].ShouldBe( new EditorLevelItem( "Sample.Zone", "Excluded", "Type", null, true, "Sample.Zone, CK.Levels" ) );
         // Without a computed set, every type of the kind is an item.
         EditorLevelItems.Compute( nodes, _catalog, null, _local, "PartyFeature", null ).Select( i => i.TypeName )
-                        .ShouldBe( ["Sample.Audit", "Sample.Far", "Sample.Mail", "Sample.Transport", "Sample.Zone"] );
+                        .ShouldBe( ["Sample.Audit", "Sample.Center", "Sample.Far", "Sample.Keys", "Sample.Mail", "Sample.Transport", "Sample.Zone"] );
+    }
+
+    [Test]
+    public void a_party_lists_the_features_of_its_side()
+    {
+        // Without a computed set: every feature of the kind, but the ones of the other side.
+        static string[] Names( string path ) => EditorLevelItems.Compute( [], _catalog, null, path, "PartyFeature", null )
+                                                                .Select( i => i.TypeName )
+                                                                .Where( n => n is "Sample.Center" or "Sample.CenterRemote" or "Sample.Keys" )
+                                                                .ToArray();
+        Names( _local ).ShouldBe( ["Sample.Center", "Sample.Keys"] );
+        Names( _app + ":AppIdentity:Remotes:Box" ).ShouldBe( ["Sample.CenterRemote", "Sample.Keys"] );
+        Names( _app + ":AppIdentity:Tenants:T1:Local" ).ShouldBe( ["Sample.Center", "Sample.Keys"] );
+        // A "Defaults" gives to both sides.
+        Names( _app + ":AppIdentity:Defaults" ).ShouldBe( ["Sample.Center", "Sample.CenterRemote", "Sample.Keys"] );
     }
 
     [Test]
     public void an_implicit_feature_is_not_written_on_its_level()
     {
-        // The view has the features active in a party without being written there (EditorAppSets.AddImplicitFeatures):
+        // The view has the features active in a party without being written there (EditorAppSets.AddImplicitParties):
         // they come from a "Defaults" or from their type, never "Here".
         var nodes = new[]
         {

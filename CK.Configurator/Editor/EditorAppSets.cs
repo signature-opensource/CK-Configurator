@@ -272,8 +272,9 @@ sealed class EditorAppSets
     /// <summary>
     /// The kind of a configurable real object or singleton that the document doesn't write: its type is in the set of an
     /// App, so it is there with its defaults (it has no activation, T1). Writing one of its values writes its section.
-    /// Also the kind of a party feature that is active in a local party without being written there, and of the "Local"
-    /// that holds it when it is not written (<see cref="AddImplicitFeatures"/>).
+    /// Also the kind of the structure of an "AppIdentity" that is not written ("Local", "Remotes", "Tenants"; "Local" and
+    /// "Remotes" of a tenant) and of a party feature that is active in a local party without being written there
+    /// (<see cref="AddImplicitParties"/>).
     /// </summary>
     public const string ImplicitKind = "Implicit";
 
@@ -933,26 +934,32 @@ sealed class EditorAppSets
     }
 
     /// <summary>
-    /// Adds to the properties of a view the party features that are active in a local party without being written there
-    /// (<see cref="ImplicitKind"/>, role "PartyFeature"): each feature has its page, an opt-out one before anything is
-    /// written. The local parties are the "Local" of the "AppIdentity" of an App and the "Local" of each of its tenants. A
-    /// feature of the local parties (parent section kind "Local" or "Party") of the computed set of the App is active when
-    /// the nearest declaration of its key in the levels of the "Local" (<see cref="EditorLevels"/>: the "Defaults" above it)
-    /// is not false or, without declaration, when it is opt-out (as the run time and the checker decide it). A "Local"
-    /// that is not written is added (role "Party") when it has one. The features are inserted at the end of their "Local",
-    /// a "Local" at the end of its party.
-    /// <para>
+    /// Adds to the properties of a view the structure of the "AppIdentity" of each App and the party features that are
+    /// active in its local parties, when they are not written (<see cref="ImplicitKind"/>): each one has its page.
+    /// <list type="bullet">
+    ///   <item>
+    ///   The structure: the "AppIdentity" (written or implicit) has its "Local" (role "Party"), its "Remotes" and its
+    ///   "Tenants"; each tenant has its "Local" and its "Remotes". The missing ones are inserted at the end of their parent.
+    ///   </item>
+    ///   <item>
+    ///   The features of a local party ("Local" of the "AppIdentity" or of a tenant), role "PartyFeature": the features of
+    ///   the local parties (parent section kind "Local" or "Party") of the computed set of the App that the "Local" doesn't
+    ///   write while they are active there: the nearest declaration of their key in the levels of the "Local"
+    ///   (<see cref="EditorLevels"/>: the "Defaults" above it) is not false or, without declaration, the feature is
+    ///   opt-out (as the run time and the checker decide it). They are inserted at the end of their "Local".
+    ///   </item>
+    /// </list>
     /// Called after <see cref="ConfigurationChecker.Check"/>: the checker checks what the document writes, and the run time
-    /// gives nothing to a feature that is not written (its defaults are its configuration).
-    /// </para>
+    /// reads nothing for what is not written (the defaults are the configuration).
     /// </summary>
     /// <param name="nodes">The typed properties of the view (in document order).</param>
     /// <param name="sets">The sets of the Apps of the view (<see cref="For"/>).</param>
     /// <param name="catalog">The catalog.</param>
-    /// <returns>The properties with the implicit features.</returns>
-    public static IReadOnlyList<EditorNodeData> AddImplicitFeatures( IReadOnlyList<EditorNodeData> nodes, IReadOnlyList<EditorAppSet> sets, Catalog.Catalog catalog )
+    /// <returns>The properties with the implicit structure and features.</returns>
+    public static IReadOnlyList<EditorNodeData> AddImplicitParties( IReadOnlyList<EditorNodeData> nodes, IReadOnlyList<EditorAppSet> sets, Catalog.Catalog catalog )
     {
-        List<EditorNodeData>? result = null;
+        var result = new List<EditorNodeData>( nodes );
+        bool changed = false;
         // The written properties (a removed one of a deployment is not).
         var byPath = new Dictionary<string, EditorNodeData>( StringComparer.OrdinalIgnoreCase );
         foreach( var n in nodes )
@@ -961,12 +968,6 @@ sealed class EditorAppSets
         }
         foreach( var set in sets )
         {
-            if( set.Result == null ) continue;
-            var features = set.ConfigurableTypes.Select( t => catalog.FindType( t )?.Type.Configurable )
-                                                .OfType<Catalog.ConfigurableType>()
-                                                .Where( c => c is { Kind: "PartyFeature", ParentSectionKind: "Local" or "Party" } )
-                                                .ToList();
-            if( features.Count == 0 ) continue;
             var identity = $"{set.AppPath}:AppIdentity";
             if( !byPath.TryGetValue( identity, out var id ) || id.Kind is not ("Object" or ImplicitKind) ) continue;
             var parties = new List<string> { identity };
@@ -976,9 +977,20 @@ sealed class EditorAppSets
                                                         && n.Kind == "Object"
                                                         && !n.Name.Equals( "Defaults", _comparison ) )
                                            .Select( n => n.Path ) );
+            var features = set.Result == null
+                            ? []
+                            : set.ConfigurableTypes.Select( t => catalog.FindType( t )?.Type.Configurable )
+                                                   .OfType<Catalog.ConfigurableType>()
+                                                   .Where( c => c is { Kind: "PartyFeature", ParentSectionKind: "Local" or "Party" } )
+                                                   .ToList();
             foreach( var party in parties )
             {
+                Ensure( party, "Local", "Party" );
+                Ensure( party, "Remotes", null );
+                if( party == identity ) Ensure( party, "Tenants", null );
                 var local = $"{party}:Local";
+                int iLocal = IndexOf( local );
+                if( iLocal < 0 || result[iLocal].Kind is not ("Object" or ImplicitKind) ) continue;
                 var levels = EditorLevels.Of( local );
                 var keys = features.Select( c => (Key: c.SectionKey ?? c.Name, Type: c) )
                                    .Where( f => !byPath.ContainsKey( $"{local}:{f.Key}" ) && IsActive( f.Key, f.Type ) )
@@ -986,20 +998,11 @@ sealed class EditorAppSets
                                    .OrderBy( f => f.Key, StringComparer.OrdinalIgnoreCase )
                                    .ToList();
                 if( keys.Count == 0 ) continue;
-                result ??= new List<EditorNodeData>( nodes );
-                int iParty = result.FindIndex( n => n.Path.Equals( party, _comparison ) && n.Origin != EditorTree.RemovedOrigin );
-                if( iParty < 0 ) continue;
-                int iLocal = result.FindIndex( n => n.Path.Equals( local, _comparison ) && n.Origin != EditorTree.RemovedOrigin );
-                if( iLocal < 0 )
-                {
-                    iLocal = SubtreeEnd( result, iParty );
-                    result.Insert( iLocal, new EditorNodeData( local, "Local", result[iParty].Depth + 1, ImplicitKind, null, null, Role: "Party" ) );
-                }
-                else if( result[iLocal].Kind != "Object" ) continue;
                 var l = result[iLocal];
-                result.InsertRange( SubtreeEnd( result, iLocal ),
+                result.InsertRange( SubtreeEnd( iLocal ),
                                     keys.Select( f => new EditorNodeData( $"{l.Path}:{f.Key}", f.Key, l.Depth + 1, ImplicitKind, null, null,
                                                                           Role: "PartyFeature", TypeName: f.Type.Name ) ) );
+                changed = true;
 
                 // The nearest declaration decides (not false: active), none: an opt-out feature is active.
                 bool IsActive( string key, Catalog.ConfigurableType c )
@@ -1012,13 +1015,26 @@ sealed class EditorAppSets
                 }
             }
         }
-        return result ?? nodes;
+        return changed ? result : nodes;
+
+        // A child of the structure, added at the end of its parent when it is not written.
+        void Ensure( string parent, string name, string? role )
+        {
+            var path = $"{parent}:{name}";
+            if( IndexOf( path ) >= 0 ) return;
+            int i = IndexOf( parent );
+            if( i < 0 ) return;
+            result.Insert( SubtreeEnd( i ), new EditorNodeData( path, name, result[i].Depth + 1, ImplicitKind, null, null, Role: role ) );
+            changed = true;
+        }
+
+        int IndexOf( string path ) => result.FindIndex( n => n.Path.Equals( path, _comparison ) && n.Origin != EditorTree.RemovedOrigin );
 
         // The index after the properties below the one at index i (document order: they follow it, deeper).
-        static int SubtreeEnd( List<EditorNodeData> l, int i )
+        int SubtreeEnd( int i )
         {
             int end = i + 1;
-            while( end < l.Count && l[end].Depth > l[i].Depth ) ++end;
+            while( end < result.Count && result[end].Depth > result[i].Depth ) ++end;
             return end;
         }
     }

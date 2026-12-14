@@ -546,7 +546,7 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
         => RunAsync( monitor, pocos, editor, command, () => editor.MakeSecretAsync( monitor, command.Deployment, command.Path, command.Name, command.IsOptional, command.Overwrite, command.KeepAsDevDefault ) );
 
     /// <summary>
-    /// Gets the items of the modal of a level.
+    /// Gets the items of a level.
     /// </summary>
     [CommandHandler]
     public async Task<IList<IEditorLevelItem>> HandleAsync( IGetLevelItemsQCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )

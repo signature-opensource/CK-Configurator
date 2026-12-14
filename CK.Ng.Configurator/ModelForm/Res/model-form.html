@@ -1,6 +1,6 @@
 <div class="ck-model-form">
-    @if ( model(); as m ) {
-        <ng-container *ngTemplateOutlet="modelTpl; context: { schema: m.root, path: path() }" />
+    @if ( sectionModel(); as root ) {
+        <ng-container *ngTemplateOutlet="modelTpl; context: { schema: root, path: path() }" />
     } @else {
         <span class="sub">{{ 'CK.Configurator.ModelForm.InvalidSchema' | translate }}</span>
     }

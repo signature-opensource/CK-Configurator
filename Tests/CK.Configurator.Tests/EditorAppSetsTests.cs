@@ -450,7 +450,7 @@ public class EditorAppSetsTests
     }
 
     [Test]
-    public void the_party_features_active_in_a_local_party_have_their_page_without_a_section()
+    public void the_structure_of_the_AppIdentity_and_the_party_features_active_in_a_local_party_have_their_page_without_a_section()
     {
         static TypeAnalysis Feature( string name, bool optOut, string parentKind )
             => new() { FullName = $"Sample.{name}", CSharpName = $"Sample.{name}", Configurable = new CK.Configurator.Catalog.ConfigurableType( "PartyFeature", name, optOut, parentKind ) };
@@ -493,10 +493,11 @@ public class EditorAppSetsTests
             new( "AppContexts:A:App:AppIdentity:Tenants:T1:Defaults", "Defaults", 6, "Object", null, null ),
             new( "AppContexts:A:App:AppIdentity:Tenants:T1:Defaults:PartyClient", "PartyClient", 7, "Boolean", "false", null )
         ];
-        var result = EditorAppSets.AddImplicitFeatures( nodes, [set], catalog );
-        // The App's "Local" writes KeyManagement (whatever its case): PartyClient is added. The tenant's "Local" is not
-        // written: it is added with KeyManagement (the root's "Defaults" declares it) but not PartyClient (its own
-        // "Defaults" turns it off). Metrics is off everywhere, Mailer is never declared, Relay is a feature of the remotes.
+        var result = EditorAppSets.AddImplicitParties( nodes, [set], catalog );
+        // The structure: the "Remotes" of the App and the "Local" and the "Remotes" of the tenant are added. The App's
+        // "Local" writes KeyManagement (whatever its case): PartyClient is added. The tenant's "Local" has KeyManagement
+        // (the root's "Defaults" declares it) but not PartyClient (its own "Defaults" turns it off). Metrics is off
+        // everywhere, Mailer is never declared, Relay is a feature of the remotes.
         result.Select( n => $"{n.Path}/{n.Depth}/{n.Kind}/{n.Role}/{n.TypeName}" ).ShouldBe(
         [
             "AppContexts/0/Object//",
@@ -515,7 +516,9 @@ public class EditorAppSetsTests
             "AppContexts:A:App:AppIdentity:Tenants:T1:Defaults/6/Object//",
             "AppContexts:A:App:AppIdentity:Tenants:T1:Defaults:PartyClient/7/Boolean//",
             "AppContexts:A:App:AppIdentity:Tenants:T1:Local/6/Implicit/Party/",
-            "AppContexts:A:App:AppIdentity:Tenants:T1:Local:KeyManagement/7/Implicit/PartyFeature/KeyManagement"
+            "AppContexts:A:App:AppIdentity:Tenants:T1:Local:KeyManagement/7/Implicit/PartyFeature/KeyManagement",
+            "AppContexts:A:App:AppIdentity:Tenants:T1:Remotes/6/Implicit//",
+            "AppContexts:A:App:AppIdentity:Remotes/4/Implicit//"
         ] );
     }
 

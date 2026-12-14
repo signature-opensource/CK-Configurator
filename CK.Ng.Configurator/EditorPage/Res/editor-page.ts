@@ -73,13 +73,6 @@ interface StructureItem {
     readonly level: number;
 }
 
-/** What the palette offers at the selected property: a configurable type that can be added. */
-export interface PaletteItem {
-    readonly type: ConfigurableTypeInfo;
-    /** Whether the key is already in the document. */
-    readonly present: boolean;
-}
-
 const lastFolderKey = 'ck-configurator-editor-folder';
 /** The local storage key of the sizes of the panes (percentages) and of the width of the tree before it was collapsed. */
 const panesKey = 'ck-configurator-editor-panes';
@@ -249,12 +242,33 @@ export interface IdentityEntry {
     app?: EditorParty;
 }
 
-/** The selected "AppIdentity" of an App: the party of the App, its remotes and its tenants (the levels' structure). */
+/** The "AppIdentity" of an App: its path and the party of the App. */
 export interface SelectedIdentity {
     path: string;
     party: EditorParty;
-    remotes: ReadonlyArray<IdentityEntry>;
-    tenants: ReadonlyArray<IdentityEntry>;
+}
+
+/**
+ * The page of the "AppIdentity" of an App or of a part of its structure: the "AppIdentity" (the level: its settings and
+ * its "Defaults"), a "Local" (the local party of the App or of a tenant), the "Remotes" or the "Tenants" (their lists), a
+ * remote or a tenant. The form of a part is its model in the schema of the "AppIdentity" (the names of its submodel).
+ */
+export interface IdentityPage {
+    kind: 'Identity' | 'Local' | 'Remotes' | 'Tenants' | 'Remote' | 'Tenant';
+    identity: SelectedIdentity;
+    /** Whether the part is in a tenant (its "Local", its "Remotes" or one of them). */
+    inTenant: boolean;
+    /** The path of the part in the model of the "AppIdentity": the names that lead to its model (none for a list). */
+    submodel: ReadonlyArray<string> | undefined;
+    /** The paths of the keys that its form doesn't show (the structure has its own pages, the names are on the "Local"). */
+    hidden: ReadonlyArray<string>;
+}
+
+/** What the "Add..." dialog of a list of the "AppIdentity" adds: a client, a tenant, or a remote of a tenant. */
+export interface AddEntryDialog {
+    path: string;
+    kind: 'Client' | 'Tenant' | 'Remote';
+    name: string;
 }
 
 /**
@@ -285,7 +299,9 @@ export interface OpenedPackagesPicker {
 }
 
 /** The keys of the "AppIdentity" of an App that its form doesn't show: its names, and the entries that its header lists. */
-const identityHiddenKeys = ['FullName', 'DomainName', 'PartyName', 'EnvironmentName', 'Remotes', 'Tenants'];
+// The keys of the "AppIdentity" that its form doesn't show: the names of the party (on the page of its "Local") and its
+// structure (each part has its page).
+const identityHiddenKeys = ['FullName', 'DomainName', 'PartyName', 'EnvironmentName', 'Local', 'Remotes', 'Tenants'];
 
 export interface RenameDialog {
     /** The path of the renamed AppContext or App (an AppContext for its single App named after it), empty for the domain. */
@@ -329,17 +345,18 @@ const defaultAppPackage = 'CK.AppIdentity';
 /** What the modal of a level edits: the party features of a party, the client features of a client, the options of a feature. */
 export type LevelKind = 'Features' | 'ClientFeatures' | 'Options' | 'ClientOptions';
 
-/** The modal of a level (M1-M3): its path, what it edits, the type of the owner of the options. */
-export interface LevelDialog {
+/** A level (M1-M3): its path, what it edits, the type of the owner of the options. */
+export interface Level {
     readonly path: string;
     readonly kind: LevelKind;
     readonly ownerTypeName?: string;
 }
 
-/** An item of the modal of a level: a configurable type and its state on the level. */
+/** An item of a level: a configurable type and its state on the level. */
 export interface LevelItem {
     readonly type: ConfigurableTypeInfo;
-    readonly state: 'On' | 'Off' | 'Excluded';
+    /** On, off, excluded from the set of the App, or brought by another package (the App doesn't reference it). */
+    readonly state: 'On' | 'Off' | 'Excluded' | 'Package';
     /** Where the state comes from: written on the level, a "Defaults" above it, or the type (opt-out: on, opt-in: off). */
     readonly source: 'Here' | 'Defaults' | 'Type';
     /** The property of the level above that gives the state, when the source is 'Defaults'. */
@@ -506,7 +523,6 @@ export class EditorPage {
     /** The packages of the current profile that the new one doesn't produce (not changed), by project. */
     readonly profileAbsents = computed( () => this.#byProject( this.profileImpact()?.changes.filter( c => !c.newVersion ) ) );
     /** The modal of a level (shown when not null). */
-    readonly levelDialog = signal<LevelDialog | null>( null );
     /** The "New solution" dialog (shown when not null). */
     readonly newSolution = signal<NewSolutionDialog | null>( null );
     /** The local CKli stacks (null while they are read), and the World of the stack of the "New solution" dialog. */
@@ -541,7 +557,7 @@ export class EditorPage {
     /** The "Names..." dialog of the "AppIdentity" of an App (shown when not null): the parts of its full name. */
     readonly namesDialog = signal<{ identity: SelectedIdentity, fullName: string } | null>( null );
     /** The "Add a client..." dialog of the "PartyClient" feature of a local party (shown when not null): its path. */
-    readonly addClientDialog = signal<{ partyClientPath: string, name: string } | null>( null );
+    readonly addEntryDialog = signal<AddEntryDialog | null>( null );
     readonly addRemoteDialog = signal<{ identity: SelectedIdentity, name: string, reverse: boolean } | null>( null );
     /** The candidates of the App of the selected declared feature (J3): the packages that it opens are among them. */
     readonly featureCandidates = signal<{ appPath: string, candidates: ReadonlyArray<AppPackageCandidate> } | null>( null );
@@ -805,38 +821,6 @@ export class EditorPage {
                && !this.source.info() && !!this.source.error();
     } );
 
-    /**
-     * The palette: what the catalog offers at the selected property. A party: the party features; a client: the client
-     * features; a feature or a client feature: its options. A configurable real object or singleton is never offered: it
-     * has no activation (T1), it is there when its type is in the set (the tree shows it, "its defaults" when it has no
-     * section).
-     */
-    readonly palette = computed<ReadonlyArray<PaletteItem>>( () => {
-        const n = this.selected();
-        const types = this.types();
-        if( !n || types.length === 0 ) return [];
-        const present = new Set( ( this.state()?.nodes ?? [] ).filter( c => c.path.startsWith( n.path + ':' ) && c.depth === n.depth + 1 ).map( c => c.name.toLowerCase() ) );
-        let offered: ConfigurableTypeInfo[] = [];
-        switch( n.role ) {
-            case 'Party':
-            case 'Remote':
-            case 'PartyDefaults':
-                offered = types.filter( t => t.kind === 'PartyFeature' );
-                break;
-            case 'Client':
-                offered = types.filter( t => t.kind === 'PartyClientFeature' );
-                break;
-            case 'PartyFeature':
-            case 'ClientFeature': {
-                const owner = this.typeOf( n );
-                const optionKind = n.role === 'PartyFeature' ? 'PartyFeatureOption' : 'PartyClientFeatureOption';
-                if( owner ) offered = types.filter( t => t.kind === optionKind && t.optionOwners.includes( owner.typeName ) );
-                break;
-            }
-        }
-        return offered.map( type => ( { type, present: present.has( type.name.toLowerCase() ) } ) )
-                      .sort( ( a, b ) => a.type.name.localeCompare( b.type.name ) );
-    } );
 
     /**
      * The set of the App of the selected property, in the central view: the App, its "Types" or its "ExcludedTypes" (the
@@ -1275,30 +1259,8 @@ export class EditorPage {
         return facts;
     }
 
-    /** The App of the modal of a level. */
-    readonly levelApp = computed( () => {
-        const d = this.levelDialog();
-        return d ? this.appOf( d.path ) : undefined;
-    } );
-
-    /**
-     * The items of the modal of a level (M2, S18): the configurable types of its kind that are in the set of the App (all
-     * of them when the set is not computed) or excluded from it, with their state. The backend computes them
-     * (IGetLevelItemsQCommand): what a level inherits is found as the run time finds it (its "Defaults" above, the central
-     * "Defaults:App"); they are read again when the modal opens and when the state changes.
-     */
-    readonly levelItems = signal<ReadonlyArray<LevelItem>>( [] );
-    #levelRequest = 0;
-
-    async #loadLevelItemsAsync( d: LevelDialog ): Promise<void> {
-        const request = ++this.#levelRequest;
-        const items = await this.#queryLevelItemsAsync( d, () => request === this.#levelRequest );
-        // Only the answer of the last request is taken (the state may have changed meanwhile).
-        if( items && request === this.#levelRequest ) this.levelItems.set( items );
-    }
-
     // The items of a level (IGetLevelItemsQCommand), undefined on error (reported when the request is still the last one).
-    async #queryLevelItemsAsync( d: LevelDialog, isLast: () => boolean ): Promise<LevelItem[] | undefined> {
+    async #queryLevelItemsAsync( d: Level, isLast: () => boolean ): Promise<LevelItem[] | undefined> {
         const c = new GetLevelItemsQCommand();
         c.path = d.path;
         c.kind = d.kind;
@@ -1320,10 +1282,18 @@ export class EditorPage {
     }
 
     /**
-     * The items that are on at the selected level (LF1-LF4): read only, as the modal finds them (the same query), so that
-     * the detail of a party, a remote, a "Defaults", a client or a feature says what it has without opening the modal.
+     * The items of the selected level (LF1-LF4, M1-M3, S18): the configurable types of its kind (the features of a party,
+     * a remote, a "Defaults" or a client, the options of a feature) with their state, and the ones that another package
+     * brings ("Package"). The backend computes them (IGetLevelItemsQCommand): what a level inherits is found as the run
+     * time finds it (its "Defaults" above, the central "Defaults:App"); they are read again when the state changes.
      */
     readonly selectedLevelItems = signal<ReadonlyArray<LevelItem>>( [] );
+
+    /** The items of the selected level that the App has (in its set, or excluded from it). */
+    readonly levelAvailable = computed( () => this.selectedLevelItems().filter( i => i.state !== 'Package' ) );
+
+    /** The items of the selected level that another package brings (central view: the App can reference it). */
+    readonly levelPackages = computed( () => this.isDeploymentView() ? [] : this.selectedLevelItems().filter( i => i.state === 'Package' ) );
     #selectedLevelRequest = 0;
 
     async #loadSelectedLevelItemsAsync( n: EditorNode | undefined ): Promise<void> {
@@ -1334,7 +1304,7 @@ export class EditorPage {
             return;
         }
         const items = await this.#queryLevelItemsAsync( d, () => request === this.#selectedLevelRequest );
-        if( items && request === this.#selectedLevelRequest ) this.selectedLevelItems.set( items.filter( i => i.state === 'On' ) );
+        if( items && request === this.#selectedLevelRequest ) this.selectedLevelItems.set( items );
     }
 
     /** The node of a property, whatever the case of its path (undefined when it is not written). */
@@ -1352,7 +1322,7 @@ export class EditorPage {
         return { errors: mine.filter( x => x.severity === 'Error' ).length, warnings: mine.filter( x => x.severity === 'Warning' ).length };
     }
 
-    /** What the modal of a level edits at a property, undefined when it is not a level. */
+    /** What a level edits at a property (its features or its options), undefined when it is not a level. */
     levelKind( n: EditorNode ): LevelKind | undefined {
         switch( n.role ) {
             case 'Party':
@@ -1365,28 +1335,57 @@ export class EditorPage {
         return undefined;
     }
 
-    /** Opens the modal of a level. */
-    openLevel( n: EditorNode ): void {
-        const d = this.#levelOf( n );
-        if( d ) this.levelDialog.set( d );
-    }
-
     // The level of a property: its path, what it edits and the owner of the options (undefined when it is not a level).
-    #levelOf( n: EditorNode ): LevelDialog | undefined {
+    #levelOf( n: EditorNode ): Level | undefined {
         const kind = this.levelKind( n );
         if( !kind ) return undefined;
         const ownerTypeName = kind === 'Options' || kind === 'ClientOptions' ? this.typeOf( n )?.typeName : undefined;
         return { path: n.path, kind, ownerTypeName };
     }
 
+    /** The App of the selected level: whether its set is computed (otherwise every type of the catalog is listed). */
+    readonly levelApp = computed( () => {
+        const n = this.selected();
+        return n && this.levelKind( n ) ? this.appOf( n.path ) : undefined;
+    } );
+
+    /** Whether a level is a "Defaults": it declares or not (three states), a party has or not (a checkbox). */
+    isDefaultsLevel( n: EditorNode ): boolean {
+        return n.role === 'PartyDefaults';
+    }
+
+    /** The state of an item in a "Defaults": not declared (it inherits), declared on (true or a section) or off. */
+    defaultsState( levelPath: string, item: LevelItem ): 'Inherit' | 'On' | 'Off' {
+        const own = this.#nodesByPath().get( `${levelPath}:${item.type.name}`.toLowerCase() );
+        return !own ? 'Inherit' : own.kind === 'Object' || own.value !== 'false' ? 'On' : 'Off';
+    }
+
+    /** Sets the state of an item in a "Defaults": its declaration is removed (inherit), written true or false. */
+    setDefaultsItemAsync( levelPath: string, item: LevelItem, state: 'Inherit' | 'On' | 'Off' ): Promise<void> {
+        if( item.state === 'Excluded' || state === this.defaultsState( levelPath, item ) ) return Promise.resolve();
+        const path = `${levelPath}:${item.type.name}`;
+        const own = this.#nodesByPath().get( path.toLowerCase() );
+        if( state === 'Inherit' ) return own ? this.removeAsync( own.path ) : Promise.resolve();
+        const c = new SetValueCommand();
+        c.path = own?.path ?? path;
+        c.json = state === 'On' ? 'true' : 'false';
+        c.createPath = true;
+        return this.runAsync( c );
+    }
+
+    /** The property of an item of a level, written or implicit (an active feature that the level doesn't write). */
+    itemNode( levelPath: string, item: LevelItem ): EditorNode | undefined {
+        const p = `${levelPath}:${item.type.name}`.toLowerCase();
+        return this.state()?.nodes.find( n => n.path.toLowerCase() === p && n.origin !== 'Removed' && n.kind !== 'Absent' );
+    }
+
     /**
-     * Turns an item of the modal of a level on or off (M3): the level writes what differs from what it inherits (true or
-     * false), and loses what it would write otherwise (its declaration or its section).
+     * Turns an item of a level on or off (M3): the level writes what differs from what it inherits (true or false), and
+     * loses what it would write otherwise (its declaration or its section).
      */
-    toggleItemAsync( item: LevelItem, on: boolean ): Promise<void> {
-        const d = this.levelDialog();
-        if( !d || item.state === 'Excluded' ) return Promise.resolve();
-        const path = `${d.path}:${item.type.name}`;
+    toggleItemAsync( levelPath: string, item: LevelItem, on: boolean ): Promise<void> {
+        if( item.state === 'Excluded' || item.state === 'Package' ) return Promise.resolve();
+        const path = `${levelPath}:${item.type.name}`;
         const own = this.#nodesByPath().get( path.toLowerCase() );
         if( on === item.inheritedOn ) return own ? this.removeAsync( own.path ) : Promise.resolve();
         const c = new SetValueCommand();
@@ -1512,17 +1511,7 @@ export class EditorPage {
                 if( p ) void this.#readAppCommandsAsync( p );
             } );
         } );
-        // The items of the modal of a level follow the state (S18).
-        effect( () => {
-            const d = this.levelDialog();
-            this.state();
-            if( !d ) {
-                untracked( () => this.levelItems.set( [] ) );
-                return;
-            }
-            untracked( () => void this.#loadLevelItemsAsync( d ) );
-        } );
-        // The items that are on at the selected level (LF1) follow the selection, the state and the view.
+        // The items of the selected level (LF1) follow the selection, the state and the view.
         effect( () => {
             const n = this.selected();
             this.state();
@@ -1565,12 +1554,6 @@ export class EditorPage {
         } catch {
             // The next command shows the error.
         }
-    }
-
-    /** The translation key of the activation of a type: opt-in, opt-out, or none (a configurable real object or singleton). */
-    activationKey( t: ConfigurableTypeInfo ): string {
-        return t.kind === 'ConfigurableRealObject' || t.kind === 'ConfigurableSingleton' ? 'CK.Configurator.Editor.NoActivation'
-             : t.optOut ? 'CK.Configurator.Editor.OptOut' : 'CK.Configurator.Editor.OptIn';
     }
 
     typeOf( n: EditorNode | undefined ): ConfigurableTypeInfo | undefined {
@@ -2055,11 +2038,6 @@ export class EditorPage {
         }
     }
 
-    /** Adds a configurable type of the palette: true (enabled with its defaults). */
-    addFromPaletteAsync( item: PaletteItem ): Promise<void> {
-        return this.addAsync( this.selectedPath()!, item.type.name, 'true' );
-    }
-
     removeAsync( path: string ): Promise<void> {
         const c = new RemovePropertyCommand();
         c.path = path;
@@ -2390,56 +2368,128 @@ export class EditorPage {
     }
 
     /**
-     * The selected "AppIdentity" of an App (N1): its header shows the full name of the party of the App (its names behind
-     * "Names..."), its clients, its remotes and its tenants. An "AppIdentity" that is true is one too.
+     * The page of the selected "AppIdentity" of an App or of a part of its structure (written or implicit: the structure
+     * is always there).
      */
-    readonly selectedIdentity = computed<SelectedIdentity | undefined>( () => {
-        const path = this.selectedPath();
+    readonly identityPage = computed<IdentityPage | undefined>( () => {
+        const n = this.selected();
         const s = this.state();
-        if( !path || !s ) return undefined;
-        const lower = path.toLowerCase();
-        const party = s.parties.find( p => (p.appPath + ':AppIdentity').toLowerCase() === lower );
+        if( !n || !s || n.origin === 'Removed' ) return undefined;
+        const lower = n.path.toLowerCase();
+        const party = s.parties.find( p => {
+            const id = (p.appPath + ':AppIdentity').toLowerCase();
+            return lower === id || lower.startsWith( id + ':' );
+        } );
         if( !party ) return undefined;
-        return {
-            path,
-            party,
-            // A remote that is an App of the solution: a party of the view lists it.
-            remotes: this.#identityEntries( path + ':Remotes' ).map( e => {
-                const lower = e.path.toLowerCase();
-                return { ...e, app: s.parties.find( p => p.remotePaths.some( r => r.toLowerCase() === lower ) ) };
-            } ),
-            tenants: this.#identityEntries( path + ':Tenants' )
-        };
+        const identityPath = n.path.substring( 0, party.appPath.length + ':AppIdentity'.length );
+        const identity = { path: identityPath, party };
+        const rest = n.path.substring( identityPath.length );
+        const page = ( kind: IdentityPage['kind'], inTenant: boolean, submodel?: ReadonlyArray<string>, hidden: ReadonlyArray<string> = [] ): IdentityPage =>
+            ( { kind, identity, inTenant, submodel, hidden: hidden.map( k => n.path + ':' + k ) } );
+        const isEntry = ( name: string ) => name.toLowerCase() !== 'defaults';
+        let m: RegExpExecArray | null;
+        if( rest === '' ) return page( 'Identity', false, [], identityHiddenKeys );
+        if( /^:Local$/i.test( rest ) ) return page( 'Local', false, ['Local'] );
+        if( /^:Remotes$/i.test( rest ) ) return page( 'Remotes', false );
+        if( /^:Tenants$/i.test( rest ) ) return page( 'Tenants', false );
+        if( (m = /^:Remotes:([^:]+)$/i.exec( rest )) && isEntry( m[1] ) ) return page( 'Remote', false, ['Remotes'] );
+        if( (m = /^:Tenants:([^:]+)$/i.exec( rest )) && isEntry( m[1] ) ) return page( 'Tenant', false, ['Tenants'], ['Local', 'Remotes'] );
+        if( /^:Tenants:[^:]+:Local$/i.test( rest ) ) return page( 'Local', true, ['Tenants', 'Local'] );
+        if( /^:Tenants:[^:]+:Remotes$/i.test( rest ) ) return page( 'Remotes', true );
+        if( (m = /^:Tenants:[^:]+:Remotes:([^:]+)$/i.exec( rest )) && isEntry( m[1] ) ) return page( 'Remote', true, ['Tenants', 'Remotes'] );
+        return undefined;
     } );
 
     /**
-     * The selected "PartyClient" feature of a local party (the "Local" of an "AppIdentity" or of one of its tenants),
-     * written or implicit (an opt-out feature has its page before anything is written), when it is not turned off: its
-     * path and its clients.
+     * The entries of the selected list: the clients of a "PartyClient" feature, the remotes (a remote that is an App of
+     * the solution is tagged), the tenants. Undefined when the selected property is not a list.
      */
-    readonly selectedPartyClient = computed( () => {
+    readonly selectedEntries = computed( () => {
         const n = this.selected();
-        if( !n || n.role !== 'PartyFeature' || n.typeName !== 'PartyClient' || !/:AppIdentity(:Tenants:[^:]+)?:Local:PartyClient$/i.test( n.path ) ) return undefined;
-        if( n.kind === 'Null' || n.kind === 'Absent' || (n.kind === 'Boolean' && n.value === 'false') ) return undefined;
-        return { path: n.path, clients: this.#identityEntries( n.path ) };
+        const s = this.state();
+        if( !n || !s ) return undefined;
+        const page = this.identityPage();
+        if( page?.kind === 'Remotes' ) {
+            return {
+                kind: 'Remote' as const,
+                entries: this.#identityEntries( n.path ).map( e => {
+                    const lower = e.path.toLowerCase();
+                    return { ...e, app: s.parties.find( p => p.remotePaths.some( r => r.toLowerCase() === lower ) ) };
+                } )
+            };
+        }
+        if( page?.kind === 'Tenants' ) return { kind: 'Tenant' as const, entries: this.#identityEntries( n.path ) };
+        // The "PartyClient" feature of a local party, written or implicit (an opt-out feature has its page before
+        // anything is written), when it is not turned off.
+        if( n.role === 'PartyFeature' && n.typeName === 'PartyClient' && /:AppIdentity(:Tenants:[^:]+)?:Local:PartyClient$/i.test( n.path )
+            && n.kind !== 'Null' && n.kind !== 'Absent' && !(n.kind === 'Boolean' && n.value === 'false') ) {
+            return { kind: 'Client' as const, entries: this.#identityEntries( n.path ) };
+        }
+        return undefined;
     } );
 
-    /** Whether an entry (a client) can be removed: written, in a deployment only by its overlay ("Revert"). */
+    /** Whether an entry of a list can be removed: written, in a deployment only by its overlay ("Revert"). */
     canRemoveEntry( path: string ): boolean {
         const n = this.#nodesByPath().get( path.toLowerCase() );
         return !!n && (!this.isDeploymentView() || n.origin === 'Deployment');
     }
 
-    /** Removes an entry (a client); in a deployment, reverts what its overlay writes. */
+    /** Removes an entry of a list; in a deployment, reverts what its overlay writes. */
     removeEntryAsync( path: string ): Promise<void> {
         const n = this.#nodesByPath().get( path.toLowerCase() );
         return n ? this.resetKeyAsync( n ) : Promise.resolve();
     }
 
-    /** The keys that the form of the selected "AppIdentity" of an App doesn't show. */
-    readonly identityHidden = computed( () => {
-        const i = this.selectedIdentity();
-        return i ? identityHiddenKeys.map( k => i.path + ':' + k ) : [];
+    /**
+     * Opens the "Add..." dialog of the selected list: the remotes of an App have their own dialog (a remote that is an
+     * App of the solution can get its reverse).
+     */
+    startAddEntry( kind: AddEntryDialog['kind'] ): void {
+        const n = this.selected();
+        const page = this.identityPage();
+        if( !n ) return;
+        if( kind === 'Remote' && page && !page.inTenant ) this.startAddRemote( page.identity );
+        else this.addEntryDialog.set( { path: n.path, kind, name: '' } );
+    }
+
+    /** The name of the entry of the "Add..." dialog is free and valid. */
+    readonly addEntryValid = computed( () => {
+        const d = this.addEntryDialog();
+        const name = d?.name.trim();
+        return !!name && !name.includes( ':' ) && !name.startsWith( '$' ) && name.toLowerCase() !== 'defaults'
+               && !this.hasProperty( `${d!.path}:${name}` );
+    } );
+
+    /**
+     * Adds the entry of the "Add..." dialog ("{Name}": {}, the sections above it are written when they are implicit) and
+     * selects it.
+     */
+    async confirmAddEntryAsync(): Promise<void> {
+        const d = this.addEntryDialog();
+        if( !d || !this.addEntryValid() ) return;
+        const path = `${d.path}:${d.name.trim()}`;
+        await this.writeKeyAsync( { path, json: '{}' } );
+        if( !this.error() ) {
+            this.addEntryDialog.set( null );
+            this.select( path );
+        }
+    }
+
+    /**
+     * The form of the selected property: the model of its configurable type, or of a part of the "AppIdentity" (its
+     * submodel in the schema of the "AppIdentity"), and the keys that it doesn't show.
+     */
+    readonly selectedForm = computed( () => {
+        const page = this.identityPage();
+        if( page ) {
+            if( !page.submodel ) return undefined;
+            const pi = page.identity.path.toLowerCase();
+            const identity = this.state()?.nodes.find( x => x.path.toLowerCase() === pi && x.origin !== 'Removed' );
+            const schema = this.typeOf( identity )?.configurationSchema;
+            return schema ? { schema, submodel: page.submodel, hidden: page.hidden } : undefined;
+        }
+        const schema = this.selectedSchema();
+        return schema ? { schema, submodel: [] as ReadonlyArray<string>, hidden: [] as ReadonlyArray<string> } : undefined;
     } );
 
     /** The entries of a dictionary of an "AppIdentity" (its "Defaults" entry is not one) and their keys. */
@@ -2457,7 +2507,7 @@ export class EditorPage {
                                  .map( e => ( { ...e, keys: childrenOf( e.path ) } ) );
     }
 
-    /** Opens the "Names..." dialog of the selected "AppIdentity" of an App. */
+    /** Opens the "Names..." dialog of the "AppIdentity" of an App (on the page of its "Local"). */
     startNames( identity: SelectedIdentity ): void {
         this.namesDialog.set( { identity, fullName: this.#stringValue( identity.path + ':FullName' ) ?? '' } );
     }
@@ -2673,33 +2723,6 @@ export class EditorPage {
         c.packageIds.push( ...ids );
         await this.runAsync( c );
         if( !this.error() ) this.picker.set( null );
-    }
-
-    /** Opens the "Add a client..." dialog of the selected "AppIdentity" of an App. */
-    startAddClient( partyClientPath: string ): void {
-        this.addClientDialog.set( { partyClientPath, name: '' } );
-    }
-
-    /** The name of the client of the "Add a client..." dialog is free and valid. */
-    readonly addClientValid = computed( () => {
-        const d = this.addClientDialog();
-        const name = d?.name.trim();
-        return !!name && !name.includes( ':' ) && !this.hasProperty( `${d!.partyClientPath}:${name}` );
-    } );
-
-    /**
-     * Adds the client of the "Add a client..." dialog ("Local:PartyClient:{Name}": {}, the sections above it are written
-     * when they are implicit) and selects it.
-     */
-    async confirmAddClientAsync(): Promise<void> {
-        const d = this.addClientDialog();
-        if( !d || !this.addClientValid() ) return;
-        const path = `${d.partyClientPath}:${d.name.trim()}`;
-        await this.writeKeyAsync( { path, json: '{}' } );
-        if( !this.error() ) {
-            this.addClientDialog.set( null );
-            this.select( path );
-        }
     }
 
     /** Selects the App of a party: its "AppIdentity" when it has one, the App otherwise. */

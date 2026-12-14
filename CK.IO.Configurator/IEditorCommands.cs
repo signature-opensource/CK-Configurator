@@ -1376,7 +1376,7 @@ public interface IEditorExcludedType : IPoco
 }
 
 /// <summary>
-/// Gets the items of the modal of a level (S18): the configurable types of its kind (the features of a party, the options
+/// Gets the items of a level (S18): the configurable types of its kind (the features of a party, the options
 /// of a feature, the same for a client) in the set of its App (all of them when the set is not computed) or excluded
 /// from it, with their state there and where it comes from. What the level inherits is found as the run time finds it:
 /// its "Defaults" above, the central "Defaults:App". The items are by name, the excluded ones last.
@@ -1400,7 +1400,7 @@ public interface IGetLevelItemsQCommand : ICommand<IList<IEditorLevelItem>>, ICo
 }
 
 /// <summary>
-/// An item of the modal of a level: a configurable type and its state there.
+/// An item of a level: a configurable type and its state there.
 /// </summary>
 public interface IEditorLevelItem : IPoco
 {
@@ -1410,7 +1410,8 @@ public interface IEditorLevelItem : IPoco
     string TypeName { get; set; }
 
     /// <summary>
-    /// Gets or sets "On", "Off" or "Excluded" (the exclusions of the App take it out of its set).
+    /// Gets or sets "On", "Off", "Excluded" (the exclusions of the App take it out of its set) or "Package" (not in the set
+    /// of the App: another package brings it, the App must reference it).
     /// </summary>
     string State { get; set; }
 
