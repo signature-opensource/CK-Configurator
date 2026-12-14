@@ -85,7 +85,7 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   `IOpenSolutionItemCommand`), the view selector and "New deployment", the files edited
   besides the views, the structure of the solution (its AppContexts, Apps, parties and clients, nested as in the
   document; an item selects its property; the roles come from the check of the document by its catalog: without it,
-  the structure says so) and "Add an AppContext..." (in the central view). "Close" is in the toolbar, after "Check":
+  the structure says so) and "+ Add an AppContext" (in the central view). "Close" is in the toolbar, after "Check":
   with unsaved edits it is confirmed, "Save and close" (a failed save doesn't close) or "Close without saving".
 - **The view:** the central configuration ("Development", "#Dev" in the path) or a deployment, each with its counts of
   errors and warnings and its "new" tag; "New deployment" creates one (its name, the deployment it overlays and "Write its values per
@@ -119,10 +119,10 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   name of the App, the domain and the environment of the view, or written: no domain, a fleet) and "Names...": its
   domain, its party and its environment, where each one comes from and how to change it ("Rename the domain...",
   "Rename..." of the App, or of the AppContext of a single App; a deployment's path can't be changed there), and the
-  full name when it is written (no domain, the pattern of a fleet). Then its clients ("Add a client..." writes
+  full name when it is written (no domain, the pattern of a fleet). Then its clients ("+ Add a client" writes
   `"Local:PartyClient:{Name}": {}` and selects it), its remotes and its tenants, each with its keys (its features), all
   of them selectable. A remote that is an App of the solution (`IEditorParty.RemotePaths`) has a tag "The App $X" that
-  selects the App; "Add a remote..." writes `"Remotes:{Name}": {}` and selects it (`IAddRemoteCommand`): it lists the
+  selects the App; "+ Add a remote" writes `"Remotes:{Name}": {}` and selects it (`IAddRemoteCommand`): it lists the
   Apps that the App doesn't have as remotes yet (their `RemoteKey`), and for a remote that is an App, "$Y also gets $X as
   a remote" (checked by default) writes the other side of the connection in the same edit, unless $Y has it already (a
   one-sided connection is valid); its form doesn't show these keys nor the names. Then its problems, the comment written above it, its value (a switch for a boolean, a text for a string, JSON text otherwise; "Edit as JSON" replaces it by
@@ -159,7 +159,7 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   object or of a singleton has the keys of the type that declares it; its documentation lists the keys of its specializations in the catalog, each with its
   package (a key of a specialization is valid only if the AppContext holds it: a warning). Then **the problems** of the document: a click selects the property.
 - **The packages of an App** (central view: the App, its `"Types"` or its `"ExcludedTypes"` selected): its project file
-  (the first line of the pane), "Add a package...", its packages (below) and its local code: the App project and the local projects that it references, analyzed from their build (their configurable types are marked "local code"). "Local code in {App project} contains N CKomposable Types" (or "has no CKomposable Types"; without a count while it is not analyzed, `IEditorState.LocalAssemblies`) opens their list, closed by default: their short C# names, under their project when the App project references some. The page writes no
+  (the first line of the pane), "+ Add Package", its packages (below) and its local code: the App project and the local projects that it references, analyzed from their build (their configurable types are marked "local code"). "Local code in {App project} contains N CKomposable Types" (or "has no CKomposable Types"; without a count while it is not analyzed, `IEditorState.LocalAssemblies`) opens their list, closed by default: their short C# names, under their project when the App project references some. The page writes no
   single type in the `"Types"` and no exclusion in the `"ExcludedTypes"`, nor removes one: they are edited as
   properties. The exclusions come back with the refactoring of the engine (the constructor parameters of a type require
   it); until then, an exclusion of the configuration only shows (an excluded or cut package, an excluded type of a
@@ -167,15 +167,15 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   AppContext (below) with the single column of the App (`IEditorState.Apps`): its heads, "Remove" on each (the
   `PackageReference` of its App project: a dialog that shows what leaves the set and says when the App has no package
   left), then, below a toggle row, the others (brought, excluded or cut by an exclusion).
-  "Add a package..." opens a panel in the page, in place of its button: a filter (a search field: no autofill) and the Model packages of the catalog
+  "+ Add Package" opens a panel in the page, in place of its button: a filter (a search field: no autofill) and the Model packages of the catalog
   (but CK.AppHost, the package of a Host), alphabetically. Each typed character filters them (their identifier contains the text, its match
   highlighted). The Model packages of the set are grayed, with their head or transitive icon; an excluded one
   ("excluded": adding it would include it again) or a cut one ("cut by") can't be selected; the tooltip of a package is the package tooltip (below), the names of its configurable types follow it. A
   click selects a package (the head icon) or unselects it; the impact of the selection
   (`IGetAppPackagesImpactQCommand`) grays at once the packages that it brings (the transitive icon) and says the heads
   optimized out, the opt-out configurable types that come on and the new problems. "Add N packages" (the selected ones
-  and what they bring) adds the selection in one edit (`IAddAppPackagesCommand`: the ones that no other brings become
-  heads); "Cancel", or a click outside the panel, closes it. The candidates are the ones of `IGetAppPackageCandidatesQCommand`; the packages of
+  and what they bring, on the line of the filter) adds the selection in one edit (`IAddAppPackagesCommand`: the ones that no other brings become
+  heads); the closing cross after it (Cancel), or a click outside the panel, closes it. The candidates are the ones of `IGetAppPackageCandidatesQCommand`; the packages of
   the set come from the computed set of the App. The fixes of the set of an App ("Add the
   package", "Make it a reference", "Optimize out", "Remove from the Types", and on an AppContext
   "Synchronize the engines of the Builder")
@@ -204,20 +204,23 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   (central view): the domain and its "GlobalDomainPrefix" (empty for none), the resulting project prefix, then what
   the rename changes (`IGetDomainRenameImpactQCommand`): a warning when the full names of the parties change, and the
   moves of the projects of the Apps when their prefix changes (`IRenameDomainCommand`).
-- **The package tooltip** (the packages of an AppContext and of an App, "Add a package...", the packages of a new App):
+- **The "+" buttons**: a button that opens a dialog or a panel to add something ("+ Add Package", "+ Add an App",
+  "+ Add a client", "+ Add a remote", "+ Add an AppContext") starts with the plus icon; a button that confirms an
+  addition ("Add N packages", "Add" in a dialog) has none.
+- **The package tooltip** (the packages of an AppContext and of an App, "+ Add Package", the packages of a new App):
   "({n} CKomposable Types)" (`ICatalogPackageInfo.CKomposableTypeCount`), then the description of the package.
 - **The packages of an AppContext** (central view, the AppContext selected): one row per package that one of its Apps
   references, one column per App, first (the head icon: "head"; the transitive icon, grayed: "Transitive (brought by
   ...)" in its tooltip; excluded or cut; or empty), then the package (the package tooltip); the heads (in any App) first, then, below a
   toggle row ("Transitive dependencies (n)", closed by default), the others. It is read only: a package is added to an App or removed from it on the page of the App only. A last column
-  (+) adds an App ("Add an App...": its party name; its .App project references CK.AppIdentity only).
+  "+ Add an App" (its header) adds an App (its party name; its .App project references CK.AppIdentity only).
 - **The packages that a feature opens** (J3-J5): a declared feature (a party feature or a client feature, not `false`)
   shows, in the central view, the number of the packages that it opens (the candidates of its App that require its
   package, `IAppPackageCandidate.OpenedBy`) and "Add packages...": a picker of them, nothing checked. A checked package
   without features shows below it the packages that it opens in turn (one with features opens them once one of them is
   declared); a package that needs something else is greyed with what it misses. The impact of the checked packages
   (`IGetAppPackagesImpactQCommand`) says which ones become heads and which come with them; "Add" adds them in one edit
-  (`IAddAppPackagesCommand`). In "Add a package...", a selected candidate that a package of the set doesn't open says
+  (`IAddAppPackagesCommand`). In "+ Add Package", a selected candidate that a package of the set doesn't open says
   which one and the features to declare.
 - **The modal of a level** ("Edit features..." on a party, a remote, a `"Defaults"` of parties or a client; "Edit
   options..." on a feature or a client feature; also in the contextual menu): the configurable types of its kind in
@@ -237,8 +240,8 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
 - **The structure of the solution:** "New solution..." (by "Open") creates the solution "In a CKli stack" (offered when
   CKli is available: the stack, the folder of the repository in its World, its URL whose last part is its name, a name
   that the World has is refused, and the confirmation that a remote repository is created) or in an "Independent
-  folder" (a new or empty folder, typed or chosen with "Browse"), with the domain and the optional global domain prefix, and the catalog to use. "Add an AppContext..." (in the home, and on the
-  `"AppContexts"` node), "Add an App..." and "Destroy this AppContext..."/"Destroy this App..." (the detail pane and
+  folder" (a new or empty folder, typed or chosen with "Browse"), with the domain and the optional global domain prefix, and the catalog to use. "+ Add an AppContext" (in the home, and on the
+  `"AppContexts"` node), "+ Add an App" and "Destroy this AppContext..."/"Destroy this App..." (the detail pane and
   the contextual menu of an AppContext or an App) are dialogs:
   a name (a new App, the first App of a new AppContext too, references CK.AppIdentity only: its other packages are
   added on its page), or a confirmation. They need the edits

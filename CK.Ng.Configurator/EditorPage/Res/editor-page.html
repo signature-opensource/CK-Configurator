@@ -167,11 +167,11 @@
                                 <span class="ck-explanation">{{ (id.party.isDerived ? 'CK.Configurator.Editor.Identity.FullNameDerived' : id.party.fullName ? 'CK.Configurator.Editor.Identity.FullNameWritten' : 'CK.Configurator.Editor.Identity.NoDomain') | translate }}</span>
                                 <ng-container *ngTemplateOutlet="identityEntries; context: { title: 'Clients', entries: id.clients }" />
                                 @if ( !isDeploymentView() ) {
-                                    <div><button nz-button nzSize="small" (click)="startAddClient( id.path )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Identity.AddClient' | translate }}</button></div>
+                                    <div><button nz-button nzSize="small" (click)="startAddClient( id.path )" [disabled]="busy()"><fa-icon [icon]="addIcon" /> {{ 'CK.Configurator.Editor.Identity.AddClient' | translate }}</button></div>
                                 }
                                 <ng-container *ngTemplateOutlet="identityEntries; context: { title: 'Remotes', entries: id.remotes }" />
                                 @if ( !isDeploymentView() ) {
-                                    <div><button nz-button nzSize="small" (click)="startAddRemote( id )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Identity.AddRemote' | translate }}</button></div>
+                                    <div><button nz-button nzSize="small" (click)="startAddRemote( id )" [disabled]="busy()"><fa-icon [icon]="addIcon" /> {{ 'CK.Configurator.Editor.Identity.AddRemote' | translate }}</button></div>
                                 }
                                 <ng-container *ngTemplateOutlet="identityEntries; context: { title: 'Tenants', entries: id.tenants }" />
                             }
@@ -325,9 +325,8 @@
                                                 }
                                                 <!-- "Add an App": its column comes here. -->
                                                 <th class="ck-editor-context-app">
-                                                    <button nz-button nzType="text" nzSize="small" (click)="startAddApp( ctx.name )" [disabled]="busy()"
-                                                            nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.Structure.AddApp' | translate">
-                                                        <fa-icon [icon]="addIcon" />
+                                                    <button nz-button nzSize="small" (click)="startAddApp( ctx.name )" [disabled]="busy()">
+                                                        <fa-icon [icon]="addIcon" /> {{ 'CK.Configurator.Editor.Structure.AddApp' | translate }}
                                                     </button>
                                                 </th>
                                                 <th></th>
@@ -405,9 +404,20 @@
                                         <div class="ck-editor-add-panel" #addPanel>
                                             <!-- type="search": the password managers don't autofill a search field (Bitwarden ignores the
                                                  autocomplete="off" and its own data-bwignore on a plain text input). -->
-                                            <input nz-input nzSize="small" type="search" [placeholder]="'CK.Configurator.Editor.App.Filter' | translate"
-                                                   autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other"
-                                                   [ngModel]="candidateFilter()" (ngModelChange)="candidateFilter.set( $event )" />
+                                            <!-- The filter, then "Add N packages" and the closing cross (Cancel), on one line. -->
+                                            <div class="ck-editor-add-head">
+                                                <input nz-input nzSize="small" type="search" [placeholder]="'CK.Configurator.Editor.App.Filter' | translate"
+                                                       autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other"
+                                                       [ngModel]="candidateFilter()" (ngModelChange)="candidateFilter.set( $event )" />
+                                                <button nz-button nzSize="small" nzType="primary" (click)="addSelectedPackagesAsync()"
+                                                        [disabled]="busy() || impactLoading() || addDialog()!.selected.length === 0">
+                                                    {{ ( addNewCount() === 1 ? 'CK.Configurator.Editor.App.AddOne' : 'CK.Configurator.Editor.App.AddCount' ) | translate: { count: addNewCount() } }}
+                                                </button>
+                                                <button nz-button nzSize="small" nzType="text" class="ck-editor-add-close" (click)="closeAddPanel()"
+                                                        nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.Cancel' | translate">
+                                                    <fa-icon [icon]="closeIcon" />
+                                                </button>
+                                            </div>
                                             <div class="ck-editor-add-list">
                                                 @for ( r of addRows(); track r.packageId ) {
                                                     <div class="ck-editor-add-row" [class]="'ck-editor-add-' + r.state" (click)="toggleAddSelection( r )"
@@ -461,17 +471,10 @@
                                             @for ( r of addClosedBy(); track r.packageId ) {
                                                 <span class="sub">{{ 'CK.Configurator.Editor.App.Unopened' | translate: { package: r.packageId, features: r.features.join( ', ' ) } }}</span>
                                             }
-                                            <div class="ck-editor-add-buttons">
-                                                <button nz-button nzSize="small" (click)="closeAddPanel()">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
-                                                <button nz-button nzSize="small" nzType="primary" (click)="addSelectedPackagesAsync()"
-                                                        [disabled]="busy() || impactLoading() || addDialog()!.selected.length === 0">
-                                                    {{ ( addNewCount() === 1 ? 'CK.Configurator.Editor.App.AddOne' : 'CK.Configurator.Editor.App.AddCount' ) | translate: { count: addNewCount() } }}
-                                                </button>
-                                            </div>
                                         </div>
                                     } @else {
                                         <div>
-                                            <button nz-button nzSize="small" (click)="startAddPackageAsync( a )" [disabled]="busy()">{{ 'CK.Configurator.Editor.App.Add' | translate }}</button>
+                                            <button nz-button nzSize="small" (click)="startAddPackageAsync( a )" [disabled]="busy()"><fa-icon [icon]="addIcon" /> {{ 'CK.Configurator.Editor.App.Add' | translate }}</button>
                                         </div>
                                     }
                                     @if ( a.error ) {
@@ -734,7 +737,7 @@
                                 </div>
                                 @if ( !isDeploymentView() ) {
                                     <div class="ck-editor-home-actions">
-                                        <button nz-button (click)="startAddAppContext()" [disabled]="busy() || !s.catalogVersion">{{ 'CK.Configurator.Editor.Structure.AddAppContext' | translate }}</button>
+                                        <button nz-button (click)="startAddAppContext()" [disabled]="busy() || !s.catalogVersion"><fa-icon [icon]="addIcon" /> {{ 'CK.Configurator.Editor.Structure.AddAppContext' | translate }}</button>
                                     </div>
                                 }
                             </div>

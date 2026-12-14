@@ -2,7 +2,7 @@ import { Component, computed, DestroyRef, effect, ElementRef, HostListener, inje
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
-import { faBars, faHouse, faLink, faPlus, faThumbtack } from '@fortawesome/free-solid-svg-icons';
+import { faBars, faHouse, faLink, faPlus, faThumbtack, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { NzAlertModule } from 'ng-zorro-antd/alert';
 import { NzBadgeModule } from 'ng-zorro-antd/badge';
@@ -443,6 +443,8 @@ export class EditorPage {
     readonly packageIcons = { head: faThumbtack, transitive: faLink };
     /** The (+) of "Add an App" in the packages of an AppContext. */
     readonly addIcon = faPlus;
+    /** The closing cross (the "Add a package" panel). */
+    readonly closeIcon = faXmark;
     /** The JSON text of the value being edited. */
     readonly valueText = signal( '' );
     /**
