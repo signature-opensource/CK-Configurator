@@ -241,7 +241,9 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   a link to its property when it is written or active (an implicit feature). A declared feature whose requirement is
   missing has an error with "Declare TypeScript", that declares it (`true`) where its scope has it. A party has an item
   or not: a checkbox, that writes `true` or `false` where the level differs from what it inherits and removes what it
-  writes otherwise (its declaration or its section); whether a type is opt-in or opt-out is not shown, only the
+  writes otherwise (its declaration or its section); turning off an item that others require (`IEditorLevelItem.TurnsOff`,
+  transitively: the run time doesn't turn a feature off when its requirement is missing, its party fails) asks for a
+  confirmation that lists them, and turns them off with it in one edit (`ISetValuesCommand`, one undo step); whether a type is opt-in or opt-out is not shown, only the
   `"Defaults"` above that gives the state, with a link to it. A `"Defaults"` declares an item or not: "not declared",
   "on" or "off". The backend computes them (`IGetLevelItemsQCommand`), as the run time finds what a level inherits (the
   central `"Defaults:App"` too, and the options of a feature in a `"Defaults"`); they are read again when the state

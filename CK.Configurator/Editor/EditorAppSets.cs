@@ -1071,6 +1071,40 @@ sealed class EditorAppSets
             if( set.Result != null ) CheckSections( set, set.Result, nodes, catalog, isCentral, problems );
         }
         CheckSharedRealObjects( sets, nodes, catalog, problems );
+        CheckImplicitFeatures( nodes, catalog, problems );
+    }
+
+    // A feature that is active in a local party without being written there (AddImplicitParties) is in its scope: the
+    // build and the run time check its requirements as the ones of a declared feature (the checker sees what is written
+    // only). A required party feature (or an implementation of a required abstraction) is active in the same "Local":
+    // written and not false, or implicit. A missing one fails the party: an error on the implicit feature.
+    static void CheckImplicitFeatures( IReadOnlyList<EditorNodeData> nodes, Catalog.Catalog catalog, List<EditorProblemData> problems )
+    {
+        var byPath = new Dictionary<string, EditorNodeData>( StringComparer.OrdinalIgnoreCase );
+        foreach( var n in nodes )
+        {
+            if( n.Origin != EditorTree.RemovedOrigin && n.Kind != EditorAnnotations.AbsentKind ) byPath.TryAdd( n.Path, n );
+        }
+        foreach( var n in nodes )
+        {
+            if( n.Kind != ImplicitKind || n.Role != "PartyFeature" || n.TypeName == null ) continue;
+            var feature = catalog.FindConfigurable( n.TypeName ).Select( c => c.Type ).FirstOrDefault( t => t.Configurable!.Kind == "PartyFeature" );
+            if( feature == null ) continue;
+            var local = n.Path.Substring( 0, n.Path.Length - n.Name.Length - 1 );
+            foreach( var r in EditorRequirements.Of( feature, catalog ) )
+            {
+                IReadOnlyList<TypeAnalysis> satisfiers = r.Type != null ? [r.Type] : r.Implementations;
+                // A requirement of another kind is not the party's (the checker of the declared features ignores it too).
+                if( satisfiers.Count == 0 || satisfiers.Any( s => s.Configurable!.Kind != "PartyFeature" ) ) continue;
+                if( satisfiers.Any( s => IsActive( $"{local}:{s.Configurable!.SectionKey ?? s.Configurable.Name}" ) ) ) continue;
+                problems.Add( new EditorProblemData( n.Path, "Error",
+                                                     $"The party feature '{n.Name}' (active without being written) requires {(r.Type != null ? $"the party feature '{r.DisplayName}'" : r.DisplayName)} that the party doesn't have: turn '{n.Name}' off, or turn {(r.Type != null ? $"'{r.DisplayName}'" : "one of them")} on." ) );
+            }
+        }
+
+        bool IsActive( string path ) => byPath.TryGetValue( path, out var f )
+                                        && f.Kind != "Null"
+                                        && !(f.Kind == "Boolean" && f.Value == "false");
     }
 
     // A real object is there in the AppContext when one of its Apps holds it: an App that excludes it doesn't have it.

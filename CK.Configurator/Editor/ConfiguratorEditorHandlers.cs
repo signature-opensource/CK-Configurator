@@ -441,6 +441,13 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
         => RunAsync( monitor, pocos, editor, command, () => editor.SetValueAsync( monitor, command.Deployment, command.Path, command.Json, command.CreatePath, command.WithLeadingComments ) );
 
     /// <summary>
+    /// Sets or removes several properties in one edit.
+    /// </summary>
+    [CommandHandler]
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, ISetValuesCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.SetValuesAsync( monitor, command.Deployment, command.Values.Select( v => (v.Path, v.Json) ).ToList() ) );
+
+    /// <summary>
     /// Sets the comment of a property (the comment of its page).
     /// </summary>
     [CommandHandler]
@@ -561,6 +568,7 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
             p.InheritedOn = i.InheritedOn;
             p.ExcludedBy = i.ExcludedBy;
             p.Requires.AddRange( i.Requires );
+            p.TurnsOff.AddRange( i.TurnsOff );
         } ) ).ToList();
     }
 

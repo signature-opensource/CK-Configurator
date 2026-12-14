@@ -180,6 +180,7 @@ Package: `CK.TS.AspNet.Clients`
 | `CK.IO.Configurator.ISetCatalogSourceCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
 | `CK.IO.Configurator.ISetCommentCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
 | `CK.IO.Configurator.ISetValueCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.ISetValuesCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
 | `CK.IO.Configurator.ISyncBuilderEnginesCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
 | `CK.IO.Configurator.IUndoCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
 | `CK.IO.Configurator.IUnlockPropertyCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |

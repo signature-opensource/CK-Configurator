@@ -103,10 +103,60 @@ static class EditorLevelItems
                             : new EditorLevelItem( t.FullName, on ? "On" : "Off", "Type", null, inheritedOn, null );
             result.Add( (c.Name, item with { Requires = requires }) );
         }
-        return result.OrderBy( r => r.Item.State switch { "Excluded" => 1, "Package" => 2, _ => 0 } )
-                     .ThenBy( r => r.Name, StringComparer.Ordinal )
-                     .Select( r => r.Item )
-                     .ToList();
+        return WithTurnsOff( result.Select( r => r.Item ).ToList(), catalog, typeKind )
+                    .Zip( result, ( item, r ) => (r.Name, Item: item) )
+                    .OrderBy( r => r.Item.State switch { "Excluded" => 1, "Package" => 2, _ => 0 } )
+                    .ThenBy( r => r.Name, StringComparer.Ordinal )
+                    .Select( r => r.Item )
+                    .ToList();
+    }
+
+    // What turning off an item that is on turns off with it (TurnsOff): the items that are on and that lose a requirement,
+    // transitively. The run time doesn't turn a feature off when its requirement is missing: the party fails to start (an
+    // option, that is disabled with its requirement, is turned off explicitly too: its state is the one that is shown).
+    // Only the requirements between the items of the level are followed: a type of another kind is not the level's.
+    static IReadOnlyList<EditorLevelItem> WithTurnsOff( IReadOnlyList<EditorLevelItem> items, CatalogModel catalog, string typeKind )
+    {
+        var on = items.Where( i => i.State == "On" ).Select( i => i.TypeName ).ToHashSet( StringComparer.Ordinal );
+        if( on.Count < 2 ) return items;
+        // The requirements of an item that is on: each one is a set of the types of the level that satisfy it.
+        var requirements = new Dictionary<string, List<HashSet<string>>>( StringComparer.Ordinal );
+        foreach( var name in on )
+        {
+            var groups = new List<HashSet<string>>();
+            if( catalog.FindType( name )?.Type is { } t )
+            {
+                foreach( var r in EditorRequirements.Of( t, catalog ) )
+                {
+                    IReadOnlyList<Catalog.TypeAnalysis> satisfiers = r.Type != null ? [r.Type] : r.Implementations;
+                    // A requirement that a type of another kind may satisfy is not the level's.
+                    if( satisfiers.Count == 0 || satisfiers.Any( s => s.Configurable!.Kind != typeKind ) ) continue;
+                    groups.Add( satisfiers.Select( s => s.FullName ).ToHashSet( StringComparer.Ordinal ) );
+                }
+            }
+            requirements.Add( name, groups );
+        }
+        return items.Select( i =>
+        {
+            if( i.State != "On" ) return i;
+            var still = new HashSet<string>( on, StringComparer.Ordinal );
+            still.Remove( i.TypeName );
+            bool changed = true;
+            while( changed )
+            {
+                changed = false;
+                foreach( var o in still.ToList() )
+                {
+                    if( requirements[o].Any( g => !g.Overlaps( still ) ) )
+                    {
+                        still.Remove( o );
+                        changed = true;
+                    }
+                }
+            }
+            var turnsOff = on.Where( o => o != i.TypeName && !still.Contains( o ) ).Order( StringComparer.Ordinal ).ToList();
+            return turnsOff.Count == 0 ? i : i with { TurnsOff = turnsOff };
+        } ).ToList();
     }
 
     // A property turns its configurable type on: a section, or any value but false.
@@ -137,4 +187,10 @@ public sealed record EditorLevelItem( string TypeName, string State, string Sour
     /// required abstractions with the features that implement them ("IWebAppBuild (NgApp)").
     /// </summary>
     public IReadOnlyList<string> Requires { get; init; } = [];
+
+    /// <summary>
+    /// Gets the full names of the items that are on and that turning this one off turns off with it: they require it
+    /// (transitively). A feature whose requirement is missing fails its party (the run time doesn't turn it off).
+    /// </summary>
+    public IReadOnlyList<string> TurnsOff { get; init; } = [];
 }

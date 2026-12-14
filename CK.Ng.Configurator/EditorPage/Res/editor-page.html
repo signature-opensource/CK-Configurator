@@ -263,7 +263,7 @@
                                                 <nz-option nzValue="Off" [nzLabel]="'CK.Configurator.Editor.Level.State.Off' | translate" />
                                             </nz-select>
                                         } @else {
-                                            <label nz-checkbox [ngModel]="i.state === 'On'" (ngModelChange)="toggleItemAsync( n.path, i, $event )" [nzDisabled]="busy() || i.state === 'Excluded'"></label>
+                                            <label nz-checkbox [ngModel]="i.state === 'On' && !isTurningOff( i )" (ngModelChange)="toggleItemAsync( n.path, i, $event )" [nzDisabled]="busy() || i.state === 'Excluded'"></label>
                                         }
                                         @if ( itemNode( n.path, i ); as item ) {
                                             <a (click)="select( item.path )" nz-tooltip [nzTooltipTitle]="typeTip( i.type )"><b>{{ i.type.name }}</b></a>
@@ -1256,6 +1256,26 @@
                     <button nz-button nzType="primary" (click)="namesDialog.set( null )">{{ 'CK.Configurator.Editor.Close' | translate }}</button>
                 }
             }
+        </ng-template>
+    </nz-modal>
+
+    <!-- The confirmation of turning off an item that others require: they are turned off with it (one undo step). -->
+    <nz-modal [nzVisible]="!!turnOffDialog()" [nzTitle]="'CK.Configurator.Editor.Level.TurnOff.Title' | translate: { name: turnOffDialog()?.item?.type?.name }"
+              (nzOnCancel)="turnOffDialog.set( null )" [nzFooter]="turnOffFooter">
+        <ng-container *nzModalContent>
+            <ng-container [ngTemplateOutlet]="modalError" />
+            @if ( turnOffDialog(); as d ) {
+                <p>{{ 'CK.Configurator.Editor.Level.TurnOff.Text' | translate: { name: d.item.type.name } }}</p>
+                <ul>
+                    @for ( o of d.others; track o.type.typeName ) {
+                        <li><b>{{ o.type.name }}</b> <span class="sub">{{ 'CK.Configurator.Editor.Level.Requires' | translate: { names: o.requires.join( ', ' ) } }}</span></li>
+                    }
+                </ul>
+            }
+        </ng-container>
+        <ng-template #turnOffFooter>
+            <button nz-button (click)="turnOffDialog.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
+            <button nz-button nzType="primary" nzDanger (click)="confirmTurnOffAsync()" [disabled]="busy()">{{ 'CK.Configurator.Editor.Level.TurnOff.Confirm' | translate: { count: (turnOffDialog()?.others?.length ?? 0) + 1 } }}</button>
         </ng-template>
     </nz-modal>
 

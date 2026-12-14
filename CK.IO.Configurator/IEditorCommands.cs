@@ -96,6 +96,36 @@ public interface ISetCommentCommand : ICommand<IEditorState>, ICommandEditorView
 }
 
 /// <summary>
+/// Sets or removes several properties in one edit (one undo step): turning a feature off turns off the ones that require
+/// it. A value is written with the missing objects of its path (as <see cref="ISetValueCommand.CreatePath"/>); a null
+/// value removes the property (in a deployment, as <see cref="IRemovePropertyCommand"/>: it reverts what its overlay
+/// writes, or writes null to remove what it inherits).
+/// </summary>
+public interface ISetValuesCommand : ICommand<IEditorState>, ICommandEditorView
+{
+    /// <summary>
+    /// Gets the values to set, in order.
+    /// </summary>
+    IList<IPropertyValue> Values { get; }
+}
+
+/// <summary>
+/// A value of an <see cref="ISetValuesCommand"/>.
+/// </summary>
+public interface IPropertyValue : IPoco
+{
+    /// <summary>
+    /// Gets or sets the path of the property: its names separated by ':'.
+    /// </summary>
+    string Path { get; set; }
+
+    /// <summary>
+    /// Gets or sets the new value (JSON text), null to remove the property.
+    /// </summary>
+    string? Json { get; set; }
+}
+
+/// <summary>
 /// Gets the source text of the value of a property, preceded by the comments above it, with a zero base indentation:
 /// "Edit as JSON" (an <see cref="IEditorNode"/> of an object has no value, its comment is not the source text). In the
 /// view of a deployment, it is the text that its overlay writes (a <see cref="ISetValueCommand"/> writes there). Null
@@ -1443,6 +1473,12 @@ public interface IEditorLevelItem : IPoco
     /// features that implement them ("IWebAppBuild (NgApp)").
     /// </summary>
     IList<string> Requires { get; }
+
+    /// <summary>
+    /// Gets the full names of the items that are on and that turning this one off turns off with it: they require it
+    /// (transitively). A feature whose requirement is missing fails its party (the run time doesn't turn it off).
+    /// </summary>
+    IList<string> TurnsOff { get; }
 }
 
 /// <summary>

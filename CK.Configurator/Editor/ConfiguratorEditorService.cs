@@ -200,6 +200,37 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     }
 
     /// <summary>
+    /// Sets or removes several properties in one edit (one undo step). A value is written with the missing objects of its
+    /// path; a null value removes the property (in a deployment, as <see cref="RemovePropertyAsync"/>).
+    /// </summary>
+    /// <param name="monitor">The monitor.</param>
+    /// <param name="view">The deployment of the view, null for the central configuration.</param>
+    /// <param name="values">The paths and their values (JSON text, null to remove), in order.</param>
+    /// <returns>The state.</returns>
+    public Task<EditorSnapshot> SetValuesAsync( IActivityMonitor monitor, string? view, IReadOnlyList<(string Path, string? Json)> values )
+    {
+        Throw.CheckArgument( values.Count > 0 );
+        return EditAsync( monitor, view, ( d, e ) =>
+        {
+            bool done = false;
+            foreach( var (path, json) in values )
+            {
+                // A value is written with the missing objects of its path (as SetValueAsync with createPath).
+                if( json != null ) done |= WriteInOverlay( e, path, json );
+                else if( view == null )
+                {
+                    done |= e.RemoveJsonProperty( path, _comparison );
+                }
+                else
+                {
+                    done |= GetInheritedTree( d ).Find( path ) != null ? WriteInOverlay( e, path, "null" ) : RevertInOverlay( d, e, path );
+                }
+            }
+            return done;
+        } );
+    }
+
+    /// <summary>
     /// The width of the comments that the configurator writes (<see cref="SetCommentAsync"/>), their indentation included.
     /// </summary>
     public const int CommentWidth = 120;

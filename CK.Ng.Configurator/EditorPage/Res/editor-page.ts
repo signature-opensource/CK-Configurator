@@ -26,7 +26,7 @@ import {
     EditorDocument, EditorNode, EditorParty, EditorProblem, EditorState, GetAppPackageCandidatesQCommand, GetLevelItemsQCommand, EditorLevelItem,
     GetAppPackageImpactQCommand, GetEditorStateQCommand, HttpCrisEndpoint, LockPropertyCommand, MakeSecretCommand,
     MarkdownComponent, ModelForm, OpenSolutionCommand, FolderPicker, RedoCommand, ReloadCommand, RemoveAppPackageCommand,
-    RemoveAppTypeCommand, RemoveLockEntryCommand, RemovePropertyCommand, RevertPropertyCommand, SaveCommand, SetCatalogSourceCommand, SetCommentCommand, SetValueCommand, UndoCommand,
+    RemoveAppTypeCommand, RemoveLockEntryCommand, RemovePropertyCommand, RevertPropertyCommand, SaveCommand, SetCatalogSourceCommand, SetCommentCommand, SetValueCommand, SetValuesCommand, PropertyValue, UndoCommand,
     UnlockPropertyCommand, GetPackageQCommand
 } from '@local/ck-gen';
 
@@ -367,6 +367,8 @@ export interface LevelItem {
     readonly excludedBy?: string | null;
     /** What the type requires (R4): required features, abstractions with the features that implement them. */
     readonly requires: ReadonlyArray<string>;
+    /** The full names of the items that are on and that turning this one off turns off with it (they require it). */
+    readonly turnsOff: ReadonlyArray<string>;
 }
 
 /** The configurable kinds that a level edits. */
@@ -1277,7 +1279,7 @@ export class EditorPage {
         return items.flatMap( i => {
             const type = types.get( i.typeName );
             return type ? [{ type, state: i.state as LevelItem['state'], source: i.source as LevelItem['source'], from: i.from ?? null,
-                             inheritedOn: i.inheritedOn, excludedBy: i.excludedBy ?? null, requires: i.requires }] : [];
+                             inheritedOn: i.inheritedOn, excludedBy: i.excludedBy ?? null, requires: i.requires, turnsOff: i.turnsOff }] : [];
         } );
     }
 
@@ -1385,14 +1387,58 @@ export class EditorPage {
      */
     toggleItemAsync( levelPath: string, item: LevelItem, on: boolean ): Promise<void> {
         if( item.state === 'Excluded' || item.state === 'Package' ) return Promise.resolve();
-        const path = `${levelPath}:${item.type.name}`;
-        const own = this.#nodesByPath().get( path.toLowerCase() );
-        if( on === item.inheritedOn ) return own ? this.removeAsync( own.path ) : Promise.resolve();
+        // Turning off an item that others require: they are turned off with it, once confirmed.
+        if( !on && item.turnsOff.length > 0 ) {
+            const others = this.levelAvailable().filter( i => item.turnsOff.includes( i.type.typeName ) );
+            this.turnOffDialog.set( { levelPath, item, others } );
+            return Promise.resolve();
+        }
+        const edit = this.#itemEdit( levelPath, item, on );
+        if( !edit ) return Promise.resolve();
+        if( edit.json === null ) return this.removeAsync( edit.path );
         const c = new SetValueCommand();
-        c.path = own?.path ?? path;
-        c.json = on ? 'true' : 'false';
+        c.path = edit.path;
+        c.json = edit.json;
         c.createPath = true;
         return this.runAsync( c );
+    }
+
+    // What turning an item of a level on or off writes (M3): what differs from what it inherits (true or false), or the
+    // removal of what the level writes otherwise (null); undefined when there is nothing to do.
+    #itemEdit( levelPath: string, item: LevelItem, on: boolean ): { path: string, json: string | null } | undefined {
+        const path = `${levelPath}:${item.type.name}`;
+        const own = this.#nodesByPath().get( path.toLowerCase() );
+        if( on === item.inheritedOn ) return own ? { path: own.path, json: null } : undefined;
+        return { path: own?.path ?? path, json: on ? 'true' : 'false' };
+    }
+
+    /**
+     * The confirmation of turning off an item that others require (shown when not null): the items that are turned off
+     * with it. The run time doesn't turn a feature off when its requirement is missing: its party fails.
+     */
+    readonly turnOffDialog = signal<{ levelPath: string, item: LevelItem, others: ReadonlyArray<LevelItem> } | null>( null );
+
+    /** Whether an item is shown off while its confirmation is open (its checkbox follows the click). */
+    isTurningOff( item: LevelItem ): boolean {
+        const d = this.turnOffDialog();
+        return !!d && (d.item === item || d.others.includes( item ));
+    }
+
+    /** Turns off the item of the confirmation and the ones that require it, in one edit (one undo step). */
+    async confirmTurnOffAsync(): Promise<void> {
+        const d = this.turnOffDialog();
+        if( !d ) return;
+        const c = new SetValuesCommand();
+        for( const i of [d.item, ...d.others] ) {
+            const edit = this.#itemEdit( d.levelPath, i, false );
+            if( !edit ) continue;
+            const v = new PropertyValue();
+            v.path = edit.path;
+            v.json = edit.json ?? undefined;
+            c.values.push( v );
+        }
+        if( c.values.length > 0 ) await this.runAsync( c );
+        if( !this.error() ) this.turnOffDialog.set( null );
     }
 
     /**

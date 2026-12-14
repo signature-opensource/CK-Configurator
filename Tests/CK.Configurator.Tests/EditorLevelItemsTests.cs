@@ -120,6 +120,41 @@ public class EditorLevelItemsTests
     }
 
     [Test]
+    public void turning_off_an_item_turns_off_the_ones_that_require_it()
+    {
+        static TypeAnalysis Feature( string name, bool optOut, params string[] requires )
+            => new()
+            {
+                FullName = $"Sample.{name}",
+                CSharpName = $"Sample.{name}",
+                Configurable = new ConfigurableType( "PartyFeature", name, optOut, "Party" ),
+                Relations = requires.Select( r => new TypeRelation( "Requires", $"Sample.{r}", IsOptional: false ) ).ToList()
+            };
+        // Transport requires KeyManagement, Channel requires Transport: turning KeyManagement off turns both off. Cache is
+        // off: it is not in the impact.
+        var catalog = CatalogModel.Create( TestHelper.Monitor, null!,
+        [
+            new PackageAnalysis
+            {
+                PackageId = "CK.Chain",
+                Version = "1.0.0",
+                Assembly = new AssemblyAnalysis
+                {
+                    Name = "CK.Chain",
+                    Role = AssemblyRole.Model,
+                    Types = [Feature( "KeyManagement", true ), Feature( "Transport", true, "KeyManagement" ),
+                             Feature( "Channel", true, "Transport" ), Feature( "Cache", false, "KeyManagement" )]
+                }
+            }
+        ] ).ShouldNotBeNull();
+        var items = EditorLevelItems.Compute( [], catalog, null, _local, "PartyFeature", null );
+        items.Single( i => i.TypeName == "Sample.KeyManagement" ).TurnsOff.ShouldBe( ["Sample.Channel", "Sample.Transport"] );
+        items.Single( i => i.TypeName == "Sample.Transport" ).TurnsOff.ShouldBe( ["Sample.Channel"] );
+        items.Single( i => i.TypeName == "Sample.Channel" ).TurnsOff.ShouldBeEmpty();
+        items.Single( i => i.TypeName == "Sample.Cache" ).TurnsOff.ShouldBeEmpty();
+    }
+
+    [Test]
     public void an_implicit_feature_is_not_written_on_its_level()
     {
         // The view has the features active in a party without being written there (EditorAppSets.AddImplicitParties):
