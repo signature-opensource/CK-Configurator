@@ -93,6 +93,8 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   comes from), what its overlay writes is marked and what it removes is struck through; the selected property says its
   origin and offers "Write it here" (inherited) or "Revert to inherited" (written), and "Destroy this..." is "Remove here...". An
   inherited value per deployment has "Write it here" in the problems too. An undo shows the view of the document it changed.
+- **The rows of the tree** are the properties of the view but the entries of a `"$LOCK"` (the lock counter of their
+  object) and the `"RootPath"` of an AppContext: "Rename..." changes it, with its folders.
 - **The contextual menu** of a row of the tree (a right click, or Shift+F10 and the menu key on the selected row): the
   actions that apply to it: Collapse/Expand, Edit as JSON..., Write it here, Revert to inherited, Make it a secret...,
   Lock (the levels up to the capability of the code) and Unlock, Destroy this... (or Remove here...), Copy the path. "Make it a
@@ -241,7 +243,8 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   CKli is available: the stack, the folder of the repository in its World, its URL whose last part is its name, a name
   that the World has is refused, and the confirmation that a remote repository is created) or in an "Independent
   folder" (a new or empty folder, typed or chosen with "Browse"), with the domain and the optional global domain prefix, and the catalog to use. "+ Add an AppContext" (in the home, and on the
-  `"AppContexts"` node), "+ Add an App" and "Destroy this AppContext..."/"Destroy this App..." (the detail pane and
+  page of the `"AppContexts"` node, that lists the AppContexts with their Apps as the home does; not in the contextual
+  menu), "+ Add an App" and "Destroy this AppContext..."/"Destroy this App..." (the detail pane and
   the contextual menu of an AppContext or an App) are dialogs:
   a name (a new App, the first App of a new AppContext too, references CK.AppIdentity only: its other packages are
   added on its page), or a confirmation. They need the edits

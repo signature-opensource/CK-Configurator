@@ -156,6 +156,10 @@
                                     <div><button nz-button nzSize="small" (click)="startRename( c.path )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Rename.Button' | translate }}</button></div>
                                 }
                             }
+                            @if ( n.path === 'AppContexts' ) {
+                                <!-- The AppContexts: the structure (as in the home) and "+ Add an AppContext". -->
+                                <ng-container [ngTemplateOutlet]="appContextsList" />
+                            }
                             @if ( selectedIdentity(); as id ) {
                                 <!-- The "AppIdentity" of an App: the full name of its party (its names behind "Names..."), its
                                      clients, its remotes and its tenants (their names select them). -->
@@ -723,23 +727,7 @@
                                     </div>
                                 }
                                 <span class="ck-editor-label">{{ 'CK.Configurator.Editor.Home.Structure' | translate }}</span>
-                                <div class="ck-editor-home-structure">
-                                    @for ( i of structure(); track i.node.path ) {
-                                        <div class="ck-editor-home-item" [class.ck-editor-removed]="i.node.origin === 'Removed'"
-                                             [style.padding-left.px]="4 + i.level * 16" (click)="select( i.node.path )">
-                                            <span class="ck-editor-typed">{{ displayName( i.node ) }}</span>
-                                            <span class="ck-editor-role">{{ ('CK.Configurator.Editor.Role.' + i.node.role) | translate }}</span>
-                                        </div>
-                                    } @empty {
-                                        <!-- The roles come from the check of the document by its catalog. -->
-                                        <span class="sub">{{ (s.catalogVersion && !source.opening() && !catalogFailed() ? 'CK.Configurator.Editor.Home.NoAppContext' : 'CK.Configurator.Editor.Home.NeedsCatalog') | translate }}</span>
-                                    }
-                                </div>
-                                @if ( !isDeploymentView() ) {
-                                    <div class="ck-editor-home-actions">
-                                        <button nz-button (click)="startAddAppContext()" [disabled]="busy() || !s.catalogVersion"><fa-icon [icon]="addIcon" /> {{ 'CK.Configurator.Editor.Structure.AddAppContext' | translate }}</button>
-                                    </div>
-                                }
+                                <ng-container [ngTemplateOutlet]="appContextsList" />
                             </div>
                         }
                     </div>
@@ -781,6 +769,27 @@
                 </nz-splitter-panel>
             </nz-splitter>
 
+            <!-- The AppContexts with their Apps (the home, the AppContexts node) and "+ Add an AppContext" (central view). -->
+            <ng-template #appContextsList>
+                <div class="ck-editor-home-structure">
+                    @for ( i of structure(); track i.node.path ) {
+                        <div class="ck-editor-home-item" [class.ck-editor-removed]="i.node.origin === 'Removed'"
+                             [style.padding-left.px]="4 + i.level * 16" (click)="select( i.node.path )">
+                            <span class="ck-editor-typed">{{ displayName( i.node ) }}</span>
+                            <span class="ck-editor-role">{{ ('CK.Configurator.Editor.Role.' + i.node.role) | translate }}</span>
+                        </div>
+                    } @empty {
+                        <!-- The roles come from the check of the document by its catalog. -->
+                        <span class="sub">{{ (state()?.catalogVersion && !source.opening() && !catalogFailed() ? 'CK.Configurator.Editor.Home.NoAppContext' : 'CK.Configurator.Editor.Home.NeedsCatalog') | translate }}</span>
+                    }
+                </div>
+                @if ( !isDeploymentView() ) {
+                    <div class="ck-editor-home-actions">
+                        <button nz-button (click)="startAddAppContext()" [disabled]="busy() || !state()?.catalogVersion"><fa-icon [icon]="addIcon" /> {{ 'CK.Configurator.Editor.Structure.AddAppContext' | translate }}</button>
+                    </div>
+                }
+            </ng-template>
+
             <!-- The contextual menu of a row of the tree. -->
             <nz-dropdown-menu #rowMenu="nzDropdownMenu">
                 @if ( menuNode(); as m ) {
@@ -789,9 +798,7 @@
                             <li nz-menu-item (click)="openLevel( m )">{{ ('CK.Configurator.Editor.Level.Edit.' + k) | translate }}</li>
                         }
                         @if ( !isDeploymentView() ) {
-                            @if ( m.path === 'AppContexts' ) {
-                                <li nz-menu-item (click)="startAddAppContext()">{{ 'CK.Configurator.Editor.Structure.AddAppContext' | translate }}</li>
-                            } @else if ( m.role === 'AppContext' ) {
+                            @if ( m.role === 'AppContext' ) {
                                 <li nz-menu-item (click)="startAddApp( m.name )">{{ 'CK.Configurator.Editor.Structure.AddApp' | translate }}</li>
                                 <li nz-menu-item (click)="startRename( m.path )">{{ 'CK.Configurator.Editor.Rename.Button' | translate }}</li>
                             } @else if ( m.role === 'App' ) {

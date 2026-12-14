@@ -48,6 +48,16 @@ function isInLock( n: EditorNode ): boolean {
     return n.path.split( ':' ).includes( '$LOCK' );
 }
 
+/**
+ * Whether a property is not a row of the tree: an entry of a "$LOCK", or the "RootPath" of an AppContext (renaming the
+ * AppContext changes it, with its folders).
+ */
+function isHiddenNode( n: EditorNode ): boolean {
+    if( isInLock( n ) ) return true;
+    const p = n.path.split( ':' );
+    return p.length === 3 && p[0] === 'AppContexts' && p[2].toLowerCase() === 'rootpath';
+}
+
 /** The name of the central configuration in the path: the development deployment (a deployment can't be named so). */
 const developmentName = '#Dev';
 
@@ -560,7 +570,7 @@ export class EditorPage {
         const collapsed = this.collapsed();
         const rows: EditorRow[] = [];
         for( const n of nodes ) {
-            if( isInLock( n ) ) continue;
+            if( isHiddenNode( n ) ) continue;
             let hidden = false;
             for( const c of collapsed ) {
                 if( n.path.startsWith( c + ':' ) ) { hidden = true; break; }
@@ -585,7 +595,7 @@ export class EditorPage {
      */
     readonly breadcrumb = computed<BreadcrumbItem[]>( () => {
         if( !this.isOpened() ) return [];
-        const nodes = (this.state()?.nodes ?? []).filter( x => !isInLock( x ) );
+        const nodes = (this.state()?.nodes ?? []).filter( x => !isHiddenNode( x ) );
         const childrenOf = ( a: EditorNode | null ) => nodes.filter( c => a
                                                                         ? c.depth === a.depth + 1 && c.path.startsWith( a.path + ':' )
                                                                         : c.depth === 0 );
