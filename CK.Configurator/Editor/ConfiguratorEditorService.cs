@@ -200,6 +200,36 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     }
 
     /// <summary>
+    /// The width of the comments that the configurator writes (<see cref="SetCommentAsync"/>), their indentation included.
+    /// </summary>
+    public const int CommentWidth = 120;
+
+    /// <summary>
+    /// Sets the comment of a property (the comment of its page): <c>//</c> lines above it, wrapped at
+    /// <see cref="CommentWidth"/> columns, that replace its comments; null or white space removes them. In the view of a
+    /// deployment, the property must be written by its overlay.
+    /// </summary>
+    /// <param name="monitor">The monitor.</param>
+    /// <param name="view">The deployment of the view, null for the central configuration.</param>
+    /// <param name="path">The path of the property.</param>
+    /// <param name="comment">The comment (its lines, without the comment markers), or null.</param>
+    /// <returns>The state.</returns>
+    public Task<EditorSnapshot> SetCommentAsync( IActivityMonitor monitor, string? view, string path, string? comment )
+    {
+        Throw.CheckNotNullOrWhiteSpaceArgument( path );
+        return EditAsync( monitor, view, ( d, e ) =>
+        {
+            if( e.Code.FindJsonProperty( path, _comparison ) == null )
+            {
+                Throw.CKException( view == null
+                                    ? $"The property '{path}' doesn't exist: it has no comment."
+                                    : $"The deployment '{view}' doesn't write '{path}': its comment is the one of the document that writes it." );
+            }
+            return e.SetJsonComment( path, comment, _comparison, CommentWidth );
+        } );
+    }
+
+    /// <summary>
     /// Gets the source text of the value of a property, preceded by the comments above it, with a zero base indentation
     /// (what <see cref="SetValueAsync"/> expects with its withLeadingComments): "Edit as JSON". In the view of a
     /// deployment, it is the text that its overlay writes (an edit is written there).

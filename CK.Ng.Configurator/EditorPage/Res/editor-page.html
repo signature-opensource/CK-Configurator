@@ -139,7 +139,33 @@
                     <div class="ck-editor-detail">
                         @if ( selected(); as n ) {
                             <!-- No header: the path above the panes names the property (the tree gives its role, the
-                                 documentation its type). An App starts with its App project. -->
+                                 documentation its type). The page starts with its comment, then an App with its App project. -->
+                            <!-- The comment of the page: the comment above the property, or a default one (dimmed, never
+                                 written: the summary of its type, the number of AppContexts); edited in place (one undo step). -->
+                            @if ( commentEdit() !== null ) {
+                                <div class="ck-editor-comment-edit">
+                                    <textarea nz-input rows="4" [ngModel]="commentEdit()" (ngModelChange)="commentEdit.set( $event )"
+                                              [placeholder]="'CK.Configurator.Editor.Comment.Placeholder' | translate"></textarea>
+                                    <div class="ck-editor-comment-actions">
+                                        <button nz-button nzType="primary" nzSize="small" (click)="saveCommentAsync( n.path )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Comment.Save' | translate }}</button>
+                                        <button nz-button nzType="text" nzSize="small" (click)="commentEdit.set( null )" [disabled]="busy()"
+                                                nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.Cancel' | translate"><fa-icon [icon]="closeIcon" /></button>
+                                    </div>
+                                </div>
+                            } @else if ( n.comment || defaultComment() ) {
+                                <div class="ck-editor-comment ck-editor-page-comment" [class.ck-editor-comment-default]="!n.comment">
+                                    <div class="ck-editor-comment-text"
+                                         nz-tooltip [nzTooltipTitle]="n.comment ? null : ('CK.Configurator.Editor.Comment.Default' | translate)">
+                                        @for ( p of commentParagraphs( n.comment ?? defaultComment()! ); track $index ) { <p>{{ p }}</p> }
+                                    </div>
+                                    @if ( canEditComment( n ) ) {
+                                        <button nz-button nzType="text" nzSize="small" (click)="startComment( n )" [disabled]="busy()"
+                                                nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.Comment.Edit' | translate"><fa-icon [icon]="editIcon" /></button>
+                                    }
+                                </div>
+                            } @else if ( canEditComment( n ) ) {
+                                <div><a class="ck-editor-comment-add" (click)="startComment( n )">{{ 'CK.Configurator.Editor.Comment.Add' | translate }}</a></div>
+                            }
                             @if ( selectedAppProjects(); as p ) {
                                 <span class="ck-editor-label">{{ 'CK.Configurator.Editor.App.Folder' | translate }}</span>
                                 <ng-container *ngTemplateOutlet="projectPaths; context: { file: p.appProject, exists: p.appExists, folderItem: 'App', fileItem: 'AppProject', path: p.path }" />
@@ -599,11 +625,6 @@
                                         <span class="sub">{{ 'CK.Configurator.Editor.Commands.Loading' | translate }}</span>
                                     }
                                 </details>
-                            }
-                            @if ( n.comment ) {
-                                <div class="ck-editor-comment">
-                                    @for ( p of commentParagraphs( n.comment ); track $index ) { <p>{{ p }}</p> }
-                                </div>
                             }
                             @if ( selectedSchema(); as schema ) {
                                 <ck-model-form [schema]="schema" [path]="n.path" [nodes]="s.nodes" [defaulted]="s.defaultedValues" [hidden]="identityHidden()"

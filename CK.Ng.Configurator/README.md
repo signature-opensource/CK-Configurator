@@ -115,7 +115,12 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   of the property without "AppContexts" and itself. The home and the view select the home, an item selects its
   property; the separator after an item lists its children.
 - **The selected property** (centre): no header (the path names it, the tree gives its role, its documentation its
-  configurable type); an App starts with its "Application folder" and its "Host folder" (each one with its project
+  configurable type). Every page starts with **its comment**: the comment written above the property, or a default one,
+  dimmed and never written (the summary of its configurable type; "{n} AppContexts exist in this solution." for the
+  AppContexts); without either, an "Add a comment" link. The pencil edits it in place (Save, the closing cross cancels;
+  an edit starts from the default one): `ISetCommentCommand` writes it as `//` lines above the property, an empty line
+  between the paragraphs, wrapped at 120 columns; an empty comment removes it; one undo step. In a deployment, only a
+  property that its overlay writes has its comment edited there. Then an App starts with its "Application folder" and its "Host folder" (each one with its project
   file, `IEditorAppContext.Apps`; links that the operating system opens, the IDE for a project file). The
   `"AppIdentity"` of an App (an object or `true`) starts with its "Full name" (`IEditorState.Parties`: derived from the
   name of the App, the domain and the environment of the view, or written: no domain, a fleet) and "Names...": its
@@ -127,7 +132,7 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   selects the App; "+ Add a remote" writes `"Remotes:{Name}": {}` and selects it (`IAddRemoteCommand`): it lists the
   Apps that the App doesn't have as remotes yet (their `RemoteKey`), and for a remote that is an App, "$Y also gets $X as
   a remote" (checked by default) writes the other side of the connection in the same edit, unless $Y has it already (a
-  one-sided connection is valid); its form doesn't show these keys nor the names. Then its problems, the comment written above it, its value (a switch for a boolean, a text for a string, JSON text otherwise; "Edit as JSON" replaces it by
+  one-sided connection is valid); its form doesn't show these keys nor the names. Then its problems, its value (a switch for a boolean, a text for a string, JSON text otherwise; "Edit as JSON" replaces it by
   any value, for a boolean, a string or an object: the comment above the property then the source text of the value with
   its comments, read when the section opens, `IGetValueTextQCommand`; Apply writes both, the comment of the text
   replacing the one of the property; in a deployment, the text that its overlay writes). The bottom of the page is, in

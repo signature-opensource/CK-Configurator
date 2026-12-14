@@ -178,6 +178,19 @@ public class ConfiguratorDeploymentTests
     }
 
     [Test]
+    public async Task in_a_deployment_the_comment_of_a_page_is_set_only_on_what_its_overlay_writes_Async()
+    {
+        var editor = CreateEditor();
+        await editor.OpenAsync( TestHelper.Monitor, CreateSolution( "page-comments", ("#Production", _production) ) );
+        var s = await editor.SetCommentAsync( TestHelper.Monitor, "#Production", _local + ":HttpEndpoint", "The production endpoint." );
+        s.Nodes.Single( n => n.Path == _local + ":HttpEndpoint" ).Comment.ShouldBe( "The production endpoint." );
+        (await editor.GetValueTextAsync( null, _local + ":HttpEndpoint" )).ShouldStartWith( "/* The endpoint. */" );
+        // An inherited property: its comment is the one of the central configuration.
+        var ex = await Should.ThrowAsync<CKException>( () => editor.SetCommentAsync( TestHelper.Monitor, "#Production", "Domain", "No." ) );
+        ex.Message.ShouldContain( "doesn't write 'Domain'" );
+    }
+
+    [Test]
     public async Task undo_spans_the_documents_and_shows_the_changed_one_Async()
     {
         var editor = CreateEditor();

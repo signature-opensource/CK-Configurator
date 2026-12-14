@@ -2,7 +2,7 @@ import { Component, computed, DestroyRef, effect, ElementRef, HostListener, inje
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
-import { faBars, faHouse, faLink, faPlus, faThumbtack, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { faBars, faHouse, faLink, faPen, faPlus, faThumbtack, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { NzAlertModule } from 'ng-zorro-antd/alert';
 import { NzBadgeModule } from 'ng-zorro-antd/badge';
@@ -26,7 +26,7 @@ import {
     EditorDocument, EditorNode, EditorParty, EditorProblem, EditorState, GetAppPackageCandidatesQCommand, GetLevelItemsQCommand, EditorLevelItem,
     GetAppPackageImpactQCommand, GetEditorStateQCommand, HttpCrisEndpoint, LockPropertyCommand, MakeSecretCommand,
     MarkdownComponent, ModelForm, OpenSolutionCommand, FolderPicker, RedoCommand, ReloadCommand, RemoveAppPackageCommand,
-    RemoveAppTypeCommand, RemoveLockEntryCommand, RemovePropertyCommand, RevertPropertyCommand, SaveCommand, SetCatalogSourceCommand, SetValueCommand, UndoCommand,
+    RemoveAppTypeCommand, RemoveLockEntryCommand, RemovePropertyCommand, RevertPropertyCommand, SaveCommand, SetCatalogSourceCommand, SetCommentCommand, SetValueCommand, UndoCommand,
     UnlockPropertyCommand, GetPackageQCommand
 } from '@local/ck-gen';
 
@@ -456,8 +456,12 @@ export class EditorPage {
     readonly packageIcons = { head: faThumbtack, transitive: faLink };
     /** The (+) of "Add an App" in the packages of an AppContext. */
     readonly addIcon = faPlus;
-    /** The closing cross (the "Add a package" panel). */
+    /** The closing cross (the "Add a package" panel, the comment being edited). */
     readonly closeIcon = faXmark;
+    /** The pencil of the comment of a page. */
+    readonly editIcon = faPen;
+    /** The text of the comment of the page being edited, null when it is not edited. */
+    readonly commentEdit = signal<string | null>( null );
     /** The JSON text of the value being edited. */
     readonly valueText = signal( '' );
     /**
@@ -693,6 +697,46 @@ export class EditorPage {
 
     /** The configurable type of the selected property (its documentation), from the opened catalog. */
     readonly selectedType = computed( () => this.typeOf( this.selected() ) );
+
+    /**
+     * The default comment of the selected page, when the property has none: the summary of its configurable type, the
+     * number of AppContexts for "AppContexts". It is shown dimmed and never written (an edit starts from it).
+     */
+    readonly defaultComment = computed<string | undefined>( () => {
+        const n = this.selected();
+        if( !n || n.comment ) return undefined;
+        if( n.path === 'AppContexts' ) {
+            const count = (this.state()?.nodes ?? []).filter( c => c.depth === 1 && c.path.startsWith( 'AppContexts:' )
+                                                                   && c.name !== '$LOCK' && c.origin !== 'Removed'
+                                                                   && c.kind !== 'Absent' && c.kind !== 'Implicit' ).length;
+            const key = count === 0 ? 'None' : count === 1 ? 'One' : 'Count';
+            return this.#translate.instant( 'CK.Configurator.Editor.Comment.AppContexts' + key, { count } );
+        }
+        return this.selectedType()?.summary || undefined;
+    } );
+
+    /**
+     * Whether the comment of a page can be edited: the property is written by the document of the view (in a deployment,
+     * by its overlay: the comment of an inherited property is the one of the document that writes it).
+     */
+    canEditComment( n: EditorNode ): boolean {
+        if( n.kind === 'Absent' || n.kind === 'Implicit' ) return false;
+        return !this.isDeploymentView() || this.isWrittenHere( n );
+    }
+
+    /** Starts the edit of the comment of a page: from its comment, or from its default one. */
+    startComment( n: EditorNode ): void {
+        this.commentEdit.set( n.comment ?? this.defaultComment() ?? '' );
+    }
+
+    /** Writes the comment being edited (an empty one removes the comment): one undo step. */
+    async saveCommentAsync( path: string ): Promise<void> {
+        const c = new SetCommentCommand();
+        c.path = path;
+        c.comment = this.commentEdit()?.trim() || null;
+        await this.runAsync( c );
+        if( !this.error() ) this.commentEdit.set( null );
+    }
 
     /** The packages of the opened catalog, by identifier (lower case). */
     readonly #packagesById = computed( () => new Map( this.source.packages().map( p => [p.packageId.toLowerCase(), p] ) ) );
@@ -1432,10 +1476,15 @@ export class EditorPage {
                 untracked( () => void this.#loadReadmeAsync( t ) );
             }
         } );
-        // The value input follows the selection.
+        // The value input follows the selection; the edit of the comment of a page is dropped when the page changes.
         effect( () => {
             const n = this.selected();
             untracked( () => this.valueText.set( n?.value ?? '' ) );
+        } );
+        effect( () => {
+            this.selectedPath();
+            this.view();
+            untracked( () => this.commentEdit.set( null ) );
         } );
         // "Edit as JSON": the source text of the value with the comment above the property (an object node has no value,
         // a node's comment is not its source text), read again after each edit.

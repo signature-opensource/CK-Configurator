@@ -128,6 +128,20 @@
             padding: 6px;
             background: rgba(0, 0, 0, 0.03);
         }
+        .ck-editor-page-comment {
+            display: flex;
+            gap: 4px;
+            align-items: flex-start;
+            .ck-editor-comment-text { flex: 1; }
+        }
+        .ck-editor-comment-default { font-style: italic; opacity: 0.55; }
+        .ck-editor-comment-edit {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            .ck-editor-comment-actions { display: flex; gap: 4px; align-items: center; }
+        }
+        .ck-editor-comment-add { font-size: 12px; cursor: pointer; }
         .ck-editor-add { display: flex; gap: 6px; }
         .ck-editor-origin-line { display: flex; gap: 8px; align-items: center; font-style: italic; }
         .ck-editor-missing { color: #fa8c16; }

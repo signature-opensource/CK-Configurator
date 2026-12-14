@@ -197,6 +197,31 @@ public class ConfiguratorEditorServiceTests
     }
 
     [Test]
+    public async Task the_comment_of_a_page_is_written_wrapped_and_removed_in_one_undo_step_Async()
+    {
+        var editor = CreateEditor();
+        await editor.OpenAsync( TestHelper.Monitor, CreateSolution( "page-comment", _central ) );
+        var paragraph = string.Join( ' ', Enumerable.Repeat( "word", 40 ) );
+        var s = await editor.SetCommentAsync( TestHelper.Monitor, null, "AppContexts", paragraph + "\n\nSecond." );
+        // The comment is read back with its lines (the client joins the lines of a paragraph).
+        var comment = s.Nodes.Single( n => n.Path == "AppContexts" ).Comment.ShouldNotBeNull();
+        comment.Split( '\n' ).ShouldAllBe( l => l.Length <= ConfiguratorEditorService.CommentWidth - 5 );
+        comment.ShouldEndWith( "\n\nSecond." );
+        var text = (await editor.GetValueTextAsync( null, "AppContexts" ))!;
+        text.Split( '\n' ).Where( l => l.StartsWith( "//" ) ).ShouldAllBe( l => l.Length <= ConfiguratorEditorService.CommentWidth - 2 );
+        text.ShouldContain( "\n//\n// Second.\n{" );
+        // The comment above an object replaces its block comment.
+        s = await editor.SetCommentAsync( TestHelper.Monitor, null, _local + ":HttpEndpoint", "The new endpoint." );
+        s.Nodes.Single( n => n.Path == _local + ":HttpEndpoint" ).Comment.ShouldBe( "The new endpoint." );
+        // Empty removes it; one undo step brings it back.
+        s = await editor.SetCommentAsync( TestHelper.Monitor, null, _local + ":HttpEndpoint", "" );
+        s.Nodes.Single( n => n.Path == _local + ":HttpEndpoint" ).Comment.ShouldBeNull();
+        s = await editor.UndoAsync();
+        s.Nodes.Single( n => n.Path == _local + ":HttpEndpoint" ).Comment.ShouldBe( "The new endpoint." );
+        (await Should.ThrowAsync<CKException>( () => editor.SetCommentAsync( TestHelper.Monitor, null, "Missing", "c" ) )).Message.ShouldContain( "doesn't exist" );
+    }
+
+    [Test]
     public async Task a_ckonf_json_is_opened_and_moved_to_ckonf_jsonc_when_it_is_saved_Async()
     {
         var folder = CreateSolution( "former-name", _central );

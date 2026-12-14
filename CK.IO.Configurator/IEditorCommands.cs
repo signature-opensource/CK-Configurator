@@ -77,6 +77,25 @@ public interface ISetValueCommand : ICommand<IEditorState>, ICommandEditorView
 }
 
 /// <summary>
+/// Sets the comment of a property: the comment of its page, on the lines above it. It is written as <c>//</c> lines (an
+/// empty line separates the paragraphs), wrapped at 120 columns; the comments above the property are replaced, an empty
+/// comment removes them. One undo step. In the view of a deployment, only a property that its overlay writes has its
+/// comment there (the comment of an inherited property is the one of the document that writes it).
+/// </summary>
+public interface ISetCommentCommand : ICommand<IEditorState>, ICommandEditorView
+{
+    /// <summary>
+    /// Gets or sets the path of the property: its names separated by ':' ("AppContexts:Front:App").
+    /// </summary>
+    string Path { get; set; }
+
+    /// <summary>
+    /// Gets or sets the comment (its lines, without the comment markers). Null or empty removes the comment.
+    /// </summary>
+    string? Comment { get; set; }
+}
+
+/// <summary>
 /// Gets the source text of the value of a property, preceded by the comments above it, with a zero base indentation:
 /// "Edit as JSON" (an <see cref="IEditorNode"/> of an object has no value, its comment is not the source text). In the
 /// view of a deployment, it is the text that its overlay writes (a <see cref="ISetValueCommand"/> writes there). Null
