@@ -403,7 +403,9 @@
                                         <!-- A click outside it closes it (Cancel); its filter is no form field: no autofill of the
                                              browser or of a password manager. -->
                                         <div class="ck-editor-add-panel" #addPanel>
-                                            <input nz-input nzSize="small" [placeholder]="'CK.Configurator.Editor.App.Filter' | translate"
+                                            <!-- type="search": the password managers don't autofill a search field (Bitwarden ignores the
+                                                 autocomplete="off" and its own data-bwignore on a plain text input). -->
+                                            <input nz-input nzSize="small" type="search" [placeholder]="'CK.Configurator.Editor.App.Filter' | translate"
                                                    autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other"
                                                    [ngModel]="candidateFilter()" (ngModelChange)="candidateFilter.set( $event )" />
                                             <div class="ck-editor-add-list">

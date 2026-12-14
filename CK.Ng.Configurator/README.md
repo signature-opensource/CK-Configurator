@@ -167,7 +167,7 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   AppContext (below) with the single column of the App (`IEditorState.Apps`): its heads, "Remove" on each (the
   `PackageReference` of its App project: a dialog that shows what leaves the set and says when the App has no package
   left), then, below a toggle row, the others (brought, excluded or cut by an exclusion).
-  "Add a package..." opens a panel in the page, in place of its button: a filter (no autofill) and the Model packages of the catalog
+  "Add a package..." opens a panel in the page, in place of its button: a filter (a search field: no autofill) and the Model packages of the catalog
   (but CK.AppHost, the package of a Host), alphabetically. Each typed character filters them (their identifier contains the text, its match
   highlighted). The Model packages of the set are grayed, with their head or transitive icon; an excluded one
   ("excluded": adding it would include it again) or a cut one ("cut by") can't be selected; the tooltip of a package is the package tooltip (below), the names of its configurable types follow it. A
