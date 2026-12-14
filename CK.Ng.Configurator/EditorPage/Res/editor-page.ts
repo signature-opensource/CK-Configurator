@@ -26,7 +26,7 @@ import {
     EditorDocument, EditorNode, EditorParty, EditorProblem, EditorState, GetAppPackageCandidatesQCommand, GetLevelItemsQCommand, EditorLevelItem,
     GetAppPackageImpactQCommand, GetEditorStateQCommand, HttpCrisEndpoint, LockPropertyCommand, MakeSecretCommand,
     MarkdownComponent, ModelForm, OpenSolutionCommand, FolderPicker, RedoCommand, ReloadCommand, RemoveAppPackageCommand,
-    RemoveAppTypeCommand, RemoveLockEntryCommand, RemovePropertyCommand, RevertPropertyCommand, SaveCommand, SetCatalogSourceCommand, SetCommentCommand, SetValueCommand, SetValuesCommand, PropertyValue, UndoCommand,
+    RemoveAppTypeCommand, RemoveLockEntryCommand, RemovePropertyCommand, RevertPropertyCommand, SaveCommand, SetCatalogSourceCommand, SetCommentCommand, SetValueCommand, SetValuesCommand, PropertyValue, GetPlugImpactQCommand, PlugImpact, PlugEdit, PlugChoice, PlugCandidate, UndoCommand,
     UnlockPropertyCommand, GetPackageQCommand
 } from '@local/ck-gen';
 
@@ -264,14 +264,17 @@ export interface IdentityPage {
     hidden: ReadonlyArray<string>;
 }
 
-/** The confirmation of plugging an item of a level whose requirements are not plugged. */
+/**
+ * The confirmation of plugging or unplugging an item of a level that changes other items (IGetPlugImpactQCommand): the
+ * ones that require it (unplug), its requirements (plug), and the requirements to choose.
+ */
 export interface PlugDialog {
-    readonly levelPath: string;
+    readonly level: Level;
     readonly item: LevelItem;
-    /** The items that are plugged with it: its requirements that a single available item satisfies. */
-    readonly turnsOn: ReadonlyArray<LevelItem>;
-    /** Its requirements to choose: their candidates (off, excluded, of another package) and the chosen one. */
-    readonly choices: ReadonlyArray<{ readonly requirement: string, readonly candidates: ReadonlyArray<LevelItem>, readonly selected: string | null }>;
+    readonly plug: boolean;
+    /** The full names of the candidates chosen so far: the impact is computed again with them. */
+    readonly chosen: ReadonlyArray<string>;
+    readonly impact: PlugImpact;
 }
 
 /** What the "Add..." dialog of a list of the "AppIdentity" adds: a client, a tenant, or a remote of a tenant. */
@@ -377,12 +380,6 @@ export interface LevelItem {
     readonly excludedBy?: string | null;
     /** What the type requires (R4): required features, abstractions with the features that implement them. */
     readonly requires: ReadonlyArray<string>;
-    /** The full names of the items that are on and that unplugging this one unplugs with it (they require it). */
-    readonly turnsOff: ReadonlyArray<string>;
-    /** The full names of the items that are off and that plugging this one plugs with it (its requirements). */
-    readonly turnsOn: ReadonlyArray<string>;
-    /** Its requirements, when it is off, that the user chooses: several items satisfy it, or only another package brings it. */
-    readonly choices: ReadonlyArray<{ readonly requirement: string, readonly candidates: ReadonlyArray<string> }>;
 }
 
 /** The configurable kinds that a level edits. */
@@ -1293,8 +1290,7 @@ export class EditorPage {
         return items.flatMap( i => {
             const type = types.get( i.typeName );
             return type ? [{ type, state: i.state as LevelItem['state'], source: i.source as LevelItem['source'], from: i.from ?? null,
-                             inheritedOn: i.inheritedOn, excludedBy: i.excludedBy ?? null, requires: i.requires, turnsOff: i.turnsOff, turnsOn: i.turnsOn,
-                             choices: i.choices.map( c => ( { requirement: c.requirement, candidates: c.candidates } ) ) }] : [];
+                             inheritedOn: i.inheritedOn, excludedBy: i.excludedBy ?? null, requires: i.requires }] : [];
         } );
     }
 
@@ -1398,117 +1394,104 @@ export class EditorPage {
 
     /**
      * Plugs an item of a level (M3): what the level writes differs from what it inherits (true), or what it writes
-     * otherwise is removed. Its requirements that are not plugged are plugged with it, once confirmed (a requirement
-     * that several items satisfy, or that only another package brings, is chosen in the confirmation).
+     * otherwise is removed. Its requirements that are not plugged are plugged with it, once confirmed: in the party, for
+     * a client feature that requires a party feature. A requirement that several items satisfy, or that only another
+     * package brings, is chosen in the confirmation.
      */
-    plugAsync( levelPath: string, item: LevelItem ): Promise<void> {
-        if( item.state !== 'Off' ) return Promise.resolve();
-        if( item.turnsOn.length > 0 || item.choices.length > 0 ) {
-            const byName = new Map( this.selectedLevelItems().map( i => [i.type.typeName, i] ) );
-            const items = ( names: ReadonlyArray<string> ) => names.flatMap( n => byName.get( n ) ?? [] );
-            this.plugDialog.set( {
-                levelPath,
-                item,
-                turnsOn: items( item.turnsOn ),
-                choices: item.choices.map( c => ( { requirement: c.requirement, candidates: items( c.candidates ), selected: null } ) )
-            } );
-            return Promise.resolve();
-        }
-        return this.#setItemsAsync( levelPath, [item], true );
+    plugAsync( n: EditorNode, item: LevelItem ): Promise<void> {
+        return item.state === 'Off' ? this.#plugOrUnplugAsync( n, item, true ) : Promise.resolve();
     }
 
     /**
      * Unplugs an item of a level (M3): what the level writes differs from what it inherits (false), or what it writes
-     * otherwise is removed (its declaration or its section). The items that require it are unplugged with it, once
-     * confirmed: the run time doesn't unplug a feature whose requirement is missing, its party fails.
+     * otherwise is removed. The items that require it are unplugged with it, once confirmed (the clients of a party too):
+     * the run time doesn't unplug a feature whose requirement is missing, its party fails.
      */
-    unplugAsync( levelPath: string, item: LevelItem ): Promise<void> {
-        if( item.state !== 'On' ) return Promise.resolve();
-        if( item.turnsOff.length > 0 ) {
-            const others = this.selectedLevelItems().filter( i => item.turnsOff.includes( i.type.typeName ) );
-            this.unplugDialog.set( { levelPath, item, others } );
-            return Promise.resolve();
-        }
-        return this.#setItemsAsync( levelPath, [item], false );
+    unplugAsync( n: EditorNode, item: LevelItem ): Promise<void> {
+        return item.state === 'On' ? this.#plugOrUnplugAsync( n, item, false ) : Promise.resolve();
     }
 
-    // Plugs or unplugs items of a level in one edit (one undo step).
-    async #setItemsAsync( levelPath: string, items: ReadonlyArray<LevelItem>, on: boolean ): Promise<void> {
+    async #plugOrUnplugAsync( n: EditorNode, item: LevelItem, plug: boolean ): Promise<void> {
+        const level = this.#levelOf( n );
+        if( !level ) return;
+        const impact = await this.#queryPlugImpactAsync( level, item, plug, [] );
+        if( !impact ) return;
+        // Alone: no confirmation.
+        if( impact.edits.length === 1 && impact.choices.length === 0 ) return this.#applyAsync( impact.edits );
+        this.plugDialog.set( { level, item, plug, chosen: [], impact } );
+    }
+
+    // The impact of plugging or unplugging an item (IGetPlugImpactQCommand), undefined on error.
+    async #queryPlugImpactAsync( level: Level, item: LevelItem, plug: boolean, chosen: ReadonlyArray<string> ): Promise<PlugImpact | undefined> {
+        const c = new GetPlugImpactQCommand();
+        c.path = level.path;
+        c.kind = level.kind;
+        c.ownerTypeName = level.ownerTypeName;
+        c.typeName = item.type.typeName;
+        c.plug = plug;
+        c.chosen.push( ...chosen );
+        c.deployment = this.view() ?? undefined;
+        try {
+            return await this.#cris.sendOrThrowAsync( c ) as PlugImpact;
+        } catch( e ) {
+            this.error.set( String( e ) );
+            return undefined;
+        }
+    }
+
+    // Applies edits in one edit (one undo step).
+    async #applyAsync( edits: ReadonlyArray<PlugEdit> ): Promise<void> {
         const c = new SetValuesCommand();
-        for( const i of items ) {
-            const edit = this.#itemEdit( levelPath, i, on );
-            if( !edit ) continue;
+        for( const e of edits ) {
             const v = new PropertyValue();
-            v.path = edit.path;
-            v.json = edit.json ?? undefined;
+            v.path = e.path;
+            v.json = e.json;
             c.values.push( v );
         }
-        if( c.values.length > 0 ) await this.runAsync( c );
+        await this.runAsync( c );
     }
 
-    // What plugging or unplugging an item of a level writes (M3): what differs from what it inherits (true or false), or
-    // the removal of what the level writes otherwise (null); undefined when there is nothing to do.
-    #itemEdit( levelPath: string, item: LevelItem, on: boolean ): { path: string, json: string | null } | undefined {
-        const path = `${levelPath}:${item.type.name}`;
-        const own = this.#nodesByPath().get( path.toLowerCase() );
-        if( on === item.inheritedOn ) return own ? { path: own.path, json: null } : undefined;
-        return { path: own?.path ?? path, json: on ? 'true' : 'false' };
-    }
-
-    /** The confirmation of unplugging an item that others require (shown when not null): they are unplugged with it. */
-    readonly unplugDialog = signal<{ levelPath: string, item: LevelItem, others: ReadonlyArray<LevelItem> } | null>( null );
-
-    /** Unplugs the item of the confirmation and the ones that require it, in one edit (one undo step). */
-    async confirmUnplugAsync(): Promise<void> {
-        const d = this.unplugDialog();
-        if( !d ) return;
-        await this.#setItemsAsync( d.levelPath, [d.item, ...d.others], false );
-        if( !this.error() ) this.unplugDialog.set( null );
-    }
-
-    /**
-     * The confirmation of plugging an item whose requirements are not plugged (shown when not null): the ones that are
-     * plugged with it, and the requirements to choose (one of their candidates; a candidate of another package needs its
-     * package first).
-     */
+    /** The confirmation of plugging or unplugging an item that changes others (shown when not null). */
     readonly plugDialog = signal<PlugDialog | null>( null );
 
-    /** Chooses the candidate of a requirement of the "Plug" confirmation. */
-    choosePlugCandidate( index: number, typeName: string ): void {
-        const d = this.plugDialog();
-        if( !d ) return;
-        this.plugDialog.set( { ...d, choices: d.choices.map( ( c, i ) => i === index ? { ...c, selected: typeName } : c ) } );
+    /** Whether the "Plug" confirmation can be confirmed: no requirement remains to be chosen. */
+    readonly plugValid = computed( () => this.plugDialog()?.impact.choices.length === 0 );
+
+    /** The candidate chosen for a requirement of the confirmation, null when none is. */
+    chosenOf( c: PlugChoice ): string | null {
+        const chosen = this.plugDialog()?.chosen ?? [];
+        return c.candidates.find( x => chosen.includes( x.typeName ) )?.typeName ?? null;
     }
 
-    /** Whether every requirement of the "Plug" confirmation is satisfied: its candidate is chosen. */
-    readonly plugValid = computed( () => this.plugDialog()?.choices.every( c => c.selected !== null ) ?? false );
+    /** Chooses the candidate of a requirement: the impact is computed again (the candidate's own requirements follow). */
+    async choosePlugCandidateAsync( c: PlugChoice, typeName: string ): Promise<void> {
+        const d = this.plugDialog();
+        if( !d ) return;
+        const chosen = [...d.chosen.filter( n => !c.candidates.some( x => x.typeName === n ) ), typeName];
+        const impact = await this.#queryPlugImpactAsync( d.level, d.item, d.plug, chosen );
+        if( impact && this.plugDialog() === d ) this.plugDialog.set( { ...d, chosen, impact } );
+    }
 
-    /** Plugs the item of the confirmation, its requirements and the chosen candidates (and theirs), in one edit. */
+    /** Applies the edits of the confirmation, in one edit (one undo step). */
     async confirmPlugAsync(): Promise<void> {
         const d = this.plugDialog();
-        if( !d || !this.plugValid() ) return;
-        const byName = new Map( this.selectedLevelItems().map( i => [i.type.typeName, i] ) );
-        const plugged = new Map<string, LevelItem>();
-        for( const i of [d.item, ...d.turnsOn] ) plugged.set( i.type.typeName, i );
-        for( const c of d.choices ) {
-            const chosen = byName.get( c.selected! );
-            if( !chosen ) continue;
-            plugged.set( chosen.type.typeName, chosen );
-            for( const n of chosen.turnsOn ) {
-                const r = byName.get( n );
-                if( r ) plugged.set( n, r );
-            }
-        }
-        await this.#setItemsAsync( d.levelPath, [...plugged.values()], true );
+        if( !d || (d.plug && !this.plugValid()) ) return;
+        await this.#applyAsync( d.impact.edits );
         if( !this.error() ) this.plugDialog.set( null );
     }
 
     /** Adds the package of a candidate of the "Plug" confirmation: the confirmation closes, the item is plugged again. */
-    async addCandidatePackageAsync( candidate: LevelItem ): Promise<void> {
+    async addCandidatePackageAsync( candidate: PlugCandidate ): Promise<void> {
         const app = this.levelApp();
-        if( !app ) return;
+        const type = this.types().find( t => t.typeName === candidate.typeName );
+        if( !app || !type ) return;
         this.plugDialog.set( null );
-        await this.addPackageAsync( app.appPath, candidate.type.packageId );
+        await this.addPackageAsync( app.appPath, type.packageId );
+    }
+
+    /** The package of a candidate of the "Plug" confirmation. */
+    candidatePackage( candidate: PlugCandidate ): string | undefined {
+        return this.types().find( t => t.typeName === candidate.typeName )?.packageId;
     }
 
     /**

@@ -243,12 +243,14 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   for its options) plugs an item or not: a "Plug" or "Unplug" button (an unplugged item is dimmed), that writes `true`
   or `false` where the level differs from what it inherits and removes what it writes otherwise (its declaration or its
   section); several items change in one edit (`ISetValuesCommand`, one undo step). Unplugging an item that others
-  require (`IEditorLevelItem.TurnsOff`, transitively: the run time doesn't unplug a feature whose requirement is missing,
-  its party fails) asks for a confirmation that lists them and unplugs them with it. Plugging an item whose requirements
-  are not plugged asks for a confirmation that plugs them with it (`TurnsOn`: a requirement that a single available item
-  satisfies, transitively) and lets the user choose the others (`Choices`: an abstraction that several items implement,
-  or a requirement that only another package brings: "Add the package" closes the dialog); whether a type is opt-in or opt-out is not shown, only the
-  `"Defaults"` above that gives the state, with a link to it. A `"Defaults"` declares an item or not: "not declared",
+  require (transitively, in the clients of a party too: the run time doesn't unplug a feature whose requirement is
+  missing, its party fails) asks for a confirmation that lists them and unplugs them with it. Plugging an item whose
+  requirements are not plugged asks for a confirmation that plugs them with it (a requirement that a single available
+  item satisfies, transitively, in the party for a client feature) and lets the user choose the others (an abstraction
+  that several items implement, or a requirement that only another package brings: "Add the package" closes the
+  dialog); a choice is followed by the requirements of the chosen item, that may have to be chosen in turn. The backend
+  computes the impact (`IGetPlugImpactQCommand`, again after each choice); an item of another level says where it is.
+  Whether a type is opt-in or opt-out is not shown, only the `"Defaults"` above that gives the state, with a link to it. A `"Defaults"` declares an item or not: "not declared",
   "on" or "off". The backend computes them (`IGetLevelItemsQCommand`), as the run time finds what a level inherits (the
   central `"Defaults:App"` too, and the options of a feature in a `"Defaults"`); they are read again when the state
   changes. An excluded type is greyed, with the entry of the `"ExcludedTypes"` that excludes it, or "cut" when another

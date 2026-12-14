@@ -616,6 +616,24 @@
         "Route": "/.cris"
       },
       {
+        "Name": "CK.IO.Configurator.IGetPlugImpactQCommand",
+        "Kind": "CommandWithResult",
+        "Exposure": "Public",
+        "Result": "CK.IO.Configurator.IPlugImpact?",
+        "Sensitive": false,
+        "AmbientValues": [],
+        "Handler": {
+          "Type": "CK.Configurator.ConfiguratorEditorHandlers",
+          "Method": "HandleAsync"
+        },
+        "IncomingValidators": [],
+        "HandlingValidators": [],
+        "Configurators": [],
+        "Restorers": [],
+        "PostHandlers": [],
+        "Route": "/.cris"
+      },
+      {
         "Name": "CK.IO.Configurator.IGetProfileChangeImpactQCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",

@@ -568,17 +568,50 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
             p.InheritedOn = i.InheritedOn;
             p.ExcludedBy = i.ExcludedBy;
             p.Requires.AddRange( i.Requires );
-            p.TurnsOff.AddRange( i.TurnsOff );
-            p.TurnsOn.AddRange( i.TurnsOn );
-            foreach( var c in i.Choices )
+        } ) ).ToList();
+    }
+
+    /// <summary>
+    /// Gets what plugging or unplugging an item of a level changes.
+    /// </summary>
+    [CommandHandler]
+    public async Task<IPlugImpact> HandleAsync( IGetPlugImpactQCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+    {
+        var impact = await editor.GetPlugImpactAsync( command.Deployment, command.Path, command.Kind, command.OwnerTypeName,
+                                                      command.TypeName, command.Plug, command.Chosen.ToList() ).ConfigureAwait( false );
+        return pocos.Create<IPlugImpact>( p =>
+        {
+            foreach( var e in impact.Edits )
             {
-                p.Choices.Add( pocos.Create<IEditorLevelChoice>( x =>
+                p.Edits.Add( pocos.Create<IPlugEdit>( x =>
                 {
-                    x.Requirement = c.Requirement;
-                    x.Candidates.AddRange( c.Candidates );
+                    x.LevelPath = e.LevelPath;
+                    x.TypeName = e.TypeName;
+                    x.Name = e.Name;
+                    x.Path = e.Path;
+                    x.Json = e.Json;
                 } ) );
             }
-        } ) ).ToList();
+            foreach( var c in impact.Choices )
+            {
+                p.Choices.Add( pocos.Create<IPlugChoice>( x =>
+                {
+                    x.LevelPath = c.LevelPath;
+                    x.Requirement = c.Requirement;
+                    foreach( var o in c.Candidates )
+                    {
+                        x.Candidates.Add( pocos.Create<IPlugCandidate>( y =>
+                        {
+                            y.LevelPath = o.LevelPath;
+                            y.TypeName = o.TypeName;
+                            y.Name = o.Name;
+                            y.State = o.State;
+                            y.ExcludedBy = o.ExcludedBy;
+                        } ) );
+                    }
+                } ) );
+            }
+        } );
     }
 
     /// <summary>

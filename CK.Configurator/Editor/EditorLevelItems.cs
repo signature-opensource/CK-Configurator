@@ -103,100 +103,10 @@ static class EditorLevelItems
                             : new EditorLevelItem( t.FullName, on ? "On" : "Off", "Type", null, inheritedOn, null );
             result.Add( (c.Name, item with { Requires = requires }) );
         }
-        return WithImpacts( result.Select( r => r.Item ).ToList(), catalog, typeKind )
-                    .Zip( result, ( item, r ) => (r.Name, Item: item) )
-                    .OrderBy( r => r.Item.State switch { "Excluded" => 1, "Package" => 2, _ => 0 } )
-                    .ThenBy( r => r.Name, StringComparer.Ordinal )
-                    .Select( r => r.Item )
-                    .ToList();
-    }
-
-    // The impacts of plugging or unplugging an item (the run time doesn't turn a feature off when its requirement is
-    // missing: the party fails to start; an option, that is disabled with its requirement, is unplugged explicitly too:
-    // its state is the one that is shown). Only the requirements between the items of the level are followed: a type of
-    // another kind is not the level's.
-    // - Unplugging an item that is on (TurnsOff): the items that are on and that lose a requirement, transitively.
-    // - Plugging an item that is off (TurnsOn, Choices): the requirements that are not on. One that a single available
-    //   item (off, in the set) satisfies is plugged with it (and its own requirements, transitively); one that several
-    //   items can satisfy (an abstraction) or that only another package brings is a choice.
-    static IReadOnlyList<EditorLevelItem> WithImpacts( IReadOnlyList<EditorLevelItem> items, CatalogModel catalog, string typeKind )
-    {
-        var byName = items.ToDictionary( i => i.TypeName, StringComparer.Ordinal );
-        var on = items.Where( i => i.State == "On" ).Select( i => i.TypeName ).ToHashSet( StringComparer.Ordinal );
-        // The requirements of the items: each one is its name and the set of the items that satisfy it.
-        var requirements = new Dictionary<string, List<(string Name, HashSet<string> Satisfiers)>>( StringComparer.Ordinal );
-        foreach( var i in items )
-        {
-            var groups = new List<(string, HashSet<string>)>();
-            if( catalog.FindType( i.TypeName )?.Type is { } t )
-            {
-                foreach( var r in EditorRequirements.Of( t, catalog ) )
-                {
-                    IReadOnlyList<Catalog.TypeAnalysis> satisfiers = r.Type != null ? [r.Type] : r.Implementations;
-                    // A requirement that a type of another kind may satisfy is not the level's.
-                    if( satisfiers.Count == 0 || satisfiers.Any( s => s.Configurable!.Kind != typeKind ) ) continue;
-                    groups.Add( (r.DisplayName, satisfiers.Select( s => s.FullName ).Where( byName.ContainsKey ).ToHashSet( StringComparer.Ordinal )) );
-                }
-            }
-            requirements.Add( i.TypeName, groups );
-        }
-        return items.Select( i => i.State switch
-        {
-            "On" => WithTurnsOff( i ),
-            "Off" => WithTurnsOn( i ),
-            _ => i
-        } ).ToList();
-
-        EditorLevelItem WithTurnsOff( EditorLevelItem i )
-        {
-            var still = new HashSet<string>( on, StringComparer.Ordinal );
-            still.Remove( i.TypeName );
-            bool changed = true;
-            while( changed )
-            {
-                changed = false;
-                foreach( var o in still.ToList() )
-                {
-                    if( requirements[o].Any( g => !g.Satisfiers.Overlaps( still ) ) )
-                    {
-                        still.Remove( o );
-                        changed = true;
-                    }
-                }
-            }
-            var turnsOff = on.Where( o => o != i.TypeName && !still.Contains( o ) ).Order( StringComparer.Ordinal ).ToList();
-            return turnsOff.Count == 0 ? i : i with { TurnsOff = turnsOff };
-        }
-
-        EditorLevelItem WithTurnsOn( EditorLevelItem i )
-        {
-            var planned = new HashSet<string>( StringComparer.Ordinal ) { i.TypeName };
-            var turnsOn = new List<string>();
-            var choices = new List<EditorLevelChoice>();
-            var queue = new Queue<string>();
-            queue.Enqueue( i.TypeName );
-            while( queue.TryDequeue( out var y ) )
-            {
-                foreach( var (name, satisfiers) in requirements[y] )
-                {
-                    if( satisfiers.Overlaps( on ) || satisfiers.Overlaps( planned ) ) continue;
-                    var available = satisfiers.Where( s => byName[s].State == "Off" ).ToList();
-                    if( available.Count == 1 )
-                    {
-                        planned.Add( available[0] );
-                        turnsOn.Add( available[0] );
-                        queue.Enqueue( available[0] );
-                    }
-                    else if( !choices.Any( c => c.Requirement == name ) )
-                    {
-                        choices.Add( new EditorLevelChoice( name, satisfiers.Order( StringComparer.Ordinal ).ToList() ) );
-                    }
-                }
-            }
-            return turnsOn.Count == 0 && choices.Count == 0
-                    ? i
-                    : i with { TurnsOn = turnsOn.Order( StringComparer.Ordinal ).ToList(), Choices = choices };
-        }
+        return result.OrderBy( r => r.Item.State switch { "Excluded" => 1, "Package" => 2, _ => 0 } )
+                     .ThenBy( r => r.Name, StringComparer.Ordinal )
+                     .Select( r => r.Item )
+                     .ToList();
     }
 
     // A property turns its configurable type on: a section, or any value but false.
@@ -227,29 +137,4 @@ public sealed record EditorLevelItem( string TypeName, string State, string Sour
     /// required abstractions with the features that implement them ("IWebAppBuild (NgApp)").
     /// </summary>
     public IReadOnlyList<string> Requires { get; init; } = [];
-
-    /// <summary>
-    /// Gets the full names of the items that are on and that turning this one off turns off with it: they require it
-    /// (transitively). A feature whose requirement is missing fails its party (the run time doesn't turn it off).
-    /// </summary>
-    public IReadOnlyList<string> TurnsOff { get; init; } = [];
-
-    /// <summary>
-    /// Gets the full names of the items that are off and that plugging this one plugs with it: its requirements that a
-    /// single available item satisfies (transitively).
-    /// </summary>
-    public IReadOnlyList<string> TurnsOn { get; init; } = [];
-
-    /// <summary>
-    /// Gets the requirements of this item, when it is off, that are not on and that the user chooses: several items can
-    /// satisfy it (the implementations of an abstraction), or only items that another package brings.
-    /// </summary>
-    public IReadOnlyList<EditorLevelChoice> Choices { get; init; } = [];
 }
-
-/// <summary>
-/// A requirement to satisfy when an item of a level is plugged (<see cref="EditorLevelItem.Choices"/>).
-/// </summary>
-/// <param name="Requirement">The name of the requirement ("IWebAppBuild (NgApp, Vite)").</param>
-/// <param name="Candidates">The full names of the items of the level that satisfy it (in any state: off, excluded, of another package).</param>
-public sealed record EditorLevelChoice( string Requirement, IReadOnlyList<string> Candidates );

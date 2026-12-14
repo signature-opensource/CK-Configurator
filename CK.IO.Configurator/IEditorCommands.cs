@@ -96,10 +96,10 @@ public interface ISetCommentCommand : ICommand<IEditorState>, ICommandEditorView
 }
 
 /// <summary>
-/// Sets or removes several properties in one edit (one undo step): turning a feature off turns off the ones that require
-/// it. A value is written with the missing objects of its path (as <see cref="ISetValueCommand.CreatePath"/>); a null
+/// Sets or removes several properties in one edit (one undo step): unplugging a feature unplugs the ones that require it,
+/// plugging one plugs its requirements. A value is written with the missing objects of its path (as <see cref="ISetValueCommand.CreatePath"/>); a null
 /// value removes the property (in a deployment, as <see cref="IRemovePropertyCommand"/>: it reverts what its overlay
-/// writes, or writes null to remove what it inherits).
+/// writes, or writes null to remove what it inherits). It applies the edits of an <see cref="IPlugImpact"/>.
 /// </summary>
 public interface ISetValuesCommand : ICommand<IEditorState>, ICommandEditorView
 {
@@ -1430,6 +1430,147 @@ public interface IGetLevelItemsQCommand : ICommand<IList<IEditorLevelItem>>, ICo
 }
 
 /// <summary>
+/// Gets what plugging or unplugging an item of a level changes (the "Plug"/"Unplug" confirmations). The run time never
+/// unplugs a feature whose requirement is missing: its party fails to start. Unplugging an item unplugs the items that
+/// lose a requirement (transitively); plugging an item plugs its requirements: the one that a single available item
+/// satisfies, or the one chosen in <see cref="Chosen"/> (the others are in <see cref="IPlugImpact.Choices"/>). A local
+/// party and its clients are one scope: a client feature can require a party feature of its party.
+/// </summary>
+public interface IGetPlugImpactQCommand : ICommand<IPlugImpact>, ICommandEditorView
+{
+    /// <summary>
+    /// Gets or sets the path of the level of the item (a party, a client, a feature).
+    /// </summary>
+    string Path { get; set; }
+
+    /// <summary>
+    /// Gets or sets what the level edits: "Features", "ClientFeatures", "Options" or "ClientOptions".
+    /// </summary>
+    string Kind { get; set; }
+
+    /// <summary>
+    /// Gets or sets, for the options of a feature, the full name of the type of the feature.
+    /// </summary>
+    string? OwnerTypeName { get; set; }
+
+    /// <summary>
+    /// Gets or sets the full name of the type of the item.
+    /// </summary>
+    string TypeName { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the item is plugged (true) or unplugged (false).
+    /// </summary>
+    bool Plug { get; set; }
+
+    /// <summary>
+    /// Gets the full names of the items chosen for the requirements to choose: they are plugged with their own
+    /// requirements, that may have to be chosen in turn.
+    /// </summary>
+    IList<string> Chosen { get; }
+}
+
+/// <summary>
+/// The impact of plugging or unplugging an item (<see cref="IGetPlugImpactQCommand"/>).
+/// </summary>
+public interface IPlugImpact : IPoco
+{
+    /// <summary>
+    /// Gets the edits: the item first, then the ones that are plugged or unplugged with it (an <see cref="ISetValuesCommand"/>
+    /// applies them in one undo step). Incomplete while a requirement remains to be chosen.
+    /// </summary>
+    IList<IPlugEdit> Edits { get; }
+
+    /// <summary>
+    /// Gets the requirements that remain to be chosen (when plugging).
+    /// </summary>
+    IList<IPlugChoice> Choices { get; }
+}
+
+/// <summary>
+/// An item that is plugged or unplugged, and what it writes.
+/// </summary>
+public interface IPlugEdit : IPoco
+{
+    /// <summary>
+    /// Gets or sets the path of its level (a party, a client, a feature).
+    /// </summary>
+    string LevelPath { get; set; }
+
+    /// <summary>
+    /// Gets or sets the full name of its type.
+    /// </summary>
+    string TypeName { get; set; }
+
+    /// <summary>
+    /// Gets or sets its name (the property in its level).
+    /// </summary>
+    string Name { get; set; }
+
+    /// <summary>
+    /// Gets or sets the path of the property.
+    /// </summary>
+    string Path { get; set; }
+
+    /// <summary>
+    /// Gets or sets the value written (<c>true</c> or <c>false</c>), null when the property is removed (the level inherits the state).
+    /// </summary>
+    string? Json { get; set; }
+}
+
+/// <summary>
+/// A requirement to choose when an item is plugged.
+/// </summary>
+public interface IPlugChoice : IPoco
+{
+    /// <summary>
+    /// Gets or sets the path of the level of the item that requires it.
+    /// </summary>
+    string LevelPath { get; set; }
+
+    /// <summary>
+    /// Gets or sets the name of the requirement ("IWebAppBuild (NgApp, Vite)").
+    /// </summary>
+    string Requirement { get; set; }
+
+    /// <summary>
+    /// Gets the items that satisfy it, in any state (only an "Off" one can be chosen).
+    /// </summary>
+    IList<IPlugCandidate> Candidates { get; }
+}
+
+/// <summary>
+/// A candidate of a requirement to choose.
+/// </summary>
+public interface IPlugCandidate : IPoco
+{
+    /// <summary>
+    /// Gets or sets the path of its level.
+    /// </summary>
+    string LevelPath { get; set; }
+
+    /// <summary>
+    /// Gets or sets the full name of its type.
+    /// </summary>
+    string TypeName { get; set; }
+
+    /// <summary>
+    /// Gets or sets its name.
+    /// </summary>
+    string Name { get; set; }
+
+    /// <summary>
+    /// Gets or sets its state: "Off" (it can be chosen), "Excluded" or "Package" (another package brings it).
+    /// </summary>
+    string State { get; set; }
+
+    /// <summary>
+    /// Gets or sets the entry of the <c>"ExcludedTypes"</c> that excludes it.
+    /// </summary>
+    string? ExcludedBy { get; set; }
+}
+
+/// <summary>
 /// An item of a level: a configurable type and its state there.
 /// </summary>
 public interface IEditorLevelItem : IPoco
@@ -1473,40 +1614,6 @@ public interface IEditorLevelItem : IPoco
     /// features that implement them ("IWebAppBuild (NgApp)").
     /// </summary>
     IList<string> Requires { get; }
-
-    /// <summary>
-    /// Gets the full names of the items that are on and that turning this one off turns off with it: they require it
-    /// (transitively). A feature whose requirement is missing fails its party (the run time doesn't turn it off).
-    /// </summary>
-    IList<string> TurnsOff { get; }
-
-    /// <summary>
-    /// Gets the full names of the items that are off and that plugging this one plugs with it: its requirements that a
-    /// single available item satisfies (transitively).
-    /// </summary>
-    IList<string> TurnsOn { get; }
-
-    /// <summary>
-    /// Gets the requirements of this item, when it is off, that are not on and that the user chooses: several items can
-    /// satisfy it (the implementations of an abstraction), or only items that another package brings.
-    /// </summary>
-    IList<IEditorLevelChoice> Choices { get; }
-}
-
-/// <summary>
-/// A requirement to satisfy when an item of a level is plugged (<see cref="IEditorLevelItem.Choices"/>).
-/// </summary>
-public interface IEditorLevelChoice : IPoco
-{
-    /// <summary>
-    /// Gets or sets the name of the requirement ("IWebAppBuild (NgApp, Vite)").
-    /// </summary>
-    string Requirement { get; set; }
-
-    /// <summary>
-    /// Gets the full names of the items of the level that satisfy it (in any state: off, excluded, of another package).
-    /// </summary>
-    IList<string> Candidates { get; }
 }
 
 /// <summary>

@@ -1731,6 +1731,47 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         }
     }
 
+    /// <summary>
+    /// Gets what plugging or unplugging an item of a level changes (<see cref="EditorPlugImpact"/>): the edits (that
+    /// <see cref="SetValuesAsync"/> applies in one undo step) and, when plugging, the requirements that remain to be chosen.
+    /// </summary>
+    /// <param name="view">The view: null for the central configuration, or the name of a deployment.</param>
+    /// <param name="path">The path of the level of the item (a party, a client, a feature).</param>
+    /// <param name="levelKind">"Features", "ClientFeatures", "Options" or "ClientOptions".</param>
+    /// <param name="ownerTypeName">For the options of a feature, the full name of the type of the feature.</param>
+    /// <param name="typeName">The full name of the type of the item.</param>
+    /// <param name="plug">True to plug the item, false to unplug it.</param>
+    /// <param name="chosen">The full names of the items chosen for the requirements to choose.</param>
+    /// <returns>The impact.</returns>
+    public async Task<EditorPlugImpactData> GetPlugImpactAsync( string? view,
+                                                                string path,
+                                                                string levelKind,
+                                                                string? ownerTypeName,
+                                                                string typeName,
+                                                                bool plug,
+                                                                IReadOnlyCollection<string> chosen )
+    {
+        await _lock.WaitAsync().ConfigureAwait( false );
+        try
+        {
+            CheckOpened();
+            var typeKind = EditorLevelItems.TypeKindOf( levelKind )
+                           ?? Throw.CKException<string>( $"Invalid level kind '{levelKind}': \"Features\", \"ClientFeatures\", \"Options\" or \"ClientOptions\" is expected." );
+            var d = FindDocument( view ) ?? Throw.CKException<Document>( $"The deployment '{view}' doesn't exist." );
+            var centralTree = EditorTree.Parse( GetCentral().Text );
+            var (opened, world, version) = GetCatalog( centralTree );
+            var catalog = opened ?? Throw.CKException<Catalog.Catalog>( "The catalog of the solution is not opened: the items of a level are its types." );
+            var (nodes, _) = CreateView( d, centralTree, catalog, world, version );
+            var set = _appSets.For( d.Name ).Where( s => path.Equals( s.AppPath, _comparison ) || path.StartsWith( s.AppPath + ":", _comparison ) )
+                                            .MaxBy( s => s.AppPath.Length );
+            return EditorPlugImpact.Compute( nodes, catalog, set, path, typeKind, ownerTypeName, typeName, plug, chosen );
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
     // The set of the App of a path (the App or a property in it) and the catalog: the central one, or the one of a
     // deployment.
     (EditorAppSet Set, Catalog.Catalog Catalog) GetAppSet( string path, string? deployment = null )

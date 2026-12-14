@@ -320,8 +320,14 @@ into the standard result of the command (`IEditorState` is an `IStandardResultPa
   ([`EditorLevelItems`](Editor/EditorLevelItems.cs)) gives the items of a level: the configurable types of its kind in
   the set of the App or excluded from it (a party: the features of its side), with their state and where it comes from
   (written there, the nearest of its levels, `EditorLevels`: a `Defaults` above, the central `Defaults:App`; or the
-  type), then the ones that another package brings (state "Package"). `SetValueAsync` with `createPath` writes a
-  key with the missing objects of its path (a section that is `true` becomes an object).
+  type), then the ones that another package brings (state "Package"). `GetPlugImpactAsync`
+  ([`EditorPlugImpact`](Editor/EditorPlugImpact.cs)) gives what plugging or unplugging an item changes, since the run
+  time never unplugs a feature whose requirement is missing (its party fails): unplugging unplugs the items that lose a
+  requirement, plugging plugs the requirements that a single available item satisfies (or the chosen one), transitively;
+  the other requirements are to be chosen. A local party and its clients are one scope (a client feature can require a
+  party feature of its party). `SetValuesAsync` applies the edits in one undo step. `SetValueAsync` with `createPath`
+  writes a key with the missing objects of its path (a section that is `true` becomes an object). The checker reports a
+  feature active in a local party without being written there whose requirement the party doesn't have.
 - **Once saved, the Builders check the configuration** ([`SolutionCheckRunner`](Editor/SolutionCheckRunner.cs)): the
   Builder of each of the `"AppContexts"` (`{RootPath}/{Name}.Builder`) is restored, built without running it
   (`-p:CKAppBuilderRunAfterBuild=false`) and run with `--check <file>` (CK.AppBuilder: the run stops before the engine),

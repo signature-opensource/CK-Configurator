@@ -154,6 +154,7 @@ Package: `CK.TS.AspNet.Clients`
 | `CK.IO.Configurator.IGetLevelItemsQCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
 | `CK.IO.Configurator.IGetPackageQCommand` | Public | `CK.Configurator.ConfiguratorCatalogHandlers.HandleAsync` | `/.cris` |
 | `CK.IO.Configurator.IGetPackagesQCommand` | Public | `CK.Configurator.ConfiguratorCatalogHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IGetPlugImpactQCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
 | `CK.IO.Configurator.IGetProfileChangeImpactQCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
 | `CK.IO.Configurator.IGetProfilesQCommand` | Public | `CK.Configurator.ConfiguratorCatalogHandlers.HandleAsync` | `/.cris` |
 | `CK.IO.Configurator.IGetRenameImpactQCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
