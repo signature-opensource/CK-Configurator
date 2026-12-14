@@ -184,7 +184,7 @@ public class ConfiguratorDeploymentTests
         await editor.OpenAsync( TestHelper.Monitor, CreateSolution( "page-comments", ("#Production", _production) ) );
         var s = await editor.SetCommentAsync( TestHelper.Monitor, "#Production", _local + ":HttpEndpoint", "The production endpoint." );
         s.Nodes.Single( n => n.Path == _local + ":HttpEndpoint" ).Comment.ShouldBe( "The production endpoint." );
-        (await editor.GetValueTextAsync( null, _local + ":HttpEndpoint" )).ShouldStartWith( "/* The endpoint. */" );
+        (await editor.GetValueTextAsync( null, _local + ":HttpEndpoint" )).ShouldStartWith( "// The endpoint.\n" );
         // An inherited property: its comment is the one of the central configuration.
         var ex = await Should.ThrowAsync<CKException>( () => editor.SetCommentAsync( TestHelper.Monitor, "#Production", "Domain", "No." ) );
         ex.Message.ShouldContain( "doesn't write 'Domain'" );

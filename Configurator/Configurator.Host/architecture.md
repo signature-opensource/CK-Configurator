@@ -1,4 +1,4 @@
-<!-- Generated from Configurator.Builder/ckonf.json: do not edit. -->
+<!-- Generated from Configurator.Builder/ckonf.jsonc: do not edit. -->
 # The App '$Configurator'
 
 Its run time configuration is `appsettings.json`; this document describes it from its content and its compile time choices.
@@ -178,6 +178,7 @@ Package: `CK.TS.AspNet.Clients`
 | `CK.IO.Configurator.IRevertPropertyCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
 | `CK.IO.Configurator.ISaveCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
 | `CK.IO.Configurator.ISetCatalogSourceCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.ISetCommentCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
 | `CK.IO.Configurator.ISetValueCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
 | `CK.IO.Configurator.ISyncBuilderEnginesCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
 | `CK.IO.Configurator.IUndoCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
