@@ -733,7 +733,7 @@ export class EditorPage {
     async saveCommentAsync( path: string ): Promise<void> {
         const c = new SetCommentCommand();
         c.path = path;
-        c.comment = this.commentEdit()?.trim() || null;
+        c.comment = this.commentEdit()?.trim() || undefined;
         await this.runAsync( c );
         if( !this.error() ) this.commentEdit.set( null );
     }
