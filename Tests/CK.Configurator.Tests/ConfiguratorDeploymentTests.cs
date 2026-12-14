@@ -63,12 +63,12 @@ public class ConfiguratorDeploymentTests
         var folder = Path.Combine( TestHelper.TestProjectFolder, "bin", "EditorDeployments", name );
         if( Directory.Exists( folder ) ) Directory.Delete( folder, recursive: true );
         Directory.CreateDirectory( folder );
-        File.WriteAllText( Path.Combine( folder, "ckonf.json" ), _central );
+        File.WriteAllText( Path.Combine( folder, "ckonf.jsonc" ), _central );
         foreach( var (n, text) in deployments )
         {
             var d = Path.Combine( folder, "Deployment", n );
             Directory.CreateDirectory( d );
-            File.WriteAllText( Path.Combine( d, "ckonf.json" ), text );
+            File.WriteAllText( Path.Combine( d, "ckonf.jsonc" ), text );
         }
         // Ignored folders.
         Directory.CreateDirectory( Path.Combine( folder, "Deployment", "Assets", "#Production" ) );
@@ -89,7 +89,7 @@ public class ConfiguratorDeploymentTests
 
         s = await editor.GetStateAsync( "#staging" );
         s.View.ShouldBe( "#Staging" );
-        s.FilePath.ShouldEndWith( Path.Combine( "Deployment", "#Staging", "ckonf.json" ) );
+        s.FilePath.ShouldEndWith( Path.Combine( "Deployment", "#Staging", "ckonf.jsonc" ) );
         string? Origin( string path ) => s.Nodes.Single( n => n.Path == path ).Origin;
         Origin( "Domain" ).ShouldBe( "Central" );
         Origin( _local + ":HttpEndpoint:Limit" ).ShouldBe( "Central" );
@@ -115,7 +115,7 @@ public class ConfiguratorDeploymentTests
     public async Task the_edits_of_a_deployment_are_written_in_its_overlay_Async()
     {
         var folder = CreateSolution( "edits", ("#Production", _production) );
-        var overlayFile = Path.Combine( folder, "Deployment", "#Production", "ckonf.json" );
+        var overlayFile = Path.Combine( folder, "Deployment", "#Production", "ckonf.jsonc" );
         var editor = CreateEditor();
         await editor.OpenAsync( TestHelper.Monitor, folder );
 
@@ -154,7 +154,7 @@ public class ConfiguratorDeploymentTests
         // "HttpEndpoint" became empty and is inherited: it is removed; "Local" keeps "Demo": null.
         saved.ShouldNotContain( "HttpEndpoint" );
         saved.ShouldContain( "\"Demo\": null" );
-        File.ReadAllText( Path.Combine( folder, "ckonf.json" ) ).ShouldBe( _central );
+        File.ReadAllText( Path.Combine( folder, "ckonf.jsonc" ) ).ShouldBe( _central );
     }
 
     [Test]
@@ -226,7 +226,7 @@ public class ConfiguratorDeploymentTests
         s = await editor.SetValueAsync( TestHelper.Monitor, "Paris/#Staging", _local + ":HttpEndpoint:Urls", "\"https://paris:443\"" );
         s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
         s.Documents.ShouldAllBe( d => !d.IsNew && !d.IsDirty );
-        var text = File.ReadAllText( Path.Combine( folder, "Deployment", "Paris", "#Staging", "ckonf.json" ) );
+        var text = File.ReadAllText( Path.Combine( folder, "Deployment", "Paris", "#Staging", "ckonf.jsonc" ) );
         text.ShouldContain( "// The \"Paris/#Staging\" deployment: an overlay of the \"#Production\" deployment" );
         text.ShouldContain( "\"$BASE\": \"#Production\"" );
         text.ShouldContain( "\"https://paris:443\"" );
@@ -264,7 +264,7 @@ public class ConfiguratorDeploymentTests
     {
         var folder = CreateSolution( "write-here", ("#Production", """{ "Ports": [ 80, 443 ] }""") );
         // A marker on an array: its items are written as a whole.
-        File.WriteAllText( Path.Combine( folder, "ckonf.json" ), _central.Replace( "\"Domain\": \"CK\",", "\"Domain\": \"CK\", \"Ports\": [ 1, 2 ], \"$PER_DEPLOYMENT\": [ \"Ports\" ]," ) );
+        File.WriteAllText( Path.Combine( folder, "ckonf.jsonc" ), _central.Replace( "\"Domain\": \"CK\",", "\"Domain\": \"CK\", \"Ports\": [ 1, 2 ], \"$PER_DEPLOYMENT\": [ \"Ports\" ]," ) );
         var editor = CreateEditor();
         await editor.OpenAsync( TestHelper.Monitor, folder );
         var s = await editor.CreateDeploymentAsync( TestHelper.Monitor, "#Staging", "#Production" );

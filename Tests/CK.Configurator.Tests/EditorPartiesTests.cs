@@ -33,7 +33,7 @@ public class EditorPartiesTests
         var folder = Path.Combine( TestHelper.TestProjectFolder, "bin", "Parties", name );
         if( Directory.Exists( folder ) ) Directory.Delete( folder, recursive: true );
         Directory.CreateDirectory( folder );
-        File.WriteAllText( Path.Combine( folder, "ckonf.json" ), text );
+        File.WriteAllText( Path.Combine( folder, "ckonf.jsonc" ), text );
         return folder;
     }
 

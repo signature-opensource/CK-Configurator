@@ -359,8 +359,11 @@ export interface LevelItem {
 // refactoring of the engine.
 const appFixes = ['AddPackage', 'MakeReference', 'OptimizeOut', 'RemoveReference', 'RemoveTypesEntry', 'SyncEngines', 'AlignVersions', 'UseProfile'];
 
-/** The files that mark the folder of a solution in the folder browser: its central configuration or its solution file. */
-const solutionMarkers = ['ckonf.json', '*.slnx'];
+/**
+ * The files that mark the folder of a solution in the folder browser: its central configuration (or its former name,
+ * "ckonf.jsonc") or its solution file.
+ */
+const solutionMarkers = ['ckonf.jsonc', 'ckonf.json', '*.slnx'];
 
 /** The polling of the state while the builders check the configuration. */
 const checkPollingMs = 2000;
@@ -555,7 +558,7 @@ export class EditorPage {
     readonly documents = computed<ReadonlyArray<EditorDocument>>( () => this.state()?.documents ?? [] );
     readonly deployments = computed( () => this.documents().filter( d => d.name != null ) );
     readonly isDeploymentView = computed( () => this.view() != null );
-    /** The file of the view, relative to the folder of the solution ("ckonf.json", "Deployment/#Production/ckonf.json"). */
+    /** The file of the view, relative to the folder of the solution ("ckonf.jsonc", "Deployment/#Production/ckonf.jsonc"). */
     readonly viewFile = computed( () => {
         const s = this.state();
         if( !s?.folder || !s.filePath ) return null;

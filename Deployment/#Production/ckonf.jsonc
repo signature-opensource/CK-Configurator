@@ -1,7 +1,7 @@
 {
   // The "#Production" deployment of the configurator: the web application packaged as a desktop application, published
   // as one executable and its client application (Windows).
-  // An overlay of the central ckonf.json (a JSON Merge Patch: an object merges, null removes, any other value, an array
+  // An overlay of the central ckonf.jsonc (a JSON Merge Patch: an object merges, null removes, any other value, an array
   // included, replaces). Its merged configuration is ckonf.merged.json, next to it (generated: do not edit). Its asset is
   // built by Deployment/GenerateAssets.cs (CK.AppDeployment): Deployment/Assets/Production-Configurator.
   "Deployment": {

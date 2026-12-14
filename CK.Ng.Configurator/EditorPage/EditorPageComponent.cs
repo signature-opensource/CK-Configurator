@@ -4,7 +4,7 @@ using CK.TS.Angular;
 namespace CK.Ng.Configurator;
 
 /// <summary>
-/// The editor page, at "ckomposable/editor": the central configuration ("ckonf.json") of a solution and its deployments,
+/// The editor page, at "ckomposable/editor": the central configuration ("ckonf.jsonc") of a solution and its deployments,
 /// held by the backend (CK.Configurator). A view (the central configuration or the merged configuration of a deployment)
 /// shows the tree of its properties (typed by the catalog of the solution: its "$configurator"; their origin in a
 /// deployment) with their problems, the selected property (its value, its documentation, its comment), the palette of

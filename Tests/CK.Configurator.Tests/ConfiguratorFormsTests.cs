@@ -189,7 +189,7 @@ public class ConfiguratorFormsTests
         var folder = Path.Combine( TestHelper.TestProjectFolder, "bin", "EditorForms" );
         if( Directory.Exists( folder ) ) Directory.Delete( folder, recursive: true );
         Directory.CreateDirectory( folder );
-        File.WriteAllText( Path.Combine( folder, "ckonf.json" ), """
+        File.WriteAllText( Path.Combine( folder, "ckonf.jsonc" ), """
             {
               "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "Endpoint": true } } } } }
             }

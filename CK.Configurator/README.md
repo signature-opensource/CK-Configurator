@@ -12,7 +12,7 @@ the catalogs of [CK.Configurator.Catalog](../CK.Configurator.Catalog/README.md).
   client ("CK.Configurator.Activity.*"); `IGetActivitiesQCommand` returns them. `ConfiguratorCatalogService.GetWorldsAsync`, `ConfiguratorCatalogService.GetBranchesAsync` and
   `ConfiguratorCatalogService.GetProfilesAsync` list what a World published (the profiles read are kept in the
   `profiles` folder of the cache). Its configuration is `ConfiguratorConfiguration`, the "Configurator" configurable
-  singleton of the App: its section is the root key `"Configurator"` (in the App's `ckonf.json` and in the host's
+  singleton of the App: its section is the root key `"Configurator"` (in the App's `ckonf.jsonc` and in the host's
   configuration), and the service receives it configured:
   `"Configurator": { "CacheRoot": "...", "AnalyzerProject": "CK.Configurator.Catalog.Worker/CK.Configurator.Catalog.Worker.csproj" }`.
   The cache defaults to `CatalogCache.DefaultRoot`; the analyzer (`ConfiguratorCatalogService.Analyzer`) defaults to
@@ -28,7 +28,7 @@ the catalogs of [CK.Configurator.Catalog](../CK.Configurator.Catalog/README.md).
 ## The editor
 
 [`ConfiguratorEditorService`](Editor/ConfiguratorEditorService.cs) (a singleton) holds the documents of the editor: the
-central configuration (`ckonf.json`) of one solution and the overlays of its deployments (`Deployment/#Production/ckonf.json`,
+central configuration (`ckonf.jsonc`) of one solution and the overlays of its deployments (`Deployment/#Production/ckonf.jsonc`,
 found with `CentralDeployment.DiscoverFolders` of CK.Engine.Configuration). Its methods return an `EditorSnapshot` of a
 view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEditorHandlers`](Editor/ConfiguratorEditorHandlers.cs).
 A method that refuses a command (it doesn't apply to the solution as it is) throws a `CKException`: the handlers turn it
@@ -180,7 +180,7 @@ into the standard result of the command (`IEditorState` is an `IStandardResultPa
   once, so they need a solution without unsaved edits; then the solution is read again (the undo history restarts)
   and the builders check it. The texts are in [`SolutionFiles`](Editor/SolutionFiles.cs), with the constants of the
   configurator (the SDK, `net10.0`).
-  - `CreateSolutionAsync` writes a new solution in an empty or new folder: its `.slnx`, its `ckonf.json` (the
+  - `CreateSolutionAsync` writes a new solution in an empty or new folder: its `.slnx`, its `ckonf.jsonc` (the
     `"Domain"`, the optional `"GlobalDomainPrefix"`, the `"$configurator"` catalog, no AppContext yet), a
     `nuget.config` with the feeds of the profile (never a credential), `global.json`, `Directory.Build.props` and
     `.gitignore`. It runs `git init` and makes a first commit (a warning when git fails). The catalog must be opened:
@@ -193,7 +193,7 @@ into the standard result of the command (`IEditorState` is an `IStandardResultPa
     remote repository, adds it to the World (a commit of the Stack repository, pushed later by `ckli push`) and clones
     it on the `dev/` branch of its root branch, with the common files of the stack; `ckli issue --fix` follows (an
     idempotent safety net). When CKli fails, the configurator writes nothing. It then writes only what CKli doesn't
-    own: the `ckonf.json`, in the `.slnx` of the stack, committed on the `dev/` branch. The projects of the Apps say
+    own: the `ckonf.jsonc`, in the `.slnx` of the stack, committed on the `dev/` branch. The projects of the Apps say
     `IsPackable` false themselves (a stack's `Directory.Build.props` is for packages); their restore uses the
     repository's `nuget.config`.
   - `AddAppContextAsync` adds an AppContext with its first App (`"$Name"`). Its folder is its name; it holds the

@@ -46,7 +46,7 @@ public class ConfiguratorEditorServiceTests
         Directory.CreateDirectory( folder );
         var bytes = Encoding.UTF8.GetBytes( text );
         if( bom ) bytes = Encoding.UTF8.GetPreamble().Concat( bytes ).ToArray();
-        File.WriteAllBytes( Path.Combine( folder, "ckonf.json" ), bytes );
+        File.WriteAllBytes( Path.Combine( folder, "ckonf.jsonc" ), bytes );
         return folder;
     }
 
@@ -130,7 +130,7 @@ public class ConfiguratorEditorServiceTests
     public async Task edits_are_undone_and_redone_and_saved_with_the_comments_and_the_BOM_Async()
     {
         var folder = CreateSolution( "edits", _central, bom: true );
-        var file = Path.Combine( folder, "ckonf.json" );
+        var file = Path.Combine( folder, "ckonf.jsonc" );
         var editor = CreateEditor();
         await editor.OpenAsync( TestHelper.Monitor, folder );
 
@@ -172,7 +172,7 @@ public class ConfiguratorEditorServiceTests
     public async Task a_change_on_disk_is_detected_and_the_save_must_overwrite_or_reload_Async()
     {
         var folder = CreateSolution( "disk", _central );
-        var file = Path.Combine( folder, "ckonf.json" );
+        var file = Path.Combine( folder, "ckonf.jsonc" );
         var editor = CreateEditor();
         await editor.OpenAsync( TestHelper.Monitor, folder );
         await editor.SetValueAsync( TestHelper.Monitor, null, "Domain", "\"Mine\"" );
@@ -197,15 +197,44 @@ public class ConfiguratorEditorServiceTests
     }
 
     [Test]
+    public async Task a_ckonf_json_is_opened_and_moved_to_ckonf_jsonc_when_it_is_saved_Async()
+    {
+        var folder = CreateSolution( "former-name", _central );
+        File.Move( Path.Combine( folder, "ckonf.jsonc" ), Path.Combine( folder, "ckonf.json" ), overwrite: true );
+        var slnx = Path.Combine( folder, "former-name.slnx" );
+        File.WriteAllText( slnx, "<Solution>\n  <Folder Name=\"/Solution Items/\">\n    <File Path=\"ckonf.json\" />\n  </Folder>\n</Solution>" );
+        ConfiguratorEditorService.CheckSolutionFolder( folder ).ShouldBeNull();
+        var editor = CreateEditor();
+        await editor.OpenAsync( TestHelper.Monitor, folder );
+        await editor.SetValueAsync( TestHelper.Monitor, null, "Domain", "\"Moved\"" );
+        var s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
+        s.IsDirty.ShouldBeFalse();
+        s.ChangedOnDisk.ShouldBeFalse();
+        File.Exists( Path.Combine( folder, "ckonf.json" ) ).ShouldBeFalse();
+        File.ReadAllText( Path.Combine( folder, "ckonf.jsonc" ) ).ShouldContain( "// The domain of the parties." );
+        File.ReadAllText( slnx ).ShouldBe( "<Solution>\n  <Folder Name=\"/Solution Items/\">\n    <File Path=\"ckonf.jsonc\" />\n  </Folder>\n</Solution>" );
+        // The next save writes the new file.
+        await editor.SetValueAsync( TestHelper.Monitor, null, "Domain", "\"Again\"" );
+        await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
+        File.ReadAllText( Path.Combine( folder, "ckonf.jsonc" ) ).ShouldContain( "\"Again\"" );
+
+        // Both files: which one is right is unknown.
+        File.WriteAllText( Path.Combine( folder, "ckonf.json" ), _central );
+        ConfiguratorEditorService.CheckSolutionFolder( folder ).ShouldNotBeNull().ShouldContain( "which one is right is unknown" );
+        File.Delete( Path.Combine( folder, "ckonf.json" ) );
+        File.Delete( slnx );
+    }
+
+    [Test]
     public async Task errors_Async()
     {
         var editor = CreateEditor();
         (await Should.ThrowAsync<CKException>( () => editor.UndoAsync() )).Message.ShouldBe( "No solution is opened." );
         var empty = Path.Combine( TestHelper.TestProjectFolder, "bin", "Editor", "empty" );
         Directory.CreateDirectory( empty );
-        (await Should.ThrowAsync<CKException>( () => editor.OpenAsync( TestHelper.Monitor, empty ) )).Message.ShouldContain( "has no 'ckonf.json'" );
+        (await Should.ThrowAsync<CKException>( () => editor.OpenAsync( TestHelper.Monitor, empty ) )).Message.ShouldContain( "has no 'ckonf.jsonc'" );
         // The handling validator of IOpenSolutionCommand: a validation error, not an execution one.
-        ConfiguratorEditorService.CheckSolutionFolder( empty ).ShouldNotBeNull().ShouldContain( "has no 'ckonf.json'" );
+        ConfiguratorEditorService.CheckSolutionFolder( empty ).ShouldNotBeNull().ShouldContain( "has no 'ckonf.jsonc'" );
         ConfiguratorEditorService.CheckSolutionFolder( Path.Combine( empty, "Missing" ) ).ShouldNotBeNull().ShouldContain( "doesn't exist" );
         ConfiguratorEditorService.CheckSolutionFolder( " " ).ShouldBe( "The folder of the solution is required." );
         var invalid = CreateSolution( "invalid", "{ \"a\": 1, " );

@@ -37,8 +37,8 @@ Xml documentation of their type, in Markdown.
 
 ## The editor
 
-The editor edits the central configuration (`ckonf.json`) of one solution and the overlays of its deployments
-(`Deployment/#Production/ckonf.json`), held by the backend. A view is the central configuration or a deployment (the
+The editor edits the central configuration (`ckonf.jsonc`) of one solution and the overlays of its deployments
+(`Deployment/#Production/ckonf.jsonc`), held by the backend. A view is the central configuration or a deployment (the
 `ICommandEditorView` part of a command: its `Deployment`, null for the central one): the view of a deployment is its
 merged configuration, and its edits are written in its overlay. Every command returns the `IEditorState` of a view, its
 standard result (an `IStandardResultPart`: a command that doesn't apply to the solution as it is changes nothing, is
@@ -75,7 +75,7 @@ configuration: without the catalog).
 
 | Command | What it does |
 |---|---|
-| `IOpenSolutionCommand` (`Folder`) | Opens the `ckonf.json` of the folder and the overlays of its deployments (an opened solution is closed). |
+| `IOpenSolutionCommand` (`Folder`) | Opens the `ckonf.jsonc` of the folder and the overlays of its deployments (an opened solution is closed). |
 | `IGetEditorStateQCommand` | Returns the state of a view. |
 | `ISetValueCommand` (`Path`, `Json`, `CreatePath`, `WithLeadingComments`) | Sets the value of a property; the comments around it are kept. In a deployment, it is written in its overlay. `CreatePath` adds a missing property with the objects of its path (the forms). `WithLeadingComments`: `Json` starts with the comments of the property (the text of `IGetValueTextQCommand`), they replace the ones above it (none removes them). |
 | `IGetAppCommandsQCommand` (`AppPath`) | The commands of an App as its last build describes them (the `architecture.json` of its host; in a deployment, of the host that its build generates): `IAppCommands` (the file, its date or null when never built, whether the configuration changed since, the commands with their handler or none, their validators..., the catalog's summary and package; the events). |
@@ -101,10 +101,10 @@ configuration: without the catalog).
 | `IGetAppPackageImpactQCommand` (`AppPath`, `PackageId`, `Removal`) | What adding a package brings, or what removing a head takes away, before doing it (`IAppPackageImpact`: its `PackageReference`, the heads optimized out, the packages that enter or leave the set, the opt-out configurable types that come on (whatever their kind), the new problems; for an addition, the opt-in configurable types available to declare and the other Apps that already have the package). |
 | `IGetAppPackagesImpactQCommand` (`AppPath`, `PackageIds`) | What adding several packages brings, before `IAddAppPackagesCommand` (`IAppPackageImpact`, its `NewHeads`: the packages whose `PackageReference` is added). |
 | `ICreateDeploymentCommand` (`Name`, `Base`, `WriteValuesPerDeployment`) | Creates a deployment ("#Staging", "Paris/Shop/#Production"), written at the next save, optionally with the values per deployment that it would inherit. |
-| `ICreateSolutionCommand` (`Folder`, `Domain`, `GlobalDomainPrefix`, `World`, `Version`) | Creates a solution in an empty or new folder (its `.slnx`, `ckonf.json`, `nuget.config` with the feeds of the profile, `global.json`, `Directory.Build.props`, `.gitignore`, a git repository with a first commit) and opens it. The catalog must be opened. |
+| `ICreateSolutionCommand` (`Folder`, `Domain`, `GlobalDomainPrefix`, `World`, `Version`) | Creates a solution in an empty or new folder (its `.slnx`, `ckonf.jsonc`, `nuget.config` with the feeds of the profile, `global.json`, `Directory.Build.props`, `.gitignore`, a git repository with a first commit) and opens it. The catalog must be opened. |
 | `IGetCKliStacksQCommand` | `ICKliStacks`: the local CKli stacks (`ICKliStackInfo`: URL, private, folder), the version of CKli or why it can't be used (not on the PATH, older than 0.62.0). |
 | `IGetCKliWorldQCommand` (`StackPath`) | `ICKliWorld`: the default World of a stack, the folders that hold its repositories, the names they take and the URL prefix of the stack's owner. |
-| `ICreateCKliSolutionCommand` (`StackPath`, `WorldFolder`, `RepositoryUrl`, `Domain`, `GlobalDomainPrefix`, `World`, `Version`) | Creates a solution as a new repository of a CKli stack and opens it: `ckli repo create` creates the REMOTE repository, adds it to the World and clones it on a `dev/` branch with the common files of the stack; the configurator writes the `ckonf.json` (in the `.slnx`) and commits it. When CKli fails, nothing is written. The catalog must be opened. |
+| `ICreateCKliSolutionCommand` (`StackPath`, `WorldFolder`, `RepositoryUrl`, `Domain`, `GlobalDomainPrefix`, `World`, `Version`) | Creates a solution as a new repository of a CKli stack and opens it: `ckli repo create` creates the REMOTE repository, adds it to the World and clones it on a `dev/` branch with the common files of the stack; the configurator writes the `ckonf.jsonc` (in the `.slnx`) and commits it. When CKli fails, nothing is written. The catalog must be opened. |
 | `IAddAppContextCommand` (`Name`, `Packages`) | Adds an AppContext with its first App (`"$Name"`): its Builder and the App and Host projects. |
 | `IAddAppCommand` (`AppContext`, `Party`, `Packages`) | Adds an App to an AppContext: its App project (the packages, at least one) and its Host; the Builder references it with the engines it requires. |
 | `IRemoveAppCommand` (`AppName`) | Removes an App (not the only one of its AppContext) and its projects, after a commit when the solution has changes; the engines that only it required leave the Builder. |

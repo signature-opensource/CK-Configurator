@@ -112,7 +112,7 @@ public interface ICKliWorld : IPoco
 /// adds it to the default World (a commit of the Stack repository, pushed later by "ckli push") and clones it on the
 /// "dev/" branch of its root branch; "ckli issue --fix" brings the common files of the stack (its ".slnx",
 /// "Directory.Build.props", "global.json", ".gitignore", "nuget.config"...). The configurator writes only the
-/// "ckonf.json" (in the ".slnx") and commits it on the "dev/" branch. When CKli fails, nothing is written. The catalog
+/// "ckonf.jsonc" (in the ".slnx") and commits it on the "dev/" branch. When CKli fails, nothing is written. The catalog
 /// (<see cref="ICommandCatalogSource"/>) must be opened: the packages are written at the versions of its profile.
 /// </summary>
 public interface ICreateCKliSolutionCommand : ICommand<IEditorState>, ICommandCatalogSource

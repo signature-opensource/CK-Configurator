@@ -1,4 +1,5 @@
 using CK.Core;
+using CK.Packaging.Abstractions;
 using CK.Setup;
 using CK.Transform.Core;
 using CK.TypeScript.Transform;
@@ -14,8 +15,8 @@ using System.Threading.Tasks;
 namespace CK.Configurator;
 
 /// <summary>
-/// The documents of the editor: the central configuration ("ckonf.json") of a solution and the overlays of its deployments
-/// ("Deployment/#Production/ckonf.json"), held by the backend (one solution).
+/// The documents of the editor: the central configuration ("ckonf.jsonc") of a solution and the overlays of its deployments
+/// ("Deployment/#Production/ckonf.jsonc"), held by the backend (one solution).
 /// <para>
 /// The texts are edited with the JSON language of CK.TypeScript.Transform: an edit changes only its tokens, the comments
 /// and the layout are kept. The undo history is one list for the solution, in the order of the edits: the document and
@@ -33,11 +34,6 @@ namespace CK.Configurator;
 /// </summary>
 public sealed partial class ConfiguratorEditorService : ISingletonAutoService
 {
-    /// <summary>
-    /// The file name of the central configuration of a solution (and of the overlay of a deployment).
-    /// </summary>
-    public const string FileName = "ckonf.json";
-
     const StringComparison _comparison = StringComparison.OrdinalIgnoreCase;
     static readonly UTF8Encoding _utf8NoBom = new( encoderShouldEmitUTF8Identifier: false );
 
@@ -73,7 +69,8 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     sealed class Document
     {
         public required string? Name { get; init; }
-        public required string FilePath { get; init; }
+        // A configuration file of the former name ("ckonf.json") is moved when it is written (see WriteDocument).
+        public required string FilePath { get; set; }
         public string Text { get; set; } = "";
         // Null for a new document (its file doesn't exist yet).
         public string? SavedText { get; set; }
@@ -105,7 +102,8 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     }
 
     /// <summary>
-    /// Checks the folder of a solution to open: an existing folder with a "ckonf.json".
+    /// Checks the folder of a solution to open: an existing folder with a <see cref="CKonfFile.FileName"/> (or a
+    /// <see cref="CKonfFile.FallbackFileName"/>, its former name, but not both).
     /// </summary>
     /// <param name="folder">The folder.</param>
     /// <returns>Null when the folder can be opened, else the error.</returns>
@@ -114,15 +112,16 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         if( string.IsNullOrWhiteSpace( folder ) ) return "The folder of the solution is required.";
         var full = Path.GetFullPath( folder );
         if( !Directory.Exists( full ) ) return $"The folder '{full}' doesn't exist.";
-        if( !File.Exists( Path.Combine( full, FileName ) ) )
+        if( !CKonfFile.TryFind( full, out var file, out var error ) ) return error;
+        if( file == null )
         {
-            return $"The folder '{full}' has no '{FileName}': it is not the root of a solution with a central configuration.";
+            return $"The folder '{full}' has no '{CKonfFile.FileName}': it is not the root of a solution with a central configuration.";
         }
         return null;
     }
 
     /// <summary>
-    /// Opens a solution: its "ckonf.json" and the overlays of its deployments (an opened solution is closed).
+    /// Opens a solution: its "ckonf.jsonc" and the overlays of its deployments (an opened solution is closed).
     /// </summary>
     /// <param name="monitor">The monitor.</param>
     /// <param name="folder">The solution folder.</param>
@@ -134,10 +133,9 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             Throw.CheckNotNullOrWhiteSpaceArgument( folder );
             if( CheckSolutionFolder( folder ) is string error ) Throw.CKException( error );
             var full = Path.GetFullPath( folder );
-            var file = Path.Combine( full, FileName );
             _profile = null;
             Load( full );
-            monitor.Info( $"Opened '{file}' ({_documents.Count - 1} deployment(s))." );
+            monitor.Info( $"Opened '{GetCentral().FilePath}' ({_documents.Count - 1} deployment(s))." );
             return null;
         } );
     }
@@ -393,14 +391,14 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             }
             var nl = Environment.NewLine;
             var text = $"{{{nl}"
-                       + $"  // The \"{name}\" deployment: an overlay of {(baseName != null ? $"the \"{baseName}\" deployment" : "the central ckonf.json")} (a JSON Merge Patch: an object{nl}"
+                       + $"  // The \"{name}\" deployment: an overlay of {(baseName != null ? $"the \"{baseName}\" deployment" : "the central ckonf.jsonc")} (a JSON Merge Patch: an object{nl}"
                        + $"  // merges, null removes, any other value, an array included, replaces). It writes the values per deployment.{nl}"
                        + (baseName != null ? $"  \"$BASE\": {System.Text.Json.JsonSerializer.Serialize( baseName )}{nl}" : "")
                        + $"}}{nl}";
             var d = new Document
             {
                 Name = name,
-                FilePath = Path.Combine( _folder!, CentralDeployment.FolderName, name.Replace( '/', Path.DirectorySeparatorChar ), FileName ),
+                FilePath = Path.Combine( _folder!, CentralDeployment.FolderName, name.Replace( '/', Path.DirectorySeparatorChar ), CKonfFile.FileName ),
                 Text = text
             };
             InsertDocument( d );
@@ -469,7 +467,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                 InsertDocument( d = new Document
                 {
                     Name = name,
-                    FilePath = Path.Combine( _folder!, CentralDeployment.FolderName, name!.Replace( '/', Path.DirectorySeparatorChar ), FileName )
+                    FilePath = Path.Combine( _folder!, CentralDeployment.FolderName, name!.Replace( '/', Path.DirectorySeparatorChar ), CKonfFile.FileName )
                 } );
             }
             d.Text = text;
@@ -499,8 +497,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             foreach( var d in dirty )
             {
                 var bytes = (d.HasBom ? Encoding.UTF8.GetPreamble() : []).Concat( _utf8NoBom.GetBytes( d.Text ) ).ToArray();
-                Directory.CreateDirectory( Path.GetDirectoryName( d.FilePath )! );
-                File.WriteAllBytes( d.FilePath, bytes );
+                WriteDocument( monitor, d, bytes );
                 d.DiskHash = SHA256.HashData( bytes );
                 d.SavedText = d.Text;
                 monitor.Info( $"Saved '{d.FilePath}'." );
@@ -587,7 +584,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         return RunAsync( view, () =>
         {
             CheckOpened();
-            if( !File.Exists( Path.Combine( _folder!, FileName ) ) ) Throw.CKException( $"'{Path.Combine( _folder!, FileName )}' doesn't exist anymore." );
+            if( CheckSolutionFolder( _folder ) is string error ) Throw.CKException( error );
             // The profile is resolved again: the World may have published a profile that carries the versions.
             _profile = null;
             Load( _folder! );
@@ -598,7 +595,12 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
 
     void Load( string folder )
     {
-        var central = new Document { Name = null, FilePath = Path.Combine( folder, FileName ) };
+        if( !CKonfFile.TryFind( folder, out var centralFile, out var centralError ) ) Throw.CKException( centralError );
+        var central = new Document
+        {
+            Name = null,
+            FilePath = centralFile ?? Throw.CKException<string>( $"The folder '{folder}' has no '{CKonfFile.FileName}'." )
+        };
         Read( central );
         var documents = new List<Document> { central };
         var problems = new List<EditorProblemData>();
@@ -609,12 +611,17 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                 problems.Add( new EditorProblemData( "", "Error", $"Invalid deployment folder '{f.Folder}': {f.Error}" ) );
                 continue;
             }
-            var d = new Document { Name = f.Name, FilePath = Path.GetFullPath( f.Folder.AppendPart( FileName ) ) };
-            if( !File.Exists( d.FilePath ) )
+            if( !CKonfFile.TryFind( f.Folder, out var file, out var error ) )
             {
-                problems.Add( new EditorProblemData( "", "Error", $"The deployment folder '{f.Folder}' has no '{FileName}'." ) );
+                problems.Add( new EditorProblemData( "", "Error", error ) );
                 continue;
             }
+            if( file == null )
+            {
+                problems.Add( new EditorProblemData( "", "Error", $"The deployment folder '{f.Folder}' has no '{CKonfFile.FileName}'." ) );
+                continue;
+            }
+            var d = new Document { Name = f.Name, FilePath = Path.GetFullPath( file ) };
             Read( d );
             documents.Add( d );
         }
@@ -640,6 +647,29 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         _check.Reset();
         _checkedTexts = null;
         _localCode.Open( _appSetsMonitor, _catalogs.Cache.Root, folder );
+    }
+
+    // Writes the bytes of a document. A configuration file of the former name ("ckonf.json") is moved: the "ckonf.jsonc" is
+    // written, the former one is deleted (CKonfFile.Write), the document takes the new path and the .slnx follows.
+    void WriteDocument( IActivityMonitor monitor, Document d, byte[] bytes )
+    {
+        if( Path.GetFileName( d.FilePath ).Equals( CKonfFile.FallbackFileName, _comparison ) )
+        {
+            var former = d.FilePath;
+            d.FilePath = CKonfFile.Write( Path.GetDirectoryName( former )!, bytes );
+            monitor.Info( $"'{former}' moved to '{d.FilePath}' (its former name)." );
+            if( FindSolutionFile() is string slnx )
+            {
+                var text = File.ReadAllText( slnx );
+                var renamed = SolutionFiles.RenameSlnxFile( text, Path.GetRelativePath( _folder!, former ), Path.GetRelativePath( _folder!, d.FilePath ) );
+                if( renamed != text ) File.WriteAllText( slnx, renamed );
+            }
+        }
+        else
+        {
+            Directory.CreateDirectory( Path.GetDirectoryName( d.FilePath )! );
+            File.WriteAllBytes( d.FilePath, bytes );
+        }
     }
 
     // Reads a document (a JSON one is checked).

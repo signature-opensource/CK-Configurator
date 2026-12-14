@@ -128,10 +128,10 @@ public class LocalCallerTests
         // A folder is created and listed with its matches.
         r = await runningServer.Client.PostJsonAsync( "/.cris/net", $$"""["CK.IO.LocalFileSystem.ICreateFolderCommand",{"Parent":{{Json( root )}},"Name":"New"}]""" );
         (await ReadAsync( pocos, r )).Result.ShouldBe( Path.Combine( root, "New" ) );
-        File.WriteAllText( Path.Combine( root, "New", "ckonf.json" ), "{}" );
-        r = await runningServer.Client.PostJsonAsync( "/.cris/net", $$"""["CK.IO.LocalFileSystem.IGetFoldersQCommand",{"Folder":{{Json( root )}},"MarkerPatterns":["ckonf.json"]}]""" );
+        File.WriteAllText( Path.Combine( root, "New", "ckonf.jsonc" ), "{}" );
+        r = await runningServer.Client.PostJsonAsync( "/.cris/net", $$"""["CK.IO.LocalFileSystem.IGetFoldersQCommand",{"Folder":{{Json( root )}},"MarkerPatterns":["ckonf.jsonc"]}]""" );
         listing = (await ReadAsync( pocos, r )).Result.ShouldBeAssignableTo<IFolderListing>().ShouldNotBeNull();
-        listing.Folders.Select( f => $"{f.Name}:{string.Join( ',', f.Matches )}" ).ShouldBe( ["Existing:", "New:ckonf.json"] );
+        listing.Folders.Select( f => $"{f.Name}:{string.Join( ',', f.Matches )}" ).ShouldBe( ["Existing:", "New:ckonf.jsonc"] );
     }
 
     static string Json( string s ) => System.Text.Json.JsonSerializer.Serialize( s );

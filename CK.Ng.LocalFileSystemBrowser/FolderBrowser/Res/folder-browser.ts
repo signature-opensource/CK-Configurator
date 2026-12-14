@@ -27,7 +27,7 @@ export class FolderBrowser implements OnInit {
 
     /** The current folder: null, empty or a folder that can't be listed starts at the home folder; it is the full path of the listed folder once it is listed. */
     readonly folder = model<string | null>( null );
-    /** The file name patterns that mark a folder ("ckonf.json", "*.slnx"). */
+    /** The file name patterns that mark a folder ("ckonf.jsonc", "*.slnx"). */
     readonly markerPatterns = input<ReadonlyArray<string>>( [] );
     /** What decides the mark of a folder (by default, a file matches a marker pattern). */
     readonly isMarked = input<FolderMarkPredicate>( markedWhenMatched );

@@ -130,11 +130,11 @@ public class CKliTests
     public void the_ckonf_json_goes_in_the_slnx_of_CKli()
     {
         // The .slnx of a new repository of the CK stack ([InitOnly] $RepositoryName$.slnx).
-        var text = SolutionFiles.AddSlnxFiles( "<Solution>\n</Solution>", SolutionFiles.SolutionItemsFolder, ["ckonf.json"] );
-        text.ShouldBe( "<Solution>\n  <Folder Name=\"/Solution Items/\">\n    <File Path=\"ckonf.json\" />\n  </Folder>\n</Solution>" );
-        SolutionFiles.AddSlnxFiles( text, SolutionFiles.SolutionItemsFolder, ["ckonf.json"] ).ShouldBe( text );
+        var text = SolutionFiles.AddSlnxFiles( "<Solution>\n</Solution>", SolutionFiles.SolutionItemsFolder, ["ckonf.jsonc"] );
+        text.ShouldBe( "<Solution>\n  <Folder Name=\"/Solution Items/\">\n    <File Path=\"ckonf.jsonc\" />\n  </Folder>\n</Solution>" );
+        SolutionFiles.AddSlnxFiles( text, SolutionFiles.SolutionItemsFolder, ["ckonf.jsonc"] ).ShouldBe( text );
         SolutionFiles.AddSlnxFiles( text, SolutionFiles.SolutionItemsFolder, ["README.md"] )
-            .ShouldBe( "<Solution>\n  <Folder Name=\"/Solution Items/\">\n    <File Path=\"ckonf.json\" />\n    <File Path=\"README.md\" />\n  </Folder>\n</Solution>" );
+            .ShouldBe( "<Solution>\n  <Folder Name=\"/Solution Items/\">\n    <File Path=\"ckonf.jsonc\" />\n    <File Path=\"README.md\" />\n  </Folder>\n</Solution>" );
         // The projects of the Apps are not packages, in a stack too (its Directory.Build.props is for packages).
         SolutionFiles.AppProject( [("CK.AppIdentity", "1.0.0")] ).ShouldContain( "<IsPackable>false</IsPackable>" );
         SolutionFiles.HostProject( "1.0.0", "..\\A.App\\A.App.csproj", "..\\A.Builder\\A.Builder.csproj" ).ShouldContain( "<IsPackable>false</IsPackable>" );

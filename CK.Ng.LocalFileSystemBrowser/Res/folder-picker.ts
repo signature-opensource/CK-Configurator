@@ -10,7 +10,7 @@ export interface FolderPickerOptions {
     readonly title?: string;
     /** The folder that the dialog shows first (by default, or when it doesn't exist, the home folder). */
     readonly folder?: string | null;
-    /** The file name patterns that mark a folder ("ckonf.json", "*.slnx"). */
+    /** The file name patterns that mark a folder ("ckonf.jsonc", "*.slnx"). */
     readonly markerPatterns?: ReadonlyArray<string>;
     /** What decides the mark of a folder (by default, a file matches a marker pattern). */
     readonly isMarked?: FolderMarkPredicate;

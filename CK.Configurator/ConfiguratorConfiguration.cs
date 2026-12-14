@@ -7,7 +7,7 @@ namespace CK.Configurator;
 /// The "Configurator" configurable singleton of the App: where the catalogs keep their analyses and how their workers
 /// reference the analyzer. The <see cref="ConfiguratorCatalogService"/> receives it configured.
 /// <para>
-/// It is configured by the root key <c>"Configurator"</c> of the App (the same root key in the App's "ckonf.json" and in
+/// It is configured by the root key <c>"Configurator"</c> of the App (the same root key in the App's "ckonf.jsonc" and in
 /// the host's configuration):
 /// <code>
 /// "Configurator": { "CacheRoot": "...", "AnalyzerProject": "CK.Configurator.Catalog.Worker/CK.Configurator.Catalog.Worker.csproj" }

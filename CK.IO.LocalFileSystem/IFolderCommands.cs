@@ -17,7 +17,7 @@ public interface IGetFoldersQCommand : ICommand<IFolderListing>, ICommandLocalCa
     string? Folder { get; set; }
 
     /// <summary>
-    /// Gets the file name patterns that mark a folder: a name ("ckonf.json") or a pattern with <c>*</c> and <c>?</c>
+    /// Gets the file name patterns that mark a folder: a name ("ckonf.jsonc") or a pattern with <c>*</c> and <c>?</c>
     /// ("*.slnx"), matched against the files of the folder only (not of its subfolders).
     /// </summary>
     IList<string> MarkerPatterns { get; }

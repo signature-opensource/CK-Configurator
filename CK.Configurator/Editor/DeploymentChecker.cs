@@ -109,11 +109,11 @@ static class DeploymentChecker
         // The markers are read (and removed) as the build does; their syntax is checked by the ConfigurationChecker.
         var monitor = new ActivityMonitor( ActivityMonitorOptions.SkipAutoConfiguration );
         var markers = new List<PerDeploymentMarker>();
-        var merged = Read( monitor, centralText, $"'{CentralConfiguration.FileName}'", markers );
+        var merged = Read( monitor, centralText, $"'{CK.Packaging.Abstractions.CKonfFile.FileName}'", markers );
         JsonObject? overlay = null;
         foreach( var layer in bases.Append( self ) )
         {
-            var o = Read( monitor, layer.Text, $"'{CentralDeployment.FolderName}/{layer.Name}/{CentralConfiguration.FileName}'", markers );
+            var o = Read( monitor, layer.Text, $"'{CentralDeployment.FolderName}/{layer.Name}/{CK.Packaging.Abstractions.CKonfFile.FileName}'", markers );
             if( o == null ) return;
             foreach( var key in o.Select( kv => kv.Key ).Where( k => k.Equals( CentralDeployment.BaseKey, StringComparison.OrdinalIgnoreCase ) ).ToList() )
             {

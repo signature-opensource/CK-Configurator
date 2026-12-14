@@ -544,7 +544,7 @@ public class EditorAppSetsTests
         var root = Path.Combine( TestHelper.TestProjectFolder, "bin", "AppSets", "Read" );
         if( Directory.Exists( root ) ) Directory.Delete( root, recursive: true );
         Directory.CreateDirectory( root );
-        var file = Path.Combine( root, "ckonf.json" );
+        var file = Path.Combine( root, "ckonf.jsonc" );
         var central = CentralConfiguration.Parse( TestHelper.Monitor, file, """
             {
               "AppContexts": {
@@ -620,7 +620,7 @@ public class EditorAppSetsTests
         var root = Path.Combine( TestHelper.TestProjectFolder, "bin", "AppSets", "DeploymentRead" );
         if( Directory.Exists( root ) ) Directory.Delete( root, recursive: true );
         Directory.CreateDirectory( root );
-        var file = Path.Combine( root, "ckonf.json" );
+        var file = Path.Combine( root, "ckonf.jsonc" );
         var centralText = """
             {
               "AppContexts": { "Front": { "App": { "ExcludedTypes": [ "*, CK.Zone" ] } } }
@@ -795,7 +795,7 @@ public class EditorAppSetsTests
         var root = Path.Combine( TestHelper.TestProjectFolder, "bin", "AppSets", "Worker" );
         if( Directory.Exists( root ) ) Directory.Delete( root, recursive: true );
         Directory.CreateDirectory( root );
-        File.WriteAllText( Path.Combine( root, "ckonf.json" ), $$"""
+        File.WriteAllText( Path.Combine( root, "ckonf.jsonc" ), $$"""
             {
               "$configurator": { "World": {{System.Text.Json.JsonSerializer.Serialize( stack )}}, "Version": "2026.11.22-0.uc.0.ci.0" },
               "AppContexts": {
@@ -847,7 +847,7 @@ public class EditorAppSetsTests
         var root = Path.Combine( TestHelper.TestProjectFolder, "bin", "AppSets", "Local" );
         if( Directory.Exists( root ) ) Directory.Delete( root, recursive: true );
         Directory.CreateDirectory( root );
-        File.WriteAllText( Path.Combine( root, "ckonf.json" ), $$"""
+        File.WriteAllText( Path.Combine( root, "ckonf.jsonc" ), $$"""
             {
               "$configurator": { "World": {{System.Text.Json.JsonSerializer.Serialize( stack )}}, "Version": "2026.11.22-0.uc.0.ci.0" },
               "AppContexts": {
@@ -911,7 +911,7 @@ public class EditorAppSetsTests
         var root = Path.Combine( TestHelper.TestProjectFolder, "bin", "AppSets", "Deployment" );
         if( Directory.Exists( root ) ) Directory.Delete( root, recursive: true );
         Directory.CreateDirectory( root );
-        File.WriteAllText( Path.Combine( root, "ckonf.json" ), $$"""
+        File.WriteAllText( Path.Combine( root, "ckonf.jsonc" ), $$"""
             {
               "$configurator": { "World": {{System.Text.Json.JsonSerializer.Serialize( stack )}}, "Version": "2026.11.22-0.uc.0.ci.0" },
               "AppContexts": { "Front": { "App": {} } }
@@ -932,10 +932,10 @@ public class EditorAppSetsTests
         // its package, "#Test" doesn't.
         const string section = """ "AppContexts": { "Front": { "App": { "Globalization": {} } } } """;
         Directory.CreateDirectory( Path.Combine( root, "Deployment", "#Production" ) );
-        File.WriteAllText( Path.Combine( root, "Deployment", "#Production", "ckonf.json" ),
+        File.WriteAllText( Path.Combine( root, "Deployment", "#Production", "ckonf.jsonc" ),
                            $$"""{ "Deployment": { "Apps": { "$Front": { "Packages": [ "CK.Globalization.Abstractions" ] } } }, {{section}} }""" );
         Directory.CreateDirectory( Path.Combine( root, "Deployment", "#Test" ) );
-        var testFile = Path.Combine( root, "Deployment", "#Test", "ckonf.json" );
+        var testFile = Path.Combine( root, "Deployment", "#Test", "ckonf.jsonc" );
         File.WriteAllText( testFile, $$"""{ {{section}} }""" );
 
         var editor = new ConfiguratorEditorService( catalogs );
@@ -984,7 +984,7 @@ public class EditorAppSetsTests
         var root = Path.Combine( TestHelper.TestProjectFolder, "bin", "AppSets", "Commands" );
         if( Directory.Exists( root ) ) Directory.Delete( root, recursive: true );
         Directory.CreateDirectory( root );
-        var centralFile = Path.Combine( root, "ckonf.json" );
+        var centralFile = Path.Combine( root, "ckonf.jsonc" );
         File.WriteAllText( centralFile, $$"""
             {
               "$configurator": { "World": {{System.Text.Json.JsonSerializer.Serialize( stack )}}, "Version": "2026.11.22-0.uc.0.ci.0" },

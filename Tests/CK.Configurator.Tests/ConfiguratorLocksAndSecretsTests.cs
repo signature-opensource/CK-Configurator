@@ -44,11 +44,11 @@ public class ConfiguratorLocksAndSecretsTests
         var folder = Path.Combine( TestHelper.TestProjectFolder, "bin", "EditorLocks", name );
         if( Directory.Exists( folder ) ) Directory.Delete( folder, recursive: true );
         Directory.CreateDirectory( folder );
-        File.WriteAllText( Path.Combine( folder, "ckonf.json" ), _central );
+        File.WriteAllText( Path.Combine( folder, "ckonf.jsonc" ), _central );
         if( production != null )
         {
             Directory.CreateDirectory( Path.Combine( folder, "Deployment", "#Production" ) );
-            File.WriteAllText( Path.Combine( folder, "Deployment", "#Production", "ckonf.json" ), production );
+            File.WriteAllText( Path.Combine( folder, "Deployment", "#Production", "ckonf.jsonc" ), production );
         }
         return folder;
     }
@@ -117,7 +117,7 @@ public class ConfiguratorLocksAndSecretsTests
         s.Nodes.Single( n => n.Path == _local + ":HttpEndpoint:Urls" ).LockLevel.ShouldBeNull();
         // The "$LOCK" that became empty is removed: back to the file as it was.
         await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
-        File.ReadAllText( Path.Combine( folder, "ckonf.json" ) ).ShouldBe( _central );
+        File.ReadAllText( Path.Combine( folder, "ckonf.jsonc" ) ).ShouldBe( _central );
     }
 
     [Test]
@@ -126,7 +126,7 @@ public class ConfiguratorLocksAndSecretsTests
         var folder = Path.Combine( TestHelper.TestProjectFolder, "bin", "EditorLocks", "real-object" );
         if( Directory.Exists( folder ) ) Directory.Delete( folder, recursive: true );
         Directory.CreateDirectory( folder );
-        File.WriteAllText( Path.Combine( folder, "ckonf.json" ), """
+        File.WriteAllText( Path.Combine( folder, "ckonf.jsonc" ), """
             {
               "AppContexts": {
                 "App": {
@@ -161,7 +161,7 @@ public class ConfiguratorLocksAndSecretsTests
         (await Should.ThrowAsync<CKException>( () => editor.RemoveLockEntryAsync( TestHelper.Monitor, null, _app, "Nope" ) )).Message.ShouldContain( "has no \"$LOCK\" entry 'Nope'" );
         await Should.ThrowAsync<CKException>( () => editor.RemoveLockEntryAsync( TestHelper.Monitor, "#Production", _app, "Nope" ) );
         await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
-        File.ReadAllText( Path.Combine( folder, "ckonf.json" ) ).ShouldNotContain( "Local:Demo" );
+        File.ReadAllText( Path.Combine( folder, "ckonf.jsonc" ) ).ShouldNotContain( "Local:Demo" );
     }
 
     [Test]
@@ -195,7 +195,7 @@ public class ConfiguratorLocksAndSecretsTests
         s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
         s.IsDirty.ShouldBeFalse();
         s.Files.ShouldHaveSingleItem().IsDirty.ShouldBeFalse();
-        var central = File.ReadAllText( Path.Combine( folder, "ckonf.json" ) );
+        var central = File.ReadAllText( Path.Combine( folder, "ckonf.jsonc" ) );
         central.ShouldContain( "\"ClientSecret\": { \"$SECRET\": \"Oidc:ClientSecret\" }" );
         central.ShouldContain( "\"Password\": { \"$SECRET?\": \"Demo:Password\" }" );
         central.ShouldNotContain( "s3cr3t" );
@@ -238,7 +238,7 @@ public class ConfiguratorLocksAndSecretsTests
         s.Nodes.Single( n => n.Path == _local + ":Oidc:ClientSecret" ).ShouldSatisfyAllConditions( n => n.SecretName.ShouldBe( "Oidc:ClientSecret" ),
                                                                                                  n => n.SecretDevDefault.ShouldBeNull() );
         await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
-        File.ReadAllText( Path.Combine( folder, "ckonf.json" ) ).ShouldContain( "\"ClientSecret\": { \"$SECRET\": \"Oidc:ClientSecret\", \"$DEV_DEFAULT\": \"s3cr3t\" }" );
+        File.ReadAllText( Path.Combine( folder, "ckonf.jsonc" ) ).ShouldContain( "\"ClientSecret\": { \"$SECRET\": \"Oidc:ClientSecret\", \"$DEV_DEFAULT\": \"s3cr3t\" }" );
         File.Exists( Path.Combine( folder, "#Dev", "Secrets.json" ) ).ShouldBeFalse( "The development default needs no development secret." );
     }
 
@@ -253,9 +253,9 @@ public class ConfiguratorLocksAndSecretsTests
                                                                                                  n => n.SecretStatus.ShouldBeNull(),
                                                                                                  n => n.Origin.ShouldBe( "Deployment" ) );
         await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
-        File.ReadAllText( Path.Combine( folder, "Deployment", "#Production", "ckonf.json" ) ).ShouldContain( "{ \"$SECRET\": \"Prod:Oidc\" }" );
+        File.ReadAllText( Path.Combine( folder, "Deployment", "#Production", "ckonf.jsonc" ) ).ShouldContain( "{ \"$SECRET\": \"Prod:Oidc\" }" );
         File.Exists( Path.Combine( folder, "#Dev", "Secrets.json" ) ).ShouldBeFalse();
-        File.ReadAllText( Path.Combine( folder, "ckonf.json" ) ).ShouldBe( _central );
+        File.ReadAllText( Path.Combine( folder, "ckonf.jsonc" ) ).ShouldBe( _central );
     }
 
     [Test]

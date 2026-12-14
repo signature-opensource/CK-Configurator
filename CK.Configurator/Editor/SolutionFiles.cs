@@ -12,7 +12,7 @@ namespace CK.Configurator;
 
 /// <summary>
 /// The files that the configurator writes when it sets up a solution (D6): a new solution (its <c>.slnx</c>, its
-/// <c>ckonf.json</c>, its <c>nuget.config</c>...), the projects of an AppContext (its Builder) and of an App (its
+/// <c>ckonf.jsonc</c>, its <c>nuget.config</c>...), the projects of an AppContext (its Builder) and of an App (its
 /// <c>.App</c> and <c>.Host</c>), the edits of the <c>.slnx</c>, and the engines of a Builder.
 /// <para>
 /// The SDK and the target framework are constants of the configurator version (an upgrade is another configurator).
@@ -69,7 +69,7 @@ static class SolutionFiles
     public static string Slnx() => Lines( "<Solution>",
                                           $"  <Folder Name=\"{SolutionItemsFolder}\">",
                                           "    <File Path=\".gitignore\" />",
-                                          "    <File Path=\"ckonf.json\" />",
+                                          "    <File Path=\"ckonf.jsonc\" />",
                                           "    <File Path=\"Directory.Build.props\" />",
                                           "    <File Path=\"global.json\" />",
                                           "    <File Path=\"nuget.config\" />",
@@ -89,7 +89,7 @@ static class SolutionFiles
         static string J( string s ) => JsonSerializer.Serialize( s );
         return Lines( "{",
                       "  // The central configuration of the solution (written by the configurator): the Builder of each AppContext",
-                      "  // generates its own ckonf.json from it, then the appsettings.json of its hosts.",
+                      "  // generates its own ckonf.jsonc from it, then the appsettings.json of its hosts.",
                       $"  \"$configurator\": {{ \"World\": {J( world )}, \"Version\": {J( version )} }},",
                       $"  \"Domain\": {J( domain )},",
                       $"  \"GlobalDomainPrefix\": {J( globalDomainPrefix )},",
@@ -348,6 +348,22 @@ static class SolutionFiles
             }
             return parent != null;
         } );
+    }
+
+    /// <summary>
+    /// Renames a file of a <c>.slnx</c> (a configuration file moved to its new name): its <c>Path</c> is replaced, the rest
+    /// of the text is kept. The text is unchanged when the solution doesn't have the file.
+    /// </summary>
+    /// <param name="text">The text of the <c>.slnx</c>.</param>
+    /// <param name="path">The path of the file, relative to the solution.</param>
+    /// <param name="newPath">The new path, relative to the solution.</param>
+    /// <returns>The new text.</returns>
+    public static string RenameSlnxFile( string text, string path, string newPath )
+    {
+        var code = XmlFile.Parse( text, "Solution" );
+        var files = SlnxItems( code, "File" ).Where( e => SameSlnxPath( e.GetAttribute( "Path" ), path ) ).ToList();
+        if( files.Count == 0 ) return text;
+        return XmlFile.Edit( code, editor => Enumerable.Reverse( files ).All( e => editor.SetXmlAttribute( e, "Path", SlnxPath( newPath ) ) ) );
     }
 
     /// <summary>

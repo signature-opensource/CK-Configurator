@@ -166,7 +166,7 @@ public class SolutionTests
             <Solution>
               <Folder Name="/Solution Items/">
                 <File Path=".gitignore" />
-                <File Path="ckonf.json" />
+                <File Path="ckonf.jsonc" />
                 <File Path="Directory.Build.props" />
                 <File Path="global.json" />
                 <File Path="nuget.config" />
@@ -228,7 +228,7 @@ public class SolutionTests
             Log( s );
             s.Folder.ShouldBe( folder );
             s.Problems.ShouldNotContain( p => p.Severity == "Error" || p.Severity == "Warning" );
-            foreach( var f in new[] { "Shop.slnx", "ckonf.json", "nuget.config", "global.json", "Directory.Build.props", ".gitignore" } )
+            foreach( var f in new[] { "Shop.slnx", "ckonf.jsonc", "nuget.config", "global.json", "Directory.Build.props", ".gitignore" } )
             {
                 File.Exists( Path.Combine( folder, f ) ).ShouldBeTrue( f );
             }
@@ -346,8 +346,8 @@ public class SolutionTests
             impact.Changes.ShouldContain( c => c.Kind == "Move" && c.From == Path.Combine( folder, "Front", "Jobs.App" ) && c.To == Path.Combine( folder, "Front", "Batch.App" ) );
             impact.Changes.ShouldContain( c => c.Kind == "Move" && c.From == "Jobs.Host.csproj" && c.To == "Batch.Host.csproj" );
             impact.Changes.ShouldContain( c => c.Kind == "Delete" && c.From == Path.Combine( folder, "Front", "Jobs.App", "bin" ) );
-            impact.Changes.ShouldContain( c => c.Kind == "Entry" && c.From == "ckonf.json" && c.To == "\"$Jobs\" → \"$Batch\" (1)" );
-            impact.Changes.ShouldContain( c => c.Kind == "Entry" && c.From == "ckonf.json" && c.To == "AppContexts:Front:Apps:$Front:AppIdentity:Remotes:Jobs → Batch" );
+            impact.Changes.ShouldContain( c => c.Kind == "Entry" && c.From == "ckonf.jsonc" && c.To == "\"$Jobs\" → \"$Batch\" (1)" );
+            impact.Changes.ShouldContain( c => c.Kind == "Entry" && c.From == "ckonf.jsonc" && c.To == "AppContexts:Front:Apps:$Front:AppIdentity:Remotes:Jobs → Batch" );
             Directory.Exists( Path.Combine( folder, "Front", "Jobs.App" ) ).ShouldBeTrue( "The impact changes nothing." );
             s = await editor.RenameAsync( TestHelper.Monitor, "AppContexts:Front:Apps:$Jobs", "Batch", false );
             Log( s );
@@ -458,7 +458,7 @@ public class SolutionTests
             impact.Error.ShouldBeNull();
             impact.FullNameChanges.ShouldBe( 1 );
             impact.Changes.ShouldContain( c => c.Kind == "Move" && c.From == Path.Combine( folder, "Store", "Front.App" ) && c.To == Path.Combine( folder, "Store", "Store.Front.App" ) );
-            impact.Changes.ShouldContain( c => c.Kind == "Entry" && c.From == "ckonf.json" && c.To == "GlobalDomainPrefix: \"Acme/Shop\" → \"Acme\"" );
+            impact.Changes.ShouldContain( c => c.Kind == "Entry" && c.From == "ckonf.jsonc" && c.To == "GlobalDomainPrefix: \"Acme/Shop\" → \"Acme\"" );
             s = await editor.RenameDomainAsync( TestHelper.Monitor, "Acme/Store", "Acme" );
             Log( s );
             GitLog( folder ).ShouldContain( "Before renaming the domain to 'Acme/Store' (the configurator)." );
@@ -482,7 +482,7 @@ public class SolutionTests
             s.AppContexts.Single().Apps.Single().HostProject.ShouldBe( Path.Combine( folder, "Store", "Acme.Shop.Front.Host", "Acme.Shop.Front.Host.csproj" ) );
             // A new "GlobalDomainPrefix" is written after the "Domain".
             s = await editor.RenameDomainAsync( TestHelper.Monitor, "Acme/Shop", "Acme" );
-            File.ReadAllText( Path.Combine( folder, "ckonf.json" ) ).ReplaceLineEndings( "\n" )
+            File.ReadAllText( Path.Combine( folder, "ckonf.jsonc" ) ).ReplaceLineEndings( "\n" )
                 .ShouldContain( "\"Domain\": \"Acme/Shop\",\n  \"GlobalDomainPrefix\": \"Acme\",\n" );
             File.Exists( Path.Combine( folder, "Store", "Shop.Front.Host", "Shop.Front.Host.csproj" ) ).ShouldBeTrue();
 
@@ -853,7 +853,7 @@ public class SolutionTests
 
     static JsonElement ReadJson( string folder )
     {
-        using var d = JsonDocument.Parse( File.ReadAllText( Path.Combine( folder, "ckonf.json" ) ),
+        using var d = JsonDocument.Parse( File.ReadAllText( Path.Combine( folder, "ckonf.jsonc" ) ),
                                           new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true } );
         return d.RootElement.Clone();
     }

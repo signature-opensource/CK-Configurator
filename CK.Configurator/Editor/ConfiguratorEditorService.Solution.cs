@@ -20,7 +20,7 @@ public sealed partial class ConfiguratorEditorService
     static readonly Regex _name = new( "^[A-Za-z0-9_-]+$", RegexOptions.CultureInvariant );
 
     /// <summary>
-    /// Creates a solution in a new (or empty) folder and opens it: its <c>.slnx</c>, its <c>ckonf.json</c> (its domain,
+    /// Creates a solution in a new (or empty) folder and opens it: its <c>.slnx</c>, its <c>ckonf.jsonc</c> (its domain,
     /// the source of its catalog, no AppContext), its <c>nuget.config</c> (the feeds of the profile, never a credential),
     /// <c>global.json</c>, <c>Directory.Build.props</c> and <c>.gitignore</c>; then <c>git init</c> and a first commit. The
     /// catalog must be opened: the versions of its profile are the ones of the packages.
@@ -54,7 +54,7 @@ public sealed partial class ConfiguratorEditorService
             Directory.CreateDirectory( full );
             var name = Path.GetFileName( full.TrimEnd( Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar ) );
             WriteNewFile( monitor, Path.Combine( full, name + ".slnx" ), SolutionFiles.Slnx() );
-            WriteNewFile( monitor, Path.Combine( full, FileName ), SolutionFiles.Central( domain, globalDomainPrefix!, world, version ) );
+            WriteNewFile( monitor, Path.Combine( full, CK.Packaging.Abstractions.CKonfFile.FileName ), SolutionFiles.Central( domain, globalDomainPrefix!, world, version ) );
             WriteNewFile( monitor, Path.Combine( full, "nuget.config" ), SolutionFiles.NuGetConfig( source.Feeds ) );
             WriteNewFile( monitor, Path.Combine( full, "global.json" ), SolutionFiles.GlobalJson() );
             WriteNewFile( monitor, Path.Combine( full, "Directory.Build.props" ), SolutionFiles.DirectoryBuildProps() );
@@ -78,7 +78,7 @@ public sealed partial class ConfiguratorEditorService
     /// remote repository, adds it to the default World (a commit of the Stack repository, pushed later by "ckli push")
     /// and clones it in its folder, on the "dev/" branch of its root branch; "ckli issue --fix" brings the common files of
     /// the stack (its <c>.slnx</c>, <c>Directory.Build.props</c>, <c>global.json</c>, <c>.gitignore</c>,
-    /// <c>nuget.config</c>...). The configurator then writes only the <c>ckonf.json</c> (in the <c>.slnx</c>) and commits
+    /// <c>nuget.config</c>...). The configurator then writes only the <c>ckonf.jsonc</c> (in the <c>.slnx</c>) and commits
     /// it. The catalog must be opened: the versions of its profile are the ones of the packages.
     /// </summary>
     /// <param name="monitor">The monitor.</param>
@@ -133,10 +133,11 @@ public sealed partial class ConfiguratorEditorService
             }
             var branch = CurrentBranch( repositoryFolder );
             if( !CKli.CanCommitOn( branch ) ) Throw.CKException( $"The repository '{repositoryFolder}' is on the branch '{branch}': the configurator commits on a 'dev/' branch only. Nothing is written." );
-            WriteNewFile( monitor, Path.Combine( repositoryFolder, FileName ), SolutionFiles.Central( domain, globalDomainPrefix!, world, version ) );
+            const string fileName = CK.Packaging.Abstractions.CKonfFile.FileName;
+            WriteNewFile( monitor, Path.Combine( repositoryFolder, fileName ), SolutionFiles.Central( domain, globalDomainPrefix!, world, version ) );
             var slnx = Directory.GetFiles( repositoryFolder, "*.slnx" ) is [var single] ? single : null;
-            if( slnx != null ) File.WriteAllText( slnx, SolutionFiles.AddSlnxFiles( File.ReadAllText( slnx ), SolutionFiles.SolutionItemsFolder, [FileName] ) );
-            else monitor.Warn( $"The repository '{repositoryFolder}' has no single .slnx: the {FileName} is not added to it." );
+            if( slnx != null ) File.WriteAllText( slnx, SolutionFiles.AddSlnxFiles( File.ReadAllText( slnx ), SolutionFiles.SolutionItemsFolder, [fileName] ) );
+            else monitor.Warn( $"The repository '{repositoryFolder}' has no single .slnx: the {fileName} is not added to it." );
             var gitProblem = CommitAll( repositoryFolder, "Created by the configurator." );
             Load( repositoryFolder );
             if( gitProblem != null )
@@ -573,7 +574,7 @@ public sealed partial class ConfiguratorEditorService
     void WriteCentral( IActivityMonitor monitor, Document d, string text, bool reload = true )
     {
         var bytes = (d.HasBom ? System.Text.Encoding.UTF8.GetPreamble() : []).Concat( _utf8NoBom.GetBytes( text ) ).ToArray();
-        File.WriteAllBytes( d.FilePath, bytes );
+        WriteDocument( monitor, d, bytes );
         monitor.Info( $"Saved '{d.FilePath}'." );
         if( !reload ) return;
         Load( _folder! );

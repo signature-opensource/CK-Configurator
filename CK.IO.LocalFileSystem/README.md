@@ -23,7 +23,7 @@ unreadable subfolders are skipped. A subfolder with the hidden or the system att
 starts with a dot when `IGetFoldersQCommand.DottedNamesAreHidden` is true. The hidden subfolders are listed (their
 `ILocalFolder.IsHidden` is true) unless `IGetFoldersQCommand.IgnoreHiddenFolders` is true.
 
-`IGetFoldersQCommand.MarkerPatterns` are the file names that mark a folder: a name (`ckonf.json`) or a pattern with
+`IGetFoldersQCommand.MarkerPatterns` are the file names that mark a folder: a name (`ckonf.jsonc`) or a pattern with
 `*` and `?` (`*.slnx`), at most 32 of them, matched against the files of a folder only (not of its subfolders). The
 listed folder (`IFolderListing.Matches`) and each subfolder (`ILocalFolder.Matches`) carry the names of their files
 that match: a client marks these folders (the folders of a solution, for instance).

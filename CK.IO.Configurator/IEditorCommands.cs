@@ -8,7 +8,7 @@ namespace CK.IO.Configurator;
 /// <summary>
 /// The view of the solution that a command of the editor targets: the central configuration (null) or a deployment (its
 /// name, "#Production"). The view of a deployment is its merged configuration, and its edits are written in its overlay
-/// ("Deployment/#Production/ckonf.json"). The returned state is the one of this view.
+/// ("Deployment/#Production/ckonf.jsonc"). The returned state is the one of this view.
 /// </summary>
 public interface ICommandEditorView : ICommandPart
 {
@@ -20,13 +20,13 @@ public interface ICommandEditorView : ICommandPart
 }
 
 /// <summary>
-/// Opens a solution: its central configuration ("ckonf.json") and its deployments (the overlays of its "Deployment"
+/// Opens a solution: its central configuration ("ckonf.jsonc") and its deployments (the overlays of its "Deployment"
 /// folder), the documents of the editor. The backend holds one solution: an opened one (and its unsaved edits) is closed.
 /// </summary>
 public interface IOpenSolutionCommand : ICommand<IEditorState>
 {
     /// <summary>
-    /// Gets or sets the folder of the solution: its "ckonf.json" is opened.
+    /// Gets or sets the folder of the solution: its "ckonf.jsonc" is opened.
     /// </summary>
     string Folder { get; set; }
 }
@@ -386,7 +386,7 @@ public interface IMakeSecretCommand : ICommand<IEditorState>, ICommandEditorView
 }
 
 /// <summary>
-/// Creates a deployment: its overlay ("Deployment/{Name}/ckonf.json") is written at the next save. The returned state is
+/// Creates a deployment: its overlay ("Deployment/{Name}/ckonf.jsonc") is written at the next save. The returned state is
 /// the view of the new deployment.
 /// </summary>
 public interface ICreateDeploymentCommand : ICommand<IEditorState>
@@ -719,7 +719,7 @@ public interface ICheckSolutionCommand : ICommand<IEditorState>, ICommandEditorV
 }
 
 /// <summary>
-/// Creates a solution in a new (or empty) folder and opens it: its ".slnx", its "ckonf.json" (its domain, the source of
+/// Creates a solution in a new (or empty) folder and opens it: its ".slnx", its "ckonf.jsonc" (its domain, the source of
 /// its catalog, no AppContext), its "nuget.config" (the feeds of the profile, never a credential), "global.json",
 /// "Directory.Build.props" and ".gitignore"; then "git init" and a first commit. The catalog (<see cref="ICommandCatalogSource"/>)
 /// must be opened: the packages are written at the versions of its profile.
@@ -838,7 +838,7 @@ public interface IRemoveAppContextCommand : ICommand<IEditorState>
 
 /// <summary>
 /// Opens an item of the solution with the operating system: a folder in its file manager, a file with its application
-/// (a ".csproj" in the IDE, a "ckonf.json" in the JSON editor). The backend resolves the path of the item: an arbitrary
+/// (a ".csproj" in the IDE, a "ckonf.jsonc" in the JSON editor). The backend resolves the path of the item: an arbitrary
 /// path is never opened (a program would run).
 /// </summary>
 public interface IOpenSolutionItemCommand : ICommand, ICommandLocalCallerOnly, ICommandEditorView
@@ -1015,7 +1015,7 @@ public interface IEditorState : IStandardResultPart
     string? View { get; set; }
 
     /// <summary>
-    /// Gets or sets the path of the file of this view (the central "ckonf.json" or the overlay of the deployment).
+    /// Gets or sets the path of the file of this view (the central "ckonf.jsonc" or the overlay of the deployment).
     /// </summary>
     string? FilePath { get; set; }
 

@@ -20,13 +20,13 @@ public class LocalFoldersTests
             Directory.Delete( root, recursive: true );
         }
         Directory.CreateDirectory( Path.Combine( root, "Solution" ) );
-        File.WriteAllText( Path.Combine( root, "Solution", "ckonf.json" ), "{}" );
+        File.WriteAllText( Path.Combine( root, "Solution", "ckonf.jsonc" ), "{}" );
         File.WriteAllText( Path.Combine( root, "Solution", "Solution.slnx" ), "<Solution />" );
         Directory.CreateDirectory( Path.Combine( root, "OnlySlnx" ) );
         File.WriteAllText( Path.Combine( root, "OnlySlnx", "A.slnx" ), "<Solution />" );
         // A match is in the folder itself, never in a subfolder.
         Directory.CreateDirectory( Path.Combine( root, "deep", "Sub" ) );
-        File.WriteAllText( Path.Combine( root, "deep", "Sub", "ckonf.json" ), "{}" );
+        File.WriteAllText( Path.Combine( root, "deep", "Sub", "ckonf.jsonc" ), "{}" );
         Directory.CreateDirectory( Path.Combine( root, "Empty" ) );
         var hidden = Directory.CreateDirectory( Path.Combine( root, "Hidden" ) );
         hidden.Attributes |= FileAttributes.Hidden;
@@ -40,7 +40,7 @@ public class LocalFoldersTests
     {
         var root = CreateTree();
         LocalFolders.CheckFolder( root ).ShouldBeNull();
-        var l = LocalFolders.List( root + Path.DirectorySeparatorChar, ["ckonf.json", "*.slnx"] );
+        var l = LocalFolders.List( root + Path.DirectorySeparatorChar, ["ckonf.jsonc", "*.slnx"] );
         l.Folder.ShouldBe( root );
         l.Parent.ShouldBe( Path.GetDirectoryName( root ) );
         l.Matches.ShouldBe( ["root.slnx"] );
@@ -49,7 +49,7 @@ public class LocalFoldersTests
         bool windows = OperatingSystem.IsWindows();
         string[] hidden = windows ? ["Hidden"] : [".dotted"];
         l.Folders.Where( f => f.IsHidden ).Select( f => f.Name ).ShouldBe( hidden );
-        l.Folders.Single( f => f.Name == "Solution" ).Matches.ShouldBe( ["ckonf.json", "Solution.slnx"] );
+        l.Folders.Single( f => f.Name == "Solution" ).Matches.ShouldBe( ["ckonf.jsonc", "Solution.slnx"] );
         l.Folders.Single( f => f.Name == "OnlySlnx" ).Matches.ShouldBe( ["A.slnx"] );
         l.Folders.Single( f => f.Name == "deep" ).Matches.ShouldBeEmpty();
         l.Folders.Single( f => f.Name == "Solution" ).Path.ShouldBe( Path.Combine( root, "Solution" ) );
@@ -84,14 +84,14 @@ public class LocalFoldersTests
         LocalFolders.CheckFolder( Path.Combine( TestHelper.TestProjectFolder, "does-not-exist" ) ).ShouldNotBeNull();
     }
 
-    [TestCase( "ckonf.json", true )]
+    [TestCase( "ckonf.jsonc", true )]
     [TestCase( "*.slnx", true )]
     [TestCase( "a?c.*", true )]
     [TestCase( "", false )]
     [TestCase( "../x", false )]
     [TestCase( "..\\x", false )]
     [TestCase( "..", false )]
-    [TestCase( "sub/ckonf.json", false )]
+    [TestCase( "sub/ckonf.jsonc", false )]
     public void a_marker_pattern_is_a_file_name( string pattern, bool valid )
     {
         (LocalFolders.CheckMarkerPatterns( [pattern] ) == null).ShouldBe( valid );

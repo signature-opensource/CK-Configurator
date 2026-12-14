@@ -16,7 +16,7 @@ folder (its full path), or null when the dialog is cancelled:
 const folder = await inject( FolderPicker ).pickFolderAsync( {
     title: 'Choose the folder of a solution',
     folder: current,
-    markerPatterns: ['ckonf.json', '*.slnx'],
+    markerPatterns: ['ckonf.jsonc', '*.slnx'],
     allowCreate: true,
     dottedNamesAreHidden: true,
     ignoreHiddenFolders: true

@@ -48,15 +48,15 @@ public class AppCommandsTests
         var folder = Path.Combine( TestHelper.TestProjectFolder, "bin", "AppCommands", name );
         if( Directory.Exists( folder ) ) Directory.Delete( folder, recursive: true );
         Directory.CreateDirectory( folder );
-        File.WriteAllText( Path.Combine( folder, "ckonf.json" ), _central );
+        File.WriteAllText( Path.Combine( folder, "ckonf.jsonc" ), _central );
         Directory.CreateDirectory( Path.Combine( folder, "Deployment", "#Production" ) );
-        File.WriteAllText( Path.Combine( folder, "Deployment", "#Production", "ckonf.json" ), "{}" );
+        File.WriteAllText( Path.Combine( folder, "Deployment", "#Production", "ckonf.jsonc" ), "{}" );
         return folder;
     }
 
     static CentralApp ParseApp( string folder )
     {
-        var central = CentralConfiguration.Parse( TestHelper.Monitor, new NormalizedPath( Path.Combine( folder, "ckonf.json" ) ), _central );
+        var central = CentralConfiguration.Parse( TestHelper.Monitor, new NormalizedPath( Path.Combine( folder, "ckonf.jsonc" ) ), _central );
         return central.ShouldNotBeNull().AllApps.Single();
     }
 
