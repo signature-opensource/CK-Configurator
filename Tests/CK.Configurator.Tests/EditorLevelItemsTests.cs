@@ -90,6 +90,23 @@ public class EditorLevelItemsTests
     }
 
     [Test]
+    public void an_implicit_feature_is_not_written_on_its_level()
+    {
+        // The view has the features active in a party without being written there (EditorAppSets.AddImplicitFeatures):
+        // they come from a "Defaults" or from their type, never "Here".
+        var nodes = new[]
+        {
+            Node( "Defaults:App:AppIdentity:Local:Mail", "Boolean", "true" ),
+            Node( _local, EditorAppSets.ImplicitKind ),
+            Node( _local + ":Mail", EditorAppSets.ImplicitKind ),
+            Node( _local + ":Transport", EditorAppSets.ImplicitKind ),
+        };
+        var items = EditorLevelItems.Compute( nodes, _catalog, ComputedSet(), _local, "PartyFeature", null );
+        items.Single( i => i.TypeName == "Sample.Mail" ).ShouldBe( new EditorLevelItem( "Sample.Mail", "On", "Defaults", "Defaults:App:AppIdentity:Local:Mail", true, null ) );
+        items.Single( i => i.TypeName == "Sample.Transport" ).ShouldBe( new EditorLevelItem( "Sample.Transport", "On", "Type", null, true, null ) );
+    }
+
+    [Test]
     public void the_options_of_a_feature_inherit_from_the_Defaults_above_the_party()
     {
         var nodes = new[]

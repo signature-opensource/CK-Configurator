@@ -47,7 +47,8 @@ static class EditorLevelItems
         var byPath = new Dictionary<string, EditorNodeData>( StringComparer.OrdinalIgnoreCase );
         foreach( var n in nodes )
         {
-            if( n.Origin != EditorTree.RemovedOrigin && n.Kind != EditorAnnotations.AbsentKind ) byPath.TryAdd( n.Path, n );
+            // An implicit property is not written: a feature active without being written comes from a level or its type.
+            if( n.Origin != EditorTree.RemovedOrigin && n.Kind != EditorAnnotations.AbsentKind && n.Kind != EditorAppSets.ImplicitKind ) byPath.TryAdd( n.Path, n );
         }
         // Without a computed set, every type of the kind is an item.
         var inSet = set?.Result != null ? new HashSet<string>( set.ConfigurableTypes, StringComparer.Ordinal ) : null;

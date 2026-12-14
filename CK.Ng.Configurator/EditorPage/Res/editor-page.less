@@ -70,7 +70,9 @@
             &:hover { background: rgba(0, 0, 0, 0.04); }
         }
         .ck-editor-selected { background: rgba(24, 144, 255, 0.12); }
-        .ck-editor-toggle { width: 12px; display: inline-block; }
+        // The toggle and the name never shrink: a row wider than the tree keeps its indentation (it scrolls).
+        .ck-editor-toggle { width: 12px; display: inline-block; flex: none; }
+        .ck-editor-name { flex: none; }
         .ck-editor-typed { font-weight: 600; }
         .ck-editor-role { font-size: 11px; opacity: 0.6; }
         .ck-editor-value { opacity: 0.75; overflow: hidden; text-overflow: ellipsis; }
