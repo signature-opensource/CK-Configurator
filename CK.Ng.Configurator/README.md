@@ -126,9 +126,12 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   name of the App, the domain and the environment of the view, or written: no domain, a fleet) and "Names...": its
   domain, its party and its environment, where each one comes from and how to change it ("Rename the domain...",
   "Rename..." of the App, or of the AppContext of a single App; a deployment's path can't be changed there), and the
-  full name when it is written (no domain, the pattern of a fleet). Then its clients ("+ Add a client" writes
-  `"Local:PartyClient:{Name}": {}` and selects it), its remotes and its tenants, each with its keys (its features), all
-  of them selectable. A remote that is an App of the solution (`IEditorParty.RemotePaths`) has a tag "The App $X" that
+  full name when it is written (no domain, the pattern of a fleet). Then its remotes and its tenants, each with its keys
+  (its features), all of them selectable: the structure of the level. The clients are on the page of the "PartyClient"
+  feature of a local party (its "Local", or the one of a tenant), an opt-out feature that has its page before anything
+  is written (kind "Implicit"): its clients, each with its keys and "Remove" ("Revert" in a deployment, for what its
+  overlay writes), and "+ Add a client" that writes `"PartyClient:{Name}": {}` (the sections above it when they are
+  implicit) and selects it. A remote that is an App of the solution (`IEditorParty.RemotePaths`) has a tag "The App $X" that
   selects the App; "+ Add a remote" writes `"Remotes:{Name}": {}` and selects it (`IAddRemoteCommand`): it lists the
   Apps that the App doesn't have as remotes yet (their `RemoteKey`), and for a remote that is an App, "$Y also gets $X as
   a remote" (checked by default) writes the other side of the connection in the same edit, unless $Y has it already (a

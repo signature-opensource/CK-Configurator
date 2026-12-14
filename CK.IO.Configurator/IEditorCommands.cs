@@ -1728,7 +1728,9 @@ public interface IEditorNode : IPoco
     /// value that is not in the document but that a literal pattern of a <c>"$LOCK"</c> locks (at Compile, the build burns
     /// its absence: no configuration can set it). An absent property is below the deepest property of its path that
     /// exists: its name is the rest of its path. "Implicit" for a configurable real object or singleton that the document
-    /// doesn't write while its type is in the computed set of an App: it is there with its defaults (it has no activation).
+    /// doesn't write while its type is in the computed set of an App: it is there with its defaults (it has no activation);
+    /// also for a party feature that is active in a local party (an opt-out one, or one that a "Defaults" above declares)
+    /// without being written there, and for the "Local" that holds it when it is not written: each feature has its page.
     /// </summary>
     string Kind { get; set; }
 

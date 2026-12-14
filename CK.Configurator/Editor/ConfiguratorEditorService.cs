@@ -2268,6 +2268,8 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                 nodes = EditorAppSets.AddImplicit( nodes, _appSets.Current, catalog );
                 (nodes, var p) = ConfigurationChecker.Check( nodes, catalog );
                 problems.AddRange( p );
+                // The party features that are active in a local party without being written there.
+                nodes = EditorAppSets.AddImplicitFeatures( nodes, _appSets.Current, catalog );
                 EditorAppSets.Check( _appSets.Current, nodes, catalog, isCentral: true, problems );
                 _localCode.Check( _appSets.Current, problems );
                 CheckBuilderEngines( catalog, nodes, problems );
@@ -2288,6 +2290,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                 var roles = typed.ToDictionary( n => n.Path, StringComparer.OrdinalIgnoreCase );
                 nodes = nodes.Select( n => roles.TryGetValue( n.Path, out var t ) ? n with { Role = t.Role, TypeName = t.TypeName } : n ).ToList();
                 problems.AddRange( p );
+                nodes = EditorAppSets.AddImplicitFeatures( nodes, _appSets.For( d.Name ), catalog );
                 EditorAppSets.Check( _appSets.For( d.Name ), nodes.Where( n => n.Origin != EditorTree.RemovedOrigin ).ToList(), catalog, isCentral: false, problems );
             }
             DeploymentChecker.Check( GetCentral().Text,

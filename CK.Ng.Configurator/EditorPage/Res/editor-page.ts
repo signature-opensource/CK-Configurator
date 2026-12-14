@@ -249,11 +249,10 @@ export interface IdentityEntry {
     app?: EditorParty;
 }
 
-/** The selected "AppIdentity" of an App: the party of the App, its clients, its remotes and its tenants. */
+/** The selected "AppIdentity" of an App: the party of the App, its remotes and its tenants (the levels' structure). */
 export interface SelectedIdentity {
     path: string;
     party: EditorParty;
-    clients: ReadonlyArray<IdentityEntry>;
     remotes: ReadonlyArray<IdentityEntry>;
     tenants: ReadonlyArray<IdentityEntry>;
 }
@@ -541,8 +540,8 @@ export class EditorPage {
     readonly renameDialog = signal<RenameDialog | null>( null );
     /** The "Names..." dialog of the "AppIdentity" of an App (shown when not null): the parts of its full name. */
     readonly namesDialog = signal<{ identity: SelectedIdentity, fullName: string } | null>( null );
-    /** The "Add a client..." dialog of the "AppIdentity" of an App (shown when not null). */
-    readonly addClientDialog = signal<{ identityPath: string, name: string } | null>( null );
+    /** The "Add a client..." dialog of the "PartyClient" feature of a local party (shown when not null): its path. */
+    readonly addClientDialog = signal<{ partyClientPath: string, name: string } | null>( null );
     readonly addRemoteDialog = signal<{ identity: SelectedIdentity, name: string, reverse: boolean } | null>( null );
     /** The candidates of the App of the selected declared feature (J3): the packages that it opens are among them. */
     readonly featureCandidates = signal<{ appPath: string, candidates: ReadonlyArray<AppPackageCandidate> } | null>( null );
@@ -2404,7 +2403,6 @@ export class EditorPage {
         return {
             path,
             party,
-            clients: this.#identityEntries( path + ':Local:PartyClient' ),
             // A remote that is an App of the solution: a party of the view lists it.
             remotes: this.#identityEntries( path + ':Remotes' ).map( e => {
                 const lower = e.path.toLowerCase();
@@ -2413,6 +2411,30 @@ export class EditorPage {
             tenants: this.#identityEntries( path + ':Tenants' )
         };
     } );
+
+    /**
+     * The selected "PartyClient" feature of a local party (the "Local" of an "AppIdentity" or of one of its tenants),
+     * written or implicit (an opt-out feature has its page before anything is written), when it is not turned off: its
+     * path and its clients.
+     */
+    readonly selectedPartyClient = computed( () => {
+        const n = this.selected();
+        if( !n || n.role !== 'PartyFeature' || n.typeName !== 'PartyClient' || !/:AppIdentity(:Tenants:[^:]+)?:Local:PartyClient$/i.test( n.path ) ) return undefined;
+        if( n.kind === 'Null' || n.kind === 'Absent' || (n.kind === 'Boolean' && n.value === 'false') ) return undefined;
+        return { path: n.path, clients: this.#identityEntries( n.path ) };
+    } );
+
+    /** Whether an entry (a client) can be removed: written, in a deployment only by its overlay ("Revert"). */
+    canRemoveEntry( path: string ): boolean {
+        const n = this.#nodesByPath().get( path.toLowerCase() );
+        return !!n && (!this.isDeploymentView() || n.origin === 'Deployment');
+    }
+
+    /** Removes an entry (a client); in a deployment, reverts what its overlay writes. */
+    removeEntryAsync( path: string ): Promise<void> {
+        const n = this.#nodesByPath().get( path.toLowerCase() );
+        return n ? this.resetKeyAsync( n ) : Promise.resolve();
+    }
 
     /** The keys that the form of the selected "AppIdentity" of an App doesn't show. */
     readonly identityHidden = computed( () => {
@@ -2654,22 +2676,25 @@ export class EditorPage {
     }
 
     /** Opens the "Add a client..." dialog of the selected "AppIdentity" of an App. */
-    startAddClient( identityPath: string ): void {
-        this.addClientDialog.set( { identityPath, name: '' } );
+    startAddClient( partyClientPath: string ): void {
+        this.addClientDialog.set( { partyClientPath, name: '' } );
     }
 
     /** The name of the client of the "Add a client..." dialog is free and valid. */
     readonly addClientValid = computed( () => {
         const d = this.addClientDialog();
         const name = d?.name.trim();
-        return !!name && !name.includes( ':' ) && !this.hasProperty( `${d!.identityPath}:Local:PartyClient:${name}` );
+        return !!name && !name.includes( ':' ) && !this.hasProperty( `${d!.partyClientPath}:${name}` );
     } );
 
-    /** Adds the client of the "Add a client..." dialog ("AppIdentity:Local:PartyClient:{Name}": {}) and selects it. */
+    /**
+     * Adds the client of the "Add a client..." dialog ("Local:PartyClient:{Name}": {}, the sections above it are written
+     * when they are implicit) and selects it.
+     */
     async confirmAddClientAsync(): Promise<void> {
         const d = this.addClientDialog();
         if( !d || !this.addClientValid() ) return;
-        const path = `${d.identityPath}:Local:PartyClient:${d.name.trim()}`;
+        const path = `${d.partyClientPath}:${d.name.trim()}`;
         await this.writeKeyAsync( { path, json: '{}' } );
         if( !this.error() ) {
             this.addClientDialog.set( null );

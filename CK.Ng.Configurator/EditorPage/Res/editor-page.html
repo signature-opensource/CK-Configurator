@@ -188,25 +188,30 @@
                             }
                             @if ( selectedIdentity(); as id ) {
                                 <!-- The "AppIdentity" of an App: the full name of its party (its names behind "Names..."), its
-                                     clients, its remotes and its tenants (their names select them). -->
+                                     remotes and its tenants (their names select them). Its clients are on the page of the
+                                     "PartyClient" feature of its "Local". -->
                                 <span class="ck-editor-label">{{ 'CK.Configurator.Editor.Identity.FullName' | translate }}</span>
                                 <div class="ck-editor-party">
                                     <code>{{ id.party.fullName ?? id.party.party }}</code>
                                     <button nz-button nzSize="small" (click)="startNames( id )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Identity.Names' | translate }}</button>
                                 </div>
                                 <span class="ck-explanation">{{ (id.party.isDerived ? 'CK.Configurator.Editor.Identity.FullNameDerived' : id.party.fullName ? 'CK.Configurator.Editor.Identity.FullNameWritten' : 'CK.Configurator.Editor.Identity.NoDomain') | translate }}</span>
-                                <ng-container *ngTemplateOutlet="identityEntries; context: { title: 'Clients', entries: id.clients }" />
-                                @if ( !isDeploymentView() ) {
-                                    <div><button nz-button nzSize="small" (click)="startAddClient( id.path )" [disabled]="busy()"><fa-icon [icon]="addIcon" /> {{ 'CK.Configurator.Editor.Identity.AddClient' | translate }}</button></div>
-                                }
                                 <ng-container *ngTemplateOutlet="identityEntries; context: { title: 'Remotes', entries: id.remotes }" />
                                 @if ( !isDeploymentView() ) {
                                     <div><button nz-button nzSize="small" (click)="startAddRemote( id )" [disabled]="busy()"><fa-icon [icon]="addIcon" /> {{ 'CK.Configurator.Editor.Identity.AddRemote' | translate }}</button></div>
                                 }
                                 <ng-container *ngTemplateOutlet="identityEntries; context: { title: 'Tenants', entries: id.tenants }" />
                             }
+                            @if ( selectedPartyClient(); as pc ) {
+                                <!-- The "PartyClient" feature of a local party (written or implicit): its clients, each one
+                                     with "Remove" ("Revert" in a deployment, for what its overlay writes), and "Add a client". -->
+                                <ng-container *ngTemplateOutlet="identityEntries; context: { title: 'Clients', entries: pc.clients, removable: true }" />
+                                @if ( !isDeploymentView() ) {
+                                    <div><button nz-button nzSize="small" (click)="startAddClient( pc.path )" [disabled]="busy()"><fa-icon [icon]="addIcon" /> {{ 'CK.Configurator.Editor.Identity.AddClient' | translate }}</button></div>
+                                }
+                            }
                             <!-- The entries of a dictionary of an "AppIdentity" (clients, remotes, tenants): their names and their keys. -->
-                            <ng-template #identityEntries let-title="title" let-entries="entries">
+                            <ng-template #identityEntries let-title="title" let-entries="entries" let-removable="removable">
                                 <span class="ck-editor-label">{{ ('CK.Configurator.Editor.Identity.' + title) | translate }}</span>
                                 @for ( e of entries; track e.path ) {
                                     <div class="ck-editor-app-entry">
@@ -217,6 +222,9 @@
                                                     nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.Identity.RemoteIsAppInfo' | translate">{{ 'CK.Configurator.Editor.Identity.RemoteIsApp' | translate: { party: app.party } }}</nz-tag>
                                         }
                                         @for ( k of e.keys; track k.path ) { <a class="sub" (click)="select( k.path )">{{ k.name }}</a> }
+                                        @if ( removable && canRemoveEntry( e.path ) ) {
+                                            <a class="ck-editor-entry-remove" (click)="!busy() && removeEntryAsync( e.path )">{{ (isDeploymentView() ? 'CK.Configurator.Editor.Revert' : 'CK.Configurator.Editor.Remove') | translate }}</a>
+                                        }
                                     </div>
                                 } @empty {
                                     <span class="sub ck-editor-app-entry">{{ 'CK.Configurator.Editor.Identity.None' | translate }}</span>
@@ -1274,14 +1282,14 @@
         </ng-template>
     </nz-modal>
 
-    <!-- "Add a client..." of the "AppIdentity" of an App: "Local:PartyClient:{Name}" (N4). -->
+    <!-- "Add a client..." of the "PartyClient" feature of a local party: "Local:PartyClient:{Name}" (N4). -->
     <nz-modal [nzVisible]="!!addClientDialog()" [nzTitle]="'CK.Configurator.Editor.Identity.AddClientTitle' | translate"
               (nzOnCancel)="addClientDialog.set( null )" [nzFooter]="addClientFooter">
         <ng-container *nzModalContent>
             <ng-container [ngTemplateOutlet]="modalError" />
             @if ( addClientDialog(); as d ) {
                 <div class="ck-editor-structure">
-                    <input nz-input [ngModel]="d.name" (ngModelChange)="addClientDialog.set( { identityPath: d.identityPath, name: $event } )"
+                    <input nz-input [ngModel]="d.name" (ngModelChange)="addClientDialog.set( { partyClientPath: d.partyClientPath, name: $event } )"
                            [placeholder]="'CK.Configurator.Editor.Identity.ClientName' | translate" (keyup.enter)="confirmAddClientAsync()" />
                     <span class="ck-explanation">{{ 'CK.Configurator.Editor.Identity.ClientNameInfo' | translate }}</span>
                 </div>

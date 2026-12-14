@@ -117,6 +117,13 @@ into the standard result of the command (`IEditorState` is an `IStandardResultPa
   `AddRemoteAsync` adds a remote to an App and, for a remote that is an App, its reverse (this App as a remote of the
   other one) in the same edit. Without its catalog, a document has an Info
   problem that says so. The keys of a section are free.
+- **A party feature has its page when it is active in a local party,** written or not
+  (`EditorAppSets.AddImplicitFeatures`, after the check: the checker checks what is written). The view has, with the
+  kind "Implicit" (a role "PartyFeature"), the features of the computed set of the App that are of the local parties
+  (parent section kind "Local" or "Party") and that the "Local" of its "AppIdentity", or of one of its tenants, doesn't
+  write while they are active there: the nearest declaration in the levels of the "Local" is not `false` or, without
+  declaration, the feature is opt-out. The "Local" itself is there when it is not written (a role "Party"). Writing one
+  of their values writes their section; `false` turns an opt-out feature off.
 - **The sets of the Apps** ([`EditorAppSets`](Editor/EditorAppSets.cs)): the set of each App of the central
   configuration is computed by the worker of the catalog (`CatalogWorkerServer.GetAppSetAsync`, started by the first
   one), as the engine computes it, and kept until what it depends on changes (`EditorAppSet`). The packages of an App

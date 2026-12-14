@@ -450,6 +450,76 @@ public class EditorAppSetsTests
     }
 
     [Test]
+    public void the_party_features_active_in_a_local_party_have_their_page_without_a_section()
+    {
+        static TypeAnalysis Feature( string name, bool optOut, string parentKind )
+            => new() { FullName = $"Sample.{name}", CSharpName = $"Sample.{name}", Configurable = new CK.Configurator.Catalog.ConfigurableType( "PartyFeature", name, optOut, parentKind ) };
+        var catalog = CatalogModel.Create( TestHelper.Monitor, _source,
+        [
+            new PackageAnalysis
+            {
+                PackageId = "CK.Features",
+                Version = "1.0.0",
+                Assembly = new AssemblyAnalysis
+                {
+                    Name = "CK.Features",
+                    Role = AssemblyRole.Model,
+                    Types = [Feature( "PartyClient", true, "Local" ),       // Opt-out: active without declaration.
+                             Feature( "KeyManagement", false, "Party" ),    // Opt-in: active when a "Defaults" above declares it.
+                             Feature( "Metrics", true, "Party" ),           // Opt-out, turned off by the "Defaults".
+                             Feature( "Mailer", false, "Local" ),           // Opt-in, never declared: off.
+                             Feature( "Relay", true, "Remote" )]            // A feature of the remotes.
+                }
+            }
+        ] ).ShouldNotBeNull();
+        var set = new EditorAppSet( "AppContexts:A:App", "$A", "A.App.csproj", ["A.App"], ["CK.Features"], [],
+                                    ["CK.Features"], new Dictionary<string, IReadOnlyList<string>>(), [], [], [] );
+        set.Result = new AppSetResult { Models = ["CK.Features"], Kept = ["CK.Features"] };
+        set.ComputeTypes( catalog );
+        IReadOnlyList<EditorNodeData> nodes =
+        [
+            new( "AppContexts", "AppContexts", 0, "Object", null, null ),
+            new( "AppContexts:A", "A", 1, "Object", null, null ),
+            new( "AppContexts:A:App", "App", 2, "Object", null, null ),
+            new( "AppContexts:A:App:AppIdentity", "AppIdentity", 3, "Object", null, null ),
+            new( "AppContexts:A:App:AppIdentity:Defaults", "Defaults", 4, "Object", null, null ),
+            new( "AppContexts:A:App:AppIdentity:Defaults:KeyManagement", "KeyManagement", 5, "Boolean", "true", null ),
+            new( "AppContexts:A:App:AppIdentity:Defaults:Metrics", "Metrics", 5, "Boolean", "false", null ),
+            new( "AppContexts:A:App:AppIdentity:Local", "Local", 4, "Object", null, null ),
+            new( "AppContexts:A:App:AppIdentity:Local:keymanagement", "keymanagement", 5, "Object", null, null ),
+            new( "AppContexts:A:App:AppIdentity:Tenants", "Tenants", 4, "Object", null, null ),
+            new( "AppContexts:A:App:AppIdentity:Tenants:Defaults", "Defaults", 5, "Object", null, null ),
+            new( "AppContexts:A:App:AppIdentity:Tenants:T1", "T1", 5, "Object", null, null ),
+            new( "AppContexts:A:App:AppIdentity:Tenants:T1:Defaults", "Defaults", 6, "Object", null, null ),
+            new( "AppContexts:A:App:AppIdentity:Tenants:T1:Defaults:PartyClient", "PartyClient", 7, "Boolean", "false", null )
+        ];
+        var result = EditorAppSets.AddImplicitFeatures( nodes, [set], catalog );
+        // The App's "Local" writes KeyManagement (whatever its case): PartyClient is added. The tenant's "Local" is not
+        // written: it is added with KeyManagement (the root's "Defaults" declares it) but not PartyClient (its own
+        // "Defaults" turns it off). Metrics is off everywhere, Mailer is never declared, Relay is a feature of the remotes.
+        result.Select( n => $"{n.Path}/{n.Depth}/{n.Kind}/{n.Role}/{n.TypeName}" ).ShouldBe(
+        [
+            "AppContexts/0/Object//",
+            "AppContexts:A/1/Object//",
+            "AppContexts:A:App/2/Object//",
+            "AppContexts:A:App:AppIdentity/3/Object//",
+            "AppContexts:A:App:AppIdentity:Defaults/4/Object//",
+            "AppContexts:A:App:AppIdentity:Defaults:KeyManagement/5/Boolean//",
+            "AppContexts:A:App:AppIdentity:Defaults:Metrics/5/Boolean//",
+            "AppContexts:A:App:AppIdentity:Local/4/Object//",
+            "AppContexts:A:App:AppIdentity:Local:keymanagement/5/Object//",
+            "AppContexts:A:App:AppIdentity:Local:PartyClient/5/Implicit/PartyFeature/PartyClient",
+            "AppContexts:A:App:AppIdentity:Tenants/4/Object//",
+            "AppContexts:A:App:AppIdentity:Tenants:Defaults/5/Object//",
+            "AppContexts:A:App:AppIdentity:Tenants:T1/5/Object//",
+            "AppContexts:A:App:AppIdentity:Tenants:T1:Defaults/6/Object//",
+            "AppContexts:A:App:AppIdentity:Tenants:T1:Defaults:PartyClient/7/Boolean//",
+            "AppContexts:A:App:AppIdentity:Tenants:T1:Local/6/Implicit/Party/",
+            "AppContexts:A:App:AppIdentity:Tenants:T1:Local:KeyManagement/7/Implicit/PartyFeature/KeyManagement"
+        ] );
+    }
+
+    [Test]
     public void a_type_that_an_excluded_base_type_excludes_is_excluded_by_its_entry()
     {
         // The worker applies the engine's rule (Liskov): Sample.Audit implements Sample.IAuditing that the App excludes.
