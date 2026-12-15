@@ -1671,6 +1671,22 @@ export class EditorPage {
         return n.kind === 'Object';
     }
 
+    /** The properties that have children in the tree (an implicit one too: the structure of an "AppIdentity"). */
+    readonly #parents = computed<ReadonlySet<string>>( () => {
+        const s = new Set<string>();
+        for( const n of this.state()?.nodes ?? [] ) {
+            if( isHiddenNode( n ) ) continue;
+            const i = n.path.lastIndexOf( ':' );
+            if( i > 0 ) s.add( n.path.substring( 0, i ) );
+        }
+        return s;
+    } );
+
+    /** Whether a property can be collapsed: an object, or an implicit property that has children. */
+    canCollapse( n: EditorNode ): boolean {
+        return n.kind === 'Object' || this.#parents().has( n.path );
+    }
+
     toggleCollapsed( n: EditorNode ): void {
         const c = new Set( this.collapsed() );
         if( !c.delete( n.path ) ) c.add( n.path );
