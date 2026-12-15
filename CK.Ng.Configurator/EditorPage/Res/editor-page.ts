@@ -29,7 +29,7 @@ import {
     RemoveAppTypeCommand, RemoveLockEntryCommand, RemovePropertyCommand, RevertPropertyCommand, SaveCommand, SetCatalogSourceCommand, SetCommentCommand, SetValueCommand, SetValuesCommand, PropertyValue, GetPlugImpactQCommand, PlugImpact, PlugEdit, PlugChoice, PlugCandidate, UndoCommand,
     UnlockPropertyCommand, GetPackageQCommand, SetDevSecretCommand, RemoveDevSecretCommand, GetDevSecretQCommand,
     RenamePropertyCommand, ModelSchema, ModelProperty, JsonSchema,
-    GetSolutionProfilesQCommand, ProfileInfo
+    GetSolutionProfilesQCommand, ProfileInfo, GetBranchesQCommand, BranchInfo
 } from '@local/ck-gen';
 
 /**
@@ -589,6 +589,13 @@ export class EditorPage {
     readonly profileChoices = signal<ReadonlyArray<ProfileInfo> | null>( null );
     /** U3: whether the CI profiles are listed among the choices. */
     readonly showCIProfiles = signal( false );
+    /** B1: the branches of the World of the solution (null when the dialog was not opened by "Upgrade the profile"). */
+    readonly profileBranches = signal<ReadonlyArray<BranchInfo> | null>( null );
+    /** B1: the branch of the solution's profile, and the branch whose profiles are the choices. */
+    readonly solutionBranch = signal<string | null>( null );
+    readonly profileBranch = signal<string | null>( null );
+    /** B2: whether the choices are the profiles of another branch than the one of the solution's profile. */
+    readonly isOtherBranch = computed( () => !!this.profileBranch() && !!this.solutionBranch() && this.profileBranch() !== this.solutionBranch() );
     /** The choices shown: the regular ones, the CI ones too when asked (the chosen one is always shown). */
     readonly shownProfileChoices = computed( () => {
         const chosen = this.profileDialog()?.version;
@@ -2410,30 +2417,65 @@ export class EditorPage {
         const o = this.source.opened();
         if( !o ) return Promise.resolve();
         this.profileChoices.set( null );
+        this.profileBranches.set( null );
         return this.#showProfileImpactAsync( o.world, o.version );
     }
 
     /**
      * U1: opens the "Upgrade the profile" dialog: the published profiles of the branch of the solution's profile (U3: the
      * regular ones, the CI ones on demand or when the solution uses one), on a version (the fix "ChangeProfile") or on
-     * the latest regular one.
+     * the latest regular one. B1: the branches of the World can be chosen (the branch of the solution's profile first).
      */
     async startUpgradeProfileAsync( version?: string ): Promise<void> {
         const s = this.state();
         if( !s?.catalogWorld || !s.catalogVersion ) return;
         let profiles: ProfileInfo[];
+        let branches: BranchInfo[];
         try {
-            profiles = await this.#cris.sendOrThrowAsync( new GetSolutionProfilesQCommand() ) as ProfileInfo[];
+            const b = new GetBranchesQCommand();
+            b.world = s.catalogWorld;
+            [profiles, branches] = await Promise.all( [
+                this.#cris.sendOrThrowAsync( new GetSolutionProfilesQCommand() ) as Promise<ProfileInfo[]>,
+                // Without the branches (offline), the branch of the solution is the only one.
+                (this.#cris.sendOrThrowAsync( b ) as Promise<BranchInfo[]>).catch( () => [] as BranchInfo[] )
+            ] );
         } catch( e ) {
             this.error.set( String( e ) );
             return;
         }
         const current = profiles.find( p => p.version === s.catalogVersion );
+        const branch = current?.branch ?? profiles[0]?.branch ?? null;
+        this.solutionBranch.set( branch );
+        this.profileBranch.set( branch );
+        this.profileBranches.set( branches.filter( x => x.latest.hasFeeds || x.name === branch ) );
         const ci = !!current?.isCI || !!profiles.find( p => p.version === version )?.isCI;
         this.showCIProfiles.set( ci );
         this.profileChoices.set( profiles );
         const target = version ?? profiles.find( p => ci || !p.isCI )?.version ?? s.catalogVersion;
         await this.#showProfileImpactAsync( s.catalogWorld, target );
+    }
+
+    /**
+     * B1: lists the profiles of another branch of the World in the "Upgrade the profile" dialog and chooses its latest
+     * regular one (its latest CI one when it has no regular one or when the CI profiles are shown).
+     */
+    async chooseProfileBranchAsync( branch: string ): Promise<void> {
+        const s = this.state();
+        if( !s?.catalogWorld || branch === this.profileBranch() ) return;
+        const c = new GetSolutionProfilesQCommand();
+        c.branch = branch;
+        let profiles: ProfileInfo[];
+        try {
+            profiles = await this.#cris.sendOrThrowAsync( c ) as ProfileInfo[];
+        } catch( e ) {
+            this.error.set( String( e ) );
+            return;
+        }
+        this.profileBranch.set( branch );
+        this.profileChoices.set( profiles );
+        const target = profiles.find( p => this.showCIProfiles() || !p.isCI ) ?? profiles[0];
+        if( target && !this.showCIProfiles() && target.isCI ) this.showCIProfiles.set( true );
+        await this.#showProfileImpactAsync( s.catalogWorld, target?.version ?? s.catalogVersion! );
     }
 
     /** Whether a profile of the choices is a CI one (its packages come from the CI feed: the nuget.config must list it). */

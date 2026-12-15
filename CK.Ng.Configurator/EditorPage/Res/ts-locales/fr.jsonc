@@ -35,6 +35,8 @@
     "CK.Configurator.Editor.Profile.Choose": "Profil",
     "CK.Configurator.Editor.Profile.Current": "actuel",
     "CK.Configurator.Editor.Profile.ShowCI": "Afficher les profils CI",
+    "CK.Configurator.Editor.Profile.Branch": "Branche",
+    "CK.Configurator.Editor.Profile.OtherBranch": "Une autre branche : la solution suit '{{current}}', elle suivra '{{branch}}' jusqu'au prochain changement de son profil. Les packages d'une branche exploratoire sont les préversions d'un travail qui ne sera peut-être jamais publié.",
     "CK.Configurator.Editor.Profile.NoChoice": "Aucun profil publié ne peut être listé pour le World de la solution (hors ligne, ou la solution utilise le build local de son World).",
     "CK.Configurator.Editor.Profile.CIFeed": "Un profil CI : ses packages viennent du flux CI du World, le nuget.config de la solution doit le lister pour les restaurer.",
     "CK.Configurator.Editor.Profile.Retired": "Ces packages sont retirés par {{version}} : leurs références ne sont pas modifiées et font échouer le build. Supprimez-les (ou remplacez-les).",

@@ -35,6 +35,8 @@
     "CK.Configurator.Editor.Profile.Choose": "Profile",
     "CK.Configurator.Editor.Profile.Current": "current",
     "CK.Configurator.Editor.Profile.ShowCI": "Show CI profiles",
+    "CK.Configurator.Editor.Profile.Branch": "Branch",
+    "CK.Configurator.Editor.Profile.OtherBranch": "Another branch: the solution follows '{{current}}', it will follow '{{branch}}' until its profile is changed again. The packages of an exploratory branch are prereleases of work that may never be released.",
     "CK.Configurator.Editor.Profile.NoChoice": "No published profile can be listed for the World of the solution (offline, or the solution uses the local build of its World).",
     "CK.Configurator.Editor.Profile.CIFeed": "A CI profile: its packages come from the CI feed of the World, the nuget.config of the solution must list it to restore them.",
     "CK.Configurator.Editor.Profile.Retired": "These packages are retired by {{version}}: their references are not changed and fail the build. Remove them (or replace them).",

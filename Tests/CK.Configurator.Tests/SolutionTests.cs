@@ -746,6 +746,20 @@ public class SolutionTests
             s = await editor.ChangeProfileAsync( TestHelper.Monitor, null, stack, "2026.12.8" );
             s.CatalogVersion.ShouldBe( "2026.12.8" );
             s.Problems.ShouldNotContain( p => p.Fix == EditorProblemData.ChangeProfileFix );
+
+            // B1: the profiles of another branch of the World are listed on demand. B3: a newer profile of another branch
+            // is never offered (the solution follows the branch of its profile).
+            File.WriteAllText( Path.Combine( published, "index.json" ), """{ "Alive": { "(stable)": [ "2026.12.8", "2026.12.4" ], "(stable-ci)": [ "2026.12.6--ci.0" ], "explo/next": [ "2026.12.10-0.next" ] } }""" );
+            Directory.CreateDirectory( Path.Combine( published, "explo", "next" ) );
+            File.WriteAllText( Path.Combine( published, "explo", "next", "v2026.12.10-0.next.json" ), ProfileText( feed, "2026.12.10-0.next", "3.0.0-0.next", "9.2.0-0.next", [] ) );
+            s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
+            s = await editor.ReloadAsync( TestHelper.Monitor, null );
+            s.CatalogVersion.ShouldBe( "2026.12.8" );
+            s.Problems.Where( p => p.Fix == EditorProblemData.ChangeProfileFix ).Select( p => p.Message ).ShouldBeEmpty();
+            var explo = (await editor.GetSolutionProfilesAsync( TestHelper.Monitor, "explo/next" )).ShouldNotBeNull();
+            explo.Profiles.Select( p => p.Version.ToString() ).ShouldBe( ["2026.12.10-0.next"] );
+            CatalogSources.ToBranchName( explo.Profiles[0].Version.BranchName ).ShouldBe( "explo/next" );
+            CatalogSources.ToBranchName( choices.Profiles[0].Version.BranchName ).ShouldBe( "stable" );
         }
         finally
         {

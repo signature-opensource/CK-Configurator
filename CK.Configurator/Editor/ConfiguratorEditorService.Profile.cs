@@ -52,13 +52,15 @@ public sealed partial class ConfiguratorEditorService
     }
 
     /// <summary>
-    /// Lists the published profiles of the branch of the profile of the solution (the one that its catalog uses), in its
-    /// World, the latest first: the deprecated ones and the ones without feeds (a catalog can't be opened on them) are not
-    /// listed. Empty when the solution has no profile or when the profile is the local one of its World.
+    /// Lists the published profiles of a branch of the World of the solution, by default the branch of its profile (the
+    /// one that its catalog uses), the latest first: the deprecated ones and the ones without feeds (a catalog can't be
+    /// opened on them) are not listed. Empty when the solution has no profile or when the profile is the local one of its
+    /// World.
     /// </summary>
     /// <param name="monitor">The monitor.</param>
+    /// <param name="branch">The branch ("stable", "alpha"..."zulu", "explo/{name}"), null for the one of the solution's profile.</param>
     /// <returns>The World and its profiles, null on error (logged).</returns>
-    public async Task<(string? World, IReadOnlyList<CatalogProfileEntry> Profiles)?> GetSolutionProfilesAsync( IActivityMonitor monitor )
+    public async Task<(string? World, IReadOnlyList<CatalogProfileEntry> Profiles)?> GetSolutionProfilesAsync( IActivityMonitor monitor, string? branch = null )
     {
         string? world, version;
         await _lock.WaitAsync().ConfigureAwait( false );
@@ -77,7 +79,8 @@ public sealed partial class ConfiguratorEditorService
             monitor.Error( $"Invalid profile version '{version}'." );
             return null;
         }
-        var profiles = await _catalogs.GetProfilesAsync( monitor, world, v.BranchName, includeDeprecated: false ).ConfigureAwait( false );
+        // B1: another branch of the World can be chosen (a solution moves to the prereleases of an exploratory branch).
+        var profiles = await _catalogs.GetProfilesAsync( monitor, world, branch ?? v.BranchName, includeDeprecated: false ).ConfigureAwait( false );
         return profiles == null ? null : (world, profiles.Where( p => p.HasFeeds ).ToList());
     }
 

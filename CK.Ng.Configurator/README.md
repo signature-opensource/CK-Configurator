@@ -86,7 +86,11 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   with the choice of the profile among the published profiles of its branch (`IGetSolutionProfilesQCommand`): the
   regular ones, the CI ones with "Show CI profiles" (checked when the solution uses a CI profile; a CI profile's packages
   come from the CI feed, which the `nuget.config` of the solution must list). It opens on the latest regular profile.
-  When the World published a newer profile (a regular one, or any one for a solution on a CI profile), `"$configurator"`
+  A "Branch" select lists the branches of the World (`IGetBranchesQCommand`, the solution's one selected): choosing
+  another branch lists its profiles (a solution moves to the prereleases of an exploratory branch, or back), with a
+  warning that the solution follows that branch from then on.
+  When the World published a newer profile of its branch (a regular one, or any one for a solution on a CI profile; never
+  one of another branch), `"$configurator"`
   has an Info whose fix "Upgrade the profile to {version}..." opens the dialog on it; it is read once per opening (or
   Reload), and never for a solution in a clone of the Stack of its World (CKli owns its versions).
 - **The home** (the house of the path, or its view; it is shown when a solution is opened or closed): the folder

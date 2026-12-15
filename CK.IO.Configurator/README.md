@@ -20,7 +20,7 @@ Two queries list what a World published, to choose a source:
 | `IGetBranchesQCommand` (`World`, `IncludeDeprecated`) | `IList<IBranchInfo>`: the branches ("stable", "alpha"... "explo/{name}"), each with its latest profile, the stable line first. |
 | `IGetProfilesQCommand` (`World`, `Branch`, `IncludeDeprecated`) | `IList<IProfileInfo>`: the profiles of a branch, its regular and CI builds together, the latest first. |
 
-An `IProfileInfo` is a `Version`, its `Date` and `ClashNumber`, `IsCI`, `IsDeprecated` and `HasFeeds` (a profile
+An `IProfileInfo` is a `Version`, its `Branch`, `Date` and `ClashNumber`, `IsCI`, `IsDeprecated` and `HasFeeds` (a profile
 published before the profiles carried their feeds has none: a catalog can't be opened on it).
 
 | Command | Result |
@@ -122,7 +122,7 @@ configuration: without the catalog).
 | `IGetDomainRenameImpactQCommand` (`Domain`, `GlobalDomainPrefix`) | What renaming the domain of the solution changes, without changing anything (`IRenameImpact`, with `FullNameChanges`: the number of parties whose full name changes). |
 | `IRenameDomainCommand` (`Domain`, `GlobalDomainPrefix`) | Renames the domain of the solution: its `"Domain"` and `"GlobalDomainPrefix"` (removed when null) in the central configuration and, when the prefix of the projects of the Apps changes, their projects and references (as `IRenameCommand` moves them). A deployment folder that would spell the new domain is an error. The documents must be saved; a commit first when the solution has changes. |
 | `IOpenSolutionItemCommand` (`Item`, `Path`) | Opens an item of the solution with the operating system: the folder of the solution, the file of the view, the folder or the project file of a Builder, of an App or of a Host. The backend resolves the path (an arbitrary path is never opened); `ICommandLocalCallerOnly`. |
-| `IGetSolutionProfilesQCommand` | `IList<IProfileInfo>`: the published profiles of the branch of the solution's profile, in its World, the latest first (not the deprecated ones nor the ones without feeds): the choices of "Upgrade the profile". Empty for a solution without profile or on the local profile of its World. |
+| `IGetSolutionProfilesQCommand` | `IList<IProfileInfo>`: the published profiles of a branch of the World of the solution (`Branch`, null for the branch of its profile), the latest first (not the deprecated ones nor the ones without feeds): the choices of "Upgrade the profile". Empty for a solution without profile or on the local profile of its World. |
 | `ISetCatalogSourceCommand` (`World`, `Version`) | Writes the `"$configurator"` root key: the catalog that types and checks the documents once it is opened (`IOpenCatalogCommand`). Fix "UseProfile". |
 | `IUndoCommand`, `IRedoCommand` | Undo and redo the edits, in any document: the state is the view of the changed one. |
 | `ISaveCommand` (`Overwrite`) | Saves the dirty documents (a file that changed on disk is overwritten only with `Overwrite`), then the builders check the configuration. |

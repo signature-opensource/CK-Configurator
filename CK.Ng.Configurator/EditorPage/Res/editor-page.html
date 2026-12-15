@@ -1214,6 +1214,19 @@
             <ng-container [ngTemplateOutlet]="modalError" />
             <div class="ck-editor-structure ck-editor-rename">
                 @if ( profileChoices(); as choices ) {
+                    @if ( (profileBranches()?.length ?? 0) > 1 ) {
+                        <div class="ck-editor-domain">
+                            <span>{{ 'CK.Configurator.Editor.Profile.Branch' | translate }}</span>
+                            <nz-select class="ck-editor-view-select" [ngModel]="profileBranch()" (ngModelChange)="chooseProfileBranchAsync( $event )" [nzDisabled]="busy()">
+                                @for ( b of profileBranches(); track b.name ) {
+                                    <nz-option [nzValue]="b.name" [nzLabel]="b.name + (b.name === solutionBranch() ? ' (' + ('CK.Configurator.Editor.Profile.Current' | translate) + ')' : '')" />
+                                }
+                            </nz-select>
+                        </div>
+                    }
+                    @if ( isOtherBranch() ) {
+                        <nz-alert nzType="warning" nzShowIcon [nzMessage]="'CK.Configurator.Editor.Profile.OtherBranch' | translate: { branch: profileBranch(), current: solutionBranch() }" />
+                    }
                     @if ( choices.length === 0 ) {
                         <span class="sub">{{ 'CK.Configurator.Editor.Profile.NoChoice' | translate }}</span>
                     } @else {

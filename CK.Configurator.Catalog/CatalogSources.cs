@@ -380,7 +380,13 @@ public sealed class CatalogSources : IDisposable
     /// <returns>The branch name.</returns>
     public static string GetBranchName( TimeVersion version ) => ToBranchName( version.BranchName );
 
-    static string ToBranchName( string versionBranchName ) => versionBranchName.Length == 0 ? "stable" : versionBranchName;
+    /// <summary>
+    /// Gets the name of a branch from the <see cref="TimeVersion.BranchName"/> of its profiles: "stable" for the stable line
+    /// (the empty branch name), the branch name otherwise.
+    /// </summary>
+    /// <param name="versionBranchName">The branch name of a version.</param>
+    /// <returns>The branch name.</returns>
+    public static string ToBranchName( string versionBranchName ) => versionBranchName.Length == 0 ? "stable" : versionBranchName;
 
     static string ToVersionBranchName( string branch ) => branch.Equals( "stable", StringComparison.OrdinalIgnoreCase ) ? "" : branch;
 

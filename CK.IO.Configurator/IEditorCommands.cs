@@ -760,12 +760,17 @@ public interface IProfileChange : IPoco
 }
 
 /// <summary>
-/// Lists the published profiles of the branch of the profile of the solution, in its World, the latest first (the
-/// deprecated ones and the ones without feeds are not listed): the choices of "Upgrade the profile". Empty when the
-/// solution has no profile or uses the local profile of its World.
+/// Lists the published profiles of a branch of the World of the solution (by default the branch of its profile), the
+/// latest first (the deprecated ones and the ones without feeds are not listed): the choices of "Upgrade the profile".
+/// Empty when the solution has no profile or uses the local profile of its World.
 /// </summary>
 public interface IGetSolutionProfilesQCommand : ICommand<IList<IProfileInfo>>
 {
+    /// <summary>
+    /// Gets or sets the branch whose profiles are listed: "stable", "alpha" to "zulu", "explo/{name}" (the branches of
+    /// the World: see <see cref="IGetBranchesQCommand"/>). Null for the branch of the profile of the solution.
+    /// </summary>
+    string? Branch { get; set; }
 }
 
 /// <summary>

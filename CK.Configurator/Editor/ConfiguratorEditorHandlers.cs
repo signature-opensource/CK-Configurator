@@ -833,7 +833,7 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     }
 
     /// <summary>
-    /// Lists the profiles of the branch of the profile of the solution.
+    /// Lists the profiles of a branch of the World of the solution (by default the branch of its profile).
     /// </summary>
     /// <param name="monitor">The monitor.</param>
     /// <param name="command">The command.</param>
@@ -843,7 +843,7 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     [CommandHandler]
     public async Task<IList<IProfileInfo>> HandleAsync( IActivityMonitor monitor, IGetSolutionProfilesQCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
     {
-        var r = await editor.GetSolutionProfilesAsync( monitor ).ConfigureAwait( false )
+        var r = await editor.GetSolutionProfilesAsync( monitor, command.Branch ).ConfigureAwait( false )
                 ?? throw new CKException( "Unable to list the profiles of the World of the solution (see the logs)." );
         return r.Profiles.Select( p => pocos.Create<IProfileInfo>( i => ConfiguratorCatalogHandlers.Fill( i, p ) ) ).ToList();
     }

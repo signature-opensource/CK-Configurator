@@ -118,6 +118,12 @@ public interface IProfileInfo : IPoco
     /// none (nor has a profile that can't be read), a catalog can't be opened on it.
     /// </summary>
     bool HasFeeds { get; set; }
+
+    /// <summary>
+    /// Gets or sets the branch of the profile: "stable" for the stable line, "alpha" to "zulu", "explo/{name}" (the
+    /// <see cref="IBranchInfo.Name"/> of its branch).
+    /// </summary>
+    string Branch { get; set; }
 }
 
 /// <summary>

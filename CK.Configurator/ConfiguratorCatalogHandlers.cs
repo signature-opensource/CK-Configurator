@@ -31,6 +31,7 @@ public sealed class ConfiguratorCatalogHandlers : ISingletonAutoService
         info.IsCI = v.IsCI;
         info.IsDeprecated = entry.IsDeprecated;
         info.HasFeeds = entry.HasFeeds;
+        info.Branch = CatalogSources.ToBranchName( v.BranchName );
     }
 
     /// <summary>
