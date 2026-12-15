@@ -26,7 +26,8 @@
                    (keyup.enter)="writeSecretName( path, sn.value )" (blur)="writeSecretName( path, sn.value )" />
             @if ( !deploymentView() ) {
                 @if ( n.secretDevDefaultFromCode && n.secretDevDefault ) {
-                    <span class="ck-explanation ck-model-form-secret-row">{{ 'CK.Configurator.ModelForm.DevDefaultOfCode' | translate: { value: n.secretDevDefault } }}</span>
+                    <span class="ck-model-form-secret-label">{{ 'CK.Configurator.ModelForm.DevDefaultOfCode' | translate }}</span>
+                    <span class="ck-model-form-secret-code">{{ n.secretDevDefault }}</span>
                 }
                 <span class="ck-model-form-secret-label">{{ 'CK.Configurator.ModelForm.SecretDevDefault' | translate }}</span>
                 <input nz-input #dd [ngModel]="writtenDevDefault( path ) ?? ''" [disabled]="disabled()"

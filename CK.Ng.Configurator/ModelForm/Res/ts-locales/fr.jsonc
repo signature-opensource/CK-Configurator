@@ -7,7 +7,7 @@
     "CK.Configurator.ModelForm.SecretName": "Nom",
     "CK.Configurator.ModelForm.AutomaticName": "Automatique : {{name}}",
     "CK.Configurator.ModelForm.SecretDevDefault": "Défaut #Dev",
-    "CK.Configurator.ModelForm.DevDefaultOfCode": "Défaut #Dev : {{value}} (du code)",
+    "CK.Configurator.ModelForm.DevDefaultOfCode": "Défaut #Dev (du code)",
     "CK.Configurator.ModelForm.DevDefaultOverride": "Remplace le défaut du code",
     "CK.Configurator.ModelForm.DevDefaultTemplate": "Défaut #Dev du code : {{value}}",
     "CK.Configurator.ModelForm.FromDefaults": "{{value}}, de {{from}}",
