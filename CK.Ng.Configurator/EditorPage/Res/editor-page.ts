@@ -388,8 +388,9 @@ function isConfigurableObject( n: EditorNode ): boolean {
 }
 
 /** The roles that "Destroy this..." names (any other property is "Destroy this property..."). */
-const destroyRoles = new Set( ['AppContext', 'App', 'Party', 'PartyDefaults', 'PartyFeature',
-                               'PartyFeatureOption', 'Client', 'Remote', 'HostSection', 'ClientFeature', 'ClientFeatureOption'] );
+// The roles of "Remove this {role}...": an AppContext and an App of the central view are destroyed (their projects).
+const removeRoles = new Set( ['Party', 'PartyDefaults', 'PartyFeature', 'PartyFeatureOption', 'Client', 'Remote', 'HostSection',
+                              'ClientFeature', 'ClientFeatureOption'] );
 
 export interface RemoveStructureDialog {
     readonly kind: 'AppContext' | 'App';
@@ -2577,7 +2578,16 @@ export class EditorPage {
      */
     destroyKey( n: EditorNode ): string {
         if( this.isDeploymentView() ) return 'CK.Configurator.Editor.RemoveHere';
-        return 'CK.Configurator.Editor.Destroy.' + (n.role && destroyRoles.has( n.role ) ? n.role : 'Property');
+        if( this.isStructure( n ) ) return 'CK.Configurator.Editor.Destroy.' + n.role;
+        return 'CK.Configurator.Editor.RemoveThis.' + (n.role && removeRoles.has( n.role ) ? n.role : 'Property');
+    }
+
+    /**
+     * Whether a property is an AppContext or an App of the central view: its removal destroys its projects (git is the
+     * undo). It is the only removal with a visible button on its page; it keeps the word "Destroy".
+     */
+    isStructure( n: EditorNode ): boolean {
+        return !this.isDeploymentView() && (n.role === 'AppContext' || !!this.appNodeApp( n ));
     }
 
     /**

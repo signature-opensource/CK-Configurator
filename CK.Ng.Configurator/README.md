@@ -100,7 +100,7 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   errors and warnings and its "new" tag; "New deployment" creates one (its name, the deployment it overlays and "Write its values per
   deployment", checked by default). In the view of a deployment, what it inherits is dimmed (the name of the base it
   comes from), what its overlay writes is marked and what it removes is struck through; the selected property says its
-  origin and offers "Write it here" (inherited) or "Revert to inherited" (written), and "Destroy this..." is "Remove here...". An
+  origin and offers "Write it here" (inherited) or "Revert to inherited" (written), and "Remove this..." is "Remove here...". An
   inherited value per deployment has "Write it here" in the problems too. An undo shows the view of the document it changed.
 - **The rows of the tree** are the properties of the view but the entries of a `"$LOCK"` (the lock counter of their
   object), the `"RootPath"` of an AppContext ("Rename..." changes it, with its folders) and the **folded** properties.
@@ -115,7 +115,7 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
 - **The contextual menu** of a row of the tree (a right click, or Shift+F10 and the menu key on the selected row): the
   actions that apply to it: Collapse/Expand, Edit as JSON..., Comment... (a key that is not the selected page),
   Rename... (an entry of a dictionary), Write it here, Revert to inherited, Lock (the levels up to the capability of
-  the code) and Unlock, Destroy this... (or Remove here...), Copy the path. The same menu is the "..." after the path
+  the code) and Unlock, Remove this... (Destroy this... for an AppContext or an App; Remove here... in a deployment), Copy the path. The same menu is the "..." after the path
   (the selected page) and the "..." at the end of the label of each written key of a form.
 - **The "#Dev secrets" node** (central view, after the properties): the development secrets (`#Dev/Secrets.json`), every
   name that a handle resolves to with its status and the properties that use it, its value hidden until "Show" (it is
@@ -173,11 +173,12 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   replacing the one of the property; in a deployment, the text that its overlay writes). The bottom of the page is, in
   this order: the documentation of its type (its summary and remarks, in Markdown; a configurable real object or
   singleton of a package is documented by its package: the readme of the package, its `docs/Package.md`, and in the
-  tooltips of its name the description of the package, the first paragraph of it), "Destroy this {role}..." ("Destroy
-  this AppContext...", "Destroy this option...", "Destroy this property..." without a role; "Remove here..." in a
-  deployment) that asks for a confirmation (Undo restores the property; an AppContext or an App is destroyed with its
-  projects, see below; a configurable real object or singleton of the central view is never destroyed: its section is
-  its configuration, and its exclusion is not offered: its consumers would stay), then "Edit as JSON". The properties
+  tooltips of its name the description of the package, the first paragraph of it), for an AppContext or an App of the
+  central view "Destroy this AppContext..."/"Destroy this App..." (destroyed with its projects, see below), then "Edit
+  as JSON". Any other removal is in the "..." menus (the page, the rows of a form, the tree): "Remove this {role}..."
+  ("Remove this option...", "Remove this property..." without a role; "Remove here..." in a deployment) asks for a
+  confirmation (Undo restores the property); a configurable real object or singleton of the central view is never
+  removed: its section is its configuration, and its exclusion is not offered: its consumers would stay. The properties
   are added by the form of the model and the list of a level (its features, its options), or in the JSON text of their object.
 - **The form of a modeled section** (`ck-model-form`, `ModelFormComponent`: the selected section's type has a
   configuration model, its JSON Schema in the catalog): every property of the model, present or not, its editor by

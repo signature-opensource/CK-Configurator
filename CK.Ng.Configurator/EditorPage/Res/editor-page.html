@@ -760,7 +760,9 @@
                                     }
                                 }
                             }
-                            @if ( canDestroy( n ) ) {
+                            @if ( isStructure( n ) && canDestroy( n ) ) {
+                                <!-- Only an AppContext or an App has a visible "Destroy" (its projects are deleted, git is the
+                                     undo): any other removal is in the "..." menus (the page, the rows of a form, the tree). -->
                                 <div><button nz-button nzDanger (click)="startDestroy( n )" [disabled]="busy()">{{ destroyKey( n ) | translate }}</button></div>
                             }
                             @if ( n.kind === 'Boolean' || n.kind === 'String' || n.kind === 'Object' ) {
@@ -1506,13 +1508,13 @@
 
     <!-- "Destroy this..." of a property (Undo restores it); in a deployment, "Remove here...". -->
     <nz-modal [nzVisible]="!!destroyConfirm()"
-              [nzTitle]="(isDeploymentView() ? 'CK.Configurator.Editor.Destroy.HereTitle' : 'CK.Configurator.Editor.Destroy.Title') | translate: { name: shortPath( destroyConfirm()?.path ?? '' ) }"
+              [nzTitle]="(isDeploymentView() ? 'CK.Configurator.Editor.Destroy.HereTitle' : 'CK.Configurator.Editor.RemoveThis.Title') | translate: { name: shortPath( destroyConfirm()?.path ?? '' ) }"
               (nzOnCancel)="destroyConfirm.set( null )" [nzFooter]="destroyFooter">
         <ng-container *nzModalContent>
             <ng-container [ngTemplateOutlet]="modalError" />
             @if ( destroyConfirm(); as d ) {
                 <div class="ck-editor-structure">
-                    <span>{{ (isDeploymentView() ? 'CK.Configurator.Editor.Destroy.HereText' : 'CK.Configurator.Editor.Destroy.Text') | translate: { name: shortPath( d.path ) } }}</span>
+                    <span>{{ (isDeploymentView() ? 'CK.Configurator.Editor.Destroy.HereText' : 'CK.Configurator.Editor.RemoveThis.Text') | translate: { name: shortPath( d.path ) } }}</span>
                     <span class="ck-explanation">{{ 'CK.Configurator.Editor.Destroy.Undo' | translate }}</span>
                 </div>
             }
@@ -1520,7 +1522,7 @@
         <ng-template #destroyFooter>
             <button nz-button (click)="destroyConfirm.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
             <button nz-button nzType="primary" nzDanger (click)="confirmDestroyAsync()" [disabled]="busy()">
-                {{ (isDeploymentView() ? 'CK.Configurator.Editor.Destroy.ConfirmHere' : 'CK.Configurator.Editor.Destroy.Confirm') | translate }}
+                {{ (isDeploymentView() ? 'CK.Configurator.Editor.Destroy.ConfirmHere' : 'CK.Configurator.Editor.RemoveThis.Confirm') | translate }}
             </button>
         </ng-template>
     </nz-modal>
