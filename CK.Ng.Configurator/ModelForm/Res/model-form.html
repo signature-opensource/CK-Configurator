@@ -137,7 +137,7 @@
                         }
                     }
                     @if ( canReset( n ) && p.kind !== 'model' && p.kind !== 'dictionary' && (deploymentView() || !isKept( p )) ) {
-                        <!-- A secret has no default: an optional one is removed; a required one stays (R2). -->
+                        <!-- A required key stays (R2); a secret has no default: an optional one is removed. -->
                         <a class="ck-model-form-reset" (click)="reset.emit( n! )">{{ (deploymentView() ? 'CK.Configurator.Editor.Revert' : p.secret ? 'CK.Configurator.Editor.Remove' : 'CK.Configurator.ModelForm.Reset') | translate }}</a>
                     }
                 </div>

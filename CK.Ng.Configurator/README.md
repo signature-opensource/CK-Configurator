@@ -192,11 +192,12 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   removes it ("Revert to inherited" in a deployment); a secret property is a handle: its name (empty: the automatic
   name, shown as a placeholder), its "#Dev default" (central view: the one of the code is shown as text below, the
   input overrides it; an absent secret shows the template of the code) and its status; a missing one has "Configure"
-  and a plain value (an error) "Replace it by a handle", both with the automatic name. A secret has no default: an
-  optional one has "Remove", a required one has no removal (neither in the form nor in its "..." menu). A new entry of a
-  dictionary of models gets the automatic name for its required secrets (`ModelSchema.newSection`), and so does a section
-  that the form creates (its first write writes the section with them, one undo step); a missing required secret is an
-  error whose fix ("Configure X (automatic name)", `ConfigureSecret`) writes its handle. The form is driven by
+  and a plain value (an error) "Replace it by a handle", both with the automatic name. A required key has no removal
+  (neither in the form nor in its "..." menu); a secret has no default: an optional one has "Remove". A new entry of a
+  dictionary of models gets the automatic name for its required secrets (`ModelSchema.newSection`), and any write of the
+  form in a section fills silently the required secrets that it lacks (unless a "Defaults" gives them), in the same
+  edit (`ISetValuesCommand`, one undo step); a document that is not edited shows a missing required secret as an error
+  whose fix ("Configure X (automatic name)", `ConfigureSecret`) writes its handle (opening never writes). The form is driven by
   `ModelSchema` (`config-schema.ts`, shared with the catalog page's table of the keys, `schemaKeys`).
 - **The types** of the page are the ones of the opened catalog and the ones of the local code of the Apps
   (`IEditorState.LocalTypes`, once the check by the builders analyzed it): a type of the local code shows "local code

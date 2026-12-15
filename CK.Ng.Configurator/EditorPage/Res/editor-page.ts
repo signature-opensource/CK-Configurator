@@ -555,7 +555,7 @@ export class EditorPage {
     #pollTimer: ReturnType<typeof setTimeout> | undefined;
     /** The property of the contextual menu. */
     readonly menuNode = signal<EditorNode | undefined>( undefined );
-    /** Whether the property of the contextual menu is kept: a required secret of a form (R2) offers no removal. */
+    /** Whether the property of the contextual menu is kept: a required key of a form (R2) offers no removal. */
     readonly menuKeep = signal( false );
 
     /**
@@ -1742,7 +1742,7 @@ export class EditorPage {
     }
 
     // Applies edits in one edit (one undo step).
-    async #applyAsync( edits: ReadonlyArray<PlugEdit> ): Promise<void> {
+    async #applyAsync( edits: ReadonlyArray<{ readonly path: string, readonly json?: string }> ): Promise<void> {
         const c = new SetValuesCommand();
         for( const e of edits ) {
             const v = new PropertyValue();
@@ -2188,7 +2188,9 @@ export class EditorPage {
     } );
 
     /** A key written by the form of a model: its section and the missing objects of its path are created. */
-    writeKeyAsync( w: { path: string, json: string } ): Promise<void> {
+    writeKeyAsync( w: { path: string, json: string, also?: ReadonlyArray<{ path: string, json: string }> } ): Promise<void> {
+        // With the required secrets that its section lacks (R2): one edit, one undo step.
+        if( w.also?.length ) return this.#applyAsync( [w, ...w.also] );
         const c = new SetValueCommand();
         c.path = w.path;
         c.json = w.json;

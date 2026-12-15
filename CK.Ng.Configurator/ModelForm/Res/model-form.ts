@@ -15,6 +15,11 @@ import { EditorDefaultedValue, EditorNode, JsonSchema, ModelProperty, ModelSchem
 export interface ModelFormWrite {
     readonly path: string;
     readonly json: string;
+    /**
+     * The other values to write with it, in the same edit (one undo step): the required secrets that its section lacks
+     * (see {@link ModelForm.emitWrite}).
+     */
+    readonly also?: ReadonlyArray<{ readonly path: string, readonly json: string }>;
 }
 
 /**
@@ -273,30 +278,28 @@ export class ModelForm {
     }
 
     /**
-     * Emits a write. The first write in a section that is not written (absent or implicit) writes the section with it
-     * (R2): its required secrets are handles with the automatic name (see {@link ModelSchema.newSection}), a required
-     * secret is never missing from a section that the form creates. In a deployment, the overlay writes only its own
-     * values: the write is emitted as is.
+     * Emits a write. Any write in a section fills, silently and in the same edit, the required secrets that it lacks
+     * (R2): their handles with the automatic name, a section edited by the form never misses a required secret (it is
+     * created by its first write when it is not written). A secret that a "Defaults" level gives is not missing. In a
+     * deployment, the overlay writes only its own values: the write is emitted as is.
      */
     emitWrite( path: string, json: string ): void {
+        const also = this.#missingRequiredSecrets( path );
+        this.write.emit( also.length > 0 ? { path, json, also } : { path, json } );
+    }
+
+    /** The handles of the required secrets that the section lacks, but the written key. */
+    #missingRequiredSecrets( written: string ): ReadonlyArray<{ path: string, json: string }> {
+        const model = this.sectionModel();
         const section = this.path();
         const prefix = section.toLowerCase() + ':';
-        if( !this.deploymentView() && !this.node( section ) && path.toLowerCase().startsWith( prefix ) ) {
-            const created = JSON.parse( ModelSchema.newSection( this.model(), this.sectionModel() ) ) as { [key: string]: unknown };
-            if( Object.keys( created ).length > 0 ) {
-                const segments = path.substring( prefix.length ).split( ':' );
-                let target = created;
-                for( let i = 0; i < segments.length - 1; ++i ) {
-                    const next: { [key: string]: unknown } = {};
-                    target[segments[i]] = next;
-                    target = next;
-                }
-                target[segments[segments.length - 1]] = JSON.parse( json );
-                this.write.emit( { path: section, json: JSON.stringify( created ) } );
-                return;
-            }
-        }
-        this.write.emit( { path, json } );
+        if( this.deploymentView() || !model || !written.toLowerCase().startsWith( prefix ) ) return [];
+        const writtenKey = written.substring( prefix.length ).split( ':' )[0].toLowerCase();
+        return this.properties( model )
+                   .filter( p => p.secret && p.required && p.name.toLowerCase() !== writtenKey )
+                   .map( p => `${section}:${p.name}` )
+                   .filter( k => !this.node( k ) && !this.defaultedValue( k ) )
+                   .map( k => ( { path: k, json: '{"$SECRET":"(auto)"}' } ) );
     }
 
     /** A text input: its JSON string, or a reset when it is emptied. */
@@ -344,11 +347,11 @@ export class ModelForm {
     }
 
     /**
-     * Whether a key is never removed by the form (R2): a required secret. Its section always has its handle (written
-     * with the section, or by the fix of its error); the deployment view still reverts what its overlay writes.
+     * Whether a key is never removed by the form (R2): a required key (a required secret is filled with its section, or by
+     * the fix of its error). The deployment view still reverts what its overlay writes.
      */
     isKept( p: ModelProperty ): boolean {
-        return p.secret && p.required;
+        return p.required;
     }
 
     /** A written key can be reset (in a deployment: only what its overlay writes). */
