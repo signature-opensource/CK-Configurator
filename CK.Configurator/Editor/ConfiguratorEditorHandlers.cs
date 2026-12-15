@@ -82,6 +82,7 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
                     } ) );
                 }
             }
+            state.DevSecrets.AddRange( s.DevSecrets );
             foreach( var v in s.DefaultedValues )
             {
                 state.DefaultedValues.Add( pocos.Create<IEditorDefaultedValue>( dv =>
@@ -219,6 +220,8 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
                     node.SecretName = n.SecretName;
                     node.SecretStatus = n.SecretStatus;
                     node.SecretDevDefault = n.SecretDevDefault;
+                    node.SecretIsAuto = n.SecretIsAuto;
+                    node.SecretDevDefaultFromCode = n.SecretDevDefaultFromCode;
                 } ) );
             }
             foreach( var p in s.Problems )
@@ -546,11 +549,24 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
         => RunAsync( monitor, pocos, editor, command, () => editor.RemoveLockEntryAsync( monitor, command.Deployment, command.ObjectPath, command.Pattern ) );
 
     /// <summary>
-    /// Makes a value a secret.
+    /// Sets a development secret.
     /// </summary>
     [CommandHandler]
-    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IMakeSecretCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => RunAsync( monitor, pocos, editor, command, () => editor.MakeSecretAsync( monitor, command.Deployment, command.Path, command.Name, command.IsOptional, command.Overwrite, command.KeepAsDevDefault ) );
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, ISetDevSecretCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.SetDevSecretAsync( monitor, command.Name, command.Value ) );
+
+    /// <summary>
+    /// Removes a development secret.
+    /// </summary>
+    [CommandHandler]
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IRemoveDevSecretCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.RemoveDevSecretAsync( monitor, command.Name ) );
+
+    /// <summary>
+    /// Gets the value of a development secret.
+    /// </summary>
+    [CommandHandler]
+    public Task<string?> HandleAsync( IGetDevSecretQCommand command, ConfiguratorEditorService editor ) => editor.GetDevSecretAsync( command.Name );
 
     /// <summary>
     /// Gets the items of a level.

@@ -449,14 +449,17 @@ public static class CatalogWorker
     }
 
     /// <summary>
-    /// Gets whether a package is the analyzer itself. The worker brings its own code: a profile that contains the
-    /// Configurator must not pin another version of it (the worker would run the analysis of that version, in its
-    /// format), so these packages are not referenced and the worker analyzes its own assemblies for them.
+    /// Gets whether a package is the analyzer itself, or the reader of the configuration models that it runs
+    /// (CK.ConfigurationReader). The worker brings its own code: a profile that contains them must not pin another
+    /// version (the worker would run the analysis of that version, in its format, or miss the API that it calls), so
+    /// these packages are not referenced and the worker analyzes its own assemblies for them. The reader runs on the
+    /// CK.Abstractions of the profile: what an older one may not have is read by its name.
     /// </summary>
     /// <param name="packageId">The package identifier.</param>
     /// <returns>True for the analyzer packages.</returns>
     public static bool IsAnalyzerPackage( string packageId ) => packageId == "CK.Configurator.Catalog"
-                                                                || packageId == "CK.Configurator.Catalog.Worker";
+                                                                || packageId == "CK.Configurator.Catalog.Worker"
+                                                                || packageId == "CK.ConfigurationReader";
 
     static string GetExecutablePath( string workerFolder ) => Path.Combine( workerFolder,
                                                                             "bin",

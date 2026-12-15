@@ -56,3 +56,13 @@
         > input { flex: 1; min-width: 120px; }
     }
 }
+// A secret: its name, its development default and its status, in a grid of labels and inputs.
+.ck-model-form .ck-model-form-secret {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 4px 8px;
+    align-items: center;
+    flex: 1;
+    .ck-model-form-secret-label { font-size: 12px; opacity: 0.75; }
+}
+.ck-model-form .ck-model-form-secret-plain { color: #cf1322; }

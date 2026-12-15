@@ -59,11 +59,11 @@ public sealed class TypeAnalysis
     public IReadOnlyList<ConfigurationLock> Locks { get => field ?? []; init; }
 
     /// <summary>
-    /// Gets the paths of the secrets: the <c>ConfigurationSecretValue</c> properties of the model of a party or client
-    /// component, as "{kind of the anchors}:{path in the section}" ("Party:Senders:*:Password"), or of a configurable
-    /// singleton or real object, whose section is found by its name ("Singleton:Password", "RealObject:Databases:*").
+    /// Gets the secrets: the <c>ConfigurationSecretValue</c> properties of the model of a party or client component, at
+    /// "{kind of the anchors}:{path in the section}" ("Party:Senders:*:Password"), or of a configurable singleton or real
+    /// object, whose section is found by its name ("Singleton:Password", "RealObject:Databases:*").
     /// </summary>
-    public IReadOnlyList<string> Secrets { get => field ?? []; init; }
+    public IReadOnlyList<SecretDeclaration> Secrets { get => field ?? []; init; }
 
     /// <summary>
     /// Gets the paths of the values that each deployment must write, as "{kind of the anchors}:{path in the section}"
@@ -244,6 +244,17 @@ public sealed record ConfigurableType( string Kind, string Name, bool OptOut, st
 /// <param name="Level">The level: "Compile", "Init" or "Run".</param>
 /// <param name="Value">The optional value that the restriction burns in.</param>
 public sealed record ConfigurationLock( string Path, string Level, string? Value );
+
+/// <summary>
+/// A secret declared by the model of a type: the code decides whether it may be missing and its development default.
+/// </summary>
+/// <param name="Path">The path (the kind of the anchors, then the path in the section of the type).</param>
+/// <param name="IsOptional">Whether it may be missing: a nullable property (the builder writes <c>"$SECRET?"</c>).</param>
+/// <param name="DevDefault">
+/// The template of its development default (<c>[ConfigurationDevDefault]</c>, with its <c>{Domain}</c>, <c>{AppContext}</c>,
+/// <c>{App}</c> and <c>{Entry}</c> placeholders), or null.
+/// </param>
+public sealed record SecretDeclaration( string Path, bool IsOptional = false, string? DevDefault = null );
 
 /// <summary>
 /// The capability of a property.

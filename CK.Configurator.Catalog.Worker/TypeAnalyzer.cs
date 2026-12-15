@@ -294,7 +294,7 @@ sealed class TypeAnalyzer
                          ?? (singleton != null ? "Singleton" : realObject != null ? "RealObject" : null);
         if( description != null && anchorKind != null )
         {
-            foreach( var p in description.GetSecretPaths() ) (secrets ??= []).Add( $"{anchorKind}:{p}" );
+            foreach( var s in description.GetSecrets() ) (secrets ??= []).Add( new SecretDeclaration( $"{anchorKind}:{s.Path}", s.IsOptional, s.DevDefault ) );
             foreach( var p in description.GetPerDeploymentPaths() ) (perDeployment ??= []).Add( $"{anchorKind}:{p}" );
         }
         return new TypeAnalysis
@@ -307,7 +307,7 @@ sealed class TypeAnalyzer
             Singleton = singleton,
             RealObject = realObject,
             Locks = (IReadOnlyList<ConfigurationLock>?)locks ?? [],
-            Secrets = (IReadOnlyList<string>?)secrets ?? [],
+            Secrets = (IReadOnlyList<SecretDeclaration>?)secrets ?? [],
             PerDeployment = (IReadOnlyList<string>?)perDeployment ?? [],
             PropertyLevels = (IReadOnlyList<PropertyLevel>?)levels ?? [],
             Relations = (IReadOnlyList<TypeRelation>?)relations ?? [],

@@ -26,8 +26,13 @@ of a type without method bodies; the one named after the type for a partial type
 of the PDB. The analysis keeps this raw URL; `SourceFileUrl` (CK.Configurator.Catalog) derives the page of the file on
 GitHub, GitLab or Gitea, at the tag of the package version (`v{Version}`) or at the commit.
 
-The packages of the analyzer (`CatalogWorker.IsAnalyzerPackage`: CK.Configurator.Catalog and its worker) are never
-referenced at the version of the profile: the worker runs its own code, and analyzes its own assemblies for them.
+The packages of the analyzer (`CatalogWorker.IsAnalyzerPackage`: CK.Configurator.Catalog, its worker and the reader of
+the configuration models, CK.ConfigurationReader) are never referenced at the version of the profile: the worker runs its
+own code, and analyzes its own assemblies for them. The reader runs on the CK.Abstractions of the profile: it reads by
+name what an older one doesn't have (`[ConfigurationDevDefault]`).
+
+The secrets of a model (`TypeAnalysis.Secrets`) come from `ConfigurationModelDescription.GetSecrets`: their path, whether
+the code lets them be missing (a nullable property) and the template of their development default.
 
 With `--local <file> --output <file>` (`CatalogWorker.Arguments.Local`), `WorkerProgram.Run` runs in the worker of the
 local code of an AppContext: it analyzes the assemblies of the file (one name per line) and writes their

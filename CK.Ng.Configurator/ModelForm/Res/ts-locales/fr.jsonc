@@ -1,6 +1,13 @@
 {
     "CK.Configurator.ModelForm.TimeSpanHint": "hh:mm:ss, ou j.hh:mm:ss",
     "CK.Configurator.ModelForm.Secret": "secret",
+    "CK.Configurator.ModelForm.ConfigureSecret": "Configurer (nom automatique)",
+    "CK.Configurator.ModelForm.SecretPlainValue": "Une valeur en clair : un secret est une référence (son nom), jamais sa valeur.",
+    "CK.Configurator.ModelForm.UseHandle": "La remplacer par une référence (nom automatique)",
+    "CK.Configurator.ModelForm.SecretName": "Nom",
+    "CK.Configurator.ModelForm.AutomaticName": "Automatique : {{name}}",
+    "CK.Configurator.ModelForm.SecretDevDefault": "Défaut #Dev",
+    "CK.Configurator.ModelForm.DevDefaultOfCode": "Du code : {{value}}",
     "CK.Configurator.ModelForm.FromDefaults": "{{value}}, de {{from}}",
     "CK.Configurator.ModelForm.EntryName": "Nom d'une nouvelle entrée",
     "CK.Configurator.ModelForm.PerDeployment": "par déploiement",

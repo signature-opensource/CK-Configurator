@@ -165,7 +165,7 @@ public class ConfiguratorLocksAndSecretsTests
     }
 
     [Test]
-    public async Task a_value_becomes_a_secret_in_the_development_secrets_Async()
+    public async Task the_development_secrets_are_set_by_their_name_Async()
     {
         var folder = CreateSolution( "secret" );
         var secretsFile = Path.Combine( folder, "#Dev", "Secrets.json" );
@@ -173,89 +173,120 @@ public class ConfiguratorLocksAndSecretsTests
         var s = await editor.OpenAsync( TestHelper.Monitor, folder );
         s.Nodes.Single( n => n.Path == _local + ":Oidc:ClientSecret" ).SecretName.ShouldBeNull();
         s.Files.ShouldBeEmpty();
+        s.DevSecrets.ShouldBeEmpty();
 
-        (await Should.ThrowAsync<CKException>( () => editor.MakeSecretAsync( TestHelper.Monitor, null, _local + ":Oidc:ClientSecret", "Bad Name", false, false ) ))
-            .Message.ShouldContain( "Invalid secret name" );
-        s = await editor.MakeSecretAsync( TestHelper.Monitor, null, _local + ":Oidc:ClientSecret", "Oidc:ClientSecret", false, false );
+        // The automatic name: the environment, the domain and the path (without "AppContexts").
+        const string auto = "Dev:CK:App:App:Local:Oidc:ClientSecret";
+        s = await editor.SetValueAsync( TestHelper.Monitor, null, _local + ":Oidc:ClientSecret", """{ "$SECRET": "(auto)" }""" );
+        s.Nodes.Single( n => n.Path == _local + ":Oidc:ClientSecret" ).ShouldSatisfyAllConditions( n => n.SecretName.ShouldBe( auto ),
+                                                                                                 n => n.SecretIsAuto.ShouldBeTrue(),
+                                                                                                 n => n.SecretStatus.ShouldBe( "Missing" ) );
+        (await Should.ThrowAsync<CKException>( () => editor.SetDevSecretAsync( TestHelper.Monitor, "Bad Name", "x" ) )).Message.ShouldContain( "Invalid secret name" );
+        s = await editor.SetDevSecretAsync( TestHelper.Monitor, auto, "s3cr3t" );
         s.IsDirty.ShouldBeTrue();
         // The development secrets are a file of the state once a command changed them (S12a).
         var file = s.Files.ShouldHaveSingleItem();
         file.Name.ShouldBe( "#Dev/Secrets.json" );
         Path.GetFullPath( file.FilePath ).ShouldBe( Path.GetFullPath( secretsFile ) );
         file.IsDirty.ShouldBeTrue();
-        s.Nodes.Single( n => n.Path == _local + ":Oidc:ClientSecret" ).ShouldSatisfyAllConditions( n => n.Kind.ShouldBe( "Object" ),
-                                                                                                 n => n.SecretName.ShouldBe( "Oidc:ClientSecret" ),
-                                                                                                 n => n.SecretStatus.ShouldBe( "Set" ) );
-        // Another value under the same name: refused unless overwritten.
-        (await Should.ThrowAsync<CKException>( () => editor.MakeSecretAsync( TestHelper.Monitor, null, _local + ":Demo:Password", "Oidc:ClientSecret", false, false ) ))
-            .Message.ShouldContain( "already exists with another value" );
-        s = await editor.MakeSecretAsync( TestHelper.Monitor, null, _local + ":Demo:Password", "Demo:Password", isOptional: true, overwrite: false );
-        s.Nodes.Single( n => n.Path == _local + ":Demo:Password" ).SecretStatus.ShouldBe( "Set" );
+        s.DevSecrets.ShouldBe( [auto] );
+        s.Nodes.Single( n => n.Path == _local + ":Oidc:ClientSecret" ).SecretStatus.ShouldBe( "Set" );
+        (await editor.GetDevSecretAsync( auto )).ShouldBe( "s3cr3t" );
+        (await editor.GetDevSecretAsync( "Nope" )).ShouldBeNull();
+
+        // A chosen name; a development default is used when the secret is missing.
+        s = await editor.SetValueAsync( TestHelper.Monitor, null, _local + ":Demo:Password", """{ "$SECRET": "Demo:Password", "$DEV_DEFAULT": "pass" }""" );
+        s.Nodes.Single( n => n.Path == _local + ":Demo:Password" ).ShouldSatisfyAllConditions( n => n.SecretName.ShouldBe( "Demo:Password" ),
+                                                                                             n => n.SecretIsAuto.ShouldBeFalse(),
+                                                                                             n => n.SecretDevDefault.ShouldBe( "pass" ),
+                                                                                             n => n.SecretDevDefaultFromCode.ShouldBeFalse(),
+                                                                                             n => n.SecretStatus.ShouldBe( "Default" ) );
 
         s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
         s.IsDirty.ShouldBeFalse();
         s.Files.ShouldHaveSingleItem().IsDirty.ShouldBeFalse();
-        var central = File.ReadAllText( Path.Combine( folder, "ckonf.jsonc" ) );
-        central.ShouldContain( "\"ClientSecret\": { \"$SECRET\": \"Oidc:ClientSecret\" }" );
-        central.ShouldContain( "\"Password\": { \"$SECRET?\": \"Demo:Password\" }" );
-        central.ShouldNotContain( "s3cr3t" );
-        var secrets = File.ReadAllText( secretsFile );
-        secrets.ShouldContain( "\"s3cr3t\"" );
-        secrets.ShouldContain( "\"pass\"" );
+        File.ReadAllText( Path.Combine( folder, "ckonf.jsonc" ) ).ShouldNotContain( "s3cr3t" );
         CK.Core.ConfigurationSecret.TryReadFile( secretsFile, out var values, out var error ).ShouldBeTrue( error );
-        values["Oidc:ClientSecret"].ShouldBe( "s3cr3t" );
-        values["Demo:Password"].ShouldBe( "pass" );
+        values[auto].ShouldBe( "s3cr3t" );
 
-        // One undo restores the two documents.
+        // Undo and redo the secrets as the documents.
+        s = await editor.RemoveDevSecretAsync( TestHelper.Monitor, auto );
+        s.DevSecrets.ShouldBeEmpty();
+        s.Nodes.Single( n => n.Path == _local + ":Oidc:ClientSecret" ).SecretStatus.ShouldBe( "Missing" );
         s = await editor.UndoAsync();
-        s.Nodes.Single( n => n.Path == _local + ":Demo:Password" ).Value.ShouldBe( "\"pass\"" );
-        s.IsDirty.ShouldBeTrue();
-        s = await editor.RedoAsync();
+        s.DevSecrets.ShouldBe( [auto] );
         s.IsDirty.ShouldBeFalse();
+        s = await editor.RedoAsync();
+        s.DevSecrets.ShouldBeEmpty();
 
-        // A secret that the file doesn't have is "Missing".
+        // A secret that the file doesn't have is "Missing" (an optional handle, an error, is "MissingOptional").
         File.WriteAllText( secretsFile, "{}" );
         s = await editor.ReloadAsync( TestHelper.Monitor, null );
-        s.Nodes.Single( n => n.Path == _local + ":Oidc:ClientSecret" ).SecretStatus.ShouldBe( "Missing" );
+        s = await editor.SetValueAsync( TestHelper.Monitor, null, _local + ":Demo:Password", """{ "$SECRET?": "Demo:Password" }""" );
         s.Nodes.Single( n => n.Path == _local + ":Demo:Password" ).SecretStatus.ShouldBe( "MissingOptional" );
+        s.Problems.ShouldContain( p => p.Path == _local + ":Demo:Password:$SECRET?" && p.Message.Contains( "The code decides whether a secret may be missing" ) );
     }
 
     [Test]
-    public async Task a_value_can_stay_as_the_development_default_of_its_handle_Async()
-    {
-        var folder = CreateSolution( "secret-default", production: "{}" );
-        var editor = CreateEditor();
-        await editor.OpenAsync( TestHelper.Monitor, folder );
-        var s = await editor.MakeSecretAsync( TestHelper.Monitor, null, _local + ":Oidc:ClientSecret", "Oidc:ClientSecret", false, false, keepAsDevDefault: true );
-        s.Nodes.Single( n => n.Path == _local + ":Oidc:ClientSecret" ).ShouldSatisfyAllConditions( n => n.SecretName.ShouldBe( "Oidc:ClientSecret" ),
-                                                                                                 n => n.SecretDevDefault.ShouldBe( "s3cr3t" ),
-                                                                                                 n => n.SecretStatus.ShouldBe( "Default" ) );
-        s.Problems.ShouldNotContain( p => p.Path.StartsWith( _local + ":Oidc" ) );
-        // A deployment never uses a development default.
-        (await Should.ThrowAsync<CKException>( () => editor.MakeSecretAsync( TestHelper.Monitor, "#Production", _local + ":Demo:Password", "Demo:Password", false, false, keepAsDevDefault: true ) ))
-            .Message.ShouldContain( "A deployment never uses a development default" );
-        s = await editor.GetStateAsync( "#Production" );
-        s.Nodes.Single( n => n.Path == _local + ":Oidc:ClientSecret" ).ShouldSatisfyAllConditions( n => n.SecretName.ShouldBe( "Oidc:ClientSecret" ),
-                                                                                                 n => n.SecretDevDefault.ShouldBeNull() );
-        await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
-        File.ReadAllText( Path.Combine( folder, "ckonf.jsonc" ) ).ShouldContain( "\"ClientSecret\": { \"$SECRET\": \"Oidc:ClientSecret\", \"$DEV_DEFAULT\": \"s3cr3t\" }" );
-        File.Exists( Path.Combine( folder, "#Dev", "Secrets.json" ) ).ShouldBeFalse( "The development default needs no development secret." );
-    }
-
-    [Test]
-    public async Task in_a_deployment_only_the_handle_is_written_Async()
+    public async Task the_automatic_name_of_a_deployment_is_its_environment_Async()
     {
         var folder = CreateSolution( "secret-deployment", production: "{}" );
         var editor = CreateEditor();
         await editor.OpenAsync( TestHelper.Monitor, folder );
-        var s = await editor.MakeSecretAsync( TestHelper.Monitor, "#Production", _local + ":Oidc:ClientSecret", "Prod:Oidc", false, false );
-        s.Nodes.Single( n => n.Path == _local + ":Oidc:ClientSecret" ).ShouldSatisfyAllConditions( n => n.SecretName.ShouldBe( "Prod:Oidc" ),
+        await editor.SetValueAsync( TestHelper.Monitor, null, _local + ":Oidc:ClientSecret", """{ "$SECRET": "(auto)", "$DEV_DEFAULT": "s3cr3t" }""" );
+        var s = await editor.GetStateAsync( "#Production" );
+        s.DevSecrets.ShouldBeEmpty( "The central view only." );
+        s.Nodes.Single( n => n.Path == _local + ":Oidc:ClientSecret" ).ShouldSatisfyAllConditions( n => n.SecretName.ShouldBe( "Production:CK:App:App:Local:Oidc:ClientSecret" ),
                                                                                                  n => n.SecretStatus.ShouldBeNull(),
-                                                                                                 n => n.Origin.ShouldBe( "Deployment" ) );
-        await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
-        File.ReadAllText( Path.Combine( folder, "Deployment", "#Production", "ckonf.jsonc" ) ).ShouldContain( "{ \"$SECRET\": \"Prod:Oidc\" }" );
-        File.Exists( Path.Combine( folder, "#Dev", "Secrets.json" ) ).ShouldBeFalse();
-        File.ReadAllText( Path.Combine( folder, "ckonf.jsonc" ) ).ShouldBe( _central );
+                                                                                                 n => n.SecretDevDefault.ShouldBeNull( "A deployment never uses a development default." ) );
+    }
+
+    [Test]
+    public void the_code_decides_whether_a_secret_is_optional_and_gives_its_development_default()
+    {
+        static CatalogModel Catalog( SecretDeclaration secret ) => CatalogModel.Create( TestHelper.Monitor, null!,
+        [
+            new PackageAnalysis
+            {
+                PackageId = "Sample",
+                Version = "1.0.0",
+                Assembly = new AssemblyAnalysis
+                {
+                    Name = "Sample",
+                    Types =
+                    [
+                        new TypeAnalysis
+                        {
+                            FullName = "Sample.Oidc",
+                            CSharpName = "Oidc",
+                            Configurable = new ConfigurableType( "PartyFeature", "Oidc", false, "Party" ),
+                            Secrets = [secret]
+                        },
+                        TestAppIdentity.Type
+                    ]
+                }
+            }
+        ] );
+        static EditorNodeData Annotate( CatalogModel catalog, string handle )
+        {
+            var text = $$"""{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "Oidc": { "G": { "ClientSecret": {{handle}} } } } } } } } }""";
+            var (typed, _) = ConfigurationChecker.Check( ConfiguratorEditorService.ReadNodes( text ), catalog );
+            var scope = new EditorAnnotations.SecretScope( "Dev", "Sample/Auth3", p => p == "AppContexts:B:App" ? "$B" : null );
+            var nodes = EditorAnnotations.Annotate( typed, catalog, new HashSet<string>(), out _, scope );
+            return nodes.Single( n => n.Path == "AppContexts:B:App:AppIdentity:Local:Oidc:G:ClientSecret" );
+        }
+        var withDefault = Catalog( new SecretDeclaration( "Party:*:ClientSecret", DevDefault: "Server=.;Database={Domain}_{AppContext}_{App}_{Entry}" ) );
+        Annotate( withDefault, """{ "$SECRET": "(auto)" }""" ).ShouldSatisfyAllConditions(
+            n => n.SecretName.ShouldBe( "Dev:Sample:Auth3:B:App:AppIdentity:Local:Oidc:G:ClientSecret" ),
+            n => n.SecretIsAuto.ShouldBeTrue(),
+            n => n.SecretDevDefault.ShouldBe( "Server=.;Database=Sample_Auth3_B_B_G" ),
+            n => n.SecretDevDefaultFromCode.ShouldBeTrue(),
+            n => n.SecretStatus.ShouldBe( "Default" ) );
+        Annotate( withDefault, """{ "$SECRET": "G", "$DEV_DEFAULT": "written" }""" ).ShouldSatisfyAllConditions(
+            n => n.SecretDevDefault.ShouldBe( "written" ),
+            n => n.SecretDevDefaultFromCode.ShouldBeFalse() );
+        // A nullable property: the code lets it be missing.
+        Annotate( Catalog( new SecretDeclaration( "Party:*:ClientSecret", IsOptional: true ) ), """{ "$SECRET": "G" }""" ).SecretStatus.ShouldBe( "MissingOptional" );
     }
 
     [Test]

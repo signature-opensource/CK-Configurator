@@ -96,10 +96,11 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
 - **The rows of the tree** are the properties of the view but the entries of a `"$LOCK"` (the lock counter of their
   object) and the `"RootPath"` of an AppContext: "Rename..." changes it, with its folders.
 - **The contextual menu** of a row of the tree (a right click, or Shift+F10 and the menu key on the selected row): the
-  actions that apply to it: Collapse/Expand, Edit as JSON..., Write it here, Revert to inherited, Make it a secret...,
-  Lock (the levels up to the capability of the code) and Unlock, Destroy this... (or Remove here...), Copy the path. "Make it a
-  secret..." proposes the last two names of the path as the name of the secret, "Optional", and asks before replacing
-  a development secret of the same name.
+  actions that apply to it: Collapse/Expand, Edit as JSON..., Write it here, Revert to inherited,
+  Lock (the levels up to the capability of the code) and Unlock, Destroy this... (or Remove here...), Copy the path.
+- **The "#Dev secrets" node** (central view, after the properties): the development secrets (`#Dev/Secrets.json`), every
+  name that a handle resolves to with its status and the properties that use it, its value hidden until "Show" (it is
+  set by "Set", removed by "Remove"), then the names of the file that no handle uses ("Remove").
 - **The tree** (left): the properties in document order, the objects collapsible, the typed ones (an AppContext,
   a real object, a party, a feature, a client, an option) with their role, the counts of their errors and warnings, a lock mark (its
   level and what locks it in a tooltip) and a key mark on a secret. The `"$LOCK"` are not rows: the object that holds
@@ -160,9 +161,10 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   level or the default of the model; the page can hide keys (`hidden`: the ones that it edits elsewhere); the
   `"SealedSection"` that the schema declares in every object is shown only in a section of a `Defaults` (elsewhere it
   seals nothing), and the catalog's table of the keys never shows it. An edit writes the key (`ISetValueCommand` with `CreatePath`); "Reset to default"
-  removes it ("Revert to inherited" in a deployment); a secret property offers "Make it a secret" (in the central view,
-  the value can stay as the development default of the handle, which the form and the property panel show; the fix of
-  a secret written as a value opens it with this choice). The form is driven by
+  removes it ("Revert to inherited" in a deployment); a secret property is a handle: its name (empty: the automatic
+  name, shown as a placeholder), its "#Dev default" (central view; the one of the code as a placeholder) and its status;
+  a missing one has "Configure" and a plain value (an error) "Replace it by a handle", both with the automatic name. A
+  new entry of a dictionary of models gets the automatic name for its required secrets (`ModelSchema.newSection`). The form is driven by
   `ModelSchema` (`config-schema.ts`, shared with the catalog page's table of the keys, `schemaKeys`).
 - **The types** of the page are the ones of the opened catalog and the ones of the local code of the Apps
   (`IEditorState.LocalTypes`, once the check by the builders analyzed it): a type of the local code shows "local code

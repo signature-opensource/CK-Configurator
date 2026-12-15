@@ -85,8 +85,9 @@ into the standard result of the command (`IEditorState` is an `IStandardResultPa
   section (`false` turns it off, on an opt-in type too: it is what the switch of the form writes), the syntax of `"$LOCK"`, `"$PER_DEPLOYMENT"` and `{ "$SECRET": "..." }` (with its
   optional `"$DEV_DEFAULT"`, a warning in a deployment that never uses it), the sealed sections (CK.ConfigurationReader's
   rule: a nearer level that redefines a sealed section is an error; a `"SealedSection"` outside a `"Defaults"` seals
-  nothing and is an error, and so is a sealed `Defaults:App`: every App is a nearer level of it), a secret written as a plain value (in the
-  central view, its fix `EditorProblemData.MakeSecretFix` makes it a handle whose development default is the value), the requirements of a declared feature
+  nothing and is an error, and so is a sealed `Defaults:App`: every App is a nearer level of it), a secret written as a plain value (an error, as the
+  builders: no fallback), an optional handle (`"$SECRET?"`: an error, the code decides with a nullable property) and an
+  invalid secret name (`"(auto)"`, the automatic name, is valid), the requirements of a declared feature
   ([`EditorRequirements`](Editor/EditorRequirements.cs): its `[Requires]`, a feature or an abstraction that features
   implement; as the build and the run time check them, a required feature or abstraction is in its scope, a client or
   a party, and for a client its party too: a missing one is an error with the fix `EditorProblemData.DeclareFix`, the
@@ -291,14 +292,17 @@ into the standard result of the command (`IEditorState` is an `IStandardResultPa
   - `OpenItemAsync` opens an item of the solution with the operating system (the shell on Windows, `open` or
     `xdg-open` elsewhere): only the items that it resolves itself (the folder of the solution, the file of the view,
     the folders and the project files of the Builders, Apps and Hosts), never a path sent by the client.
-- **The development secrets** (`#Dev/Secrets.json`) are a document of the solution (not a view: their values are never
-  shown; in the files of the state once a command changed them): `MakeSecretAsync` moves a value of the central configuration there and writes its handle
-  (`{ "$SECRET": "<name>" }`, or `"$SECRET?"`), one edit of the two documents; a secret of the same name with another
-  value is replaced only when asked. With `keepAsDevDefault`, the value stays as the development default of the handle
-  instead (`{ "$SECRET": "<name>", "$DEV_DEFAULT": "<value>" }`: a known, risk-free value only, no development secret);
-  the central view gives it (`SecretDevDefault`, the status `"Default"` when `#Dev/Secrets.json` doesn't have the secret).
-  In a deployment, only the handle is written in its overlay (its host is given the secret, never a development
-  default).
+- **The secrets** are handles that the configuration writes (`{ "$SECRET": "<name>" }`, `"(auto)"` for the automatic
+  name). The annotations of a handle (`EditorAnnotations`) give the name that the builders resolve (`SecretName`; for
+  `"(auto)"`, `SecretIsAuto` and the environment, the domain and the path: `EditorAnnotations.SecretScope`, "Dev" and the
+  central "Domain" in the central view, the environment and the domain of a deployment in its view) and, in the central
+  view, its development default (`SecretDevDefault`: the one of the handle, or the template of the code expanded,
+  `SecretDevDefaultFromCode`) and its status (`SecretStatus`: whether the code lets it be missing comes from the catalog,
+  `SecretDeclaration.IsOptional`).
+- **The development secrets** (`#Dev/Secrets.json`) are a document of the solution (not a view: in the files of the
+  state once a command changed them): `SetDevSecretAsync` and `RemoveDevSecretAsync` edit a value by its name (one undo
+  step each), `GetDevSecretAsync` gives it (the state never does: `DevSecrets` is the sorted list of the names, in the
+  central view).
 - **The locks** are edited in the central configuration: `LockPropertyAsync` writes an entry of the `"$LOCK"` of the App
   or of the configurable real object that contains the property (its path relative to it as the pattern), up to the capability of
   the code; `UnlockPropertyAsync` removes the literal pattern that names it (and the `"$LOCK"` that becomes empty).

@@ -181,7 +181,7 @@ public sealed class ConfiguratorCatalogHandlers : ISingletonAutoService
             i.PackageId = package.PackageId;
             i.IsLocal = package.IsLocal;
             i.PerDeployment.AddRange( type.PerDeployment );
-            i.Secrets.AddRange( type.Secrets );
+            i.Secrets.AddRange( type.Secrets.Select( s => s.Path ) );
             i.Locks.AddRange( type.Locks.Select( l => pocos.Create<ILockInfo>( x => { x.Path = l.Path; x.Level = l.Level; x.Value = l.Value; } ) ) );
             i.PropertyLevels.AddRange( type.PropertyLevels.Select( p => pocos.Create<IPropertyLevelInfo>( x => { x.Property = p.Property; x.Level = p.Level; } ) ) );
             i.OptionOwners.AddRange( type.OptionOwners );

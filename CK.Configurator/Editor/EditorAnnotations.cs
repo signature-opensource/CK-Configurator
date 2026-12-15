@@ -26,8 +26,11 @@ namespace CK.Configurator;
 ///   </item>
 ///   <item><b>Their capability</b>: the highest level that the code supports (the <c>[ConfigurationLevel]</c> of the
 ///   property of the nearest configurable type), null when the catalog doesn't say.</item>
-///   <item><b>Their secret</b>: the name of a handle (<c>{ "$SECRET": "..." }</c>) and, in the central view, whether
-///   <c>#Dev/Secrets.json</c> has its value.</item>
+///   <item><b>Their secret</b>: the name of a handle (<c>{ "$SECRET": "..." }</c>; the automatic name of <c>"(auto)"</c>, as
+///   the builders resolve it: the environment, the domain and the path, see <see cref="SecretScope"/>) and, in the central
+///   view, its development default (the one of the handle, or the template of the code, <c>[ConfigurationDevDefault]</c>,
+///   expanded) and whether <c>#Dev/Secrets.json</c> has its value. The code decides whether it may be missing (a
+///   nullable property).</item>
 /// </list>
 /// </summary>
 static class EditorAnnotations
@@ -38,6 +41,15 @@ static class EditorAnnotations
     /// The kind of a property that is not in the document: an absent value that a literal pattern of a <c>"$LOCK"</c> locks.
     /// </summary>
     public const string AbsentKind = "Absent";
+
+    /// <summary>
+    /// Where the secrets of a view are resolved: its environment ("Dev" for the central view, "Production" for the
+    /// deployment "#Production") and its domain (the central "Domain", or the domain of the deployment).
+    /// </summary>
+    /// <param name="Environment">The environment, without its '#'.</param>
+    /// <param name="Domain">The domain, null when the solution has none.</param>
+    /// <param name="AppName">The name of the App of a path ("AppContexts:Front:App" is "$Front"), null when it is not an App.</param>
+    public sealed record SecretScope( string Environment, string? Domain, Func<string, string?> AppName );
 
     /// <summary>
     /// The lock of a property.
@@ -85,11 +97,13 @@ static class EditorAnnotations
     /// <param name="catalog">The catalog (null: only the "$LOCK" and the secrets).</param>
     /// <param name="devSecrets">The names of the development secrets (central view), null in the view of a deployment.</param>
     /// <param name="locks">The locks by property path.</param>
+    /// <param name="scope">Where the secrets are resolved (null: the automatic names are not resolved).</param>
     /// <returns>The annotated properties.</returns>
     public static List<EditorNodeData> Annotate( IReadOnlyList<EditorNodeData> nodes,
                                                  CatalogModel? catalog,
                                                  IReadOnlySet<string>? devSecrets,
-                                                 out IReadOnlyDictionary<string, Lock> locks )
+                                                 out IReadOnlyDictionary<string, Lock> locks,
+                                                 SecretScope? scope = null )
     {
         var found = new Dictionary<string, Lock>( StringComparer.OrdinalIgnoreCase );
         var rules = GetLockRules( nodes );
@@ -124,6 +138,8 @@ static class EditorAnnotations
             string? secretName = null;
             string? secretStatus = null;
             string? secretDevDefault = null;
+            bool secretIsAuto = false;
+            bool secretDevDefaultFromCode = false;
             if( n.Kind == "Object" && i + 1 < nodes.Count )
             {
                 // A handle: its key alone, or with its development default (in any order).
@@ -140,8 +156,23 @@ static class EditorAnnotations
                 if( !nested && h != null && children.Count == (d == null ? 1 : 2) && ConfigurationSecret.IsHandleKey( h.Name, out isOptional ) )
                 {
                     secretName = JsonSerializer.Deserialize<string>( h.Value! );
+                    if( ConfigurationSecret.IsAutoName( secretName ) )
+                    {
+                        secretIsAuto = true;
+                        secretName = scope != null && ConfigurationSecret.TryGetAutomaticName( scope.Environment, scope.Domain, n.Path, out var auto )
+                                        ? auto
+                                        : null;
+                    }
+                    // The code decides whether it may be missing and gives the template of its development default.
+                    var declaration = catalog != null ? FindSecretDeclaration( n, byPath, catalog ) : null;
+                    if( declaration != null ) isOptional = declaration.Value.Declaration.IsOptional;
                     // The development default is the central one's only: a deployment never uses it.
                     if( devSecrets != null && d != null ) secretDevDefault = JsonSerializer.Deserialize<string>( d.Value! );
+                    else if( devSecrets != null && declaration is { Declaration.DevDefault: not null } && scope != null )
+                    {
+                        secretDevDefault = ExpandDevDefault( declaration.Value.Declaration.DevDefault, declaration.Value.Entry, n.Path, scope );
+                        secretDevDefaultFromCode = true;
+                    }
                     if( devSecrets != null && secretName != null && !secretName.Contains( '{' ) )
                     {
                         secretStatus = devSecrets.Contains( secretName )
@@ -158,7 +189,9 @@ static class EditorAnnotations
                 MaxLevel = catalog != null ? GetMaxLevel( n, byPath, catalog ) : null,
                 SecretName = secretName,
                 SecretStatus = secretStatus,
-                SecretDevDefault = secretDevDefault
+                SecretDevDefault = secretDevDefault,
+                SecretIsAuto = secretIsAuto,
+                SecretDevDefaultFromCode = secretDevDefaultFromCode
             } );
         }
         AddAbsentLocks( result, rules, found );
@@ -275,6 +308,59 @@ static class EditorAnnotations
     }
 
     // The capability of a property: the [ConfigurationLevel] of the property of the nearest configurable type above it.
+    // The development default of the code (CK.Abstractions' ConfigurationSecret.ExpandDevDefault, as the builders do):
+    // "{AppContext}" is the AppContext of the path, "{App}" its App (none for a real object), "{Entry}" the name that the
+    // last '*' of the declaration matches.
+    static string ExpandDevDefault( string template, string? entry, string path, SecretScope scope )
+    {
+        var s = path.Split( ':' );
+        var appContext = s.Length > 1 && s[0].Equals( "AppContexts", StringComparison.OrdinalIgnoreCase ) ? s[1] : null;
+        string? app = null;
+        for( int i = s.Length - 1; i > 0 && app == null; --i ) app = scope.AppName( string.Join( ':', s, 0, i ) );
+        return ConfigurationSecret.ExpandDevDefault( template, scope.Domain, appContext, app, entry );
+    }
+
+    // The secret that the model of the nearest configurable type above a handle declares at its path (the declaring type
+    // of a real object or of a singleton, then its specializations), and the name that the last '*' of its path matches.
+    static (SecretDeclaration Declaration, string? Entry)? FindSecretDeclaration( EditorNodeData n, Dictionary<string, EditorNodeData> byPath, CatalogModel catalog )
+    {
+        var path = n.Path;
+        while( true )
+        {
+            int i = path.LastIndexOf( ':' );
+            if( i < 0 ) return null;
+            var parent = path.Substring( 0, i );
+            if( byPath.TryGetValue( parent, out var p ) && p.TypeName != null )
+            {
+                var relative = n.Path.Substring( parent.Length + 1 ).Split( ':' );
+                var type = FindType( catalog, p.TypeName, p.Role );
+                IEnumerable<TypeAnalysis?> types = [type];
+                if( p.Role == "RealObject" ) types = types.Concat( catalog.FindRealObjectSpecializations( p.TypeName ).Select( s => s.Type ) );
+                else if( p.Role == "Singleton" ) types = types.Concat( catalog.FindSingletonSpecializations( p.TypeName ).Select( s => s.Type ) );
+                foreach( var t in types )
+                {
+                    if( t == null ) continue;
+                    foreach( var s in t.Secrets )
+                    {
+                        // "{kind of the anchors}:{path in the section}".
+                        var pattern = s.Path.Split( ':' ).Skip( 1 ).ToArray();
+                        if( pattern.Length != relative.Length ) continue;
+                        string? entry = null;
+                        bool match = true;
+                        for( int k = 0; k < pattern.Length && match; ++k )
+                        {
+                            if( pattern[k] == "*" ) entry = relative[k];
+                            else match = pattern[k].Equals( relative[k], StringComparison.OrdinalIgnoreCase );
+                        }
+                        if( match ) return (s, entry);
+                    }
+                }
+                return null;
+            }
+            path = parent;
+        }
+    }
+
     static string? GetMaxLevel( EditorNodeData n, Dictionary<string, EditorNodeData> byPath, CatalogModel catalog )
     {
         var path = n.Path;

@@ -397,41 +397,43 @@ public interface IRemoveLockEntryCommand : ICommand<IEditorState>, ICommandEdito
 }
 
 /// <summary>
-/// Makes a value a secret: its place holds a handle, <c>{ "$SECRET": "&lt;Name&gt;" }</c>. In the central configuration,
-/// the value moves to the development secrets (<c>#Dev/Secrets.json</c>, a document of the solution saved with the
-/// others), or stays as the development default of the handle (<see cref="KeepAsDevDefault"/>); in a deployment, only
-/// the handle is written in its overlay (its host is given the secret).
+/// Sets a development secret: the value of a secret name in <c>#Dev/Secrets.json</c> (a document of the solution, saved
+/// with the others), for the build and the run of the development. The returned state is the central view.
 /// </summary>
-public interface IMakeSecretCommand : ICommand<IEditorState>, ICommandEditorView
+public interface ISetDevSecretCommand : ICommand<IEditorState>
 {
-    /// <summary>
-    /// Gets or sets the path of the value.
-    /// </summary>
-    string Path { get; set; }
-
     /// <summary>
     /// Gets or sets the name of the secret: segments separated by ':' made of letters, digits, '_' and '-'.
     /// </summary>
     string Name { get; set; }
 
     /// <summary>
-    /// Gets or sets whether the handle is optional (<c>"$SECRET?"</c>: the host leaves the path absent without the secret).
+    /// Gets or sets the value.
     /// </summary>
-    bool IsOptional { get; set; }
+    string Value { get; set; }
+}
 
+/// <summary>
+/// Removes a development secret from <c>#Dev/Secrets.json</c>. The returned state is the central view.
+/// </summary>
+public interface IRemoveDevSecretCommand : ICommand<IEditorState>
+{
     /// <summary>
-    /// Gets or sets whether a development secret of the same name with another value is replaced (otherwise the command
-    /// fails).
+    /// Gets or sets the name of the secret.
     /// </summary>
-    bool Overwrite { get; set; }
+    string Name { get; set; }
+}
 
+/// <summary>
+/// Gets the value of a development secret (<c>#Dev/Secrets.json</c>), null when it has none: the editor shows it when it
+/// is asked to. Local callers only.
+/// </summary>
+public interface IGetDevSecretQCommand : ICommand<string?>, ICommandLocalCallerOnly
+{
     /// <summary>
-    /// Gets or sets whether the value stays as the development default of the handle
-    /// (<c>{ "$SECRET": "&lt;Name&gt;", "$DEV_DEFAULT": "&lt;value&gt;" }</c>) instead of moving to the development secrets:
-    /// a known, risk-free value only (a public test secret, an Integrated Security connection string). Central view only:
-    /// a deployment never uses a development default.
+    /// Gets or sets the name of the secret.
     /// </summary>
-    bool KeepAsDevDefault { get; set; }
+    string Name { get; set; }
 }
 
 /// <summary>
@@ -1136,6 +1138,12 @@ public interface IEditorState : IStandardResultPart
     /// <c>"Defaults"</c>, key by key as the reader of the models does.
     /// </summary>
     IList<IEditorDefaultedValue> DefaultedValues { get; }
+
+    /// <summary>
+    /// Gets the names of the development secrets (<c>#Dev/Secrets.json</c>), sorted: the central view only. The values
+    /// are never given here (<see cref="IGetDevSecretQCommand"/>).
+    /// </summary>
+    IList<string> DevSecrets { get; }
 
     /// <summary>
     /// Gets the problems of the view.
@@ -1974,9 +1982,22 @@ public interface IEditorNode : IPoco
 
     /// <summary>
     /// Gets or sets, in the central view, the development default of the handle (<c>"$DEV_DEFAULT"</c>): a known,
-    /// risk-free value, not a secret. Null otherwise.
+    /// risk-free value, not a secret; or the template of the code (<c>[ConfigurationDevDefault]</c>) expanded, see
+    /// <see cref="SecretDevDefaultFromCode"/>. Null otherwise.
     /// </summary>
     string? SecretDevDefault { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the handle has the automatic name (<c>"(auto)"</c>): <see cref="SecretName"/> is the name
+    /// that the builders resolve (the environment, the domain and the path), null when it can't be resolved.
+    /// </summary>
+    bool SecretIsAuto { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether <see cref="SecretDevDefault"/> comes from the code: the handle has none, the builder of the
+    /// development writes this one.
+    /// </summary>
+    bool SecretDevDefaultFromCode { get; set; }
 }
 
 /// <summary>
@@ -2097,9 +2118,6 @@ public interface IEditorProblem : IPoco
     /// "UseProfile" (on <c>"$configurator"</c>): the projects reference the versions of another profile than the one it
     /// names, the catalog is the one of that profile; it is named (<see cref="ISetCatalogSourceCommand"/> with the World
     /// of the solution, the argument is the version).
-    /// "MakeSecret" (central view): a secret written as a plain value becomes a handle whose development default is the
-    /// value (<see cref="IMakeSecretCommand"/> with <see cref="IMakeSecretCommand.KeepAsDevDefault"/>), the argument is the
-    /// proposed name of the secret.
     /// </summary>
     string? Fix { get; set; }
 

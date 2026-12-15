@@ -4,6 +4,13 @@
     gap: 8px;
     padding: 16px;
 
+    .ck-editor-dev-secrets { display: flex; flex-direction: column; gap: 10px; }
+    .ck-editor-dev-secret { display: flex; flex-direction: column; gap: 4px; padding: 6px 0; border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+        .sub a { margin-right: 8px; cursor: pointer; }
+    }
+    .ck-editor-dev-secret-head { display: flex; gap: 8px; align-items: center; }
+    .ck-editor-dev-secret-value { display: flex; gap: 6px; align-items: center; input { max-width: 420px; } }
+
     .ck-editor-open {
         display: flex;
         gap: 8px;
@@ -28,7 +35,6 @@
     }
     .ck-editor-dirty-doc { font-style: italic; }
     .ck-editor-files { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .ck-editor-secret-dialog { display: flex; flex-direction: column; gap: 8px; }
     .ck-editor-dirty-doc::after { content: ' *'; }
 
     .ck-editor-catalog {

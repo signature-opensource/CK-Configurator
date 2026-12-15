@@ -6,6 +6,33 @@
     }
 </div>
 
+<!-- A secret: a handle, its name (empty: the automatic name), its development default (central view) and its status.
+     A missing one is not configured; a plain value is an error (the problems say it). -->
+<ng-template #secretTpl let-path="path" let-n="n">
+    @if ( !n ) {
+        <button nz-button nzSize="small" (click)="writeHandle( path, autoName, undefined )" [disabled]="disabled()">{{ 'CK.Configurator.ModelForm.ConfigureSecret' | translate }}</button>
+    } @else if ( !isHandle( path ) ) {
+        <span class="ck-model-form-secret-plain">{{ 'CK.Configurator.ModelForm.SecretPlainValue' | translate }}</span>
+        <button nz-button nzSize="small" (click)="writeHandle( path, autoName, undefined )" [disabled]="disabled()">{{ 'CK.Configurator.ModelForm.UseHandle' | translate }}</button>
+    } @else {
+        <div class="ck-model-form-secret">
+            <span class="ck-model-form-secret-label">{{ 'CK.Configurator.ModelForm.SecretName' | translate }}</span>
+            <input nz-input #sn [ngModel]="chosenName( path )" [disabled]="disabled()"
+                   [placeholder]="n.secretIsAuto ? ('CK.Configurator.ModelForm.AutomaticName' | translate: { name: n.secretName ?? '?' }) : ''"
+                   (keyup.enter)="writeSecretName( path, sn.value )" (blur)="writeSecretName( path, sn.value )" />
+            @if ( !deploymentView() ) {
+                <span class="ck-model-form-secret-label">{{ 'CK.Configurator.ModelForm.SecretDevDefault' | translate }}</span>
+                <input nz-input #dd [ngModel]="writtenDevDefault( path ) ?? ''" [disabled]="disabled()"
+                       [placeholder]="n.secretDevDefaultFromCode ? ('CK.Configurator.ModelForm.DevDefaultOfCode' | translate: { value: n.secretDevDefault }) : ''"
+                       (keyup.enter)="writeDevDefault( path, dd.value )" (blur)="writeDevDefault( path, dd.value )" />
+            }
+            @if ( n.secretStatus ) {
+                <span><nz-tag [nzColor]="secretStatusColor( n.secretStatus )">{{ ('CK.Configurator.Editor.SecretStatus.' + n.secretStatus) | translate }}</nz-tag></span>
+            }
+        </div>
+    }
+</ng-template>
+
 <!-- The properties of a model at a path (the section, a nested model, an entry of a dictionary). -->
 <ng-template #modelTpl let-schema="schema" let-path="path">
     @for ( p of properties( schema ); track p.name ) {
@@ -32,11 +59,8 @@
 
                 @if ( !isFolded( p ) || isOpened( keyPath ) ) {
                 <div class="ck-model-form-editor">
-                    @if ( isHandle( keyPath ) ) {
-                        <span class="sub">{{ 'CK.Configurator.Editor.SecretOf' | translate: { name: n!.secretName } }}</span>
-                        @if ( n!.secretDevDefault !== undefined && n!.secretDevDefault !== null ) {
-                            <span class="ck-explanation">{{ 'CK.Configurator.Editor.SecretDevDefaultOf' | translate: { value: n!.secretDevDefault } }}</span>
-                        }
+                    @if ( p.secret ) {
+                        <ng-container *ngTemplateOutlet="secretTpl; context: { path: keyPath, n: n }" />
                     } @else {
                         @switch ( p.kind ) {
                             @case ( 'boolean' ) {
@@ -80,9 +104,6 @@
                                 @if ( p.kind === 'timespan' ) { <span class="ck-explanation">{{ 'CK.Configurator.ModelForm.TimeSpanHint' | translate }}</span> }
                             }
                         }
-                    }
-                    @if ( p.secret && n && !n.secretName && (n.kind === 'String' || n.kind === 'Number') ) {
-                        <button nz-button nzSize="small" (click)="makeSecret.emit( n )" [disabled]="disabled()">{{ 'CK.Configurator.Editor.Menu.MakeSecret' | translate }}</button>
                     }
                     @if ( canReset( n ) && p.kind !== 'model' && p.kind !== 'dictionary' ) {
                         <a class="ck-model-form-reset" (click)="reset.emit( n! )">{{ (deploymentView() ? 'CK.Configurator.Editor.Revert' : 'CK.Configurator.ModelForm.Reset') | translate }}</a>

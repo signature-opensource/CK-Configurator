@@ -101,6 +101,19 @@ export class ModelSchema {
         return { kind: 'opaque' };
     }
 
+    /**
+     * The JSON text of a new section of a model: its required secrets are handles with the automatic name
+     * ({ "$SECRET": "(auto)" }), nothing else is written (the defaults of the model apply).
+     */
+    static newSection( schema: ModelSchema | undefined, model: JsonSchema | undefined ): string {
+        if( !schema || !model ) return '{}';
+        const section: { [key: string]: unknown } = {};
+        for( const p of schema.properties( model ) ) {
+            if( p.secret && p.required ) section[p.name] = { '$SECRET': '(auto)' };
+        }
+        return JSON.stringify( section );
+    }
+
     /** Resolves a "#/$defs/..." reference (undefined for anything else). */
     resolve( s: JsonSchema | undefined ): JsonSchema | undefined {
         const ref: string | undefined = s?.['$ref'];

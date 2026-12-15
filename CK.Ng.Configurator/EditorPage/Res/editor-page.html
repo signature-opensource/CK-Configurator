@@ -132,6 +132,16 @@
                                 }
                             </div>
                         }
+                        @if ( !isDeploymentView() ) {
+                            <!-- The development secrets of the solution (#Dev/Secrets.json): no property, a root node. -->
+                            <div class="ck-editor-row" [class.ck-editor-selected]="devSecretsSelected()" [style.padding-left.px]="4" (click)="select( devSecretsPath )">
+                                <span class="ck-editor-toggle"></span>
+                                <span class="ck-editor-name ck-editor-typed">{{ 'CK.Configurator.Editor.DevSecrets.Node' | translate }}</span>
+                                @if ( devSecrets().missing > 0 ) {
+                                    <nz-badge nzStandalone [nzCount]="devSecrets().missing" />
+                                }
+                            </div>
+                        }
                     </div>
                 </nz-splitter-panel>
                 <nz-splitter-panel [nzSize]="paneSizes()?.[1]" [nzMin]="240">
@@ -340,8 +350,10 @@
                             @if ( n.secretName ) {
                                 <span class="ck-editor-origin-line">
                                     &#128273; {{ 'CK.Configurator.Editor.SecretOf' | translate: { name: n.secretName } }}
+                                    @if ( n.secretIsAuto ) { <nz-tag>{{ 'CK.Configurator.Editor.SecretAuto' | translate }}</nz-tag> }
                                     @if ( n.secretStatus ) {
                                         <span [class.ck-editor-missing]="n.secretStatus !== 'Set' && n.secretStatus !== 'Default'">{{ ('CK.Configurator.Editor.SecretStatus.' + n.secretStatus) | translate }}</span>
+                                        <a (click)="select( devSecretsPath )">{{ 'CK.Configurator.Editor.DevSecrets.Node' | translate }}</a>
                                     }
                                 </span>
                                 @if ( n.secretDevDefault !== undefined && n.secretDevDefault !== null ) {
@@ -365,8 +377,6 @@
                                 <nz-alert [nzType]="p.severity === 'Error' ? 'error' : p.severity === 'Warning' ? 'warning' : 'info'" [nzMessage]="p.message" nzShowIcon />
                                 @if ( isAppFix( p ) ) {
                                     <div><button nz-button nzSize="small" (click)="applyFixAsync( p )" [disabled]="busy()">{{ ('CK.Configurator.Editor.Fix.' + p.fix) | translate: { arg: p.fixArgument } }}</button></div>
-                                } @else if ( p.fix === 'MakeSecret' ) {
-                                    <div><button nz-button nzSize="small" (click)="startSecretFix( p )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Fix.MakeSecret' | translate: { arg: p.fixArgument } }}</button></div>
                                 } @else if ( p.fix === 'Remove' ) {
                                     <div><button nz-button nzSize="small" (click)="removeAsync( p.path )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Fix.Remove' | translate }}</button></div>
                                 } @else if ( p.fix === 'Declare' ) {
@@ -674,7 +684,7 @@
                                 <ck-model-form [schema]="f.schema" [submodel]="f.submodel" [path]="n.path" [nodes]="s.nodes" [defaulted]="s.defaultedValues" [hidden]="f.hidden"
                                                [deploymentView]="isDeploymentView()" [disabled]="busy()"
                                                (write)="writeKeyAsync( $event )" (reset)="resetKeyAsync( $event )"
-                                               (makeSecret)="startSecret( $event )" (selectPath)="select( $event )" />
+                                               (selectPath)="select( $event )" />
                             }
 
                             @if ( isAbsent( n ) ) {
@@ -732,6 +742,49 @@
                                             [disabled]="busy() || !jsonText().trim() || jsonSource() === null || jsonText() === jsonSource()">{{ 'CK.Configurator.Editor.Apply' | translate }}</button>
                                 </details>
                             }
+                        } @else if ( devSecretsSelected() ) {
+                            <!-- The development secrets: every name that the handles use, its status, its uses and its value
+                                 (hidden until it is asked for); then the names that no handle uses. -->
+                            <div class="ck-editor-dev-secrets">
+                                <span class="ck-explanation">{{ 'CK.Configurator.Editor.DevSecrets.Explanation' | translate }}</span>
+                                @for ( e of devSecrets().used; track e.name ) {
+                                    @let shown = revealedSecrets().get( e.name.toLowerCase() );
+                                    <div class="ck-editor-dev-secret">
+                                        <div class="ck-editor-dev-secret-head">
+                                            <b>{{ e.name }}</b>
+                                            @if ( e.status ) {
+                                                <nz-tag [nzColor]="e.status === 'Set' ? 'green' : e.status === 'Missing' ? 'red' : e.status === 'Default' ? 'blue' : 'default'">
+                                                    {{ ('CK.Configurator.Editor.SecretStatus.' + e.status) | translate }}
+                                                </nz-tag>
+                                            }
+                                        </div>
+                                        <div class="sub">
+                                            @for ( p of e.usedBy; track p ) { <a (click)="select( p )">{{ shortPath( p ) }}</a> }
+                                        </div>
+                                        <div class="ck-editor-dev-secret-value">
+                                            <input nz-input #v [type]="shown !== undefined ? 'text' : 'password'" autocomplete="new-password" [ngModel]="shown ?? ''"
+                                                   [placeholder]="(e.status === 'Set' ? 'CK.Configurator.Editor.DevSecrets.Hidden' : 'CK.Configurator.Editor.DevSecrets.NewValue') | translate"
+                                                   (keyup.enter)="v.value && setDevSecretAsync( e.name, v.value )" [disabled]="busy()" />
+                                            <button nz-button nzSize="small" (click)="setDevSecretAsync( e.name, v.value )" [disabled]="busy() || !v.value">{{ 'CK.Configurator.Editor.DevSecrets.Set' | translate }}</button>
+                                            @if ( e.status === 'Set' ) {
+                                                <button nz-button nzSize="small" (click)="toggleRevealAsync( e.name )">{{ (shown !== undefined ? 'CK.Configurator.Editor.DevSecrets.Hide' : 'CK.Configurator.Editor.DevSecrets.Show') | translate }}</button>
+                                                <button nz-button nzSize="small" nzDanger (click)="removeDevSecretAsync( e.name )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Remove' | translate }}</button>
+                                            }
+                                        </div>
+                                    </div>
+                                } @empty {
+                                    <span class="sub">{{ 'CK.Configurator.Editor.DevSecrets.None' | translate }}</span>
+                                }
+                                @if ( devSecrets().unused.length > 0 ) {
+                                    <span class="ck-editor-label">{{ 'CK.Configurator.Editor.DevSecrets.Unused' | translate }}</span>
+                                    @for ( name of devSecrets().unused; track name ) {
+                                        <div class="ck-editor-dev-secret-head">
+                                            <span>{{ name }}</span>
+                                            <button nz-button nzSize="small" nzDanger (click)="removeDevSecretAsync( name )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Remove' | translate }}</button>
+                                        </div>
+                                    }
+                                }
+                            </div>
                         } @else {
                             <!-- The home: the views, the solution, its structure (shortcuts to its AppContexts, Apps, parties and clients). -->
                             <div class="ck-editor-home">
@@ -807,8 +860,6 @@
                                 <div>{{ p.message }}</div>
                                 @if ( p.fix === 'WriteHere' ) {
                                     <a (click)="writeHereAsync( p.path ); $event.stopPropagation()">{{ 'CK.Configurator.Editor.WriteHere' | translate }}</a>
-                                } @else if ( p.fix === 'MakeSecret' ) {
-                                    <a (click)="startSecretFix( p ); $event.stopPropagation()">{{ 'CK.Configurator.Editor.Fix.MakeSecret' | translate: { arg: p.fixArgument } }}</a>
                                 } @else if ( p.fix === 'Remove' ) {
                                     <a (click)="removeAsync( p.path ); $event.stopPropagation()">{{ 'CK.Configurator.Editor.Fix.Remove' | translate }}</a>
                                 } @else if ( p.fix === 'Declare' ) {
@@ -867,9 +918,6 @@
                         @if ( isWrittenHere( m ) ) {
                             <li nz-menu-item (click)="revertAsync( m.path )">{{ 'CK.Configurator.Editor.Revert' | translate }}</li>
                         }
-                        @if ( canBeSecret( m ) ) {
-                            <li nz-menu-item (click)="startSecret( m )">{{ 'CK.Configurator.Editor.Menu.MakeSecret' | translate }}</li>
-                        }
                         @if ( canLock( m ) ) {
                             <li nz-submenu [nzTitle]="'CK.Configurator.Editor.Menu.Lock' | translate">
                                 <ul>
@@ -890,40 +938,6 @@
                     </ul>
                 }
             </nz-dropdown-menu>
-
-            <!-- "Make it a secret". -->
-            <nz-modal [nzVisible]="!!secretDialog()" [nzTitle]="'CK.Configurator.Editor.Menu.MakeSecret' | translate" (nzOnCancel)="secretDialog.set( null )" [nzFooter]="secretFooter">
-                <ng-container *nzModalContent>
-                    <ng-container [ngTemplateOutlet]="modalError" />
-                    @if ( secretDialog(); as d ) {
-                        <div class="ck-editor-secret-dialog">
-                            <span class="sub">{{ shortPath( d.path ) }}</span>
-                            <input nz-input [ngModel]="d.name" (ngModelChange)="updateSecret( { name: $event, askOverwrite: false } )" />
-                            <label nz-checkbox [ngModel]="d.optional" (ngModelChange)="updateSecret( { optional: $event } )">
-                                {{ 'CK.Configurator.Editor.SecretOptional' | translate }}
-                            </label>
-                            @if ( !isDeploymentView() ) {
-                                <label nz-checkbox [ngModel]="d.devDefault" (ngModelChange)="updateSecret( { devDefault: $event, askOverwrite: false } )">
-                                    {{ 'CK.Configurator.Editor.SecretDevDefault' | translate }}
-                                </label>
-                            }
-                            <span>{{ (isDeploymentView() ? 'CK.Configurator.Editor.SecretInDeployment' : d.devDefault ? 'CK.Configurator.Editor.SecretAsDevDefault' : 'CK.Configurator.Editor.SecretInCentral') | translate: { name: d.name } }}</span>
-                            @if ( d.askOverwrite ) {
-                                <nz-alert nzType="warning" nzShowIcon [nzMessage]="'CK.Configurator.Editor.SecretExists' | translate: { name: d.name }" />
-                            }
-                        </div>
-                    }
-                </ng-container>
-                <ng-template #secretFooter>
-                    <button nz-button (click)="secretDialog.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
-                    @if ( secretDialog()?.askOverwrite ) {
-                        <button nz-button nzDanger (click)="makeSecretAsync( true )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Overwrite' | translate }}</button>
-                    } @else {
-                        <button nz-button nzType="primary" (click)="makeSecretAsync( false )" [disabled]="busy() || !secretDialog()?.name?.trim()">{{ 'CK.Configurator.Editor.Apply' | translate }}</button>
-                    }
-                </ng-template>
-            </nz-modal>
-
 
             <!-- What adding packages brings (the "Add packages..." picker of a feature). -->
             <ng-template #impactDetails let-i>

@@ -804,6 +804,24 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         } );
     }
 
+    // Where the secrets of a view are resolved, as the builders do: the central view is "Dev" in the central "Domain", a
+    // deployment is its environment in its domain (CentralDeployment.ValidateName).
+    EditorAnnotations.SecretScope GetSecretScope( Document d )
+    {
+        var centralDomain = ReadDomain();
+        var environment = "Dev";
+        var domain = centralDomain;
+        if( d.Name != null && CentralDeployment.ValidateName( d.Name, centralDomain, out var deploymentDomain, out var e ) == null )
+        {
+            environment = e.TrimStart( '#' );
+            domain = deploymentDomain;
+        }
+        var apps = _appSets.For( d.Name );
+        return new EditorAnnotations.SecretScope( environment,
+                                                  domain,
+                                                  p => apps.FirstOrDefault( a => a.AppPath.Equals( p, _comparison ) )?.AppName );
+    }
+
     // The names of the development secrets (the paths of the values of "#Dev/Secrets.json").
     HashSet<string> ReadDevSecrets()
     {
@@ -944,74 +962,70 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     }
 
     /// <summary>
-    /// Makes a value a secret: its place holds a handle, <c>{ "$SECRET": "&lt;name&gt;" }</c> (or <c>"$SECRET?"</c>). In
-    /// the central view, the value moves to the development secrets (<c>#Dev/Secrets.json</c>, created if needed): a
-    /// secret of the same name with another value is replaced only when <paramref name="overwrite"/> is true; or, with
-    /// <paramref name="keepAsDevDefault"/>, it stays as the development default of the handle
-    /// (<c>{ "$SECRET": "&lt;name&gt;", "$DEV_DEFAULT": "&lt;value&gt;" }</c>: a known, risk-free value only). In the view
-    /// of a deployment, only the handle is written in its overlay: the secret is given to its host (a deployment has no
-    /// development default).
+    /// Sets a development secret (<c>#Dev/Secrets.json</c>, created if needed, a document of the solution saved with the
+    /// others): the value of a secret name for the build and the run of the development.
     /// </summary>
     /// <param name="monitor">The monitor.</param>
-    /// <param name="view">The view.</param>
-    /// <param name="path">The path of the value.</param>
     /// <param name="name">The name of the secret.</param>
-    /// <param name="isOptional">Whether the handle is optional (<c>"$SECRET?"</c>).</param>
-    /// <param name="overwrite">Whether a development secret of the same name with another value is replaced.</param>
-    /// <param name="keepAsDevDefault">Whether the value stays as the development default of the handle (central view only).</param>
-    /// <returns>The state.</returns>
-    public Task<EditorSnapshot> MakeSecretAsync( IActivityMonitor monitor, string? view, string path, string name, bool isOptional, bool overwrite, bool keepAsDevDefault = false )
+    /// <param name="value">Its value.</param>
+    /// <returns>The state of the central view.</returns>
+    public Task<EditorSnapshot> SetDevSecretAsync( IActivityMonitor monitor, string name, string value )
     {
-        return RunAsync( view, () =>
+        Throw.CheckNotNullArgument( value );
+        return EditDevSecretsAsync( monitor, name, e => WriteInOverlay( e, name, System.Text.Json.JsonSerializer.Serialize( value ) ), $"The development secret '{name}' is set." );
+    }
+
+    /// <summary>
+    /// Removes a development secret (<c>#Dev/Secrets.json</c>).
+    /// </summary>
+    /// <param name="monitor">The monitor.</param>
+    /// <param name="name">The name of the secret.</param>
+    /// <returns>The state of the central view.</returns>
+    public Task<EditorSnapshot> RemoveDevSecretAsync( IActivityMonitor monitor, string name )
+    {
+        return EditDevSecretsAsync( monitor, name, e => e.RemoveJsonProperty( name, _comparison ), $"The development secret '{name}' is removed." );
+    }
+
+    /// <summary>
+    /// Gets the value of a development secret (<c>#Dev/Secrets.json</c>), null when it has none.
+    /// </summary>
+    /// <param name="name">The name of the secret.</param>
+    /// <returns>The value (a string, or the JSON text of another value), or null.</returns>
+    public async Task<string?> GetDevSecretAsync( string name )
+    {
+        await _lock.WaitAsync().ConfigureAwait( false );
+        try
         {
-            var d = GetDocument( view );
+            if( _secrets == null || string.IsNullOrWhiteSpace( _secrets.Text ) ) return null;
+            var n = EditorTree.Parse( _secrets.Text ).Find( name );
+            return n == null || n.Kind == "Object" ? null : n.Kind == "String" ? System.Text.Json.JsonSerializer.Deserialize<string>( n.Value! ) : n.Value;
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    Task<EditorSnapshot> EditDevSecretsAsync( IActivityMonitor monitor, string name, Func<SourceCodeEditor, bool> edit, string info )
+    {
+        return RunAsync( null, () =>
+        {
             if( !ConfigurationSecret.IsValidName( name ) )
             {
                 Throw.CKException( $"Invalid secret name '{name}': segments separated by ':' made of letters, digits, '_' and '-' are expected." );
             }
-            var n = GetViewNodes( d ).FirstOrDefault( x => x.Path.Equals( path, _comparison ) ) ?? Throw.CKException<EditorNodeData>( $"'{path}' doesn't exist." );
-            if( n.Kind is not ("String" or "Number" or "Boolean") ) Throw.CKException( $"'{path}' is not a value: it can't be a secret." );
-            var handle = $"{{ {System.Text.Json.JsonSerializer.Serialize( isOptional ? ConfigurationSecret.OptionalHandleKey : ConfigurationSecret.HandleKey )}: {System.Text.Json.JsonSerializer.Serialize( name )} }}";
-            var changes = new List<(string?, string?)>();
-            if( keepAsDevDefault )
+            var secrets = _secrets ?? Throw.CKException<Document>( "No solution is opened." );
+            var text = string.IsNullOrWhiteSpace( secrets.Text ) ? "{" + Environment.NewLine + "}" + Environment.NewLine : secrets.Text;
+            var newText = Apply( monitor, text, edit );
+            if( newText != secrets.Text )
             {
-                if( view != null ) Throw.CKException( "A deployment never uses a development default: its secret is given to its host." );
-                // The development default is a string: the text of a number or a boolean.
-                var value = n.Kind == "String" ? n.Value! : System.Text.Json.JsonSerializer.Serialize( n.Value );
-                var withDefault = $"{handle[..^2]}, {System.Text.Json.JsonSerializer.Serialize( ConfigurationSecret.DevDefaultKey )}: {value} }}";
-                var newText = Apply( monitor, d.Text, e => e.SetJsonValue( path, withDefault, _comparison ) );
-                changes.Add( (d.Name, d.Text) );
-                d.Text = newText;
-                monitor.Info( $"'{path}' is the secret '{name}': its value is its development default." );
-            }
-            else if( view == null )
-            {
-                // The value moves to the development secrets.
-                var secrets = _secrets!;
-                var secretsText = string.IsNullOrWhiteSpace( secrets.Text ) ? "{" + Environment.NewLine + "}" + Environment.NewLine : secrets.Text;
-                var existing = EditorTree.Parse( secretsText ).Find( name );
-                if( existing != null && existing.Value != n.Value && !overwrite )
-                {
-                    Throw.CKException( $"The development secret '{name}' already exists with another value: overwrite it, or choose another name." );
-                }
-                var newSecrets = existing?.Value == n.Value ? secretsText : Apply( monitor, secretsText, e => WriteInOverlay( e, name, n.Value! ) );
-                changes.Add( (_secretsName, secrets.Text) );
-                secrets.Text = newSecrets;
+                _undo.Add( new UndoEntry( [(_secretsName, secrets.Text)], null ) );
+                _redo.Clear();
+                secrets.Text = newText;
                 secrets.IsEdited = true;
-                var newText = Apply( monitor, d.Text, e => e.SetJsonValue( path, handle, _comparison ) );
-                changes.Add( (d.Name, d.Text) );
-                d.Text = newText;
-                monitor.Info( $"'{path}' is the secret '{name}': its value is in '{secrets.FilePath}'." );
+                monitor.Info( info );
             }
-            else
-            {
-                var newText = Apply( monitor, d.Text, e => WriteInOverlay( e, path, handle ) );
-                changes.Add( (d.Name, d.Text) );
-                d.Text = newText;
-            }
-            _undo.Add( new UndoEntry( changes, view ) );
-            _redo.Clear();
-            return view;
+            return null;
         } );
     }
 
@@ -2287,6 +2301,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         {
             Catalog = catalog,
             DefaultedValues = defaulted,
+            DevSecrets = current.Name == null ? ReadDevSecrets().Order( StringComparer.OrdinalIgnoreCase ).ToList() : [],
             Apps = _appSets.For( current.Name ),
             AppContexts = CreateAppContexts( centralTree, central ),
             Parties = parties?.Parties ?? [],
@@ -2374,7 +2389,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                                      problems );
         }
         // The locks, the capabilities and the secrets (their status in the central view only: the development secrets).
-        nodes = EditorAnnotations.Annotate( nodes, catalog, d.Name == null ? ReadDevSecrets() : null, out _ );
+        nodes = EditorAnnotations.Annotate( nodes, catalog, d.Name == null ? ReadDevSecrets() : null, out _, GetSecretScope( d ) );
         if( catalogWorld == null || catalogVersion == null )
         {
             problems.Add( new EditorProblemData( "", "Info", "The solution has no catalog (the \"$configurator\" root key of its central configuration): choose one to check the documents." ) );
@@ -2522,6 +2537,12 @@ public sealed record EditorSnapshot( string? Folder,
     /// Gets the values that the absent keys of the modeled sections of the view take from another level (the "Defaults").
     /// </summary>
     public IReadOnlyList<EditorDefaultedValueData> DefaultedValues { get; init; } = [];
+
+    /// <summary>
+    /// Gets the names of the development secrets (<c>#Dev/Secrets.json</c>), sorted: the central view only (empty in the
+    /// view of a deployment). The values are never given (<see cref="ConfiguratorEditorService.GetDevSecretAsync"/>).
+    /// </summary>
+    public IReadOnlyList<string> DevSecrets { get; init; } = [];
 
     /// <summary>
     /// Gets the sets of the Apps of the view (empty while the catalog is not opened): in the view of a deployment, with the
@@ -2782,9 +2803,22 @@ public sealed record EditorNodeData( string Path,
 
     /// <summary>
     /// Gets, in the central view, the development default of the handle (<c>"$DEV_DEFAULT"</c>): a known, risk-free value
-    /// that the development uses when no source gives the secret. Null otherwise.
+    /// that the development uses when no source gives the secret, or the template of the code
+    /// (<c>[ConfigurationDevDefault]</c>) expanded (see <see cref="SecretDevDefaultFromCode"/>). Null otherwise.
     /// </summary>
     public string? SecretDevDefault { get; init; }
+
+    /// <summary>
+    /// Gets whether the handle has the automatic name (<c>"(auto)"</c>): <see cref="SecretName"/> is the name that the
+    /// builders resolve (the environment, the domain and the path), null when it can't be resolved.
+    /// </summary>
+    public bool SecretIsAuto { get; init; }
+
+    /// <summary>
+    /// Gets whether <see cref="SecretDevDefault"/> comes from the code: the handle has none, the builder of the
+    /// development writes this one.
+    /// </summary>
+    public bool SecretDevDefaultFromCode { get; init; }
 }
 
 /// <summary>
@@ -2864,13 +2898,6 @@ public sealed record EditorProblemData( string Path, string Severity, string Mes
     /// the deployment (a <see cref="ConfiguratorEditorService.SetValueAsync"/> of its current value in the view).
     /// </summary>
     public const string WriteHereFix = "WriteHere";
-
-    /// <summary>
-    /// The fix of a secret written as a plain value (central view): it becomes a handle whose development default is the
-    /// value (<see cref="ConfiguratorEditorService.MakeSecretAsync"/> with keepAsDevDefault), the <see cref="FixArgument"/>
-    /// is the proposed name of the secret (the editor asks for it).
-    /// </summary>
-    public const string MakeSecretFix = "MakeSecret";
 
     /// <summary>
     /// The fix of a key that must not be written (a derived value, <see cref="EditorParties"/>): the property (the

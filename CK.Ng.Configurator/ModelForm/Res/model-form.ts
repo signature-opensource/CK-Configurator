@@ -62,8 +62,6 @@ export class ModelForm {
     readonly write = output<ModelFormWrite>();
     /** A key to reset (removed: the value comes from a "Defaults" level or the default of the model). */
     readonly reset = output<EditorNode>();
-    /** A value to make a secret. */
-    readonly makeSecret = output<EditorNode>();
     /** A key to select in the tree. */
     readonly selectPath = output<string>();
 
@@ -174,9 +172,54 @@ export class ModelForm {
         return undefined;
     }
 
-    /** A handle: the value is a secret. */
+    /** The automatic name of a secret (the builders resolve it: the environment, the domain and the path). */
+    readonly autoName = '(auto)';
+
+    /** A handle: the value is a secret ({ "$SECRET": "..." }, with its optional "$DEV_DEFAULT"). */
     isHandle( path: string ): boolean {
-        return !!this.node( path )?.secretName;
+        return this.handleName( path ) !== undefined;
+    }
+
+    /** The name that a handle writes ("(auto)" included), undefined when it is not a handle. */
+    handleName( path: string ): string | undefined {
+        const h = this.value( path + ':$SECRET' ) ?? this.value( path + ':$SECRET?' );
+        return typeof h === 'string' ? h : undefined;
+    }
+
+    /** The name chosen for a secret: empty for the automatic name. */
+    chosenName( path: string ): string {
+        const name = this.handleName( path );
+        return !name || name.toLowerCase() === this.autoName ? '' : name;
+    }
+
+    /** The development default that a handle writes ("$DEV_DEFAULT"). */
+    writtenDevDefault( path: string ): string | undefined {
+        const d = this.value( path + ':$DEV_DEFAULT' );
+        return typeof d === 'string' ? d : undefined;
+    }
+
+    /** Writes a handle (a deployment never writes a development default). */
+    writeHandle( path: string, name: string, devDefault: string | undefined ): void {
+        const h: { [key: string]: string } = { '$SECRET': name };
+        if( devDefault !== undefined && !this.deploymentView() ) h['$DEV_DEFAULT'] = devDefault;
+        this.emitWrite( path, JSON.stringify( h ) );
+    }
+
+    /** The name input of a secret: empty is the automatic name. */
+    writeSecretName( path: string, text: string ): void {
+        const name = text.trim() || this.autoName;
+        if( name === this.handleName( path ) || (name === this.autoName && this.chosenName( path ) === '') ) return;
+        this.writeHandle( path, name, this.writtenDevDefault( path ) );
+    }
+
+    /** The development default input of a secret: empty removes it (the one of the code, if any, applies). */
+    writeDevDefault( path: string, text: string ): void {
+        if( text === (this.writtenDevDefault( path ) ?? '') ) return;
+        this.writeHandle( path, this.handleName( path ) ?? this.autoName, text === '' ? undefined : text );
+    }
+
+    secretStatusColor( status: string ): string {
+        return status === 'Set' ? 'green' : status === 'Missing' ? 'red' : status === 'Default' ? 'blue' : 'default';
     }
 
     /**
@@ -238,7 +281,7 @@ export class ModelForm {
     addEntry( path: string, p?: ModelProperty ): void {
         const name = ( this.newEntry().get( path ) ?? '' ).trim();
         if( !name ) return;
-        const json = !p || p.model ? '{}'
+        const json = !p || p.model ? ModelSchema.newSection( this.model(), p?.model )
                    : p.entryKind === 'boolean' ? 'false'
                    : p.entryKind === 'integer' || p.entryKind === 'number' ? '0'
                    : p.entryKind === 'timespan' ? '"00:00:00"'

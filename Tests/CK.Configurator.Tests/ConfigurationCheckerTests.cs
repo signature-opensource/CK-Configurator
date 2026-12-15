@@ -19,7 +19,7 @@ public class ConfigurationCheckerTests
             // The kind of the slots: a client feature (and its options) is in the clients, a party feature in every party.
             Configurable = new ConfigurableType( kind, name, optOut, kind.Contains( "Client" ) ? "Client" : "Party" ),
             OptionOwners = owners ?? [],
-            Secrets = secrets ?? [],
+            Secrets = secrets?.Select( s => new SecretDeclaration( s ) ).ToList() ?? [],
             ConfigurationSchema = schema != null ? (JsonObject)JsonNode.Parse( schema )! : null
         };
 
@@ -68,7 +68,7 @@ public class ConfigurationCheckerTests
                         Singleton = "Demo",
                         Configurable = new ConfigurableType( "ConfigurableSingleton", "Demo", false ),
                         ConfigurationModel = "Sample.DemoConfiguration",
-                        Secrets = ["Singleton:AlbertPassword"],
+                        Secrets = [new( "Singleton:AlbertPassword" )],
                         PerDeployment = ["Singleton:Address"],
                         ConfigurationSchema = (JsonObject)JsonNode.Parse( """{ "type": "object", "properties": { "AlbertPassword": {}, "Address": { "type": "string" } }, "additionalProperties": false }""" )!
                     },
@@ -80,7 +80,7 @@ public class ConfigurationCheckerTests
                         RealObject = "Vault",
                         Configurable = new ConfigurableType( "ConfigurableRealObject", "Vault", false ),
                         ConfigurationModel = "Sample.VaultConfiguration",
-                        Secrets = ["RealObject:Password"],
+                        Secrets = [new( "RealObject:Password" )],
                         PerDeployment = ["RealObject:Url"],
                         ConfigurationSchema = (JsonObject)JsonNode.Parse( """{ "type": "object", "properties": { "Password": {}, "Url": { "type": "string" } }, "additionalProperties": false }""" )!
                     },
@@ -249,16 +249,17 @@ public class ConfigurationCheckerTests
         p.Message.ShouldContain( message );
     }
 
-    [Test]
-    public void a_secret_written_as_a_value_can_stay_as_the_development_default_of_a_handle()
+    [TestCase( "\"s3cr3t\"", "is a secret: write a handle, { \"$SECRET\": \"(auto)\" }, not its value" )]
+    [TestCase( """{ "$SECRET?": "G:ClientSecret" }""", "The code decides whether a secret may be missing (a nullable property): write \"$SECRET\"." )]
+    [TestCase( """{ "$SECRET": "Bad Name" }""", "Invalid secret name 'Bad Name'" )]
+    [TestCase( """{ "$SECRET": "G:ClientSecret", "$DEV_DEFAULT": "s3cr3t" }""", null )]
+    [TestCase( """{ "$SECRET": "(auto)" }""", null )]
+    [TestCase( """{ "$SECRET": "Back:{Name}:Secret" }""", null )]
+    public void a_secret_is_a_handle_with_a_valid_or_automatic_name( string value, string? error )
     {
-        var (_, problems) = Check( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "AuthCenter": { "Oidc": { "G": { "ClientSecret": "s3cr3t" } } } } } } } } }""" );
-        problems.ShouldHaveSingleItem().ShouldSatisfyAllConditions( p => p.Fix.ShouldBe( EditorProblemData.MakeSecretFix ),
-                                                                    p => p.FixArgument.ShouldBe( "G:ClientSecret" ),
-                                                                    p => p.Message.ShouldContain( "can stay as its development default (\"$DEV_DEFAULT\")" ) );
-        // A handle with its development default is valid, and is not a value.
-        Check( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "AuthCenter": { "Oidc": { "G": { "ClientSecret": { "$SECRET": "G:ClientSecret", "$DEV_DEFAULT": "s3cr3t" } } } } } } } } } }""" )
-            .Problems.ShouldBeEmpty();
+        var (_, problems) = Check( $$"""{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "AuthCenter": { "Oidc": { "G": { "ClientSecret": {{value}} } } } } } } } } }""" );
+        if( error == null ) problems.ShouldBeEmpty();
+        else problems.ShouldHaveSingleItem().ShouldSatisfyAllConditions( p => p.Severity.ShouldBe( "Error" ), p => p.Message.ShouldContain( error ) );
     }
 
     static readonly CatalogModel _requirements = CatalogModel.Create( TestHelper.Monitor, null!,

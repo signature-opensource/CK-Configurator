@@ -52,8 +52,9 @@ the files that the commands edit besides the views (`IEditorFile`: the loaded Ap
 secrets once a command changed them; name, file, dirty, new, changed on disk),
 the properties of the view (`IEditorNode`, in document order: path, name, depth, kind, value, comment, the `Role` and
 the `TypeName` that the catalog gives them, their `Origin` in the view of a deployment, their lock: `LockLevel`,
-`LockSource`, `CanUnlock`, the capability of the code: `MaxLevel`, and their secret: `SecretName`, `SecretStatus` and `SecretDevDefault` in the
-central view), its problems
+`LockSource`, `CanUnlock`, the capability of the code: `MaxLevel`, and their secret: `SecretName` (the resolved name of `"(auto)"`, `SecretIsAuto`), `SecretStatus`,
+`SecretDevDefault` and `SecretDevDefaultFromCode` in the central view), the names of the development secrets
+(`DevSecrets`, central view), its problems
 (`IEditorProblem`: the "Static" checks once the catalog is opened, a modeled section checked against its schema included, the "Build" ones of the check by the builders, and
 the `Fix` that the editor offers: "WriteHere" for an inherited value per deployment, its value written by an
 `ISetValueCommand`; "Remove" for a key that must not be written (a derived one), removed by an `IRemovePropertyCommand`; the fixes of the set of an App, with their `FixArgument`: "AddPackage", "MakeReference",
@@ -88,7 +89,9 @@ configuration: without the catalog).
 | `ILockPropertyCommand` (`Path`, `Level`) | In the central configuration, locks a property: an entry of the `"$LOCK"` of its App or configurable real object. |
 | `IUnlockPropertyCommand` (`Path`) | Removes the literal pattern of a `"$LOCK"` that names the property. |
 | `IRemoveLockEntryCommand` (`ObjectPath`, `Pattern`) | Removes an entry of the `"$LOCK"` of an object, even one that names no property. |
-| `IMakeSecretCommand` (`Path`, `Name`, `IsOptional`, `Overwrite`, `KeepAsDevDefault`) | Makes a value a secret: its handle in the configuration; in the central one, the value moves to `#Dev/Secrets.json`, or stays as the development default of the handle (`"$DEV_DEFAULT"`). |
+| `ISetDevSecretCommand` (`Name`, `Value`) | Sets a development secret (`#Dev/Secrets.json`): the value of a secret name for the development. |
+| `IRemoveDevSecretCommand` (`Name`) | Removes a development secret. |
+| `IGetDevSecretQCommand` (`Name`) | Gets the value of a development secret (local callers only): the state gives the names only (`IEditorState.DevSecrets`). |
 | `IAddAppPackageCommand` (`AppPath`, `PackageId`) | Adds a package to an App: the packages of an App are the references of its App project. Nothing is written there when the App references it already; otherwise its `PackageReference`, and the heads that it brings are optimized out. Its exclusions and its entries in the `"Types"` are removed. A package that an exclusion cuts (not excluded itself) is refused: adding it can't bring it back. In the view of a deployment, the package is added to the deployment (`"Deployment:Apps:$Name:Packages"`), never to the App project. Fixes "AddPackage" and "MakeReference". |
 | `IAddAppPackagesCommand` (`AppPath`, `PackageIds`) | Adds several packages to an App in one edit (J5): the ones that no other of them brings become heads (their `PackageReference`), the others come with them; each one as `IAddAppPackageCommand` adds it. The central configuration only. |
 | `IRemoveAppPackageCommand` (`AppPath`, `PackageId`) | Removes a head of an App: the `PackageReference` of its App project. The exclusions of a removed head that nothing else brought go with it. Fixes "OptimizeOut" and "RemoveReference". |

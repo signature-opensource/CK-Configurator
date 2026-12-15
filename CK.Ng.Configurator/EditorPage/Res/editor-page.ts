@@ -24,11 +24,26 @@ import {
     GetCKliStacksQCommand, GetCKliWorldQCommand, RemoveAppCommand, RemoveAppContextCommand, EditorAppProjects, GetRenameImpactQCommand, GetDomainRenameImpactQCommand, GetValueTextQCommand, OpenSolutionItemCommand, RenameCommand, RenameDomainCommand, RenameImpact, AppPackageCandidate, AppPackageImpact, AddAppPackagesCommand, GetAppPackagesImpactQCommand, CatalogSource,
     ActivityIndicator, Breadcrumb, BreadcrumbItem, CatalogSourcePicker, CheckSolutionCommand, CloseSolutionCommand, ConfigurableTypeInfo, CreateDeploymentCommand, EditorApp,
     EditorDocument, EditorNode, EditorParty, EditorProblem, EditorState, GetAppPackageCandidatesQCommand, GetLevelItemsQCommand, EditorLevelItem,
-    GetAppPackageImpactQCommand, GetEditorStateQCommand, HttpCrisEndpoint, LockPropertyCommand, MakeSecretCommand,
+    GetAppPackageImpactQCommand, GetEditorStateQCommand, HttpCrisEndpoint, LockPropertyCommand,
     MarkdownComponent, ModelForm, OpenSolutionCommand, FolderPicker, RedoCommand, ReloadCommand, RemoveAppPackageCommand,
     RemoveAppTypeCommand, RemoveLockEntryCommand, RemovePropertyCommand, RevertPropertyCommand, SaveCommand, SetCatalogSourceCommand, SetCommentCommand, SetValueCommand, SetValuesCommand, PropertyValue, GetPlugImpactQCommand, PlugImpact, PlugEdit, PlugChoice, PlugCandidate, UndoCommand,
-    UnlockPropertyCommand, GetPackageQCommand
+    UnlockPropertyCommand, GetPackageQCommand, SetDevSecretCommand, RemoveDevSecretCommand, GetDevSecretQCommand
 } from '@local/ck-gen';
+
+/**
+ * The path of the "#Dev secrets" node (central view): a root node that is no property, the development secrets of the
+ * solution (#Dev/Secrets.json).
+ */
+export const devSecretsPath = '#Dev secrets';
+
+/** A secret of the "#Dev secrets" page: its name, its status and the properties that use it. */
+export interface DevSecret {
+    readonly name: string;
+    /** "Set", "Default", "Missing" or "MissingOptional" (see EditorNode.secretStatus). */
+    readonly status: string;
+    /** The paths of the properties whose handle names it. */
+    readonly usedBy: ReadonlyArray<string>;
+}
 
 /** A row of the tree: a property and its problems (its own and the ones below it). */
 export interface EditorRow {
@@ -79,19 +94,6 @@ const panesKey = 'ck-configurator-editor-panes';
 /** The levels of a lock, the lowest first. */
 const levels = ['Compile', 'Init', 'Run'];
 
-/**
- * The "Make it a secret" dialog: the property, the name of the secret, optional, whether the value stays as the
- * development default of the handle (central view), whether an existing one is replaced.
- */
-export interface SecretDialog {
-    readonly path: string;
-    readonly name: string;
-    readonly optional: boolean;
-    /** The value stays as the development default of the handle ("$DEV_DEFAULT"): a known, risk-free value only. */
-    readonly devDefault: boolean;
-    /** True once the backend said that a development secret of this name has another value. */
-    readonly askOverwrite: boolean;
-}
 /**
  * The "Add a package" panel of an App (inline in its page): the packages that a click selected. The ones that no other of
  * them brings become heads, the others come with them (AddAppPackagesCommand).
@@ -510,8 +512,6 @@ export class EditorPage {
     #pollTimer: ReturnType<typeof setTimeout> | undefined;
     /** The property of the contextual menu. */
     readonly menuNode = signal<EditorNode | undefined>( undefined );
-    /** The "Make it a secret" dialog (shown when not null). */
-    readonly secretDialog = signal<SecretDialog | null>( null );
 
     /**
      * The "Add a package" panel (shown in the page of its App when not null), the candidates of the App, the filter of
@@ -1697,6 +1697,80 @@ export class EditorPage {
         this.selectedPath.set( path );
     }
 
+    readonly devSecretsPath = devSecretsPath;
+
+    /** Whether the "#Dev secrets" node is selected. */
+    readonly devSecretsSelected = computed( () => this.selectedPath() === devSecretsPath && !this.isDeploymentView() );
+
+    /**
+     * The secrets of the "#Dev secrets" page (central view): every name that a handle of the configuration resolves to
+     * (a name with a placeholder is the one of a fleet: no development secret), its status and the properties that use
+     * it; then the names of #Dev/Secrets.json that no handle uses.
+     */
+    readonly devSecrets = computed( () => {
+        const s = this.state();
+        if( !s || this.isDeploymentView() ) return { used: [] as DevSecret[], unused: [] as string[], missing: 0 };
+        const byName = new Map<string, { name: string, statuses: string[], usedBy: string[] }>();
+        for( const n of s.nodes ) {
+            if( !n.secretName || n.secretName.includes( '{' ) || n.origin === 'Removed' ) continue;
+            const key = n.secretName.toLowerCase();
+            let e = byName.get( key );
+            if( !e ) byName.set( key, e = { name: n.secretName, statuses: [], usedBy: [] } );
+            if( n.secretStatus ) e.statuses.push( n.secretStatus );
+            e.usedBy.push( n.path );
+        }
+        const rank = ['Missing', 'Default', 'MissingOptional', 'Set'];
+        const used = [...byName.values()]
+                        .map( e => ( { name: e.name,
+                                       // The worst status of its uses (a use may have a development default, another not).
+                                       status: e.statuses.sort( ( a, b ) => rank.indexOf( a ) - rank.indexOf( b ) )[0] ?? '',
+                                       usedBy: e.usedBy } ) )
+                        .sort( ( a, b ) => a.name.localeCompare( b.name ) );
+        const unused = s.devSecrets.filter( n => !byName.has( n.toLowerCase() ) );
+        return { used, unused, missing: used.filter( e => e.status === 'Missing' ).length };
+    } );
+
+    /** The values of the development secrets that were asked to be shown, by name (lower case). */
+    readonly revealedSecrets = signal<ReadonlyMap<string, string>>( new Map() );
+
+    /** Shows the value of a development secret (or hides it). */
+    async toggleRevealAsync( name: string ): Promise<void> {
+        const key = name.toLowerCase();
+        const m = new Map( this.revealedSecrets() );
+        if( m.delete( key ) ) {
+            this.revealedSecrets.set( m );
+            return;
+        }
+        const c = new GetDevSecretQCommand();
+        c.name = name;
+        try {
+            const v = await this.#cris.sendOrThrowAsync( c ) as string | undefined;
+            m.set( key, v ?? '' );
+            this.revealedSecrets.set( m );
+        } catch( e ) {
+            this.error.set( String( e ) );
+        }
+    }
+
+    async setDevSecretAsync( name: string, value: string ): Promise<void> {
+        const c = new SetDevSecretCommand();
+        c.name = name;
+        c.value = value;
+        await this.runAsync( c );
+        const key = name.toLowerCase();
+        if( !this.error() && this.revealedSecrets().has( key ) ) {
+            this.revealedSecrets.set( new Map( this.revealedSecrets() ).set( key, value ) );
+        }
+    }
+
+    async removeDevSecretAsync( name: string ): Promise<void> {
+        const c = new RemoveDevSecretCommand();
+        c.name = name;
+        await this.runAsync( c );
+        const m = new Map( this.revealedSecrets() );
+        if( m.delete( name.toLowerCase() ) ) this.revealedSecrets.set( m );
+    }
+
     /** The splitter resized the panes (a drag or its collapse arrows): their sizes become percentages. */
     onPanesResize( px: number[] ): void {
         const total = px.reduce( ( a, v ) => a + v, 0 );
@@ -1763,7 +1837,8 @@ export class EditorPage {
     #takeState( s: EditorState ): void {
         this.state.set( s );
         this.view.set( s.view ?? null );
-        if( this.selectedPath() && !s.nodes.some( n => n.path === this.selectedPath() ) ) this.selectedPath.set( undefined );
+        const selected = this.selectedPath();
+        if( selected && !(selected === devSecretsPath ? !s.view : s.nodes.some( n => n.path === selected )) ) this.selectedPath.set( undefined );
     }
 
     /** Shows another view (the central configuration: null). */
@@ -1878,11 +1953,6 @@ export class EditorPage {
         return levels.slice( 0, max + 1 );
     }
 
-    /** Whether a value can be made a secret (a value that is not a handle). */
-    canBeSecret( n: EditorNode ): boolean {
-        return !n.secretName && (n.kind === 'String' || n.kind === 'Number' || n.kind === 'Boolean') && !n.path.includes( '$LOCK' );
-    }
-
     /** The tooltip of the lock mark: its level, and what locks it. */
     lockTitle( n: EditorNode ): string {
         return `${n.lockLevel}: ${n.lockSource ?? ''}`;
@@ -1910,43 +1980,6 @@ export class EditorPage {
 
     async copyPathAsync( path: string ): Promise<void> {
         try { await navigator.clipboard.writeText( path ); } catch { this.error.set( path ); }
-    }
-
-    /** Opens the "Make it a secret" dialog: the name is the last two names of the path ("Google:ClientSecret"). */
-    startSecret( n: EditorNode ): void {
-        const name = n.path.split( ':' ).slice( -2 ).map( s => s.replace( /[^A-Za-z0-9_-]/g, '_' ) ).join( ':' );
-        this.secretDialog.set( { path: n.path, name, optional: false, devDefault: false, askOverwrite: false } );
-    }
-
-    /** Changes the "Make it a secret" dialog. */
-    updateSecret( change: Partial<SecretDialog> ): void {
-        const d = this.secretDialog();
-        if( d ) this.secretDialog.set( { ...d, ...change } );
-    }
-
-    /** The "MakeSecret" fix: the dialog with the proposed name, the value kept as the development default. */
-    startSecretFix( p: EditorProblem ): void {
-        this.secretDialog.set( { path: p.path, name: p.fixArgument ?? '', optional: false, devDefault: true, askOverwrite: false } );
-    }
-
-    async makeSecretAsync( overwrite: boolean ): Promise<void> {
-        const d = this.secretDialog();
-        if( !d ) return;
-        const c = new MakeSecretCommand();
-        c.path = d.path;
-        c.name = d.name.trim();
-        c.isOptional = d.optional;
-        c.overwrite = overwrite;
-        c.keepAsDevDefault = d.devDefault && !this.isDeploymentView();
-        await this.runAsync( c );
-        const e = this.error();
-        if( !e ) {
-            this.secretDialog.set( null );
-        }
-        else if( e.includes( 'already exists with another value' ) ) {
-            this.error.set( null );
-            this.secretDialog.set( { ...d, askOverwrite: true } );
-        }
     }
 
     /** Whether a property of a deployment view is written by its overlay (it can be reverted to the inherited one). */

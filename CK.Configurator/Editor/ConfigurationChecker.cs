@@ -66,7 +66,9 @@ namespace CK.Configurator;
 ///   </item>
 ///   <item>
 ///   The syntax of <c>"$LOCK"</c> (levels "Compile", "Init" or "Run"), <c>"$PER_DEPLOYMENT"</c> (an array of paths) and
-///   <c>{ "$SECRET": "..." }</c> (the only key of its object); a secret of a type written as a plain value.
+///   <c>{ "$SECRET": "..." }</c> (the only key of its object, a valid name or <c>"(auto)"</c>, the automatic name); an
+///   optional handle (<c>"$SECRET?"</c>: the code decides, a nullable property) and a secret of a type written as a
+///   plain value are errors.
 ///   </item>
 ///   <item>
 ///   The sealed sections (<c>"SealedSection": true</c>, the rule of CK.ConfigurationReader's reader): a section or a value
@@ -514,30 +516,17 @@ public static class ConfigurationChecker
         {
             foreach( var secret in t.Secrets )
             {
-                int i = secret.IndexOf( ':' );
+                int i = secret.Path.IndexOf( ':' );
                 if( i < 0 ) continue;
-                foreach( var n in Match( section.Path, secret.Substring( i + 1 ).Split( ':' ), 0 ) )
+                foreach( var n in Match( section.Path, secret.Path.Substring( i + 1 ).Split( ':' ), 0 ) )
                 {
-                    if( n.Kind is "String" or "Number" )
+                    if( n.Kind is "String" or "Number" or "Boolean" )
                     {
-                        // The fix keeps the value as the development default of the handle (the central configuration only).
-                        var message = $"'{n.Name}' is a secret: write a handle, {{ \"$SECRET\": \"<the key of the secret>\" }}, not its value.";
-                        if( _isDeployment ) Warn( n.Path, message );
-                        else Problems.Add( new EditorProblemData( n.Path, "Warning",
-                                                                  message + " A known, risk-free value (a public test secret, an Integrated Security connection string) can stay as its development default (\"$DEV_DEFAULT\").",
-                                                                  Fix: EditorProblemData.MakeSecretFix,
-                                                                  FixArgument: ProposedSecretName( n.Path ) ) );
+                        // As the builders: no fallback (a known, risk-free value is the development default of a handle).
+                        Error( n.Path, $"'{n.Name}' is a secret: write a handle, {{ \"$SECRET\": \"(auto)\" }}, not its value (a known, risk-free value is its \"$DEV_DEFAULT\")." );
                     }
                 }
             }
-        }
-
-        // The proposed name of a secret: the last two names of its path ("Duende:ClientSecret"), as the editor does.
-        static string ProposedSecretName( string path )
-        {
-            var names = path.Split( ':' );
-            return string.Join( ':', names.Skip( Math.Max( 0, names.Length - 2 ) )
-                                          .Select( s => new string( s.Select( c => char.IsAsciiLetterOrDigit( c ) || c is '_' or '-' ? c : '_' ).ToArray() ) ) );
         }
 
         IEnumerable<EditorNodeData> Match( string path, string[] segments, int index )
@@ -831,9 +820,23 @@ public static class ConfigurationChecker
                     }
                     else if( n.Name.Equals( "$SECRET", StringComparison.OrdinalIgnoreCase ) || n.Name.Equals( "$SECRET?", StringComparison.OrdinalIgnoreCase ) )
                     {
+                        // Only the ones of the document: the inherited ones are reported in their own view.
+                        bool own = !_isDeployment || n.Origin is null || n.Origin == EditorTree.DeploymentOrigin;
                         if( n.Kind != "String" || list.Count( s => !ConfigurationSecret.IsDevDefaultKey( s.Name ) ) != 1 )
                         {
                             Error( n.Path, $"\"{n.Name}\" must be the only key of its object (with its optional \"{ConfigurationSecret.DevDefaultKey}\") and a string (the key of the secret)." );
+                        }
+                        else if( n.Name.EndsWith( '?' ) )
+                        {
+                            if( own ) Error( n.Path, $"The code decides whether a secret may be missing (a nullable property): write \"{ConfigurationSecret.HandleKey}\"." );
+                        }
+                        else if( own
+                                 && System.Text.Json.JsonSerializer.Deserialize<string>( n.Value! ) is string name
+                                 && !ConfigurationSecret.IsAutoName( name )
+                                 && !name.Contains( '{' )
+                                 && !ConfigurationSecret.IsValidName( name ) )
+                        {
+                            Error( n.Path, $"Invalid secret name '{name}': segments separated by ':' made of letters, digits, '_' and '-' are expected, or \"{ConfigurationSecret.AutoName}\" (the automatic name)." );
                         }
                     }
                     else if( ConfigurationSecret.IsDevDefaultKey( n.Name ) )
