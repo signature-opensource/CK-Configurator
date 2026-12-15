@@ -229,9 +229,11 @@ public class ConfiguratorCommandsTests
             Source( c );
             c.Roots.Add( "CK.AppIdentity.TransportLayer.TransportFeatureDriver" );
             c.Packages.Add( "CK.AppIdentity.TransportLayer" );
+            // The transport requires the key management ([Requires<KeyManagementFeatureDriver>]).
+            c.Packages.Add( "CK.AppIdentity.KeyManagement" );
             c.Packages.Add( "CK.AppIdentity.HttpEndpoint" );
         } ))!;
-        kept.ShouldBe( ["CK.AppIdentity.TransportLayer.TransportFeatureDriver"] );
+        kept.ShouldBe( ["CK.AppIdentity.KeyManagement.KeyManagementFeatureDriver", "CK.AppIdentity.TransportLayer.TransportFeatureDriver"] );
 
         var commands = (IList<ICommandInfo>)(await ExecuteAsync<IGetCommandsQCommand>( services, Source ))!;
         commands.Count.ShouldBe( info.CommandCount );

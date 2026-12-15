@@ -285,13 +285,14 @@ public class CatalogTests
         // A second run has nothing to do.
         (await CatalogWorker.AnalyzeAsync( TestHelper.Monitor, source, cache, Path.Combine( bin, "Worker" ), analyzer )).ShouldBeTrue();
 
-        // The worker as a server: the closure of the transport alone (the HTTP endpoint is optional: not kept).
+        // The worker as a server: the closure of the transport (the HTTP endpoint is optional: not kept; the key management
+        // is required: [Requires<KeyManagementFeatureDriver>]).
         await using var server = (await CatalogWorker.StartServerAsync( TestHelper.Monitor, source, Path.Combine( bin, "Worker" ), analyzer ))
                                     .ShouldNotBeNull();
         var kept = await server.GetClosureAsync( TestHelper.Monitor,
                                                  ["CK.AppIdentity.TransportLayer.TransportFeatureDriver"],
-                                                 ["CK.AppIdentity.TransportLayer", "CK.AppIdentity.HttpEndpoint"] );
-        kept.ShouldBe( ["CK.AppIdentity.TransportLayer.TransportFeatureDriver"] );
+                                                 ["CK.AppIdentity.TransportLayer", "CK.AppIdentity.KeyManagement", "CK.AppIdentity.HttpEndpoint"] );
+        kept.ShouldBe( ["CK.AppIdentity.KeyManagement.KeyManagementFeatureDriver", "CK.AppIdentity.TransportLayer.TransportFeatureDriver"] );
 
         // An error is a null result (the errors are logged); the server goes on.
         (await server.GetClosureAsync( TestHelper.Monitor, ["No.Such.Type"], ["CK.AppIdentity.TransportLayer"] )).ShouldBeNull();

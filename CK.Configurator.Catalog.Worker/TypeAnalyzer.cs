@@ -173,7 +173,7 @@ sealed class TypeAnalyzer
         string? realObject = type.GetCustomAttribute<ConfigurableRealObjectAttribute>( inherit: true )?.Name;
         string? singleton = type.GetCustomAttribute<ConfigurableSingletonAttribute>( inherit: true )?.Name;
         List<ConfigurationLock>? locks = null;
-        List<string>? secrets = null;
+        List<SecretDeclaration>? secrets = null;
         List<string>? perDeployment = null;
         List<TypeRelation>? relations = null;
         List<ClientFact>? facts = null;

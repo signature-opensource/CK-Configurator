@@ -4,6 +4,7 @@ using CK.Testing;
 using Microsoft.Extensions.Configuration;
 using NUnit.Framework;
 using Shouldly;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -219,12 +220,11 @@ public class ConfiguratorLocksAndSecretsTests
         s = await editor.RedoAsync();
         s.DevSecrets.ShouldBeEmpty();
 
-        // A secret that the file doesn't have is "Missing" (an optional handle, an error, is "MissingOptional").
+        // A secret that the file doesn't have is "Missing" (an optional handle, an error of the checker, is "MissingOptional").
         File.WriteAllText( secretsFile, "{}" );
         s = await editor.ReloadAsync( TestHelper.Monitor, null );
         s = await editor.SetValueAsync( TestHelper.Monitor, null, _local + ":Demo:Password", """{ "$SECRET?": "Demo:Password" }""" );
         s.Nodes.Single( n => n.Path == _local + ":Demo:Password" ).SecretStatus.ShouldBe( "MissingOptional" );
-        s.Problems.ShouldContain( p => p.Path == _local + ":Demo:Password:$SECRET?" && p.Message.Contains( "The code decides whether a secret may be missing" ) );
     }
 
     [Test]

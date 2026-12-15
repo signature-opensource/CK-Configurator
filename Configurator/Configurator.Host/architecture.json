@@ -508,6 +508,26 @@
         "Route": "/.cris"
       },
       {
+        "Name": "CK.IO.Configurator.IGetDevSecretQCommand",
+        "Kind": "CommandWithResult",
+        "Exposure": "Public",
+        "Result": "string?",
+        "Sensitive": false,
+        "AmbientValues": [],
+        "Handler": {
+          "Type": "CK.Configurator.ConfiguratorEditorHandlers",
+          "Method": "HandleAsync"
+        },
+        "IncomingValidators": [
+          "CK.LocalFileSystem.LocalFileSystemHandlers.ValidateLocalCaller"
+        ],
+        "HandlingValidators": [],
+        "Configurators": [],
+        "Restorers": [],
+        "PostHandlers": [],
+        "Route": "/.cris"
+      },
+      {
         "Name": "CK.IO.Configurator.IGetDomainRenameImpactQCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
@@ -760,24 +780,6 @@
         "Route": "/.cris"
       },
       {
-        "Name": "CK.IO.Configurator.IMakeSecretCommand",
-        "Kind": "CommandWithResult",
-        "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
-        "Sensitive": false,
-        "AmbientValues": [],
-        "Handler": {
-          "Type": "CK.Configurator.ConfiguratorEditorHandlers",
-          "Method": "HandleAsync"
-        },
-        "IncomingValidators": [],
-        "HandlingValidators": [],
-        "Configurators": [],
-        "Restorers": [],
-        "PostHandlers": [],
-        "Route": "/.cris"
-      },
-      {
         "Name": "CK.IO.Configurator.IOpenCatalogCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
@@ -943,6 +945,24 @@
         "Route": "/.cris"
       },
       {
+        "Name": "CK.IO.Configurator.IRemoveDevSecretCommand",
+        "Kind": "CommandWithResult",
+        "Exposure": "Public",
+        "Result": "CK.IO.Configurator.IEditorState?",
+        "Sensitive": false,
+        "AmbientValues": [],
+        "Handler": {
+          "Type": "CK.Configurator.ConfiguratorEditorHandlers",
+          "Method": "HandleAsync"
+        },
+        "IncomingValidators": [],
+        "HandlingValidators": [],
+        "Configurators": [],
+        "Restorers": [],
+        "PostHandlers": [],
+        "Route": "/.cris"
+      },
+      {
         "Name": "CK.IO.Configurator.IRemoveLockEntryCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
@@ -1070,6 +1090,24 @@
       },
       {
         "Name": "CK.IO.Configurator.ISetCommentCommand",
+        "Kind": "CommandWithResult",
+        "Exposure": "Public",
+        "Result": "CK.IO.Configurator.IEditorState?",
+        "Sensitive": false,
+        "AmbientValues": [],
+        "Handler": {
+          "Type": "CK.Configurator.ConfiguratorEditorHandlers",
+          "Method": "HandleAsync"
+        },
+        "IncomingValidators": [],
+        "HandlingValidators": [],
+        "Configurators": [],
+        "Restorers": [],
+        "PostHandlers": [],
+        "Route": "/.cris"
+      },
+      {
+        "Name": "CK.IO.Configurator.ISetDevSecretCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
         "Result": "CK.IO.Configurator.IEditorState?",
