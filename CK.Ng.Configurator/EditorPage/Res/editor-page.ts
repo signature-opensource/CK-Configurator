@@ -1023,6 +1023,7 @@ export class EditorPage {
         const c = new SetCommentCommand();
         c.path = d.path;
         c.comment = d.text.trim() || undefined;
+        c.createSection = this.state()?.nodes.find( x => x.path === d.path )?.kind === 'Implicit';
         await this.runAsync( c );
         if( !this.error() ) this.commentDialog.set( null );
     }
@@ -1040,12 +1041,13 @@ export class EditorPage {
     readonly selectedType = computed( () => this.typeOf( this.selected() ) );
 
     /**
-     * The default comment of the selected page, when the property has none: the summary of its configurable type, the
-     * number of AppContexts for "AppContexts". It is shown dimmed and never written (an edit starts from it).
+     * The default comment of the selected page (markdown): the comment of its configurable type (its summary and its
+     * remarks), the number of AppContexts for "AppContexts". It is shown dimmed when the property has no comment, and
+     * below the text box of its edit (C2, C3); it is never written.
      */
     readonly defaultComment = computed<string | undefined>( () => {
         const n = this.selected();
-        if( !n || n.comment ) return undefined;
+        if( !n ) return undefined;
         if( n.path === 'AppContexts' ) {
             const count = (this.state()?.nodes ?? []).filter( c => c.depth === 1 && c.path.startsWith( 'AppContexts:' )
                                                                    && c.name !== '$LOCK' && c.origin !== 'Removed'
@@ -1053,7 +1055,8 @@ export class EditorPage {
             const key = count === 0 ? 'None' : count === 1 ? 'One' : 'Count';
             return this.#translate.instant( 'CK.Configurator.Editor.Comment.AppContexts' + key, { count } );
         }
-        return this.selectedType()?.summary || undefined;
+        const t = this.selectedType();
+        return [t?.summary, t?.remarks].filter( x => !!x ).join( '\n\n' ) || undefined;
     } );
 
     /**
@@ -1061,19 +1064,22 @@ export class EditorPage {
      * by its overlay: the comment of an inherited property is the one of the document that writes it).
      */
     canEditComment( n: EditorNode ): boolean {
-        if( n.kind === 'Absent' || n.kind === 'Implicit' ) return false;
+        if( n.kind === 'Absent' ) return false;
+        // C4: a type that is there by its type only gets its section with its comment (never in a deployment).
+        if( n.kind === 'Implicit' ) return !this.isDeploymentView();
         return !this.isDeploymentView() || this.isWrittenHere( n );
     }
 
-    /** Starts the edit of the comment of a page: from its comment, or from its default one. */
+    /** Starts the edit of the comment of a page: from its comment (C3: the default one stays visible below). */
     startComment( n: EditorNode ): void {
-        this.commentEdit.set( n.comment ?? this.defaultComment() ?? '' );
+        this.commentEdit.set( n.comment ?? '' );
     }
 
     /** Writes the comment being edited (an empty one removes the comment): one undo step. */
-    async saveCommentAsync( path: string ): Promise<void> {
+    async saveCommentAsync( n: EditorNode ): Promise<void> {
         const c = new SetCommentCommand();
-        c.path = path;
+        c.path = n.path;
+        c.createSection = n.kind === 'Implicit';
         c.comment = this.commentEdit()?.trim() || undefined;
         await this.runAsync( c );
         if( !this.error() ) this.commentEdit.set( null );
@@ -1103,18 +1109,37 @@ export class EditorPage {
                 : t.summary;
     }
 
+    /** C1: the tooltip of the package of a type: the description of the package. */
+    packageTip( t: ConfigurableTypeInfo ): string | undefined {
+        return t.isLocal ? undefined : this.#packagesById().get( t.packageId.toLowerCase() )?.description ?? undefined;
+    }
+
+    /** C6: whether the package of a type has a readme (its "docs/Package.md"), that its name opens. */
+    hasPackageReadme( t: ConfigurableTypeInfo ): boolean {
+        return !t.isLocal && !!this.#packagesById().get( t.packageId.toLowerCase() )?.hasReadme;
+    }
+
+    /** C6: the readme dialog of a package (shown when not null): its title and the key of its readme. */
+    readonly readmeDialog = signal<{ readonly packageId: string, readonly key: string } | null>( null );
+    /** The readme of the dialog: undefined while it is read. */
+    readonly readmeDialogText = computed( () => {
+        const d = this.readmeDialog();
+        return d ? this.#readmes().get( d.key ) : undefined;
+    } );
+
+    /** C6: opens the readme of the package of a type (read once). */
+    openPackageReadme( t: ConfigurableTypeInfo ): void {
+        const key = this.#readmeKey( t );
+        if( !this.#readmes().has( key ) ) void this.#loadReadmeAsync( t );
+        this.readmeDialog.set( { packageId: t.packageId, key } );
+    }
+
     /** The readmes read, by package identifier and version: undefined while it is read. */
     readonly #readmes = signal<ReadonlyMap<string, string | undefined>>( new Map() );
 
     #readmeKey( t: ConfigurableTypeInfo ): string {
         return `${t.packageId.toLowerCase()}/${this.#packagesById().get( t.packageId.toLowerCase() )?.version}`;
     }
-
-    /** The readme of the package of the selected type, when it documents it (undefined while it is read). */
-    readonly selectedPackageReadme = computed( () => {
-        const t = this.selectedType();
-        return t && this.isPackageDocumented( t ) ? this.#readmes().get( this.#readmeKey( t ) ) : undefined;
-    } );
 
     async #loadReadmeAsync( t: ConfigurableTypeInfo ): Promise<void> {
         const key = this.#readmeKey( t );
@@ -1886,13 +1911,6 @@ export class EditorPage {
             if( o?.world === s.catalogWorld && o.version === s.catalogVersion ) return;
             if( untracked( () => this.source.opening() ) ) return;
             void this.openCatalogAsync( s.catalogWorld, s.catalogVersion );
-        } );
-        // The readme of the package that documents the selected type is read once.
-        effect( () => {
-            const t = this.selectedType();
-            if( t && this.isPackageDocumented( t ) && !untracked( () => this.#readmes().has( this.#readmeKey( t ) ) ) ) {
-                untracked( () => void this.#loadReadmeAsync( t ) );
-            }
         } );
         // The value input follows the selection; the edit of the comment of a page is dropped when the page changes.
         effect( () => {

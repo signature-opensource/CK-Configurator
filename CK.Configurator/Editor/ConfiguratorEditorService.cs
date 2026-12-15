@@ -244,14 +244,32 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// <param name="view">The deployment of the view, null for the central configuration.</param>
     /// <param name="path">The path of the property.</param>
     /// <param name="comment">The comment (its lines, without the comment markers), or null.</param>
+    /// <param name="createSection">
+    /// True to write the missing property of the central configuration as an empty object (its section, with the missing
+    /// objects of its path) first: the page of a configurable type that is there by its type only. In the same edit.
+    /// </param>
     /// <returns>The state.</returns>
-    public Task<EditorSnapshot> SetCommentAsync( IActivityMonitor monitor, string? view, string path, string? comment )
+    public Task<EditorSnapshot> SetCommentAsync( IActivityMonitor monitor, string? view, string path, string? comment, bool createSection = false )
     {
         Throw.CheckNotNullOrWhiteSpaceArgument( path );
+        Throw.CheckArgument( "A deployment never writes a section for its comment.", !createSection || view == null );
         return EditAsync( monitor, view, ( d, e ) =>
         {
             if( e.Code.FindJsonProperty( path, _comparison ) == null )
             {
+                // C4: the page of a type that is there by its type only: its section is written with the comment.
+                if( createSection )
+                {
+                    // One level at a time: an empty object becomes a multi-line one when a property is added to it.
+                    var segments = path.Split( ':' );
+                    for( int i = 1; i <= segments.Length; ++i )
+                    {
+                        var prefix = string.Join( ':', segments, 0, i );
+                        var existing = e.Code.FindJsonProperty( prefix, _comparison );
+                        if( (existing == null || (i < segments.Length && existing.ObjectValue == null)) && !WriteInOverlay( e, prefix, "{}" ) ) return false;
+                    }
+                    return e.SetJsonComment( path, comment, _comparison, CommentWidth );
+                }
                 Throw.CKException( view == null
                                     ? $"The property '{path}' doesn't exist: it has no comment."
                                     : $"The deployment '{view}' doesn't write '{path}': its comment is the one of the document that writes it." );

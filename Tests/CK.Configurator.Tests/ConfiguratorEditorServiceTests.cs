@@ -219,6 +219,19 @@ public class ConfiguratorEditorServiceTests
         s = await editor.UndoAsync();
         s.Nodes.Single( n => n.Path == _local + ":HttpEndpoint" ).Comment.ShouldBe( "The new endpoint." );
         (await Should.ThrowAsync<CKException>( () => editor.SetCommentAsync( TestHelper.Monitor, null, "Missing", "c" ) )).Message.ShouldContain( "doesn't exist" );
+
+        // C4: the page of a type that is there by its type only: its section is written with its comment, one undo step.
+        s = await editor.SetCommentAsync( TestHelper.Monitor, null, _local + ":Implicit:Feature", "Written with its section.", createSection: true );
+        (await editor.GetValueTextAsync( null, _local + ":Implicit" ))!.ShouldBe( "{\n  // Written with its section.\n  \"Feature\": {}\n}" );
+        var written = s.Nodes.Single( n => n.Path == _local + ":Implicit:Feature" );
+        written.Kind.ShouldBe( "Object" );
+        written.Comment.ShouldBe( "Written with its section." );
+        s = await editor.UndoAsync();
+        s.Nodes.ShouldNotContain( n => n.Path.StartsWith( _local + ":Implicit" ) );
+        // An existing property is only commented.
+        s = await editor.SetCommentAsync( TestHelper.Monitor, null, _local + ":HttpEndpoint", "Only commented.", createSection: true );
+        s.Nodes.Single( n => n.Path == _local + ":HttpEndpoint" ).Comment.ShouldBe( "Only commented." );
+        await Should.ThrowAsync<ArgumentException>( () => editor.SetCommentAsync( TestHelper.Monitor, "#Production", _local + ":Implicit", "c", createSection: true ) );
     }
 
     [Test]

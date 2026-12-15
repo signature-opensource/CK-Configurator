@@ -93,6 +93,13 @@ public interface ISetCommentCommand : ICommand<IEditorState>, ICommandEditorView
     /// Gets or sets the comment (its lines, without the comment markers). Null or empty removes the comment.
     /// </summary>
     string? Comment { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the property is written as an empty object (its section, with the missing objects of its
+    /// path) when the central configuration doesn't write it: the page of a configurable type that is there by its type
+    /// only (an "Implicit" node) gets its comment. Not in the view of a deployment.
+    /// </summary>
+    bool CreateSection { get; set; }
 }
 
 /// <summary>

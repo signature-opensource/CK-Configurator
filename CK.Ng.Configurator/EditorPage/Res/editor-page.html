@@ -155,23 +155,48 @@
                         @if ( selected(); as n ) {
                             <!-- No header: the path above the panes names the property (the tree gives its role, the
                                  documentation its type). The page starts with its comment, then an App with its App project. -->
-                            <!-- The comment of the page: the comment above the property, or a default one (dimmed, never
-                                 written: the summary of its type, the number of AppContexts); edited in place (one undo step). -->
+                            <!-- The top of the page (C1-C3): the type of the page and its package (whose tooltip is its
+                                 description, whose name opens its readme), then the comment above the property or the
+                                 default one (dimmed, never written: the comment of the type, the number of AppContexts),
+                                 edited in place (one undo step) with the default one below. -->
+                            @if ( selectedType(); as t ) {
+                                <div class="ck-editor-page-type">
+                                    <span class="ck-editor-doc-title">{{ t.name }}</span>
+                                    @if ( t.isLocal ) {
+                                        <span class="sub">({{ 'CK.Configurator.Editor.LocalCode' | translate: { assembly: t.packageId } }})</span>
+                                    } @else if ( hasPackageReadme( t ) ) {
+                                        <span class="sub">(<a (click)="openPackageReadme( t )" nz-tooltip [nzTooltipTitle]="packageTip( t )">{{ t.packageId }}</a>)</span>
+                                    } @else {
+                                        <span class="sub">(<span nz-tooltip [nzTooltipTitle]="packageTip( t )">{{ t.packageId }}</span>)</span>
+                                    }
+                                </div>
+                            }
                             @if ( commentEdit() !== null ) {
                                 <div class="ck-editor-comment-edit">
                                     <textarea nz-input rows="4" [ngModel]="commentEdit()" (ngModelChange)="commentEdit.set( $event )"
                                               [placeholder]="'CK.Configurator.Editor.Comment.Placeholder' | translate"></textarea>
                                     <div class="ck-editor-comment-actions">
-                                        <button nz-button nzType="primary" nzSize="small" (click)="saveCommentAsync( n.path )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Comment.Save' | translate }}</button>
+                                        <button nz-button nzType="primary" nzSize="small" (click)="saveCommentAsync( n )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Comment.Save' | translate }}</button>
                                         <button nz-button nzType="text" nzSize="small" (click)="commentEdit.set( null )" [disabled]="busy()"
                                                 nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.Cancel' | translate"><fa-icon [icon]="closeIcon" /></button>
                                     </div>
                                 </div>
+                                @if ( defaultComment(); as d ) {
+                                    <div class="ck-editor-comment ck-editor-page-comment ck-editor-comment-default">
+                                        <div class="ck-editor-comment-text" nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.Comment.Default' | translate">
+                                            <ck-markdown [text]="d" />
+                                        </div>
+                                    </div>
+                                }
                             } @else if ( n.comment || defaultComment() ) {
                                 <div class="ck-editor-comment ck-editor-page-comment" [class.ck-editor-comment-default]="!n.comment">
                                     <div class="ck-editor-comment-text"
                                          nz-tooltip [nzTooltipTitle]="n.comment ? null : ('CK.Configurator.Editor.Comment.Default' | translate)">
-                                        @for ( p of commentParagraphs( n.comment ?? defaultComment()! ); track $index ) { <p>{{ p }}</p> }
+                                        @if ( n.comment ) {
+                                            @for ( p of commentParagraphs( n.comment ); track $index ) { <p>{{ p }}</p> }
+                                        } @else {
+                                            <ck-markdown [text]="defaultComment()!" />
+                                        }
                                     </div>
                                     @if ( canEditComment( n ) ) {
                                         <button nz-button nzType="text" nzSize="small" (click)="startComment( n )" [disabled]="busy()"
@@ -737,20 +762,9 @@
                                     <div><button nz-button (click)="setValueAsync( n.path, valueText() )" [disabled]="busy() || valueText() === n.value">{{ 'CK.Configurator.Editor.Apply' | translate }}</button></div>
                                 }
                             }
-                            <!-- The bottom of the page: the documentation of the type, the removal (or the exclusions), then "Edit as JSON". -->
+                            <!-- The bottom of the page: the specializations of the type (C5: its name and its comment are at
+                                 the top), the removal (or the exclusions), then "Edit as JSON". -->
                             @if ( selectedType(); as t ) {
-                                <span class="ck-editor-label ck-editor-doc-title">{{ t.name }} ({{ t.isLocal ? ( 'CK.Configurator.Editor.LocalCode' | translate: { assembly: t.packageId } ) : t.packageId }})</span>
-                                @if ( isPackageDocumented( t ) ) {
-                                    <!-- A configurable real object or singleton is documented by its package (its docs/Package.md). -->
-                                    @if ( selectedPackageReadme(); as readme ) {
-                                        <ck-markdown [text]="readme" />
-                                    }
-                                } @else {
-                                    <ck-markdown [text]="t.summary" />
-                                    @if ( t.remarks ) {
-                                        <ck-markdown class="ck-editor-remarks" [text]="t.remarks" />
-                                    }
-                                }
                                 @if ( t.specializations.length > 0 ) {
                                     <span class="header">{{ 'CK.Configurator.Editor.Specializations' | translate }}</span>
                                     <span class="ck-explanation">{{ 'CK.Configurator.Editor.SpecializationsNote' | translate }}</span>
@@ -1469,6 +1483,18 @@
             <button nz-button (click)="renameEntryDialog.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
             <button nz-button nzType="primary" (click)="confirmRenameEntryAsync()" [disabled]="busy() || !renameEntryValid()">{{ 'CK.Configurator.Editor.Rename.Button' | translate }}</button>
         </ng-template>
+    </nz-modal>
+
+    <!-- C6: the readme of a package (its docs/Package.md), opened by its name at the top of a page. -->
+    <nz-modal [nzVisible]="!!readmeDialog()" [nzTitle]="readmeDialog()?.packageId" nzWidth="860px"
+              (nzOnCancel)="readmeDialog.set( null )" [nzFooter]="null">
+        <ng-container *nzModalContent>
+            @if ( readmeDialogText(); as text ) {
+                <ck-markdown [text]="text" />
+            } @else if ( readmeDialogText() === undefined ) {
+                <span class="sub">...</span>
+            }
+        </ng-container>
     </nz-modal>
 
     <!-- "Comment..." of a key that is not a page (the "..." menu of a row of a form, D4). -->

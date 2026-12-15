@@ -138,12 +138,16 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   the separator after it lists the top of the document, the AppContexts instead of "AppContexts"), then the ancestors
   of the property without "AppContexts" and itself. The home and the view select the home, an item selects its
   property; the separator after an item lists its children.
-- **The selected property** (centre): no header (the path names it, the tree gives its role, its documentation its
-  configurable type). Every page starts with **its comment**: the comment written above the property, or a default one,
-  dimmed and never written (the summary of its configurable type; "{n} AppContexts exist in this solution." for the
-  AppContexts); without either, an "Add a comment" link. The pencil edits it in place (Save, the closing cross cancels;
-  an edit starts from the default one): `ISetCommentCommand` writes it as `//` lines above the property, an empty line
-  between the paragraphs, wrapped at 120 columns; an empty comment removes it; one undo step. In a deployment, only a
+- **The selected property** (centre): no header (the path names it, the tree gives its role). A page of a configurable
+  type starts with **its type**: "CrisChannel (CK.AppIdentity.Cris)", the tooltip of the package is its description, its
+  name opens its readme (its `docs/Package.md`) in a dialog; a local type shows its assembly; a page without a type (the
+  AppContexts, an AppContext, an App) has none. Then **its comment**: the comment written above the property, or a
+  default one, dimmed and never written (the comment of its configurable type, its summary and remarks in Markdown;
+  "{n} AppContexts exist in this solution." for the AppContexts); without either, an "Add a comment" link. The pencil
+  edits it in place (Save, the closing cross cancels): the text box starts with the written comment (empty without one)
+  and the default one stays below it. `ISetCommentCommand` writes it as `//` lines above the property, an empty line
+  between the paragraphs, wrapped at 120 columns; an empty comment removes it; one undo step. A type that is there by
+  its type only (an implicit page) gets its section `{}` with its comment (`CreateSection`). In a deployment, only a
   property that its overlay writes has its comment edited there. Then an App starts with its "Application folder" and its "Host folder" (each one with its project
   file, `IEditorAppContext.Apps`; links that the operating system opens, the IDE for a project file). The
   `"AppIdentity"` of an App has a fixed structure, always in the tree (written or "Implicit"): its "Local", its
@@ -175,9 +179,7 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   any value, for a boolean, a string or an object: the comment above the property then the source text of the value with
   its comments, read when the section opens, `IGetValueTextQCommand`; Apply writes both, the comment of the text
   replacing the one of the property; in a deployment, the text that its overlay writes). The bottom of the page is, in
-  this order: the documentation of its type (its summary and remarks, in Markdown; a configurable real object or
-  singleton of a package is documented by its package: the readme of the package, its `docs/Package.md`, and in the
-  tooltips of its name the description of the package, the first paragraph of it), for an AppContext or an App of the
+  this order: the specializations of its type (its name and its comment are at the top), for an AppContext or an App of the
   central view "Destroy this AppContext..."/"Destroy this App..." (destroyed with its projects, see below), then "Edit
   as JSON". Any other removal is in the "..." menus (the page, the rows of a form, the tree): "Remove this {role}..."
   ("Remove this option...", "Remove this property..." without a role; "Remove here..." in a deployment) asks for a

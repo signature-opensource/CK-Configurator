@@ -158,8 +158,12 @@
         .ck-editor-locks { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
         .ck-editor-lock-entry { display: flex; gap: 8px; align-items: baseline; padding-left: 16px; a { cursor: pointer; } }
         .ck-editor-json { font-size: 12px; }
-        .ck-editor-doc-title { margin-top: 12px; }
-        .ck-editor-remarks { opacity: 0.85; }
+        // C1: the type of the page and its package, above its comment.
+        .ck-editor-page-type {
+            display: flex; gap: 6px; align-items: baseline;
+            .ck-editor-doc-title { font-weight: 600; }
+            a { cursor: pointer; }
+        }
         .ck-editor-specialization code { margin-right: 6px; }
         // The packages of an App.
         .ck-editor-app { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
