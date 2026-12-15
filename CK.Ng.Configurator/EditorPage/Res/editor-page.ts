@@ -859,6 +859,10 @@ export class EditorPage {
                     folded,
                     page
                 } );
+            } else if( folded ) {
+                // The inside of a folded value without a model of its own (the "$SECRET" key of a handle): the page of its
+                // property edits it, it is never a node.
+                shapes.set( key, { owner: parent.owner, schema: parent.schema, submodel: parent.submodel, isEntry: false, folded: true, page } );
             }
         }
         // A typed property is a node (D1): its folded ancestors are not folded.
