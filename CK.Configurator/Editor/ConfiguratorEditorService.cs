@@ -2953,4 +2953,10 @@ public sealed record EditorProblemData( string Path, string Severity, string Mes
     /// the path where the required feature is declared (<c>true</c>, with the missing objects of its path).
     /// </summary>
     public const string DeclareFix = "Declare";
+
+    /// <summary>
+    /// The fix of a required secret that is missing: its handle, with the automatic name (<c>{ "$SECRET": "(auto)" }</c>),
+    /// is written at the path of the <see cref="FixArgument"/> (with the missing objects of its path).
+    /// </summary>
+    public const string ConfigureSecretFix = "ConfigureSecret";
 }

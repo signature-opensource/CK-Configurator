@@ -585,6 +585,54 @@ public class ConfigurationCheckerTests
         Run( """{ "Defaults": { "App": { "Settings": { "Key": "y" } } }, "AppContexts": { "B": { "Db": { "Key": "x" }, "App": {} } } }""", settings ).ShouldBeEmpty();
     }
 
+    [Test]
+    public void a_missing_required_secret_is_an_error_whose_fix_writes_its_handle()
+    {
+        var catalog = CatalogModel.Create( TestHelper.Monitor, null!,
+        [
+            new PackageAnalysis
+            {
+                PackageId = "Req",
+                Version = "1.0.0",
+                Assembly = new AssemblyAnalysis
+                {
+                    Name = "Req",
+                    Types = [new TypeAnalysis
+                    {
+                        FullName = "Req.Store",
+                        CSharpName = "Req.Store",
+                        RealObject = "Store",
+                        Configurable = new ConfigurableType( "ConfigurableRealObject", "Store", false ),
+                        ConfigurationModel = "Req.Store",
+                        ConfigurationSchema = (JsonObject)JsonNode.Parse( """
+                            {
+                              "type": "object",
+                              "properties": { "Conn": { "type": ["string", "object"], "x-ck-secret": true }, "Name": { "type": "string" } },
+                              "required": [ "Conn", "Name" ],
+                              "additionalProperties": false
+                            }
+                            """ )!
+                    }]
+                }
+            }
+        ] ).ShouldNotBeNull();
+        EditorProblemData[] Run( string store ) => ConfigurationChecker.Check( ConfiguratorEditorService.ReadNodes( $$"""{ "AppContexts": { "B": { "Store": {{store}}, "App": {} } } }""" ).ToList(), catalog ).Problems.ToArray();
+        foreach( var store in new[] { "true", """{ "Name": "n" }""" } )
+        {
+            var secret = Run( store ).Single( p => p.Message.StartsWith( "'Conn'" ) );
+            secret.Path.ShouldBe( "AppContexts:B:Store" );
+            secret.Severity.ShouldBe( "Error" );
+            secret.Message.ShouldBe( """'Conn' is required in 'Store': a secret, its handle names it ({ "$SECRET": "(auto)" }).""" );
+            secret.Fix.ShouldBe( EditorProblemData.ConfigureSecretFix );
+            secret.FixArgument.ShouldBe( "AppContexts:B:Store:Conn" );
+        }
+        // Another required key has no fix.
+        var name = Run( "true" ).Single( p => p.Message.StartsWith( "'Name'" ) );
+        name.Fix.ShouldBeNull();
+        // The handle written by the fix.
+        Run( """{ "Name": "n", "Conn": { "$SECRET": "(auto)" } }""" ).ShouldBeEmpty();
+    }
+
     static EditorProblemData[] CheckSqlServer( string section )
         => Check( $$"""{ "AppContexts": { "B": { "SqlServer": {{section}} } } }""" ).Problems;
 

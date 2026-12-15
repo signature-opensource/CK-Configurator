@@ -91,7 +91,8 @@ into the standard result of the command (`IEditorState` is an `IStandardResultPa
   ([`EditorRequirements`](Editor/EditorRequirements.cs): its `[Requires]`, a feature or an abstraction that features
   implement; as the build and the run time check them, a required feature or abstraction is in its scope, a client or
   a party, and for a client its party too: a missing one is an error with the fix `EditorProblemData.DeclareFix`, the
-  path where it is declared, when it is a feature or an abstraction that one feature implements), and the required types of the options ("only with it": an explicit option that requires a disabled type
+  path where it is declared, when it is a feature or an abstraction that one feature implements), a missing required
+  secret (an error with the fix `EditorProblemData.ConfigureSecretFix`: its handle, the automatic name), and the required types of the options ("only with it": an explicit option that requires a disabled type
   is an error, an opt-out option that is not declared is disabled with it, an Info). The parties are the local party
   of an App, its tenant domains and their remotes: each one is a scope, a remote has its own features (never a feature
   of the local parties only, `ParentSectionKind` "Local"; the two sides of an asymmetric feature read "XXX" on a local

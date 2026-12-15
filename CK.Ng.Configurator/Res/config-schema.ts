@@ -46,6 +46,11 @@ export interface ModelProperty {
     /** The level when it is not Init ("Compile", "Run"). */
     readonly level?: string;
     readonly secret: boolean;
+    /**
+     * The template of the development default of a secret (its [ConfigurationDevDefault]: "{Domain}_{AppContext}"...),
+     * when the code declares one.
+     */
+    readonly devDefault?: string;
     readonly perDeployment: boolean;
     /** The values of an "enum". */
     readonly enumValues?: ReadonlyArray<string>;
@@ -165,6 +170,7 @@ export class ModelSchema {
                 description: p['description'],
                 level: p['x-ck-level'],
                 secret: !!p['x-ck-secret'],
+                devDefault: p['x-ck-devDefault'],
                 perDeployment: !!p['x-ck-perDeployment'],
                 enumValues: p['enum'],
                 model: nested,

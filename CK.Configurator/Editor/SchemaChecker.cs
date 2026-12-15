@@ -58,6 +58,7 @@ sealed class SchemaChecker
     readonly Func<string, IReadOnlyList<EditorNodeData>> _children;
     readonly Func<string, EditorNodeData?> _find;
     readonly Action<string, string> _error;
+    readonly Action<string, string, string>? _missingSecret;
     readonly IWalker? _walker;
 
     /// <summary>
@@ -67,15 +68,21 @@ sealed class SchemaChecker
     /// <param name="find">A property by its path.</param>
     /// <param name="error">Reports an error on a path.</param>
     /// <param name="walker">The optional receiver of the open parts of the models.</param>
+    /// <param name="missingSecret">
+    /// Reports a missing required secret (the path of its section, the path of its key, the message): its fix writes its
+    /// handle. Without it, the missing secret is an <paramref name="error"/> like any missing required key.
+    /// </param>
     public SchemaChecker( Func<string, IReadOnlyList<EditorNodeData>> children,
                           Func<string, EditorNodeData?> find,
                           Action<string, string> error,
-                          IWalker? walker = null )
+                          IWalker? walker = null,
+                          Action<string, string, string>? missingSecret = null )
     {
         _children = children;
         _find = find;
         _error = error;
         _walker = walker;
+        _missingSecret = missingSecret;
     }
 
     /// <summary>
@@ -162,7 +169,14 @@ sealed class SchemaChecker
             {
                 if( !EditorLevels.Of( path ).Any( l => _find( $"{l}:{name}" ) is { Kind: not "Null" } ) )
                 {
-                    _error( path, $"'{name}' is required in '{typeName}'." );
+                    if( _missingSecret != null && model["properties"]?[name!]?["x-ck-secret"]?.GetValue<bool>() == true )
+                    {
+                        _missingSecret( path, $"{path}:{name}", $"'{name}' is required in '{typeName}': a secret, its handle names it ({{ \"$SECRET\": \"(auto)\" }})." );
+                    }
+                    else
+                    {
+                        _error( path, $"'{name}' is required in '{typeName}'." );
+                    }
                 }
             }
         }

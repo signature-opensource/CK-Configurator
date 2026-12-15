@@ -170,6 +170,8 @@ public static class ConfigurationChecker
         IReadOnlyList<EditorNodeData> Children( string path ) => _children.TryGetValue( path, out var l ) ? l : [];
 
         void Error( string path, string message ) => Problems.Add( new EditorProblemData( path, "Error", message ) );
+        // A required secret that is missing (R2): its fix writes its handle, the automatic name.
+        void MissingSecret( string path, string keyPath, string message ) => Problems.Add( new EditorProblemData( path, "Error", message, Fix: EditorProblemData.ConfigureSecretFix, FixArgument: keyPath ) );
         void Warn( string path, string message ) => Problems.Add( new EditorProblemData( path, "Warning", message ) );
 
         public void Run()
@@ -357,7 +359,7 @@ public static class ConfigurationChecker
             }
             var keys = Children( r.Path ).Where( c => !c.Name.StartsWith( '$' ) ).Select( c => c.Name ).ToHashSet( StringComparer.OrdinalIgnoreCase );
             var ofSpecializations = keys.Where( byKey.ContainsKey ).ToHashSet( StringComparer.OrdinalIgnoreCase );
-            new SchemaChecker( Children, p => _byPath.GetValueOrDefault( p ), Error, this )
+            new SchemaChecker( Children, p => _byPath.GetValueOrDefault( p ), Error, this, MissingSecret )
                 .Check( r, declaring.ConfigurationSchema!, name, ofSpecializations, checkRequired: !isDefaults, isDefaults );
             foreach( var c in Children( r.Path ).Where( c => ofSpecializations.Contains( c.Name ) ) )
             {
@@ -492,7 +494,7 @@ public static class ConfigurationChecker
                                   .Select( o => o.Configurable!.Name )
                                   .ToHashSet( StringComparer.OrdinalIgnoreCase );
             bool isDefaults = n.Path.StartsWith( "Defaults:", StringComparison.OrdinalIgnoreCase ) || n.Path.Contains( ":Defaults:", StringComparison.OrdinalIgnoreCase );
-            var checker = new SchemaChecker( Children, p => _byPath.GetValueOrDefault( p ), Error, this );
+            var checker = new SchemaChecker( Children, p => _byPath.GetValueOrDefault( p ), Error, this, MissingSecret );
             if( t.ConfigurationSchema != null )
             {
                 checker.Check( n, t.ConfigurationSchema, t.Configurable.Name, options, checkRequired: !isDefaults, isDefaults );

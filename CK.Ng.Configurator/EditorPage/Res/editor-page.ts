@@ -555,6 +555,8 @@ export class EditorPage {
     #pollTimer: ReturnType<typeof setTimeout> | undefined;
     /** The property of the contextual menu. */
     readonly menuNode = signal<EditorNode | undefined>( undefined );
+    /** Whether the property of the contextual menu is kept: a required secret of a form (R2) offers no removal. */
+    readonly menuKeep = signal( false );
 
     /**
      * The "Add a package" panel (shown in the page of its App when not null), the candidates of the App, the filter of
@@ -1015,10 +1017,11 @@ export class EditorPage {
     }
 
     /** The "..." menu of a row of a form (D4): the contextual menu of the tree, on the key (the page stays selected). */
-    openFormMenu( e: { node: EditorNode, event: MouseEvent }, menu: NzDropdownMenuComponent ): void {
+    openFormMenu( e: { node: EditorNode, event: MouseEvent, keep: boolean }, menu: NzDropdownMenuComponent ): void {
         e.event.preventDefault();
         e.event.stopPropagation();
         this.menuNode.set( e.node );
+        this.menuKeep.set( e.keep && !this.isDeploymentView() );
         this.#contextMenu.create( e.event, menu );
     }
 
@@ -2203,6 +2206,11 @@ export class EditorPage {
         return p.fixArgument ? this.writeKeyAsync( { path: p.fixArgument, json: 'true' } ) : Promise.resolve();
     }
 
+    /** The "ConfigureSecret" fix (R2): the handle of a missing required secret, with the automatic name. */
+    configureSecretAsync( p: EditorProblem ): Promise<void> {
+        return p.fixArgument ? this.writeKeyAsync( { path: p.fixArgument, json: '{"$SECRET":"(auto)"}' } ) : Promise.resolve();
+    }
+
     /** The name of the feature that the "Declare" fix declares: the last key of its path. */
     declaredName( p: EditorProblem ): string {
         const a = p.fixArgument ?? '';
@@ -2227,6 +2235,7 @@ export class EditorPage {
         event.preventDefault();
         this.select( n.path );
         this.menuNode.set( n );
+        this.menuKeep.set( false );
         this.#contextMenu.create( event, menu );
     }
 
@@ -2239,6 +2248,7 @@ export class EditorPage {
         event.preventDefault();
         const r = row.getBoundingClientRect();
         this.menuNode.set( n );
+        this.menuKeep.set( false );
         this.#contextMenu.create( { x: r.left + 24, y: r.bottom }, menu );
     }
 

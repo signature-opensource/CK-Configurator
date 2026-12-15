@@ -64,8 +64,11 @@ export class ModelForm {
     readonly reset = output<EditorNode>();
     /** A page to select (a property that is a page: a dictionary, a model, see {@link isPageProperty}). */
     readonly selectPath = output<string>();
-    /** The "..." menu of a written key (D4): the editor page opens the contextual menu of the key. */
-    readonly menu = output<{ node: EditorNode, event: MouseEvent }>();
+    /**
+     * The "..." menu of a written key (D4): the editor page opens the contextual menu of the key. A kept key (see
+     * {@link isKept}) offers no removal.
+     */
+    readonly menu = output<{ node: EditorNode, event: MouseEvent, keep: boolean }>();
 
     /** The paths of the folded rows that are opened (a folded row is closed by default, see {@link isFolded}). */
     readonly #opened = signal<ReadonlySet<string>>( new Set() );
@@ -269,7 +272,30 @@ export class ModelForm {
         return JSON.stringify( value );
     }
 
+    /**
+     * Emits a write. The first write in a section that is not written (absent or implicit) writes the section with it
+     * (R2): its required secrets are handles with the automatic name (see {@link ModelSchema.newSection}), a required
+     * secret is never missing from a section that the form creates. In a deployment, the overlay writes only its own
+     * values: the write is emitted as is.
+     */
     emitWrite( path: string, json: string ): void {
+        const section = this.path();
+        const prefix = section.toLowerCase() + ':';
+        if( !this.deploymentView() && !this.node( section ) && path.toLowerCase().startsWith( prefix ) ) {
+            const created = JSON.parse( ModelSchema.newSection( this.model(), this.sectionModel() ) ) as { [key: string]: unknown };
+            if( Object.keys( created ).length > 0 ) {
+                const segments = path.substring( prefix.length ).split( ':' );
+                let target = created;
+                for( let i = 0; i < segments.length - 1; ++i ) {
+                    const next: { [key: string]: unknown } = {};
+                    target[segments[i]] = next;
+                    target = next;
+                }
+                target[segments[segments.length - 1]] = JSON.parse( json );
+                this.write.emit( { path: section, json: JSON.stringify( created ) } );
+                return;
+            }
+        }
         this.write.emit( { path, json } );
     }
 
@@ -315,6 +341,14 @@ export class ModelForm {
         const m = new Map( this.newEntry() );
         m.set( path, name );
         this.newEntry.set( m );
+    }
+
+    /**
+     * Whether a key is never removed by the form (R2): a required secret. Its section always has its handle (written
+     * with the section, or by the fix of its error); the deployment view still reverts what its overlay writes.
+     */
+    isKept( p: ModelProperty ): boolean {
+        return p.secret && p.required;
     }
 
     /** A written key can be reset (in a deployment: only what its overlay writes). */

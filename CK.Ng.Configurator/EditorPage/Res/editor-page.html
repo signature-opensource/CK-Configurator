@@ -86,7 +86,7 @@
                 <ck-backoffice-breadcrumb [breadcrumbItems]="breadcrumb()" />
                 @if ( selected(); as sn ) {
                     <!-- N4: the items of the contextual menu of the tree, for the selected page. -->
-                    <button nz-button nzType="text" nzSize="small" class="ck-editor-page-menu" (click)="openFormMenu( { node: sn, event: $event }, rowMenu )"
+                    <button nz-button nzType="text" nzSize="small" class="ck-editor-page-menu" (click)="openFormMenu( { node: sn, event: $event, keep: false }, rowMenu )"
                             nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.Menu.Actions' | translate">&#8943;</button>
                 }
             </div>
@@ -411,6 +411,8 @@
                                     <div><button nz-button nzSize="small" (click)="removeAsync( p.path )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Fix.Remove' | translate }}</button></div>
                                 } @else if ( p.fix === 'Declare' ) {
                                     <div><button nz-button nzSize="small" (click)="declareAsync( p )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Fix.Declare' | translate: { arg: declaredName( p ) } }}</button></div>
+                                } @else if ( p.fix === 'ConfigureSecret' ) {
+                                    <div><button nz-button nzSize="small" (click)="configureSecretAsync( p )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Fix.ConfigureSecret' | translate: { arg: declaredName( p ) } }}</button></div>
                                 }
                             }
                             @if ( selectedAppContext(); as ctx ) {
@@ -907,6 +909,8 @@
                                     <a (click)="removeAsync( p.path ); $event.stopPropagation()">{{ 'CK.Configurator.Editor.Fix.Remove' | translate }}</a>
                                 } @else if ( p.fix === 'Declare' ) {
                                     <a (click)="declareAsync( p ); $event.stopPropagation()">{{ 'CK.Configurator.Editor.Fix.Declare' | translate: { arg: declaredName( p ) } }}</a>
+                                } @else if ( p.fix === 'ConfigureSecret' ) {
+                                    <a (click)="configureSecretAsync( p ); $event.stopPropagation()">{{ 'CK.Configurator.Editor.Fix.ConfigureSecret' | translate: { arg: declaredName( p ) } }}</a>
                                 } @else if ( isAppFix( p ) ) {
                                     <a (click)="applyFixAsync( p ); $event.stopPropagation()">{{ ('CK.Configurator.Editor.Fix.' + p.fix) | translate: { arg: p.fixArgument } }}</a>
                                 }
@@ -979,7 +983,7 @@
                                 <li nz-menu-item (click)="unlockAsync( m.path )">{{ 'CK.Configurator.Editor.Menu.Unlock' | translate }}</li>
                             }
                         }
-                        @if ( canDestroy( m ) ) {
+                        @if ( canDestroy( m ) && !menuKeep() ) {
                             <li nz-menu-item nzDanger (click)="startDestroy( m )">{{ destroyKey( m ) | translate }}</li>
                         }
                         <li nz-menu-divider></li>

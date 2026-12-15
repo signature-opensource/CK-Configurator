@@ -7,10 +7,14 @@
 </div>
 
 <!-- A secret: a handle, its name (empty: the automatic name), its development default (central view) and its status.
-     A missing one is not configured; a plain value is an error (the problems say it). -->
-<ng-template #secretTpl let-path="path" let-n="n">
+     A missing one is not configured (a required one is an error whose fix writes it); a plain value is an error (the
+     problems say it). The development default of the code is shown as text, the input overrides it (R3). -->
+<ng-template #secretTpl let-path="path" let-n="n" let-p="p">
     @if ( !n ) {
         <button nz-button nzSize="small" (click)="writeHandle( path, autoName, undefined )" [disabled]="disabled()">{{ 'CK.Configurator.ModelForm.ConfigureSecret' | translate }}</button>
+        @if ( p.devDefault && !deploymentView() ) {
+            <span class="ck-explanation">{{ 'CK.Configurator.ModelForm.DevDefaultTemplate' | translate: { value: p.devDefault } }}</span>
+        }
     } @else if ( !isHandle( path ) ) {
         <span class="ck-model-form-secret-plain">{{ 'CK.Configurator.ModelForm.SecretPlainValue' | translate }}</span>
         <button nz-button nzSize="small" (click)="writeHandle( path, autoName, undefined )" [disabled]="disabled()">{{ 'CK.Configurator.ModelForm.UseHandle' | translate }}</button>
@@ -23,13 +27,16 @@
             @if ( !deploymentView() ) {
                 <span class="ck-model-form-secret-label">{{ 'CK.Configurator.ModelForm.SecretDevDefault' | translate }}</span>
                 <input nz-input #dd [ngModel]="writtenDevDefault( path ) ?? ''" [disabled]="disabled()"
-                       [placeholder]="n.secretDevDefaultFromCode ? ('CK.Configurator.ModelForm.DevDefaultOfCode' | translate: { value: n.secretDevDefault }) : ''"
+                       [placeholder]="n.secretDevDefaultFromCode ? ('CK.Configurator.ModelForm.DevDefaultOverride' | translate) : ''"
                        (keyup.enter)="writeDevDefault( path, dd.value )" (blur)="writeDevDefault( path, dd.value )" />
             }
             @if ( n.secretStatus ) {
                 <span><nz-tag [nzColor]="secretStatusColor( n.secretStatus )">{{ ('CK.Configurator.Editor.SecretStatus.' + n.secretStatus) | translate }}</nz-tag></span>
             }
         </div>
+        @if ( !deploymentView() && n.secretDevDefaultFromCode && n.secretDevDefault ) {
+            <span class="ck-explanation">{{ 'CK.Configurator.ModelForm.DevDefaultOfCode' | translate: { value: n.secretDevDefault } }}</span>
+        }
     }
 </ng-template>
 
@@ -61,7 +68,7 @@
                     @if ( n?.secretName ) { <span nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.SecretOf' | translate: { name: n!.secretName }">&#128273;</span> }
                     @if ( deploymentView() && n?.origin ) { <span class="ck-model-form-origin">{{ n!.origin }}</span> }
                     @if ( n ) {
-                        <a class="ck-model-form-menu" (click)="menu.emit( { node: n, event: $event } )"
+                        <a class="ck-model-form-menu" (click)="menu.emit( { node: n, event: $event, keep: isKept( p ) } )"
                            [title]="'CK.Configurator.ModelForm.Actions' | translate">&#8943;</a>
                     }
                 </div>
@@ -84,7 +91,7 @@
                 @if ( !isPage && (!isFolded( p ) || isOpened( keyPath )) ) {
                 <div class="ck-model-form-editor">
                     @if ( p.secret ) {
-                        <ng-container *ngTemplateOutlet="secretTpl; context: { path: keyPath, n: n }" />
+                        <ng-container *ngTemplateOutlet="secretTpl; context: { path: keyPath, n: n, p: p }" />
                     } @else {
                         @switch ( p.kind ) {
                             @case ( 'boolean' ) {
@@ -129,8 +136,9 @@
                             }
                         }
                     }
-                    @if ( canReset( n ) && p.kind !== 'model' && p.kind !== 'dictionary' ) {
-                        <a class="ck-model-form-reset" (click)="reset.emit( n! )">{{ (deploymentView() ? 'CK.Configurator.Editor.Revert' : 'CK.Configurator.ModelForm.Reset') | translate }}</a>
+                    @if ( canReset( n ) && p.kind !== 'model' && p.kind !== 'dictionary' && (deploymentView() || !isKept( p )) ) {
+                        <!-- A secret has no default: an optional one is removed; a required one stays (R2). -->
+                        <a class="ck-model-form-reset" (click)="reset.emit( n! )">{{ (deploymentView() ? 'CK.Configurator.Editor.Revert' : p.secret ? 'CK.Configurator.Editor.Remove' : 'CK.Configurator.ModelForm.Reset') | translate }}</a>
                     }
                 </div>
 
@@ -165,7 +173,7 @@
                                 <legend>
                                     {{ e }}
                                     @if ( modelEntry ) {
-                                        <a class="ck-model-form-menu" (click)="menu.emit( { node: modelEntry, event: $event } )"
+                                        <a class="ck-model-form-menu" (click)="menu.emit( { node: modelEntry, event: $event, keep: false } )"
                                            [title]="'CK.Configurator.ModelForm.Actions' | translate">&#8943;</a>
                                     }
                                     @if ( canReset( modelEntry ) ) {
@@ -204,7 +212,7 @@
                                     <a class="ck-model-form-reset" (click)="reset.emit( en! )">{{ (deploymentView() ? 'CK.Configurator.Editor.Revert' : 'CK.Configurator.Editor.Remove') | translate }}</a>
                                 }
                                 @if ( en ) {
-                                    <a class="ck-model-form-menu" (click)="menu.emit( { node: en, event: $event } )"
+                                    <a class="ck-model-form-menu" (click)="menu.emit( { node: en, event: $event, keep: false } )"
                                        [title]="'CK.Configurator.ModelForm.Actions' | translate">&#8943;</a>
                                 }
                             </div>

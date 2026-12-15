@@ -180,6 +180,7 @@
     "CK.Configurator.Editor.Fix.Exclude": "Exclude {{arg}} as well",
     "CK.Configurator.Editor.Fix.Remove": "Remove it",
     "CK.Configurator.Editor.Fix.Declare": "Plug {{arg}}",
+    "CK.Configurator.Editor.Fix.ConfigureSecret": "Configure {{arg}} (automatic name)",
     "CK.Configurator.Editor.App.NoPackageLeft": "The App has no package left.",
     "CK.Configurator.Editor.Packages": "Packages",
     "CK.Configurator.Editor.AppContext.RealObjects": "{{count}} Configurable Real Objects",
