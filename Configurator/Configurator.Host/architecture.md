@@ -177,6 +177,7 @@ Package: `CK.TS.AspNet.Clients`
 | `CK.IO.Configurator.IRemovePropertyCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
 | `CK.IO.Configurator.IRenameCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
 | `CK.IO.Configurator.IRenameDomainCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IRenamePropertyCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
 | `CK.IO.Configurator.IRevertPropertyCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
 | `CK.IO.Configurator.ISaveCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
 | `CK.IO.Configurator.ISetCatalogSourceCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |

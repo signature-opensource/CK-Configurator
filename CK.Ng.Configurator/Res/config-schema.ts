@@ -67,7 +67,12 @@ export interface ModelProperty {
      * of the key, not the documentation of the model.
      */
     readonly reserved: boolean;
+    /** Whether it is the "Defaults" of a model or of a dictionary (the defaults of the sections below it). */
+    readonly defaults: boolean;
 }
+
+/** The kinds of a leaf: a value, an enum, a duration, a secret (a string) or a list of strings. */
+const leafKinds: ReadonlySet<ModelPropertyKind> = new Set( ['boolean', 'integer', 'number', 'string', 'enum', 'timespan', 'uuid', 'uri', 'stringList'] );
 
 /** A model: its JSON Schema, its nested models resolved. */
 export class ModelSchema {
@@ -114,6 +119,27 @@ export class ModelSchema {
         return JSON.stringify( section );
     }
 
+    /**
+     * Whether a property is "flat" (D2): its values are leaves (values, enums, durations, secrets, lists of strings), or
+     * a dictionary of them, or a nested model or a dictionary of models whose properties are all leaves. A flat property
+     * is edited in the page of its owner (it is no node of the tree); a list, an opaque section, a "Defaults" and a
+     * model that is open (the slots of a party: its features) are not flat. Decided on the shape of the model, never on
+     * the value.
+     */
+    isFlat( p: ModelProperty ): boolean {
+        if( p.defaults ) return false;
+        if( p.sealedSection || leafKinds.has( p.kind ) ) return true;
+        if( p.kind === 'dictionary' ) return !p.model || this.#isFlatModel( p.model );
+        if( p.kind === 'model' ) return this.#isFlatModel( p.model );
+        return false;
+    }
+
+    #isFlatModel( model: JsonSchema | undefined ): boolean {
+        if( !model ) return false;
+        const open = model['x-ck-slots'] || (model['additionalProperties'] && model['additionalProperties'] !== false);
+        return !open && this.properties( model ).every( q => q.reserved || leafKinds.has( q.kind ) );
+    }
+
     /** Resolves a "#/$defs/..." reference (undefined for anything else). */
     resolve( s: JsonSchema | undefined ): JsonSchema | undefined {
         const ref: string | undefined = s?.['$ref'];
@@ -144,7 +170,8 @@ export class ModelSchema {
                 model: nested,
                 schemaUri,
                 sealedSection: !!p['x-ck-sealedSection'],
-                reserved: !!p['x-ck-sealedSection'] || !!p['x-ck-defaults']
+                reserved: !!p['x-ck-sealedSection'] || !!p['x-ck-defaults'],
+                defaults: !!p['x-ck-defaults']
             };
         } );
     }

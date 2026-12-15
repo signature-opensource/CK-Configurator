@@ -62,8 +62,10 @@ export class ModelForm {
     readonly write = output<ModelFormWrite>();
     /** A key to reset (removed: the value comes from a "Defaults" level or the default of the model). */
     readonly reset = output<EditorNode>();
-    /** A key to select in the tree. */
+    /** A page to select (a property that is a page: a dictionary, a model, see {@link isPageProperty}). */
     readonly selectPath = output<string>();
+    /** The "..." menu of a written key (D4): the editor page opens the contextual menu of the key. */
+    readonly menu = output<{ node: EditorNode, event: MouseEvent }>();
 
     /** The paths of the folded rows that are opened (a folded row is closed by default, see {@link isFolded}). */
     readonly #opened = signal<ReadonlySet<string>>( new Set() );
@@ -109,7 +111,25 @@ export class ModelForm {
         return n && n.origin !== 'Removed' && n.kind !== 'Absent' && n.kind !== 'Implicit' ? n : undefined;
     }
 
-    /** Whether a key is not shown (the paths are case insensitive). */
+    /**
+     * Whether a property is a page (D2, D5): a dictionary or a model that is not flat (ModelSchema.isFlat), not a
+     * "Defaults". The form shows its summary and its link, its page edits it.
+     */
+    isPageProperty( p: ModelProperty ): boolean {
+        return (p.kind === 'model' || p.kind === 'dictionary') && !p.defaults && !!this.model() && !this.model()!.isFlat( p );
+    }
+
+    /** The property at a path, written or implicit (the structure of the "AppIdentity" is always there). */
+    pageNode( path: string ): EditorNode | undefined {
+        const n = this.#byPath().get( path.toLowerCase() );
+        return n && n.origin !== 'Removed' && n.kind !== 'Absent' ? n : undefined;
+    }
+
+    /** The JSON of a new property that is a page: an empty section (the required keys of a model). */
+    newSection( p: ModelProperty ): string {
+        return p.kind === 'model' ? ModelSchema.newSection( this.model(), p.model ) : '{}';
+    }
+
     /**
      * Whether the row of a property is folded: a "Defaults" (the defaults of the sections below, rarely edited) shows
      * only its label until it is opened.

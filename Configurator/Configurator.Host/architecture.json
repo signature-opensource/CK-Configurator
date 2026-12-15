@@ -1035,6 +1035,24 @@
         "Route": "/.cris"
       },
       {
+        "Name": "CK.IO.Configurator.IRenamePropertyCommand",
+        "Kind": "CommandWithResult",
+        "Exposure": "Public",
+        "Result": "CK.IO.Configurator.IEditorState?",
+        "Sensitive": false,
+        "AmbientValues": [],
+        "Handler": {
+          "Type": "CK.Configurator.ConfiguratorEditorHandlers",
+          "Method": "HandleAsync"
+        },
+        "IncomingValidators": [],
+        "HandlingValidators": [],
+        "Configurators": [],
+        "Restorers": [],
+        "PostHandlers": [],
+        "Route": "/.cris"
+      },
+      {
         "Name": "CK.IO.Configurator.IRevertPropertyCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",

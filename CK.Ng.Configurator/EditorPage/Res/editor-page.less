@@ -51,6 +51,8 @@
         align-items: center;
         min-height: 28px;
         .ck-backoffice-breadcrumb { display: flex; flex-wrap: wrap; align-items: center; }
+        // N4: the "..." menu of the selected page.
+        .ck-editor-page-menu { font-weight: bold; }
         .ck-breadcrumb-item { font-size: 13px; }
     }
 
@@ -165,6 +167,9 @@
             display: flex; gap: 8px; align-items: baseline; padding-left: 16px; a { cursor: pointer; }
             .ck-editor-entry-remove { font-size: 12px; margin-left: 8px; }
         }
+        // D5: "Rename..." and "Remove" of an entry of a dictionary. N3: the pages below a page that nothing else links.
+        .ck-editor-entry-actions { display: flex; gap: 8px; }
+        .ck-editor-child-pages { display: flex; flex-wrap: wrap; gap: 4px 12px; padding-left: 16px; a { cursor: pointer; } }
         // A remote that is an App of the solution (LK6): its tag selects the App.
         .ck-editor-remote-app { cursor: pointer; }
         // The full name of the party of an App ("AppIdentity") and its names.

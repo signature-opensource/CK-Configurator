@@ -39,12 +39,17 @@
         @let keyPath = path + ':' + p.name;
         @let n = node( keyPath );
         @if ( isShown( p, keyPath ) ) {
-            <div class="ck-model-form-row" [class.ck-model-form-absent]="!n" [class.ck-model-form-inherited]="!!n?.origin && n?.origin !== 'Deployment'">
+            @let isPage = isPageProperty( p );
+            <div class="ck-model-form-row" [attr.data-ck-path]="keyPath.toLowerCase()" [class.ck-model-form-absent]="!n" [class.ck-model-form-inherited]="!!n?.origin && n?.origin !== 'Deployment'">
                 <div class="ck-model-form-label">
                     @if ( isFolded( p ) ) {
                         <a class="ck-model-form-fold" (click)="toggleFold( keyPath )">{{ isOpened( keyPath ) ? '&#9660;' : '&#9654;' }}</a>
                     }
-                    <a (click)="n && selectPath.emit( n.path )" [class.ck-model-form-written]="!!n">{{ p.name }}</a>
+                    @if ( isPage && pageNode( keyPath ); as pn ) {
+                        <a (click)="selectPath.emit( pn.path )" [class.ck-model-form-written]="!!n">{{ p.name }}</a>
+                    } @else {
+                        <span [class.ck-model-form-written]="!!n">{{ p.name }}</span>
+                    }
                     @if ( p.required ) { <nz-tag nzColor="red">{{ 'CK.Configurator.ModelForm.Required' | translate }}</nz-tag> }
                     @if ( p.level ) { <nz-tag nz-tooltip [nzTooltipTitle]="('CK.Configurator.ModelForm.Level.' + p.level) | translate">{{ p.level }}</nz-tag> }
                     @if ( p.secret ) { <nz-tag nzColor="purple">{{ 'CK.Configurator.ModelForm.Secret' | translate }}</nz-tag> }
@@ -55,9 +60,28 @@
                     @if ( n?.lockLevel ) { <span nz-tooltip [nzTooltipTitle]="n!.lockLevel + ': ' + n!.lockSource">&#128274;</span> }
                     @if ( n?.secretName ) { <span nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.SecretOf' | translate: { name: n!.secretName }">&#128273;</span> }
                     @if ( deploymentView() && n?.origin ) { <span class="ck-model-form-origin">{{ n!.origin }}</span> }
+                    @if ( n ) {
+                        <a class="ck-model-form-menu" (click)="menu.emit( { node: n, event: $event } )"
+                           [title]="'CK.Configurator.ModelForm.Actions' | translate">&#8943;</a>
+                    }
                 </div>
+                @if ( isPage ) {
+                    <!-- D5: a property that is a page: a summary and its link (an absent one is created). -->
+                    <div class="ck-model-form-summary">
+                        @if ( pageNode( keyPath ); as pn ) {
+                            @if ( p.kind === 'dictionary' ) {
+                                @let es = entries( keyPath );
+                                @if ( es.length === 0 ) { {{ 'CK.Configurator.ModelForm.NoEntry' | translate }} }
+                                @else { {{ es.join( ', ' ) }} }
+                            }
+                            <a (click)="selectPath.emit( pn.path )">{{ 'CK.Configurator.ModelForm.Open' | translate }}</a>
+                        } @else if ( !disabled() ) {
+                            <a (click)="emitWrite( keyPath, newSection( p ) )">{{ 'CK.Configurator.ModelForm.Create' | translate }}</a>
+                        }
+                    </div>
+                }
 
-                @if ( !isFolded( p ) || isOpened( keyPath ) ) {
+                @if ( !isPage && (!isFolded( p ) || isOpened( keyPath )) ) {
                 <div class="ck-model-form-editor">
                     @if ( p.secret ) {
                         <ng-container *ngTemplateOutlet="secretTpl; context: { path: keyPath, n: n }" />
@@ -123,13 +147,13 @@
                 }
             </div>
 
-            @if ( p.kind === 'model' && p.model ) {
+            @if ( p.kind === 'model' && p.model && !isPage ) {
                 <fieldset class="ck-model-form-nested">
                     <legend>{{ p.name }}</legend>
                     <ng-container *ngTemplateOutlet="modelTpl; context: { schema: p.model, path: keyPath }" />
                 </fieldset>
             }
-            @if ( p.kind === 'dictionary' ) {
+            @if ( p.kind === 'dictionary' && !isPage ) {
                 <fieldset class="ck-model-form-nested">
                     <legend>{{ p.name }}</legend>
                     @for ( e of entries( keyPath ); track e ) {
@@ -137,9 +161,13 @@
                             <!-- An entry of a dictionary of models: its name, its removal (in a deployment: its revert,
                                  when its overlay writes it), then its model. -->
                             @let modelEntry = node( keyPath + ':' + e );
-                            <fieldset class="ck-model-form-nested">
+                            <fieldset class="ck-model-form-nested" [attr.data-ck-path]="(keyPath + ':' + e).toLowerCase()">
                                 <legend>
                                     {{ e }}
+                                    @if ( modelEntry ) {
+                                        <a class="ck-model-form-menu" (click)="menu.emit( { node: modelEntry, event: $event } )"
+                                           [title]="'CK.Configurator.ModelForm.Actions' | translate">&#8943;</a>
+                                    }
                                     @if ( canReset( modelEntry ) ) {
                                         <a class="ck-model-form-reset" (click)="!disabled() && reset.emit( modelEntry! )">{{ (deploymentView() ? 'CK.Configurator.Editor.Revert' : 'CK.Configurator.Editor.Remove') | translate }}</a>
                                     }
@@ -150,8 +178,8 @@
                             <!-- An entry of a dictionary of values: its name and its value. -->
                             @let entryPath = keyPath + ':' + e;
                             @let en = node( entryPath );
-                            <div class="ck-model-form-entry">
-                                <a (click)="en && selectPath.emit( en.path )">{{ e }}</a>
+                            <div class="ck-model-form-entry" [attr.data-ck-path]="entryPath.toLowerCase()">
+                                <span>{{ e }}</span>
                                 @switch ( p.entryKind ) {
                                     @case ( 'boolean' ) {
                                         <nz-switch [ngModel]="value( entryPath ) === true" (ngModelChange)="emitWrite( entryPath, $event ? 'true' : 'false' )" [nzDisabled]="disabled()" />
@@ -174,6 +202,10 @@
                                 }
                                 @if ( canReset( en ) ) {
                                     <a class="ck-model-form-reset" (click)="reset.emit( en! )">{{ (deploymentView() ? 'CK.Configurator.Editor.Revert' : 'CK.Configurator.Editor.Remove') | translate }}</a>
+                                }
+                                @if ( en ) {
+                                    <a class="ck-model-form-menu" (click)="menu.emit( { node: en, event: $event } )"
+                                       [title]="'CK.Configurator.ModelForm.Actions' | translate">&#8943;</a>
                                 }
                             </div>
                         }

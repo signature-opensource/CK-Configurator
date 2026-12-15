@@ -94,10 +94,20 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   origin and offers "Write it here" (inherited) or "Revert to inherited" (written), and "Destroy this..." is "Remove here...". An
   inherited value per deployment has "Write it here" in the problems too. An undo shows the view of the document it changed.
 - **The rows of the tree** are the properties of the view but the entries of a `"$LOCK"` (the lock counter of their
-  object) and the `"RootPath"` of an AppContext: "Rename..." changes it, with its folders.
+  object), the `"RootPath"` of an AppContext ("Rename..." changes it, with its folders) and the **folded** properties.
+  A typed property (a singleton, a real object, a party, a feature, an option) is always a row. An untyped property
+  inside a model is folded into the page of its owner when it is flat (`ModelSchema.isFlat`, decided on the model, never
+  on the value: the tree doesn't change while typing): its values are values, enums, durations, secrets or lists of
+  strings, or a dictionary of them, or a nested model or a dictionary of models whose properties are all of them
+  (`SqlServer:Databases` is folded). A list, an opaque section, a `"Defaults"` and an open model (the slots of a party)
+  are not flat: the `"Local"`, the `"Remotes"` and the `"Tenants"` of an `"AppIdentity"` are rows. A folded property
+  and its descendants leave the tree (and the path); their problems count on the row of the owner, and selecting
+  one (a problem, a link) selects the page of the owner and scrolls to its row in the form, which flashes.
 - **The contextual menu** of a row of the tree (a right click, or Shift+F10 and the menu key on the selected row): the
-  actions that apply to it: Collapse/Expand, Edit as JSON..., Write it here, Revert to inherited,
-  Lock (the levels up to the capability of the code) and Unlock, Destroy this... (or Remove here...), Copy the path.
+  actions that apply to it: Collapse/Expand, Edit as JSON..., Comment... (a key that is not the selected page),
+  Rename... (an entry of a dictionary), Write it here, Revert to inherited, Lock (the levels up to the capability of
+  the code) and Unlock, Destroy this... (or Remove here...), Copy the path. The same menu is the "..." after the path
+  (the selected page) and the "..." at the end of the label of each written key of a form.
 - **The "#Dev secrets" node** (central view, after the properties): the development secrets (`#Dev/Secrets.json`), every
   name that a handle resolves to with its status and the properties that use it, its value hidden until "Show" (it is
   set by "Set", removed by "Remove"), then the names of the file that no handle uses ("Remove").
@@ -127,6 +137,14 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   "Remotes" and its "Tenants"; a tenant has its "Local" and its "Remotes". Each part has its page, and its form is its
   model in the schema of the `"AppIdentity"` (`ck-model-form`'s `submodel`): the page of the `"AppIdentity"` has the
   settings of the level (the store, the strictness, its "Defaults"), the one of a tenant or of a remote its own keys.
+  These pages are the general ones: any property that is not folded has its page, its form is the submodel of its
+  owner's model (a nested model, an entry of a dictionary: the model of its entries), and a form shows a property that
+  is a page as a summary (the names of the entries of a dictionary) with "Open" ("Create" when it is absent).
+  **A dictionary that is a page** lists its entries ("+ Add an entry", each entry with its keys that are pages and
+  "Remove"), then its "Defaults" (a link, or "Add defaults" in the central view). **An entry's page** is its form with
+  "Rename..." (`IRenamePropertyCommand`: its value and its comments are kept; in a deployment, only an entry that its
+  overlay writes and doesn't inherit) and "Remove" ("Revert" in a deployment). A page lists, under "Below", its child
+  pages that nothing else links (an untyped key that the model doesn't declare).
   The page of the "Local" of an App starts with its "Full name" (`IEditorState.Parties`: derived from the name of the
   App, the domain and the environment of the view, or written: no domain, a fleet) and "Names...": its domain, its
   party and its environment, where each one comes from and how to change it ("Rename the domain...", "Rename..." of
@@ -155,7 +173,7 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
 - **The form of a modeled section** (`ck-model-form`, `ModelFormComponent`: the selected section's type has a
   configuration model, its JSON Schema in the catalog): every property of the model, present or not, its editor by
   kind (a switch, a number, a select for an `enum`, tags for a list of strings, a text for a string, a time span, a uuid
-  or an uri, a fieldset for a nested model, one fieldset per entry of a dictionary (its name and "Remove", "Revert" in a deployment for what its overlay writes) and "Add an entry", the JSON editor
+  or an uri, a fieldset for a flat nested model, one fieldset per entry of a flat dictionary (its name and "Remove", "Revert" in a deployment for what its overlay writes) and "Add an entry", a summary with "Open" for a property that is a page, the JSON editor
   for another list and an opaque section with a link to its schema), "required", its level (a Compile key is burnt in
   the binary, a Compile secret's value included), secret and per deployment flags, its lock and its origin, its documentation, and for an absent key the value that it takes from a `Defaults`
   level or the default of the model; the page can hide keys (`hidden`: the ones that it edits elsewhere); the

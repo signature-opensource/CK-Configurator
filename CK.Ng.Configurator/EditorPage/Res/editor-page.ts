@@ -27,8 +27,37 @@ import {
     GetAppPackageImpactQCommand, GetEditorStateQCommand, HttpCrisEndpoint, LockPropertyCommand,
     MarkdownComponent, ModelForm, OpenSolutionCommand, FolderPicker, RedoCommand, ReloadCommand, RemoveAppPackageCommand,
     RemoveAppTypeCommand, RemoveLockEntryCommand, RemovePropertyCommand, RevertPropertyCommand, SaveCommand, SetCatalogSourceCommand, SetCommentCommand, SetValueCommand, SetValuesCommand, PropertyValue, GetPlugImpactQCommand, PlugImpact, PlugEdit, PlugChoice, PlugCandidate, UndoCommand,
-    UnlockPropertyCommand, GetPackageQCommand, SetDevSecretCommand, RemoveDevSecretCommand, GetDevSecretQCommand
+    UnlockPropertyCommand, GetPackageQCommand, SetDevSecretCommand, RemoveDevSecretCommand, GetDevSecretQCommand,
+    RenamePropertyCommand, ModelSchema, ModelProperty, JsonSchema
 } from '@local/ck-gen';
+
+/**
+ * What the model of its owner says of a property (D1-D3, see EditorPage.shapes): a typed property is the owner of its
+ * model; an untyped one inside a model is folded into the page of its owner when it is flat (ModelSchema.isFlat).
+ */
+export interface NodeShape {
+    /** The path of the configurable type whose model holds the property (the property itself for a typed one). */
+    readonly owner: string;
+    /** The model of the owner. */
+    readonly schema: ModelSchema;
+    /**
+     * The names that lead from the root of the model of the owner to the model of the value of the property (the
+     * submodel of the form of its page): the names of the properties, the names of the entries skipped.
+     */
+    readonly submodel: ReadonlyArray<string>;
+    /** The property of the model (none for the owner, an entry of a dictionary or its "Defaults"). */
+    readonly property?: ModelProperty;
+    /** The model of its children: a nested model, the root of the owner, or the model of an entry. */
+    readonly childModel?: JsonSchema;
+    /** The dictionary whose entries are its children. */
+    readonly dictionary?: ModelProperty;
+    /** Whether it is an entry of a dictionary. */
+    readonly isEntry: boolean;
+    /** Whether it leaves the tree: it is edited in the page of its owner (D3). */
+    folded: boolean;
+    /** The path of the page where it is edited: itself, or the nearest ancestor that is not folded. */
+    page: string;
+}
 
 /**
  * The path of the "#Dev secrets" node (central view): a root node that is no property, the development secrets of the
@@ -282,8 +311,20 @@ export interface PlugDialog {
 /** What the "Add..." dialog of a list of the "AppIdentity" adds: a client, a tenant, or a remote of a tenant. */
 export interface AddEntryDialog {
     path: string;
-    kind: 'Client' | 'Tenant' | 'Remote';
+    kind: 'Client' | 'Tenant' | 'Remote' | 'Entry';
     name: string;
+}
+
+/** The "Rename..." dialog of an entry of a dictionary (D5). */
+export interface RenameEntryDialog {
+    readonly path: string;
+    readonly name: string;
+}
+
+/** The "Comment..." dialog of a property (the "..." menu of a row of a form, D4). */
+export interface CommentDialog {
+    readonly path: string;
+    readonly text: string;
 }
 
 /**
@@ -314,9 +355,9 @@ export interface OpenedPackagesPicker {
 }
 
 /** The keys of the "AppIdentity" of an App that its form doesn't show: its names, and the entries that its header lists. */
-// The keys of the "AppIdentity" that its form doesn't show: the names of the party (on the page of its "Local") and its
-// structure (each part has its page).
-const identityHiddenKeys = ['FullName', 'DomainName', 'PartyName', 'EnvironmentName', 'Local', 'Remotes', 'Tenants'];
+// The keys of the "AppIdentity" that its form doesn't show: the names of the party (on the page of its "Local"). Its
+// structure (Local, Remotes, Tenants) are pages: the form links them (N3).
+const identityHiddenKeys = ['FullName', 'DomainName', 'PartyName', 'EnvironmentName'];
 
 export interface RenameDialog {
     /** The path of the renamed AppContext or App (an AppContext for its single App named after it), empty for the domain. */
@@ -603,9 +644,10 @@ export class EditorPage {
         const nodes = this.state()?.nodes ?? [];
         const problems = this.problems();
         const collapsed = this.collapsed();
+        const shapes = this.shapes();
         const rows: EditorRow[] = [];
         for( const n of nodes ) {
-            if( isHiddenNode( n ) ) continue;
+            if( isHiddenNode( n ) || shapes.get( n.path.toLowerCase() )?.folded ) continue;
             let hidden = false;
             for( const c of collapsed ) {
                 if( n.path.startsWith( c + ':' ) ) { hidden = true; break; }
@@ -630,7 +672,8 @@ export class EditorPage {
      */
     readonly breadcrumb = computed<BreadcrumbItem[]>( () => {
         if( !this.isOpened() ) return [];
-        const nodes = (this.state()?.nodes ?? []).filter( x => !isHiddenNode( x ) );
+        const shapes = this.shapes();
+        const nodes = (this.state()?.nodes ?? []).filter( x => !isHiddenNode( x ) && !shapes.get( x.path.toLowerCase() )?.folded );
         const childrenOf = ( a: EditorNode | null ) => nodes.filter( c => a
                                                                         ? c.depth === a.depth + 1 && c.path.startsWith( a.path + ':' )
                                                                         : c.depth === 0 );
@@ -718,10 +761,250 @@ export class EditorPage {
         return n.kind === 'Implicit';
     }
 
+    /** The problems of the selected page: its own and the ones of the keys that it edits (its folded keys, D3). */
     readonly selectedProblems = computed( () => {
         const path = this.selectedPath();
-        return path ? this.problems().filter( p => p.path === path ) : [];
+        return path ? this.problems().filter( p => p.path === path || (!!p.path && this.pageOf( p.path ) === path) ) : [];
     } );
+
+    /** The message of a problem of the page: a problem of a key that the page edits is prefixed by its path in the page. */
+    problemMessage( p: EditorProblem ): string {
+        const page = this.selectedPath();
+        return page && p.path !== page && p.path.startsWith( page + ':' ) ? `${p.path.substring( page.length + 1 )}: ${p.message}` : p.message;
+    }
+
+    /**
+     * The shapes of the properties of the view, by path (lower case): the ones of a model (a typed property, and the
+     * untyped ones inside its model). A flat property (ModelSchema.isFlat) and its descendants are folded: they leave the
+     * tree and are edited in the page of their owner (D1-D3). A typed property is never folded, nor are its ancestors.
+     */
+    readonly shapes = computed<ReadonlyMap<string, NodeShape>>( () => {
+        const nodes = this.state()?.nodes ?? [];
+        const parsed = new Map<string, ModelSchema | undefined>();
+        const shapes = new Map<string, NodeShape>();
+        const parentOf = ( path: string ) => {
+            const i = path.lastIndexOf( ':' );
+            return i > 0 ? path.substring( 0, i ) : undefined;
+        };
+        const typed: string[] = [];
+        for( const n of nodes ) {
+            if( n.origin === 'Removed' || isHiddenNode( n ) ) continue;
+            const key = n.path.toLowerCase();
+            const text = this.typeOf( n )?.configurationSchema;
+            if( text ) {
+                if( !parsed.has( text ) ) parsed.set( text, ModelSchema.parse( text ) );
+                const schema = parsed.get( text );
+                if( schema ) {
+                    shapes.set( key, { owner: n.path, schema, submodel: [], childModel: schema.root, isEntry: false, folded: false, page: n.path } );
+                    typed.push( key );
+                    continue;
+                }
+            }
+            if( n.role ) typed.push( key );
+            const parentPath = parentOf( n.path );
+            const parent = parentPath ? shapes.get( parentPath.toLowerCase() ) : undefined;
+            if( !parent ) continue;
+            const folded = parent.folded;
+            const page = folded ? parent.page : n.path;
+            if( parent.childModel ) {
+                const lower = n.name.toLowerCase();
+                const p = parent.schema.properties( parent.childModel ).find( q => q.name.toLowerCase() === lower );
+                if( !p ) continue;
+                const isFolded = folded || parent.schema.isFlat( p );
+                shapes.set( key, {
+                    owner: parent.owner,
+                    schema: parent.schema,
+                    submodel: [...parent.submodel, p.name],
+                    property: p,
+                    childModel: p.kind === 'model' ? p.model : undefined,
+                    dictionary: p.kind === 'dictionary' ? p : undefined,
+                    isEntry: false,
+                    folded: isFolded,
+                    page: isFolded ? parent.page : n.path
+                } );
+            } else if( parent.dictionary ) {
+                // The "Defaults" of a dictionary is no entry: the defaults of its entries.
+                const isEntry = n.name.toLowerCase() !== 'defaults';
+                shapes.set( key, {
+                    owner: parent.owner,
+                    schema: parent.schema,
+                    submodel: parent.submodel,
+                    childModel: isEntry ? parent.dictionary.model : undefined,
+                    isEntry,
+                    folded,
+                    page
+                } );
+            }
+        }
+        // A typed property is a node (D1): its folded ancestors are not folded.
+        let unfolded = false;
+        for( const t of typed ) {
+            for( let p = parentOf( t ); p; p = parentOf( p ) ) {
+                const s = shapes.get( p );
+                if( s?.folded ) {
+                    s.folded = false;
+                    unfolded = true;
+                }
+            }
+        }
+        if( unfolded ) {
+            // The pages of the folded ones (the parents come first).
+            for( const n of nodes ) {
+                const s = shapes.get( n.path.toLowerCase() );
+                if( !s ) continue;
+                if( !s.folded ) {
+                    s.page = n.path;
+                    continue;
+                }
+                const parentPath = parentOf( n.path )!;
+                const parent = shapes.get( parentPath.toLowerCase() );
+                s.page = parent?.folded ? parent.page : parentPath;
+            }
+        }
+        return shapes;
+    } );
+
+    /** The paths (lower case) of the properties that are a page: the rows of the tree. */
+    readonly pagePaths = computed<ReadonlySet<string>>( () => new Set( this.rows().map( r => r.node.path.toLowerCase() ) ) );
+
+    /** Whether a property is folded: it leaves the tree and is edited in the page of its owner (D3). */
+    isFolded( n: EditorNode ): boolean {
+        return !!this.shapes().get( n.path.toLowerCase() )?.folded;
+    }
+
+    /**
+     * The page where a path is edited: a property that is a page, the owner of a folded one, the nearest page above an
+     * absent key (the path itself when nothing is above it).
+     */
+    pageOf( path: string ): string {
+        const shapes = this.shapes();
+        const nodes = this.#allNodesByPath();
+        for( let p: string | undefined = path; p; ) {
+            const key = p.toLowerCase();
+            const s = shapes.get( key );
+            if( s ) return s.page;
+            const n = nodes.get( key );
+            if( n && !isHiddenNode( n ) ) return n.path;
+            const i = p.lastIndexOf( ':' );
+            p = i > 0 ? p.substring( 0, i ) : undefined;
+        }
+        return path;
+    }
+
+    readonly #allNodesByPath = computed( () => {
+        const m = new Map<string, EditorNode>();
+        for( const n of this.state()?.nodes ?? [] ) {
+            if( n.origin !== 'Removed' ) m.set( n.path.toLowerCase(), n );
+        }
+        return m;
+    } );
+
+    readonly #host = inject( ElementRef<HTMLElement> );
+
+    // Scrolls to the row of a key in the form of the page and flashes it (a folded key, D3).
+    #scrollToRow( path: string ): void {
+        setTimeout( () => {
+            const host = this.#host.nativeElement as HTMLElement;
+            let row: HTMLElement | null = null;
+            for( let p = path.toLowerCase(); !row && p; p = p.substring( 0, Math.max( 0, p.lastIndexOf( ':' ) ) ) ) {
+                row = host.querySelector( `[data-ck-path="${CSS.escape( p )}"]` );
+            }
+            if( !row ) return;
+            row.scrollIntoView( { block: 'center', behavior: 'smooth' } );
+            row.classList.add( 'ck-model-form-flash' );
+            setTimeout( () => row.classList.remove( 'ck-model-form-flash' ), 1600 );
+        }, 60 );
+    }
+
+    /** Whether a property is an entry of a dictionary (it can be renamed). */
+    isDictionaryEntry( n: EditorNode ): boolean {
+        return !!this.shapes().get( n.path.toLowerCase() )?.isEntry;
+    }
+
+    /** The entry of a dictionary that is selected (D5): its page has "Rename..." and "Remove". */
+    readonly selectedDictionaryEntry = computed( () => {
+        const n = this.selected();
+        if( !n || n.kind === 'Implicit' || n.kind === 'Absent' ) return undefined;
+        const s = this.shapes().get( n.path.toLowerCase() );
+        return s?.isEntry && !s.folded ? n : undefined;
+    } );
+
+    /**
+     * The properties below the selected page that are pages and that neither its form, nor its list of entries, nor its
+     * features link (N3): an untyped key that its model doesn't declare.
+     */
+    readonly childPages = computed( () => {
+        const n = this.selected();
+        if( !n ) return [];
+        const shapes = this.shapes();
+        const entries = this.selectedEntries();
+        const prefix = n.path.toLowerCase() + ':';
+        return this.rows().map( r => r.node ).filter( c => c.depth === n.depth + 1 && c.path.toLowerCase().startsWith( prefix ) && !c.role
+                                                        && !shapes.get( c.path.toLowerCase() )?.property
+                                                        && !entries?.entries.some( e => e.path === c.path )
+                                                        && c.name.toLowerCase() !== 'defaults' );
+    } );
+
+    /** The "Rename..." dialog of an entry (shown when not null). */
+    readonly renameEntryDialog = signal<RenameEntryDialog | null>( null );
+
+    startRenameEntry( n: EditorNode ): void {
+        this.renameEntryDialog.set( { path: n.path, name: n.name } );
+    }
+
+    /** The new name of the entry is free and valid. */
+    readonly renameEntryValid = computed( () => {
+        const d = this.renameEntryDialog();
+        const name = d?.name.trim();
+        if( !d || !name || name.includes( ':' ) || name.startsWith( '$' ) || name.toLowerCase() === 'defaults' ) return false;
+        const i = d.path.lastIndexOf( ':' );
+        const newPath = `${d.path.substring( 0, i )}:${name}`;
+        return newPath.toLowerCase() !== d.path.toLowerCase() && !this.hasProperty( newPath );
+    } );
+
+    async confirmRenameEntryAsync(): Promise<void> {
+        const d = this.renameEntryDialog();
+        if( !d || !this.renameEntryValid() ) return;
+        const c = new RenamePropertyCommand();
+        c.path = d.path;
+        c.newName = d.name.trim();
+        await this.runAsync( c );
+        if( !this.error() ) {
+            this.renameEntryDialog.set( null );
+            this.select( `${d.path.substring( 0, d.path.lastIndexOf( ':' ) )}:${c.newName}` );
+        }
+    }
+
+    /** Removes the selected entry (in a deployment: reverts what its overlay writes) and selects its dictionary. */
+    async removeSelectedEntryAsync( n: EditorNode ): Promise<void> {
+        await this.removeEntryAsync( n.path );
+        if( !this.error() ) this.select( n.path.substring( 0, n.path.lastIndexOf( ':' ) ) );
+    }
+
+    /** The "Comment..." dialog (shown when not null). */
+    readonly commentDialog = signal<CommentDialog | null>( null );
+
+    startCommentDialog( n: EditorNode ): void {
+        this.commentDialog.set( { path: n.path, text: n.comment ?? '' } );
+    }
+
+    async saveCommentDialogAsync(): Promise<void> {
+        const d = this.commentDialog();
+        if( !d ) return;
+        const c = new SetCommentCommand();
+        c.path = d.path;
+        c.comment = d.text.trim() || undefined;
+        await this.runAsync( c );
+        if( !this.error() ) this.commentDialog.set( null );
+    }
+
+    /** The "..." menu of a row of a form (D4): the contextual menu of the tree, on the key (the page stays selected). */
+    openFormMenu( e: { node: EditorNode, event: MouseEvent }, menu: NzDropdownMenuComponent ): void {
+        e.event.preventDefault();
+        e.event.stopPropagation();
+        this.menuNode.set( e.node );
+        this.#contextMenu.create( e.event, menu );
+    }
 
     /** The configurable type of the selected property (its documentation), from the opened catalog. */
     readonly selectedType = computed( () => this.typeOf( this.selected() ) );
@@ -1693,8 +1976,14 @@ export class EditorPage {
         this.collapsed.set( c );
     }
 
+    /**
+     * Selects the page of a path: a property that is folded is edited in the page of its owner, which is selected and
+     * scrolled to its row (D3).
+     */
     select( path: string ): void {
-        this.selectedPath.set( path );
+        const page = this.pageOf( path );
+        this.selectedPath.set( page );
+        if( page !== path ) this.#scrollToRow( path );
     }
 
     readonly devSecretsPath = devSecretsPath;
@@ -2212,7 +2501,8 @@ export class EditorPage {
 
     /** "Edit as JSON" from the contextual menu: selects the property and opens the section. */
     editAsJson( path: string ): void {
-        this.select( path );
+        // A folded key (D3) is opened itself: its JSON, not the one of its owner.
+        this.selectedPath.set( path );
         this.jsonOpen.set( true );
     }
 
@@ -2573,8 +2863,33 @@ export class EditorPage {
             && n.kind !== 'Null' && n.kind !== 'Absent' && !(n.kind === 'Boolean' && n.value === 'false') ) {
             return { kind: 'Client' as const, entries: this.#identityEntries( n.path ) };
         }
+        // A dictionary that is a page (D5): its entries, its "Defaults".
+        const shape = this.shapes().get( n.path.toLowerCase() );
+        if( shape?.dictionary && !shape.folded ) {
+            return { kind: 'Entry' as const, label: shape.dictionary.name, entries: this.#identityEntries( n.path ) };
+        }
         return undefined;
     } );
+
+    /** The "Defaults" of the selected dictionary (D5): its path, and whether it is written. */
+    readonly selectedDictionaryDefaults = computed( () => {
+        const n = this.selected();
+        if( !n || !this.selectedEntries() ) return undefined;
+        const path = n.path + ':Defaults';
+        return { path, exists: this.#allNodesByPath().has( path.toLowerCase() ) };
+    } );
+
+    /** Writes the "Defaults" of the selected dictionary (an empty section) and selects it. */
+    async addDictionaryDefaultsAsync( path: string ): Promise<void> {
+        await this.writeKeyAsync( { path, json: '{}' } );
+        if( !this.error() ) this.select( path );
+    }
+
+    /** The keys of an entry that are pages (its typed properties, its non-flat ones): the list links them. */
+    pageKeys( keys: ReadonlyArray<{ name: string, path: string }> ): ReadonlyArray<{ name: string, path: string }> {
+        const pages = this.pagePaths();
+        return keys.filter( k => pages.has( k.path.toLowerCase() ) );
+    }
 
     /** Whether an entry of a list can be removed: written, in a deployment only by its overlay ("Revert"). */
     canRemoveEntry( path: string ): boolean {
@@ -2616,7 +2931,10 @@ export class EditorPage {
         const d = this.addEntryDialog();
         if( !d || !this.addEntryValid() ) return;
         const path = `${d.path}:${d.name.trim()}`;
-        await this.writeKeyAsync( { path, json: '{}' } );
+        const shape = this.shapes().get( d.path.toLowerCase() );
+        const dictionary = shape?.dictionary;
+        const json = d.kind !== 'Entry' || !dictionary || dictionary.model ? ModelSchema.newSection( shape?.schema, dictionary?.model ) : '""';
+        await this.writeKeyAsync( { path, json } );
         if( !this.error() ) {
             this.addEntryDialog.set( null );
             this.select( path );
@@ -2629,15 +2947,18 @@ export class EditorPage {
      */
     readonly selectedForm = computed( () => {
         const page = this.identityPage();
-        if( page ) {
-            if( !page.submodel ) return undefined;
-            const pi = page.identity.path.toLowerCase();
-            const identity = this.state()?.nodes.find( x => x.path.toLowerCase() === pi && x.origin !== 'Removed' );
-            const schema = this.typeOf( identity )?.configurationSchema;
-            return schema ? { schema, submodel: page.submodel, hidden: page.hidden } : undefined;
+        const hidden = page?.kind === 'Identity' ? page.hidden : [];
+        const n = this.selected();
+        const shape = n ? this.shapes().get( n.path.toLowerCase() ) : undefined;
+        if( shape && !shape.folded && shape.submodel.length > 0 ) {
+            // A nested model or an entry of a dictionary of models (its submodel is the one of its dictionary): a
+            // dictionary lists its entries (selectedEntries), it has no form.
+            if( shape.dictionary || !shape.childModel ) return undefined;
+            const schema = this.typeOf( this.#allNodesByPath().get( shape.owner.toLowerCase() ) )?.configurationSchema;
+            return schema ? { schema, submodel: shape.submodel, hidden } : undefined;
         }
         const schema = this.selectedSchema();
-        return schema ? { schema, submodel: [] as ReadonlyArray<string>, hidden: [] as ReadonlyArray<string> } : undefined;
+        return schema ? { schema, submodel: [] as ReadonlyArray<string>, hidden } : undefined;
     } );
 
     /** The entries of a dictionary of an "AppIdentity" (its "Defaults" entry is not one) and their keys. */
