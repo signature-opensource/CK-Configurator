@@ -213,6 +213,29 @@ public class CatalogTests
         CatalogWorker.IsUpToDate( folder, AnalyzerReference.FromPackage( "1.0.1" ) ).ShouldBeFalse();
     }
 
+    [Test]
+    public void the_worker_of_the_analyzer_project_runs_its_own_configuration_reader()
+    {
+        // A profile's packages depend on its CK.ConfigurationReader: an analyzer built from an exploratory branch
+        // ("0.1.1-0.configurator.0.ci.7") sorts below the CI build of the stable line ("0.1.1--ci.1") and NuGet would
+        // resolve the profile's reader, which misses the API that the analyzer calls. Its own version is pinned.
+        var folder = Path.Combine( TestHelper.TestProjectFolder, "bin", "ReaderPinnedWorker" );
+        if( Directory.Exists( folder ) ) Directory.Delete( folder, recursive: true );
+        Directory.CreateDirectory( folder );
+        var workerProject = Path.Combine( TestHelper.SolutionFolder, "CK.Configurator.Catalog.Worker", "CK.Configurator.Catalog.Worker.csproj" );
+        var readerVersion = System.Text.RegularExpressions.Regex.Match( File.ReadAllText( workerProject ), "Include=\"CK.ConfigurationReader\" Version=\"([^\"]+)\"" ).Groups[1].Value;
+        readerVersion.ShouldNotBeEmpty();
+        CatalogWorker.WriteProject( folder, CreateSource(), [("CK.ConfigurationReader.Engine", "0.1.1--ci.1"), ("CK.ConfigurationReader", "0.1.1--ci.1")],
+                                    AnalyzerReference.FromProject( workerProject ) );
+        var project = File.ReadAllText( Path.Combine( folder, "CatalogWorker.csproj" ) );
+        project.ShouldContain( $"<PackageReference Include=\"CK.ConfigurationReader\" Version=\"[{readerVersion}]\"" );
+        project.ShouldNotContain( "Include=\"CK.ConfigurationReader\" Version=\"[0.1.1--ci.1]\"" );
+        // The analyzer as a package brings its reader through its dependencies (a published analyzer sorts with the
+        // profiles: the newer reader is resolved).
+        CatalogWorker.WriteProject( folder, CreateSource(), [("CK.ConfigurationReader", "0.1.1--ci.1")], AnalyzerReference.FromPackage( "1.0.0" ) );
+        File.ReadAllText( Path.Combine( folder, "CatalogWorker.csproj" ) ).ShouldNotContain( "Include=\"CK.ConfigurationReader\"" );
+    }
+
     /// <summary>
     /// Restores the packages from the public feeds, builds the worker (with the analyzer project) and runs it.
     /// </summary>

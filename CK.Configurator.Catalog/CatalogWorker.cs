@@ -543,11 +543,34 @@ public static class CatalogWorker
         }
     }
 
+    // The analyzer as a project also pins the analyzer packages that its projects reference (CK.ConfigurationReader) at
+    // their versions: the packages of a profile depend on its own versions, and a local build of an exploratory branch
+    // ("0.1.1-0.configurator.0.ci.7") sorts below the CI build of the stable line ("0.1.1--ci.1"): NuGet would resolve the
+    // profile's one, which misses the API that the analyzer calls. A direct reference wins (NU1605 is not an error). The
+    // analyzer as a package sorts with the profiles: its dependencies are enough (the newer reader is resolved).
     static void AppendAnalyzer( StringBuilder p, AnalyzerReference analyzer )
     {
-        p.AppendLine( analyzer.ProjectPath != null
-                        ? $"""    <ProjectReference Include="{SecurityElement.Escape( analyzer.ProjectPath )}" SetConfiguration="Configuration=Release" />"""
-                        : $"""    <PackageReference Include="CK.Configurator.Catalog.Worker" Version="{SecurityElement.Escape( analyzer.PackageVersion )}" />""" );
+        if( analyzer.ProjectPath == null )
+        {
+            p.AppendLine( $"""    <PackageReference Include="CK.Configurator.Catalog.Worker" Version="{SecurityElement.Escape( analyzer.PackageVersion )}" />""" );
+            return;
+        }
+        p.AppendLine( $"""    <ProjectReference Include="{SecurityElement.Escape( analyzer.ProjectPath )}" SetConfiguration="Configuration=Release" />""" );
+        var pinned = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
+        foreach( var project in GetProjectClosure( analyzer.ProjectPath ) )
+        {
+            var doc = new XmlDocument();
+            doc.Load( project );
+            foreach( XmlElement r in doc.GetElementsByTagName( "PackageReference" ) )
+            {
+                var id = r.GetAttribute( "Include" );
+                var version = r.GetAttribute( "Version" );
+                if( IsAnalyzerPackage( id ) && version.Length > 0 && pinned.Add( id ) )
+                {
+                    p.AppendLine( $"""    <PackageReference Include="{SecurityElement.Escape( id )}" Version="[{SecurityElement.Escape( version )}]" ExcludeAssets="build;buildTransitive;analyzers" />""" );
+                }
+            }
+        }
     }
 
     static void WriteProgram( string folder )
