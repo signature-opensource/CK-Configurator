@@ -228,6 +228,27 @@ public class ConfiguratorLocksAndSecretsTests
     }
 
     [Test]
+    public async Task an_entry_is_renamed_where_it_is_written_Async()
+    {
+        var folder = CreateSolution( "rename-entry", production: """{ "AppContexts": { "App": { "App": { "Local": { "Extra": { "A": 1 } } } } } }""" );
+        var editor = CreateEditor();
+        await editor.OpenAsync( TestHelper.Monitor, folder );
+        var s = await editor.RenamePropertyAsync( TestHelper.Monitor, null, _local + ":Demo", "Demo2" );
+        s.Nodes.ShouldContain( n => n.Path == _local + ":Demo2:Password" );
+        s.Nodes.ShouldNotContain( n => n.Path == _local + ":Demo" );
+        (await Should.ThrowAsync<CKException>( () => editor.RenamePropertyAsync( TestHelper.Monitor, null, _local + ":Demo2", "Oidc" ) )).Message.ShouldContain( "already exists" );
+        (await Should.ThrowAsync<CKException>( () => editor.RenamePropertyAsync( TestHelper.Monitor, null, _local + ":Demo2", "Defaults" ) )).Message.ShouldContain( "Invalid name" );
+        (await Should.ThrowAsync<CKException>( () => editor.RenamePropertyAsync( TestHelper.Monitor, null, _local + ":Demo2", "a:b" ) )).Message.ShouldContain( "Invalid name" );
+        // A deployment renames what its overlay writes, never an inherited property.
+        (await Should.ThrowAsync<CKException>( () => editor.RenamePropertyAsync( TestHelper.Monitor, "#Production", _local + ":Oidc", "X" ) )).Message.ShouldContain( "is not written by the deployment" );
+        s = await editor.RenamePropertyAsync( TestHelper.Monitor, "#Production", _local + ":Extra", "Other" );
+        s.Nodes.ShouldContain( n => n.Path == _local + ":Other:A" && n.Origin == "Deployment" );
+        s = await editor.UndoAsync();
+        s = await editor.GetStateAsync( "#Production" );
+        s.Nodes.ShouldContain( n => n.Path == _local + ":Extra:A" );
+    }
+
+    [Test]
     public async Task the_automatic_name_of_a_deployment_is_its_environment_Async()
     {
         var folder = CreateSolution( "secret-deployment", production: "{}" );

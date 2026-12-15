@@ -43,6 +43,7 @@ namespace CK.Ng.Configurator;
 [RegisterTypeScriptType( typeof( IAddPropertyCommand ) )]
 [RegisterTypeScriptType( typeof( IRemovePropertyCommand ) )]
 [RegisterTypeScriptType( typeof( IRevertPropertyCommand ) )]
+[RegisterTypeScriptType( typeof( IRenamePropertyCommand ) )]
 [RegisterTypeScriptType( typeof( ICreateDeploymentCommand ) )]
 [RegisterTypeScriptType( typeof( ICheckSolutionCommand ) )]
 [RegisterTypeScriptType( typeof( ILockPropertyCommand ) )]

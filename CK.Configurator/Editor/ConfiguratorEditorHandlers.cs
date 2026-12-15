@@ -521,6 +521,13 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
         => RunAsync( monitor, pocos, editor, command, () => editor.RemovePropertyAsync( monitor, command.Deployment, command.Path ) );
 
     /// <summary>
+    /// Renames a property.
+    /// </summary>
+    [CommandHandler]
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IRenamePropertyCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.RenamePropertyAsync( monitor, command.Deployment, command.Path, command.NewName ) );
+
+    /// <summary>
     /// Reverts a property of a deployment to the inherited one.
     /// </summary>
     [CommandHandler]

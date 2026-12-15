@@ -337,6 +337,25 @@ public interface IRemovePropertyCommand : ICommand<IEditorState>, ICommandEditor
 }
 
 /// <summary>
+/// Renames a property (an entry of a dictionary), its value and its comments kept. In the view of a deployment, only a
+/// property that its overlay writes and that it doesn't inherit can be renamed (an inherited one is renamed where it is
+/// written).
+/// </summary>
+public interface IRenamePropertyCommand : ICommand<IEditorState>, ICommandEditorView
+{
+    /// <summary>
+    /// Gets or sets the path of the property.
+    /// </summary>
+    string Path { get; set; }
+
+    /// <summary>
+    /// Gets or sets its new name: no ':', not starting with '$', not "Defaults", and not the name of another property
+    /// of its object.
+    /// </summary>
+    string NewName { get; set; }
+}
+
+/// <summary>
 /// In the view of a deployment, removes a property from its overlay: the deployment inherits it again ("Revert to
 /// inherited"). The objects of its path that become empty are removed too when they have no comment and the deployment
 /// inherits an object there (an empty object would otherwise create it).

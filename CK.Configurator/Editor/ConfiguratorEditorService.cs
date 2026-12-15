@@ -411,6 +411,43 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     }
 
     /// <summary>
+    /// Renames a property (an entry of a dictionary): its value and its comments are kept. In the view of a deployment,
+    /// only a property that its overlay writes and that it doesn't inherit can be renamed.
+    /// </summary>
+    /// <param name="monitor">The monitor.</param>
+    /// <param name="view">The deployment of the view, null for the central configuration.</param>
+    /// <param name="path">The path of the property.</param>
+    /// <param name="newName">Its new name.</param>
+    /// <returns>The state.</returns>
+    public Task<EditorSnapshot> RenamePropertyAsync( IActivityMonitor monitor, string? view, string path, string newName )
+    {
+        newName = newName?.Trim() ?? "";
+        if( newName.Length == 0 || newName.Contains( ':' ) || newName.StartsWith( '$' ) || newName.Equals( "Defaults", StringComparison.OrdinalIgnoreCase ) )
+        {
+            Throw.CKException( $"Invalid name '{newName}': no ':', no leading '$', and \"Defaults\" is reserved." );
+        }
+        int i = path.LastIndexOf( ':' );
+        var siblingPath = i < 0 ? newName : $"{path.Substring( 0, i )}:{newName}";
+        return EditAsync( monitor, view, ( d, e ) =>
+        {
+            var tree = EditorTree.Parse( d.Text );
+            if( tree.Find( path ) == null )
+            {
+                Throw.CKException( view == null ? $"'{path}' doesn't exist." : $"'{path}' is not written by the deployment '{view}': it is renamed where it is written." );
+            }
+            if( view != null && GetInheritedTree( d ).Find( path ) != null )
+            {
+                Throw.CKException( $"'{path}' is inherited by the deployment '{view}': it is renamed where it is written." );
+            }
+            if( !siblingPath.Equals( path, _comparison ) && (tree.Find( siblingPath ) != null || (view != null && GetInheritedTree( d ).Find( siblingPath ) != null)) )
+            {
+                Throw.CKException( $"'{siblingPath}' already exists." );
+            }
+            return e.RenameJsonProperty( path, newName, _comparison );
+        } );
+    }
+
+    /// <summary>
     /// In the view of a deployment, removes a property from its overlay: the deployment inherits it again. The objects of
     /// its path that become empty are removed too when they have no comment and the deployment inherits an object there.
     /// </summary>

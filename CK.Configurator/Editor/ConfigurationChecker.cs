@@ -830,13 +830,19 @@ public static class ConfigurationChecker
                         {
                             if( own ) Error( n.Path, $"The code decides whether a secret may be missing (a nullable property): write \"{ConfigurationSecret.HandleKey}\"." );
                         }
-                        else if( own
-                                 && System.Text.Json.JsonSerializer.Deserialize<string>( n.Value! ) is string name
-                                 && !ConfigurationSecret.IsAutoName( name )
-                                 && !name.Contains( '{' )
-                                 && !ConfigurationSecret.IsValidName( name ) )
+                        else if( own && System.Text.Json.JsonSerializer.Deserialize<string>( n.Value! ) is string name && !ConfigurationSecret.IsAutoName( name ) )
                         {
-                            Error( n.Path, $"Invalid secret name '{name}': segments separated by ':' made of letters, digits, '_' and '-' are expected, or \"{ConfigurationSecret.AutoName}\" (the automatic name)." );
+                            if( ConfigurationTemplate.HasPlaceholder( name ) )
+                            {
+                                if( !IsInFleetApp( n.Path ) )
+                                {
+                                    Error( n.Path, $"The secret name '{name}' has a placeholder: only the handles of a fleet App (\"InstanceCount\", \"Instances\" or \"MaxInstanceCount\") use the placeholders of its instances." );
+                                }
+                            }
+                            else if( !ConfigurationSecret.IsValidName( name ) )
+                            {
+                                Error( n.Path, $"Invalid secret name '{name}': segments separated by ':' made of letters, digits, '_' and '-' are expected, or \"{ConfigurationSecret.AutoName}\" (the automatic name)." );
+                            }
                         }
                     }
                     else if( ConfigurationSecret.IsDevDefaultKey( n.Name ) )
@@ -851,9 +857,35 @@ public static class ConfigurationChecker
                         {
                             Warn( n.Path, $"A deployment never uses a development default (\"{ConfigurationSecret.DevDefaultKey}\"): its build removes it, the secret is given to its host." );
                         }
+                        else if( !_isDeployment
+                                 && JsonSerializer.Deserialize<string>( n.Value! ) is string devDefault
+                                 && ConfigurationTemplate.HasPlaceholder( devDefault )
+                                 && !IsInFleetApp( n.Path ) )
+                        {
+                            Error( n.Path, $"The development default '{devDefault}' has a placeholder: only the handles of a fleet App (\"InstanceCount\", \"Instances\" or \"MaxInstanceCount\") use the placeholders of its instances." );
+                        }
                     }
                 }
             }
+        }
+
+        // Whether a path is in a fleet App (its "InstanceCount", "Instances" or "MaxInstanceCount": the host applies its
+        // instance before the secrets, a placeholder of an instance is resolved), as the builders check it (S9). The
+        // "Defaults:App" is merged in every App: the builders check it in each one, it is not reported here. The remote
+        // parties and the tenants of a template are instantiated after the secrets: only the fleet counts.
+        bool IsInFleetApp( string path )
+        {
+            if( path.StartsWith( "Defaults:", StringComparison.OrdinalIgnoreCase ) ) return true;
+            var p = path;
+            for( int i = p.LastIndexOf( ':' ); i > 0; i = p.LastIndexOf( ':' ) )
+            {
+                p = p.Substring( 0, i );
+                if( EditorAnnotations.IsAppPath( p, withDefaults: false ) )
+                {
+                    return _byPath.ContainsKey( p + ":InstanceCount" ) || _byPath.ContainsKey( p + ":Instances" ) || _byPath.ContainsKey( p + ":MaxInstanceCount" );
+                }
+            }
+            return false;
         }
 
         // "SealedSection": true seals a section: a nearer level (EditorLevels, the levels of the reader) can't redefine it,

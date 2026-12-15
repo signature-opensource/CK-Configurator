@@ -254,12 +254,20 @@ public class ConfigurationCheckerTests
     [TestCase( """{ "$SECRET": "Bad Name" }""", "Invalid secret name 'Bad Name'" )]
     [TestCase( """{ "$SECRET": "G:ClientSecret", "$DEV_DEFAULT": "s3cr3t" }""", null )]
     [TestCase( """{ "$SECRET": "(auto)" }""", null )]
-    [TestCase( """{ "$SECRET": "Back:{Name}:Secret" }""", null )]
+    [TestCase( """{ "$SECRET": "Back:{Name}:Secret" }""", "has a placeholder: only the handles of a fleet App" )]
+    [TestCase( """{ "$SECRET": "G", "$DEV_DEFAULT": "db-{Index}" }""", "The development default 'db-{Index}' has a placeholder" )]
     public void a_secret_is_a_handle_with_a_valid_or_automatic_name( string value, string? error )
     {
         var (_, problems) = Check( $$"""{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "AuthCenter": { "Oidc": { "G": { "ClientSecret": {{value}} } } } } } } } } }""" );
         if( error == null ) problems.ShouldBeEmpty();
         else problems.ShouldHaveSingleItem().ShouldSatisfyAllConditions( p => p.Severity.ShouldBe( "Error" ), p => p.Message.ShouldContain( error ) );
+    }
+
+    [Test]
+    public void the_placeholders_of_an_instance_are_for_the_handles_of_a_fleet_App()
+    {
+        Check( """{ "AppContexts": { "B": { "App": { "InstanceCount": 2, "AppIdentity": { "Local": { "AuthCenter": { "Oidc": { "G": { "ClientSecret": { "$SECRET": "Back:{Name}:Secret", "$DEV_DEFAULT": "s-{Index}" } } } } } } } } } }""" )
+            .Problems.ShouldNotContain( p => p.Message.Contains( "placeholder" ) );
     }
 
     static readonly CatalogModel _requirements = CatalogModel.Create( TestHelper.Monitor, null!,
