@@ -583,7 +583,16 @@ public class SolutionTests
             retired.ShouldContain( p => p.Message.Contains( "CK.Retired.Model" ) && p.Message.Contains( "CK.Sample.Model replaces it" ) );
             retired.ShouldContain( p => p.Message.Contains( "CK.Gone.Model" ) && p.Message.Contains( "0.5.0" ) );
             s.Problems.ShouldNotContain( p => p.Fix == EditorProblemData.AlignVersionsFix );
-            (await editor.GetProfileChangeImpactAsync( TestHelper.Monitor, stack, _version )).Changes.ShouldNotContain( c => c.PackageId == "CK.Retired.Model" );
+            // U5: the impact lists the retired references (never moved): the tombstone of the profile with what replaces
+            // it (its catalog is opened), the package retired before it with the version of its tombstone.
+            var impact = await editor.GetProfileChangeImpactAsync( TestHelper.Monitor, stack, _version );
+            impact.Changes.ShouldNotContain( c => c.NewVersion != null && (c.PackageId == "CK.Retired.Model" || c.PackageId == "CK.Gone.Model") );
+            var retiredModel = impact.Changes.Single( c => c.PackageId == "CK.Retired.Model" );
+            retiredModel.RetiredSince.ShouldNotBeNull();
+            retiredModel.RetiredReason.ShouldNotBeNull().ShouldContain( "CK.Sample.Model replaces it" );
+            var gone = impact.Changes.Single( c => c.PackageId == "CK.Gone.Model" );
+            gone.RetiredSince.ShouldBe( "0.5.0" );
+            gone.RetiredReason.ShouldBeNull();
         }
         finally
         {
@@ -684,6 +693,59 @@ public class SolutionTests
             s = await editor.ChangeProfileAsync( TestHelper.Monitor, null, stack, _version );
             s.CatalogVersion.ShouldBe( _version );
             s.Files.Single( f => f.Name == app ).IsDirty.ShouldBeTrue();
+        }
+        finally
+        {
+            await editor.CloseAsync();
+        }
+    }
+
+    [Test]
+    public async Task a_newer_profile_of_the_World_is_offered_Async()
+    {
+        var root = Path.GetFullPath( Path.Combine( TestHelper.TestProjectFolder, "bin", "UpgradedSolution" ) );
+        if( Directory.Exists( root ) ) DeleteRepository( root );
+        var feed = Path.Combine( root, "Feed" );
+        Directory.CreateDirectory( feed );
+        var folder = Path.Combine( root, "Shop" );
+        // A World that published a regular profile and a later CI one.
+        var stack = Path.Combine( root, "Stack" );
+        var published = Path.Combine( stack, "Published" );
+        Directory.CreateDirectory( published );
+        File.WriteAllText( Path.Combine( published, "index.json" ), """{ "Alive": { "(stable)": [ "2026.12.4" ], "(stable-ci)": [ "2026.12.6--ci.0" ] } }""" );
+        File.WriteAllText( Path.Combine( published, "v2026.12.4.json" ), ProfileText( feed, "2026.12.4", "1.0.0", "9.0.0", [] ) );
+        File.WriteAllText( Path.Combine( published, "v2026.12.6--ci.0.json" ), ProfileText( feed, "2026.12.6--ci.0", "1.5.0", "9.0.0", [] ) );
+        using var identity = GitIdentity();
+        await using var catalogs = new ConfiguratorCatalogService( new ConfiguratorConfiguration { CacheRoot = Path.Combine( TestHelper.TestProjectFolder, "bin", "Cache" ) } );
+        catalogs.AddOpened( stack, "2026.12.4", CreateCatalog( feed, "2026.12.4" ) );
+        var editor = new ConfiguratorEditorService( catalogs );
+        try
+        {
+            var s = await editor.CreateSolutionAsync( TestHelper.Monitor, folder, "Acme/Shop", null, stack, "2026.12.4" );
+            s = await editor.AddAppContextAsync( TestHelper.Monitor, "Front", ["CK.AppIdentity"] );
+            // The choices: the profiles of the branch, regular and CI, the latest first. A CI profile is never offered to a
+            // solution on a regular one.
+            var choices = (await editor.GetSolutionProfilesAsync( TestHelper.Monitor )).ShouldNotBeNull();
+            choices.World.ShouldBe( stack );
+            choices.Profiles.Select( p => p.Version.ToString() ).ShouldBe( ["2026.12.6--ci.0", "2026.12.4"] );
+            s.Problems.ShouldNotContain( p => p.Fix == EditorProblemData.ChangeProfileFix );
+
+            // The World publishes a regular profile: once the solution is read again, it is offered (an Info on
+            // "$configurator" whose fix opens the "Upgrade the profile" dialog on it).
+            File.WriteAllText( Path.Combine( published, "index.json" ), """{ "Alive": { "(stable)": [ "2026.12.8", "2026.12.4" ], "(stable-ci)": [ "2026.12.6--ci.0" ] } }""" );
+            File.WriteAllText( Path.Combine( published, "v2026.12.8.json" ), ProfileText( feed, "2026.12.8", "2.0.0", "9.1.0", [] ) );
+            s = await editor.ReloadAsync( TestHelper.Monitor, null );
+            Log( s );
+            var problem = s.Problems.Single( p => p.Fix == EditorProblemData.ChangeProfileFix );
+            problem.Path.ShouldBe( "$configurator" );
+            problem.Severity.ShouldBe( "Info" );
+            problem.FixArgument.ShouldBe( "2026.12.8" );
+
+            // Once upgraded, nothing newer is offered.
+            catalogs.AddOpened( stack, "2026.12.8", CreateCatalog( feed, "2026.12.8", "2.0.0", "9.1.0" ) );
+            s = await editor.ChangeProfileAsync( TestHelper.Monitor, null, stack, "2026.12.8" );
+            s.CatalogVersion.ShouldBe( "2026.12.8" );
+            s.Problems.ShouldNotContain( p => p.Fix == EditorProblemData.ChangeProfileFix );
         }
         finally
         {

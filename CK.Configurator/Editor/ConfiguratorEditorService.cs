@@ -2915,6 +2915,12 @@ public sealed record EditorProblemData( string Path, string Severity, string Mes
     public const string UseProfileFix = "UseProfile";
 
     /// <summary>
+    /// The fix of a solution whose World published a newer profile than the one it uses: the "Upgrade the profile" dialog
+    /// opens on it (the <see cref="FixArgument"/>), its impact first (<see cref="ConfiguratorEditorService.GetProfileChangeImpactAsync"/>).
+    /// </summary>
+    public const string ChangeProfileFix = "ChangeProfile";
+
+    /// <summary>
     /// The fix of an entry of the <c>"Types"</c> of an App (the <see cref="FixArgument"/>): it is removed.
     /// </summary>
     public const string RemoveTypesEntryFix = "RemoveTypesEntry";

@@ -825,9 +825,27 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
                     p.PackageId = c.PackageId;
                     p.Version = c.Version;
                     p.NewVersion = c.NewVersion;
+                    p.RetiredSince = c.RetiredSince;
+                    p.RetiredReason = c.RetiredReason;
                 } ) );
             }
         } );
+    }
+
+    /// <summary>
+    /// Lists the profiles of the branch of the profile of the solution.
+    /// </summary>
+    /// <param name="monitor">The monitor.</param>
+    /// <param name="command">The command.</param>
+    /// <param name="editor">The editor.</param>
+    /// <param name="pocos">The Poco directory.</param>
+    /// <returns>The profiles.</returns>
+    [CommandHandler]
+    public async Task<IList<IProfileInfo>> HandleAsync( IActivityMonitor monitor, IGetSolutionProfilesQCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+    {
+        var r = await editor.GetSolutionProfilesAsync( monitor ).ConfigureAwait( false )
+                ?? throw new CKException( "Unable to list the profiles of the World of the solution (see the logs)." );
+        return r.Profiles.Select( p => pocos.Create<IProfileInfo>( i => ConfiguratorCatalogHandlers.Fill( i, p ) ) ).ToList();
     }
 
     /// <summary>

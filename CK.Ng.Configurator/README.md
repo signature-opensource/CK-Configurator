@@ -77,9 +77,18 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   (`ISetCatalogSourceCommand`: written in the document); an opened catalog that is not the one of the document is a
   warning, with "Open its catalog" and "Change the profile of the solution to {version}...": a dialog shows the impact
   first (`IGetProfileChangeImpactQCommand`: the versions that move by project, the packages of the current profile that
-  the new one doesn't produce), then changes it (`IChangeProfileCommand`: one edit). A project whose versions are not the
-  ones of the profile is a warning with the fix "Align the versions of {project} on the profile"
+  the new one doesn't produce, the references to the packages that it retired with the version of their tombstone and,
+  when its catalog is opened, what replaces them), then changes it (`IChangeProfileCommand`: one edit). A catalog opened
+  by the user stays opened: the catalog of the document is opened again only when it changes. A project whose versions
+  are not the ones of the profile is a warning with the fix "Align the versions of {project} on the profile"
   (`IAlignPackageVersionsCommand`).
+- **Upgrading the profile:** the home shows the profile of the solution and "Upgrade the profile...": the same dialog,
+  with the choice of the profile among the published profiles of its branch (`IGetSolutionProfilesQCommand`): the
+  regular ones, the CI ones with "Show CI profiles" (checked when the solution uses a CI profile; a CI profile's packages
+  come from the CI feed, which the `nuget.config` of the solution must list). It opens on the latest regular profile.
+  When the World published a newer profile (a regular one, or any one for a solution on a CI profile), `"$configurator"`
+  has an Info whose fix "Upgrade the profile to {version}..." opens the dialog on it; it is read once per opening (or
+  Reload), and never for a solution in a clone of the Stack of its World (CKli owns its versions).
 - **The home** (the house of the path, or its view; it is shown when a solution is opened or closed): the folder
   of the solution (the file of the view relative to it; both are links that the operating system opens:
   `IOpenSolutionItemCommand`), the view selector and "New deployment", the files edited

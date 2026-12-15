@@ -28,7 +28,8 @@ import {
     MarkdownComponent, ModelForm, OpenSolutionCommand, FolderPicker, RedoCommand, ReloadCommand, RemoveAppPackageCommand,
     RemoveAppTypeCommand, RemoveLockEntryCommand, RemovePropertyCommand, RevertPropertyCommand, SaveCommand, SetCatalogSourceCommand, SetCommentCommand, SetValueCommand, SetValuesCommand, PropertyValue, GetPlugImpactQCommand, PlugImpact, PlugEdit, PlugChoice, PlugCandidate, UndoCommand,
     UnlockPropertyCommand, GetPackageQCommand, SetDevSecretCommand, RemoveDevSecretCommand, GetDevSecretQCommand,
-    RenamePropertyCommand, ModelSchema, ModelProperty, JsonSchema
+    RenamePropertyCommand, ModelSchema, ModelProperty, JsonSchema,
+    GetSolutionProfilesQCommand, ProfileInfo
 } from '@local/ck-gen';
 
 /**
@@ -429,7 +430,7 @@ export interface LevelItem {
 /** The fixes of the problems of the set of an App: applied by the App package commands (the path of the problem designates the App). */
 // The fixes of the exclusions ("RemoveExclusion", "Exclude") are not offered: the exclusions come back with the
 // refactoring of the engine.
-const appFixes = ['AddPackage', 'MakeReference', 'OptimizeOut', 'RemoveReference', 'RemoveTypesEntry', 'SyncEngines', 'AlignVersions', 'UseProfile'];
+const appFixes = ['AddPackage', 'MakeReference', 'OptimizeOut', 'RemoveReference', 'RemoveTypesEntry', 'SyncEngines', 'AlignVersions', 'UseProfile', 'ChangeProfile'];
 
 /**
  * The files that mark the folder of a solution in the folder browser: its central configuration (or its former name,
@@ -575,7 +576,21 @@ export class EditorPage {
     /** The version changes of the impact, by project. */
     readonly profileMoves = computed( () => this.#byProject( this.profileImpact()?.changes.filter( c => !!c.newVersion ) ) );
     /** The packages of the current profile that the new one doesn't produce (not changed), by project. */
-    readonly profileAbsents = computed( () => this.#byProject( this.profileImpact()?.changes.filter( c => !c.newVersion ) ) );
+    readonly profileAbsents = computed( () => this.#byProject( this.profileImpact()?.changes.filter( c => !c.newVersion && !c.retiredSince ) ) );
+    /** U5: the references to the packages that the new profile retired (not changed: they fail the build), by project. */
+    readonly profileRetired = computed( () => this.#byProject( this.profileImpact()?.changes.filter( c => !!c.retiredSince ) ) );
+    /**
+     * U1, U3: the published profiles of the branch of the solution's profile (the choices of "Upgrade the profile"), null
+     * when the dialog was not opened by "Upgrade the profile" (the mismatch alert names its profile).
+     */
+    readonly profileChoices = signal<ReadonlyArray<ProfileInfo> | null>( null );
+    /** U3: whether the CI profiles are listed among the choices. */
+    readonly showCIProfiles = signal( false );
+    /** The choices shown: the regular ones, the CI ones too when asked (the chosen one is always shown). */
+    readonly shownProfileChoices = computed( () => {
+        const chosen = this.profileDialog()?.version;
+        return (this.profileChoices() ?? []).filter( p => this.showCIProfiles() || !p.isCI || p.version === chosen );
+    } );
     /** The modal of a level (shown when not null). */
     /** The "New solution" dialog (shown when not null). */
     readonly newSolution = signal<NewSolutionDialog | null>( null );
@@ -1840,10 +1855,18 @@ export class EditorPage {
     constructor() {
         // The state of the backend (a document may be opened).
         void this.runAsync( new GetEditorStateQCommand() );
-        // The catalog of the document is opened (S3): it types and checks the document.
+        // The catalog of the document is opened (S3): it types and checks the document. Only when the catalog of the
+        // document changes (U4): a catalog opened by the user (another profile, to compare it or to change to it) stays.
+        let documentCatalog: string | undefined;
         effect( () => {
             const s = this.state();
-            if( !s?.catalogWorld || !s.catalogVersion ) return;
+            if( !s?.catalogWorld || !s.catalogVersion ) {
+                documentCatalog = undefined;
+                return;
+            }
+            const key = `${s.folder}|${s.catalogWorld}|${s.catalogVersion}`;
+            if( key === documentCatalog ) return;
+            documentCatalog = key;
             const o = untracked( () => this.source.opened() );
             if( o?.world === s.catalogWorld && o.version === s.catalogVersion ) return;
             if( untracked( () => this.source.opening() ) ) return;
@@ -2370,10 +2393,52 @@ export class EditorPage {
      * Opens the "Change the profile of the solution" dialog: the opened catalog becomes the one of the solution, what it
      * changes in the projects is computed first.
      */
-    async startChangeProfileAsync(): Promise<void> {
+    startChangeProfileAsync(): Promise<void> {
         const o = this.source.opened();
-        if( !o ) return;
-        const d = { world: o.world, version: o.version };
+        if( !o ) return Promise.resolve();
+        this.profileChoices.set( null );
+        return this.#showProfileImpactAsync( o.world, o.version );
+    }
+
+    /**
+     * U1: opens the "Upgrade the profile" dialog: the published profiles of the branch of the solution's profile (U3: the
+     * regular ones, the CI ones on demand or when the solution uses one), on a version (the fix "ChangeProfile") or on
+     * the latest regular one.
+     */
+    async startUpgradeProfileAsync( version?: string ): Promise<void> {
+        const s = this.state();
+        if( !s?.catalogWorld || !s.catalogVersion ) return;
+        let profiles: ProfileInfo[];
+        try {
+            profiles = await this.#cris.sendOrThrowAsync( new GetSolutionProfilesQCommand() ) as ProfileInfo[];
+        } catch( e ) {
+            this.error.set( String( e ) );
+            return;
+        }
+        const current = profiles.find( p => p.version === s.catalogVersion );
+        const ci = !!current?.isCI || !!profiles.find( p => p.version === version )?.isCI;
+        this.showCIProfiles.set( ci );
+        this.profileChoices.set( profiles );
+        const target = version ?? profiles.find( p => ci || !p.isCI )?.version ?? s.catalogVersion;
+        await this.#showProfileImpactAsync( s.catalogWorld, target );
+    }
+
+    /** Whether a profile of the choices is a CI one (its packages come from the CI feed: the nuget.config must list it). */
+    isCIProfile( version: string | undefined ): boolean {
+        return !!version && !!this.profileChoices()?.find( p => p.version === version )?.isCI;
+    }
+
+    /** Whether a retired reference of the impact has the description of its tombstone. */
+    readonly hasRetiredReason = computed( () => !!this.profileImpact()?.changes.some( c => !!c.retiredReason ) );
+
+    /** Chooses another profile in the "Upgrade the profile" dialog: its impact is computed. */
+    chooseProfileAsync( version: string ): Promise<void> {
+        const d = this.profileDialog();
+        return d && d.version !== version ? this.#showProfileImpactAsync( d.world, version ) : Promise.resolve();
+    }
+
+    async #showProfileImpactAsync( world: string, version: string ): Promise<void> {
+        const d = { world, version };
         this.profileImpact.set( null );
         this.profileDialog.set( d );
         const c = new GetProfileChangeImpactQCommand();
@@ -3297,6 +3362,7 @@ export class EditorPage {
             case 'SyncEngines': return this.syncEnginesAsync( arg );
             case 'AlignVersions': return this.alignVersionsAsync( arg );
             case 'UseProfile': return this.useProfileAsync( arg );
+            case 'ChangeProfile': return this.startUpgradeProfileAsync( arg );
         }
         return Promise.resolve();
     }

@@ -708,6 +708,24 @@
         "Route": "/.cris"
       },
       {
+        "Name": "CK.IO.Configurator.IGetSolutionProfilesQCommand",
+        "Kind": "CommandWithResult",
+        "Exposure": "Public",
+        "Result": "IList<CK.IO.Configurator.IProfileInfo>?",
+        "Sensitive": false,
+        "AmbientValues": [],
+        "Handler": {
+          "Type": "CK.Configurator.ConfiguratorEditorHandlers",
+          "Method": "HandleAsync"
+        },
+        "IncomingValidators": [],
+        "HandlingValidators": [],
+        "Configurators": [],
+        "Restorers": [],
+        "PostHandlers": [],
+        "Route": "/.cris"
+      },
+      {
         "Name": "CK.IO.Configurator.IGetValueTextQCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",

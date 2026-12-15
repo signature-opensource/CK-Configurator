@@ -1,3 +1,4 @@
+using CK.Configurator.Catalog;
 using CK.Core;
 using CK.Packaging.Abstractions;
 using CK.Setup;
@@ -28,16 +29,68 @@ public sealed partial class ConfiguratorEditorService
     {
         var (_, current, target, error) = await ReadProfilesAsync( monitor, world, version ).ConfigureAwait( false );
         if( error != null ) return new EditorProfileImpact( error, current?.Version.ToString(), [] );
+        // The description of a tombstone says what replaces it: only the catalog of the new profile has it (it is not
+        // opened for an impact: once the profile is changed, the problems of the retired references give it).
+        var targetCatalog = _catalogs.TryGetOpened( world, version )?.Catalog;
         await _lock.WaitAsync().ConfigureAwait( false );
         try
         {
             CheckOpened();
-            return new EditorProfileImpact( null, current?.Version.ToString(), PlanVersions( target!, current, null ) );
+            var changes = PlanVersions( target!, current, null, includeRetired: true );
+            if( targetCatalog != null )
+            {
+                changes = changes.Select( c => c.RetiredSince != null && target!.IsTombstone( c.PackageId )
+                                                ? c with { RetiredReason = FindPackage( targetCatalog, c.PackageId )?.Description?.Trim() }
+                                                : c ).ToList();
+            }
+            return new EditorProfileImpact( null, current?.Version.ToString(), changes );
         }
         finally
         {
             _lock.Release();
         }
+    }
+
+    /// <summary>
+    /// Lists the published profiles of the branch of the profile of the solution (the one that its catalog uses), in its
+    /// World, the latest first: the deprecated ones and the ones without feeds (a catalog can't be opened on them) are not
+    /// listed. Empty when the solution has no profile or when the profile is the local one of its World.
+    /// </summary>
+    /// <param name="monitor">The monitor.</param>
+    /// <returns>The World and its profiles, null on error (logged).</returns>
+    public async Task<(string? World, IReadOnlyList<CatalogProfileEntry> Profiles)?> GetSolutionProfilesAsync( IActivityMonitor monitor )
+    {
+        string? world, version;
+        await _lock.WaitAsync().ConfigureAwait( false );
+        try
+        {
+            CheckOpened();
+            (_, world, version) = GetCatalog( EditorTree.Parse( GetCentral().Text ) );
+            if( world == null || version == null || IsLocalProfile( world, version ) ) return (world, []);
+        }
+        finally
+        {
+            _lock.Release();
+        }
+        if( !TimeVersion.TryParse( version, out var v ) )
+        {
+            monitor.Error( $"Invalid profile version '{version}'." );
+            return null;
+        }
+        var profiles = await _catalogs.GetProfilesAsync( monitor, world, v.BranchName, includeDeprecated: false ).ConfigureAwait( false );
+        return profiles == null ? null : (world, profiles.Where( p => p.HasFeeds ).ToList());
+    }
+
+    // U2: the latest published profile of the branch of a profile that is newer than it: among the regular ones, or among
+    // all of them for a CI profile. Null when there is none, when the solution is in a clone of the Stack of its World
+    // (CKli owns its versions), or when the profiles can't be listed (offline: logged).
+    async Task<string?> FindNewerProfileAsync( string world, string version )
+    {
+        if( !TimeVersion.TryParse( version, out var v ) ) return null;
+        if( await _catalogs.ReadLocalProfileAsync( _profileMonitor, world, _folder! ).ConfigureAwait( false ) != null ) return null;
+        var profiles = await _catalogs.GetProfilesAsync( _profileMonitor, world, v.BranchName, includeDeprecated: false ).ConfigureAwait( false );
+        return profiles?.Where( p => p.HasFeeds && (v.IsCI || !p.Version.IsCI) && p.Version > v )
+                        .MaxBy( p => p.Version )?.Version.ToString();
     }
 
     /// <summary>
@@ -116,7 +169,7 @@ public sealed partial class ConfiguratorEditorService
     // stays (P1 and P2 say why).
     // Cached by the World, the stored version and the references: the profile files are read once per machine anyway. A
     // local profile changes with each build: while it is the effective one, its file is read again at each resolution.
-    (string World, string Stored, string References, string Effective, bool IsLocal)? _profile;
+    (string World, string Stored, string References, string Effective, bool IsLocal, string? Newer)? _profile;
     readonly IActivityMonitor _profileMonitor = new ActivityMonitor();
 
     // The World and the version that the "$configurator" of the central configuration names.
@@ -173,7 +226,8 @@ public sealed partial class ConfiguratorEditorService
                 isLocal = _catalogs.IsLocalProfile( found );
             }
         }
-        _profile = (world, stored, signature, effective, isLocal);
+        var newer = isLocal ? null : await FindNewerProfileAsync( world, effective ).ConfigureAwait( false );
+        _profile = (world, stored, signature, effective, isLocal, newer);
     }
 
     // Whether the profile of the solution is the local profile of its World (see ResolveProfileAsync).
@@ -210,7 +264,14 @@ public sealed partial class ConfiguratorEditorService
     void CheckProfile( EditorTree centralTree, string? effective, List<EditorProblemData> problems )
     {
         var (world, stored) = ReadConfigurator( centralTree );
-        if( world == null || stored == null || effective == null || effective == stored ) return;
+        if( world == null || stored == null || effective == null ) return;
+        if( _profile is { Newer: string newer } p && p.World == world && p.Stored == stored && p.Effective == effective )
+        {
+            problems.Add( new EditorProblemData( "$configurator", "Info",
+                                                 $"A newer profile of the World exists: '{newer}' (the solution uses '{effective}'). Upgrade the profile: the versions of the projects follow.",
+                                                 Fix: EditorProblemData.ChangeProfileFix, FixArgument: newer ) );
+        }
+        if( effective == stored ) return;
         if( IsLocalProfile( world, effective ) )
         {
             problems.Add( new EditorProblemData( "$configurator", "Warning",
@@ -285,8 +346,9 @@ public sealed partial class ConfiguratorEditorService
     // The PackageReferences of the projects whose version is not the one of the target profile (NewVersion), and the ones
     // to a package of the current profile that the target doesn't produce (NewVersion is null). A version that is not a
     // version (an MSBuild property, a range) is skipped, like a missing or an unreadable project. A package that the
-    // target retired is skipped: a reference is never moved to its tombstone (the problems say it, see CheckPackageVersions).
-    List<EditorProfileChange> PlanVersions( PublishedProfile target, PublishedProfile? current, string? project )
+    // target retired is skipped: a reference is never moved to its tombstone (the problems say it, see CheckPackageVersions);
+    // with includeRetired, it is a change without NewVersion whose RetiredSince is the version of its tombstone (U5).
+    List<EditorProfileChange> PlanVersions( PublishedProfile target, PublishedProfile? current, string? project, bool includeRetired = false )
     {
         var changes = new List<EditorProfileChange>();
         foreach( var file in SolutionProjects() )
@@ -307,7 +369,11 @@ public sealed partial class ConfiguratorEditorService
             foreach( var (packageId, version) in references )
             {
                 if( version == null || !SVersion.TryParse( version, out var v ) ) continue;
-                if( target.TryGetRetired( packageId, out _ ) ) continue;
+                if( target.TryGetRetired( packageId, out var tombstone ) )
+                {
+                    if( includeRetired ) changes.Add( new EditorProfileChange( name, packageId, version, null, tombstone.Version.ToString() ) );
+                    continue;
+                }
                 if( target.ProducedPackages.TryGetValue( packageId, out var p ) )
                 {
                     if( !p.Version.Equals( v ) ) changes.Add( new EditorProfileChange( name, packageId, version, p.Version.ToString() ) );
@@ -419,4 +485,6 @@ public sealed record EditorProfileImpact( string? Error, string? CurrentVersion,
 /// <param name="PackageId">The package.</param>
 /// <param name="Version">Its current version.</param>
 /// <param name="NewVersion">Its version in the new profile, null when the new profile doesn't produce it (a problem: it is not changed).</param>
-public sealed record EditorProfileChange( string Project, string PackageId, string Version, string? NewVersion );
+/// <param name="RetiredSince">The version of the tombstone of the package when the new profile retired it (no NewVersion: the reference stays and fails the build).</param>
+/// <param name="RetiredReason">The description of its tombstone (what replaces it), when the catalog of the new profile is opened.</param>
+public sealed record EditorProfileChange( string Project, string PackageId, string Version, string? NewVersion, string? RetiredSince = null, string? RetiredReason = null );

@@ -159,6 +159,7 @@ Package: `CK.TS.AspNet.Clients`
 | `CK.IO.Configurator.IGetProfileChangeImpactQCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
 | `CK.IO.Configurator.IGetProfilesQCommand` | Public | `CK.Configurator.ConfiguratorCatalogHandlers.HandleAsync` | `/.cris` |
 | `CK.IO.Configurator.IGetRenameImpactQCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
+| `CK.IO.Configurator.IGetSolutionProfilesQCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
 | `CK.IO.Configurator.IGetValueTextQCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |
 | `CK.IO.Configurator.IGetWorldsQCommand` | Public | `CK.Configurator.ConfiguratorCatalogHandlers.HandleAsync` | `/.cris` |
 | `CK.IO.Configurator.IIncludeAgainCommand` | Public | `CK.Configurator.ConfiguratorEditorHandlers.HandleAsync` | `/.cris` |

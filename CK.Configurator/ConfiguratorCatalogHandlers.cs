@@ -22,7 +22,7 @@ public sealed class ConfiguratorCatalogHandlers : ISingletonAutoService
                ?? throw new CKException( $"Unable to open the catalog of the profile '{source.Version}' of '{source.World}' (see the logs)." );
     }
 
-    static void Fill( IProfileInfo info, CatalogProfileEntry entry )
+    internal static void Fill( IProfileInfo info, CatalogProfileEntry entry )
     {
         var v = entry.Version;
         info.Version = v.ToString();

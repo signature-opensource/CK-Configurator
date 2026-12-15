@@ -834,6 +834,17 @@
                                         }
                                     </div>
                                 }
+                                @if ( s.catalogWorld && s.catalogVersion ) {
+                                    <!-- U1: the profile of the solution (its "$configurator") and "Upgrade the profile...". -->
+                                    <div class="ck-editor-domain">
+                                        <span>{{ 'CK.Configurator.Editor.Home.Profile' | translate }}</span>
+                                        <code>{{ s.catalogVersion }}</code>
+                                        <span class="sub ck-editor-paths">{{ s.catalogWorld }}</span>
+                                        @if ( !isDeploymentView() ) {
+                                            <button nz-button nzSize="small" (click)="startUpgradeProfileAsync()" [disabled]="busy()">{{ 'CK.Configurator.Editor.Profile.Upgrade' | translate }}</button>
+                                        }
+                                    </div>
+                                }
                                 <div class="ck-editor-views">
                                     <span>{{ 'CK.Configurator.Editor.View' | translate }}</span>
                                     <nz-select class="ck-editor-view-select" [ngModel]="view() ?? ''" (ngModelChange)="selectViewAsync( $event || null )" [nzDisabled]="busy()">
@@ -1196,6 +1207,24 @@
         <ng-container *nzModalContent>
             <ng-container [ngTemplateOutlet]="modalError" />
             <div class="ck-editor-structure ck-editor-rename">
+                @if ( profileChoices(); as choices ) {
+                    @if ( choices.length === 0 ) {
+                        <span class="sub">{{ 'CK.Configurator.Editor.Profile.NoChoice' | translate }}</span>
+                    } @else {
+                        <div class="ck-editor-domain">
+                            <span>{{ 'CK.Configurator.Editor.Profile.Choose' | translate }}</span>
+                            <nz-select class="ck-editor-view-select" [ngModel]="profileDialog()?.version" (ngModelChange)="chooseProfileAsync( $event )" [nzDisabled]="busy()">
+                                @for ( p of shownProfileChoices(); track p.version ) {
+                                    <nz-option [nzValue]="p.version" [nzLabel]="p.version + (p.version === state()?.catalogVersion ? ' (' + ('CK.Configurator.Editor.Profile.Current' | translate) + ')' : '')" />
+                                }
+                            </nz-select>
+                            <label nz-checkbox [ngModel]="showCIProfiles()" (ngModelChange)="showCIProfiles.set( $event )">{{ 'CK.Configurator.Editor.Profile.ShowCI' | translate }}</label>
+                        </div>
+                        @if ( isCIProfile( profileDialog()?.version ) ) {
+                            <span class="ck-explanation">{{ 'CK.Configurator.Editor.Profile.CIFeed' | translate }}</span>
+                        }
+                    }
+                }
                 @if ( profileImpact(); as i ) {
                     @if ( i.error ) {
                         <nz-alert nzType="error" [nzMessage]="i.error" />
@@ -1213,6 +1242,23 @@
                                     }
                                 }
                             </div>
+                        }
+                        @if ( profileRetired().length > 0 ) {
+                            <nz-alert nzType="error" nzShowIcon [nzMessage]="'CK.Configurator.Editor.Profile.Retired' | translate: { version: profileDialog()?.version }" />
+                            <div class="ck-editor-rename-changes">
+                                @for ( g of profileRetired(); track g.project ) {
+                                    @for ( c of g.changes; track c.packageId ) {
+                                        <div class="ck-editor-rename-change">
+                                            <span class="ck-editor-profile-project">{{ g.project }}</span>
+                                            <span>{{ c.packageId }} {{ c.version }}: {{ 'CK.Configurator.Editor.Profile.RetiredSince' | translate: { version: c.retiredSince } }}</span>
+                                            @if ( c.retiredReason ) { <span class="sub">{{ c.retiredReason }}</span> }
+                                        </div>
+                                    }
+                                }
+                            </div>
+                            @if ( !hasRetiredReason() ) {
+                                <span class="ck-explanation">{{ 'CK.Configurator.Editor.Profile.RetiredReasonLater' | translate }}</span>
+                            }
                         }
                         @if ( profileMoves().length > 0 ) {
                             <span>{{ 'CK.Configurator.Editor.Profile.Moves' | translate }}</span>
@@ -1238,7 +1284,8 @@
         </ng-container>
         <ng-template #profileFooter>
             <button nz-button (click)="profileDialog.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
-            <button nz-button nzType="primary" (click)="changeProfileAsync()" [disabled]="busy() || !profileImpact() || !!profileImpact()?.error">{{ 'CK.Configurator.Editor.Profile.Confirm' | translate }}</button>
+            <button nz-button nzType="primary" (click)="changeProfileAsync()"
+                    [disabled]="busy() || !profileImpact() || !!profileImpact()?.error || profileDialog()?.version === state()?.catalogVersion">{{ 'CK.Configurator.Editor.Profile.Confirm' | translate }}</button>
         </ng-template>
     </nz-modal>
 

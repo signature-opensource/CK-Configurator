@@ -745,6 +745,27 @@ public interface IProfileChange : IPoco
     /// is not changed).
     /// </summary>
     string? NewVersion { get; set; }
+
+    /// <summary>
+    /// Gets or sets the version of the tombstone of the package when the new profile retired it (no <see cref="NewVersion"/>:
+    /// the reference is not changed and fails the build until it is removed).
+    /// </summary>
+    string? RetiredSince { get; set; }
+
+    /// <summary>
+    /// Gets or sets the description of its tombstone (what replaces it), when the catalog of the new profile is opened
+    /// (otherwise the problems of the solution give it once the profile is changed).
+    /// </summary>
+    string? RetiredReason { get; set; }
+}
+
+/// <summary>
+/// Lists the published profiles of the branch of the profile of the solution, in its World, the latest first (the
+/// deprecated ones and the ones without feeds are not listed): the choices of "Upgrade the profile". Empty when the
+/// solution has no profile or uses the local profile of its World.
+/// </summary>
+public interface IGetSolutionProfilesQCommand : ICommand<IList<IProfileInfo>>
+{
 }
 
 /// <summary>
