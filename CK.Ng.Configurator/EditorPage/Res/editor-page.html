@@ -834,8 +834,19 @@
                                 }
                             </div>
                         } @else {
-                            <!-- The home: the views, the solution, its structure (shortcuts to its AppContexts, Apps, parties and clients). -->
+                            <!-- The home: the profile, the solution, the views, its structure (shortcuts to its AppContexts, Apps, parties and clients). -->
                             <div class="ck-editor-home">
+                                @if ( s.catalogWorld && s.catalogVersion ) {
+                                    <!-- U1: the profile of the solution (its "$configurator") and "Upgrade the profile...". -->
+                                    <div class="ck-editor-domain">
+                                        <span>{{ 'CK.Configurator.Editor.Home.Profile' | translate }}</span>
+                                        <code>{{ s.catalogVersion }}</code>
+                                        <span class="sub ck-editor-paths">{{ s.catalogWorld }}</span>
+                                        @if ( !isDeploymentView() ) {
+                                            <button nz-button nzSize="small" (click)="startUpgradeProfileAsync()" [disabled]="busy()">{{ 'CK.Configurator.Editor.Profile.Upgrade' | translate }}</button>
+                                        }
+                                    </div>
+                                }
                                 <span class="ck-editor-label">{{ 'CK.Configurator.Editor.Home.Folder' | translate }}</span>
                                 <span class="ck-editor-paths">
                                     <a class="ck-editor-os-open" (click)="openItemAsync( 'Folder' )" [title]="'CK.Configurator.Editor.OpenFolder' | translate">{{ s.folder }}</a>
@@ -849,17 +860,6 @@
                                         <span class="sub">{{ (di.projects ? 'CK.Configurator.Editor.Home.Projects' : 'CK.Configurator.Editor.Home.NoProjectPrefix') | translate: { prefix: di.projects } }}</span>
                                         @if ( !isDeploymentView() ) {
                                             <button nz-button nzSize="small" (click)="startRenameDomain()" [disabled]="busy()">{{ 'CK.Configurator.Editor.Rename.Button' | translate }}</button>
-                                        }
-                                    </div>
-                                }
-                                @if ( s.catalogWorld && s.catalogVersion ) {
-                                    <!-- U1: the profile of the solution (its "$configurator") and "Upgrade the profile...". -->
-                                    <div class="ck-editor-domain">
-                                        <span>{{ 'CK.Configurator.Editor.Home.Profile' | translate }}</span>
-                                        <code>{{ s.catalogVersion }}</code>
-                                        <span class="sub ck-editor-paths">{{ s.catalogWorld }}</span>
-                                        @if ( !isDeploymentView() ) {
-                                            <button nz-button nzSize="small" (click)="startUpgradeProfileAsync()" [disabled]="busy()">{{ 'CK.Configurator.Editor.Profile.Upgrade' | translate }}</button>
                                         }
                                     </div>
                                 }

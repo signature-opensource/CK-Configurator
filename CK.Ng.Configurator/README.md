@@ -82,7 +82,7 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   by the user stays opened: the catalog of the document is opened again only when it changes. A project whose versions
   are not the ones of the profile is a warning with the fix "Align the versions of {project} on the profile"
   (`IAlignPackageVersionsCommand`).
-- **Upgrading the profile:** the home shows the profile of the solution and "Upgrade the profile...": the same dialog,
+- **Upgrading the profile:** the home shows the profile of the solution first and "Upgrade the profile...": the same dialog,
   with the choice of the profile among the published profiles of its branch (`IGetSolutionProfilesQCommand`): the
   regular ones, the CI ones with "Show CI profiles" (checked when the solution uses a CI profile; a CI profile's packages
   come from the CI feed, which the `nuget.config` of the solution must list). It opens on the latest regular profile.
@@ -93,8 +93,8 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   one of another branch), `"$configurator"`
   has an Info whose fix "Upgrade the profile to {version}..." opens the dialog on it; it is read once per opening (or
   Reload), and never for a solution in a clone of the Stack of its World (CKli owns its versions).
-- **The home** (the house of the path, or its view; it is shown when a solution is opened or closed): the folder
-  of the solution (the file of the view relative to it; both are links that the operating system opens:
+- **The home** (the house of the path, or its view; it is shown when a solution is opened or closed): the profile of
+  the solution first (see "Upgrading the profile"), the folder of the solution (the file of the view relative to it; both are links that the operating system opens:
   `IOpenSolutionItemCommand`), the view selector and "New deployment", the files edited
   besides the views, the structure of the solution (its AppContexts, Apps, parties and clients, nested as in the
   document; an item selects its property; the roles come from the check of the document by its catalog: without it,
