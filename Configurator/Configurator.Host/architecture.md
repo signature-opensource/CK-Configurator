@@ -21,6 +21,7 @@ The types of the Model packages that the App project references (its heads and w
 | CK.AppIdentity.HttpEndpoint | ForwardedHeaders, HttpEndpoint |
 | CK.AppIdentity.PartyClient | PartyClient |
 | CK.Configurator | Configurator |
+| CK.Cris | Cris |
 | CK.Cris.Executor | CrisExecutionHost |
 | CK.TS.Angular | NgApp |
 | CK.TS.AspNet.Clients | Hosting, StaticFiles |
@@ -53,6 +54,14 @@ Package: `CK.Configurator`, type: `CK.Configurator.ConfiguratorConfiguration`
 |---|---|
 | CacheRoot | *(none)* *(default)* |
 | AnalyzerProject | `CK.Configurator.Catalog.Worker/CK.Configurator.Catalog.Worker.csproj` |
+
+### Singleton `Cris`
+
+Package: `CK.Cris`, type: `CK.Cris.CrisConfiguration`
+
+| Key | Value |
+|---|---|
+| Frontiers | *(none)* *(default)* |
 
 ### Singleton `CrisExecutionHost`
 
