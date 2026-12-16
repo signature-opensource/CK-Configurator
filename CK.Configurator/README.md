@@ -299,8 +299,8 @@ into the standard result of the command (`IEditorState` is an `IStandardResultPa
   name). The annotations of a handle (`EditorAnnotations`) give the name that the builders resolve (`SecretName`; for
   `"(auto)"`, `SecretIsAuto` and the environment, the domain and the path: `EditorAnnotations.SecretScope`, "Dev" and the
   central "Domain" in the central view, the environment and the domain of a deployment in its view) and, in the central
-  view, its development default (`SecretDevDefault`: the one of the handle, or the template of the code expanded,
-  `SecretDevDefaultFromCode`) and its status (`SecretStatus`: whether the code lets it be missing comes from the catalog,
+  view, its development default (`SecretDevDefault`: the one of the handle, or the one of the code) and the one of the
+  code (`SecretCodeDevDefault`: its template expanded, even when the handle overrides it) and its status (`SecretStatus`: whether the code lets it be missing comes from the catalog,
   `SecretDeclaration.IsOptional`).
 - **The development secrets** (`#Dev/Secrets.json`) are a document of the solution (not a view: in the files of the
   state once a command changed them): `SetDevSecretAsync` and `RemoveDevSecretAsync` edit a value by its name (one undo

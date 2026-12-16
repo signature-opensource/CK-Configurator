@@ -202,8 +202,8 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   `"SealedSection"` that the schema declares in every object is shown only in a section of a `Defaults` (elsewhere it
   seals nothing), and the catalog's table of the keys never shows it. An edit writes the key (`ISetValueCommand` with `CreatePath`); "Reset to default"
   removes it ("Revert to inherited" in a deployment); a secret property is a handle: its name (empty: the automatic
-  name, shown as a placeholder), its "#Dev default" (central view: the one of the code is shown as text below, the
-  input overrides it; an absent secret shows the template of the code) and its status; a missing one has "Configure"
+  name, shown as a placeholder), its "#Dev default" (central view: the one of the code is the line above it,
+  "#Dev default (from code)", shown even when the input overrides it; an absent secret shows the template of the code) and its status; a missing one has "Configure"
   and a plain value (an error) "Replace it by a handle", both with the automatic name. A required key has no removal
   (neither in the form nor in its "..." menu); a secret has no default: an optional one has "Remove". A new entry of a
   dictionary of models gets the automatic name for its required secrets (`ModelSchema.newSection`), and any write of the

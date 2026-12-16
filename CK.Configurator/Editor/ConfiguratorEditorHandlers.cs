@@ -221,7 +221,7 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
                     node.SecretStatus = n.SecretStatus;
                     node.SecretDevDefault = n.SecretDevDefault;
                     node.SecretIsAuto = n.SecretIsAuto;
-                    node.SecretDevDefaultFromCode = n.SecretDevDefaultFromCode;
+                    node.SecretCodeDevDefault = n.SecretCodeDevDefault;
                 } ) );
             }
             foreach( var p in s.Problems )

@@ -208,7 +208,7 @@ public class ConfiguratorLocksAndSecretsTests
         s.Nodes.Single( n => n.Path == _local + ":Demo:Password" ).ShouldSatisfyAllConditions( n => n.SecretName.ShouldBe( "Demo:Password" ),
                                                                                              n => n.SecretIsAuto.ShouldBeFalse(),
                                                                                              n => n.SecretDevDefault.ShouldBe( "pass" ),
-                                                                                             n => n.SecretDevDefaultFromCode.ShouldBeFalse(),
+                                                                                             n => n.SecretCodeDevDefault.ShouldBeNull(),
                                                                                              n => n.SecretStatus.ShouldBe( "Default" ) );
 
         s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
@@ -309,11 +309,12 @@ public class ConfiguratorLocksAndSecretsTests
             n => n.SecretName.ShouldBe( "Dev:Sample:Auth3:B:App:AppIdentity:Local:Oidc:G:ClientSecret" ),
             n => n.SecretIsAuto.ShouldBeTrue(),
             n => n.SecretDevDefault.ShouldBe( "Server=.;Database=Sample_Auth3_B_B_G" ),
-            n => n.SecretDevDefaultFromCode.ShouldBeTrue(),
+            n => n.SecretCodeDevDefault.ShouldBe( "Server=.;Database=Sample_Auth3_B_B_G" ),
             n => n.SecretStatus.ShouldBe( "Default" ) );
+        // A written development default overrides the one of the code, which is still given (the form shows it above).
         Annotate( withDefault, """{ "$SECRET": "G", "$DEV_DEFAULT": "written" }""" ).ShouldSatisfyAllConditions(
             n => n.SecretDevDefault.ShouldBe( "written" ),
-            n => n.SecretDevDefaultFromCode.ShouldBeFalse() );
+            n => n.SecretCodeDevDefault.ShouldBe( "Server=.;Database=Sample_Auth3_B_B_G" ) );
         // A nullable property: the code lets it be missing.
         Annotate( Catalog( new SecretDeclaration( "Party:*:ClientSecret", IsOptional: true ) ), """{ "$SECRET": "G" }""" ).SecretStatus.ShouldBe( "MissingOptional" );
     }

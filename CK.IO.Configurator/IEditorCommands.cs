@@ -2038,8 +2038,8 @@ public interface IEditorNode : IPoco
 
     /// <summary>
     /// Gets or sets, in the central view, the development default of the handle (<c>"$DEV_DEFAULT"</c>): a known,
-    /// risk-free value, not a secret; or the template of the code (<c>[ConfigurationDevDefault]</c>) expanded, see
-    /// <see cref="SecretDevDefaultFromCode"/>. Null otherwise.
+    /// risk-free value, not a secret; or, when the handle has none, the development default of the code
+    /// (<see cref="SecretCodeDevDefault"/>). Null otherwise.
     /// </summary>
     string? SecretDevDefault { get; set; }
 
@@ -2050,10 +2050,11 @@ public interface IEditorNode : IPoco
     bool SecretIsAuto { get; set; }
 
     /// <summary>
-    /// Gets or sets whether <see cref="SecretDevDefault"/> comes from the code: the handle has none, the builder of the
-    /// development writes this one.
+    /// Gets or sets, in the central view, the development default of the code (<c>[ConfigurationDevDefault]</c>, its
+    /// template expanded), even when the handle overrides it with its own <c>"$DEV_DEFAULT"</c> (the form shows it above
+    /// the one of the handle): the builder of the development writes it when the handle has none. Null otherwise.
     /// </summary>
-    bool SecretDevDefaultFromCode { get; set; }
+    string? SecretCodeDevDefault { get; set; }
 }
 
 /// <summary>

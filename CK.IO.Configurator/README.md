@@ -53,7 +53,7 @@ secrets once a command changed them; name, file, dirty, new, changed on disk),
 the properties of the view (`IEditorNode`, in document order: path, name, depth, kind, value, comment, the `Role` and
 the `TypeName` that the catalog gives them, their `Origin` in the view of a deployment, their lock: `LockLevel`,
 `LockSource`, `CanUnlock`, the capability of the code: `MaxLevel`, and their secret: `SecretName` (the resolved name of `"(auto)"`, `SecretIsAuto`), `SecretStatus`,
-`SecretDevDefault` and `SecretDevDefaultFromCode` in the central view), the names of the development secrets
+`SecretDevDefault` and `SecretCodeDevDefault` in the central view), the names of the development secrets
 (`DevSecrets`, central view), its problems
 (`IEditorProblem`: the "Static" checks once the catalog is opened, a modeled section checked against its schema included, the "Build" ones of the check by the builders, and
 the `Fix` that the editor offers: "WriteHere" for an inherited value per deployment, its value written by an

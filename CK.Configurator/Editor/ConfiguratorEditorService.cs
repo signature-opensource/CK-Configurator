@@ -2902,7 +2902,7 @@ public sealed record EditorNodeData( string Path,
     /// <summary>
     /// Gets, in the central view, the development default of the handle (<c>"$DEV_DEFAULT"</c>): a known, risk-free value
     /// that the development uses when no source gives the secret, or the template of the code
-    /// (<c>[ConfigurationDevDefault]</c>) expanded (see <see cref="SecretDevDefaultFromCode"/>). Null otherwise.
+    /// (<c>[ConfigurationDevDefault]</c>) expanded when the handle has none (<see cref="SecretCodeDevDefault"/>). Null otherwise.
     /// </summary>
     public string? SecretDevDefault { get; init; }
 
@@ -2913,10 +2913,11 @@ public sealed record EditorNodeData( string Path,
     public bool SecretIsAuto { get; init; }
 
     /// <summary>
-    /// Gets whether <see cref="SecretDevDefault"/> comes from the code: the handle has none, the builder of the
-    /// development writes this one.
+    /// Gets, in the central view, the development default of the code (<c>[ConfigurationDevDefault]</c>, its template
+    /// expanded), even when the handle overrides it with its own <c>"$DEV_DEFAULT"</c>: the builder of the development
+    /// writes it when the handle has none. Null otherwise.
     /// </summary>
-    public bool SecretDevDefaultFromCode { get; init; }
+    public string? SecretCodeDevDefault { get; init; }
 }
 
 /// <summary>

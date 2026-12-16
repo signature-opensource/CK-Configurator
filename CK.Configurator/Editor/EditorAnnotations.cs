@@ -155,7 +155,7 @@ static class EditorAnnotations
             string? secretStatus = null;
             string? secretDevDefault = null;
             bool secretIsAuto = false;
-            bool secretDevDefaultFromCode = false;
+            string? secretCodeDevDefault = null;
             if( n.Kind == "Object" && i + 1 < nodes.Count )
             {
                 // A handle: its key alone, or with its development default (in any order).
@@ -182,13 +182,13 @@ static class EditorAnnotations
                     // The code decides whether it may be missing and gives the template of its development default.
                     var declaration = catalog != null ? FindSecretDeclaration( n, byPath, catalog ) : null;
                     if( declaration != null ) isOptional = declaration.Value.Declaration.IsOptional;
-                    // The development default is the central one's only: a deployment never uses it.
-                    if( devSecrets != null && d != null ) secretDevDefault = JsonSerializer.Deserialize<string>( d.Value! );
-                    else if( devSecrets != null && declaration is { Declaration.DevDefault: not null } && scope != null )
+                    // The development default is the central one's only: a deployment never uses it. The one of the code
+                    // is given even when the handle overrides it (the form shows it above the one of the handle).
+                    if( devSecrets != null && declaration is { Declaration.DevDefault: not null } && scope != null )
                     {
-                        secretDevDefault = ExpandDevDefault( declaration.Value.Declaration.DevDefault, declaration.Value.Entry, n.Path, scope );
-                        secretDevDefaultFromCode = true;
+                        secretCodeDevDefault = ExpandDevDefault( declaration.Value.Declaration.DevDefault, declaration.Value.Entry, n.Path, scope );
                     }
+                    if( devSecrets != null ) secretDevDefault = d != null ? JsonSerializer.Deserialize<string>( d.Value! ) : secretCodeDevDefault;
                     if( devSecrets != null && secretName != null && !secretName.Contains( '{' ) )
                     {
                         secretStatus = devSecrets.Contains( secretName )
@@ -207,7 +207,7 @@ static class EditorAnnotations
                 SecretStatus = secretStatus,
                 SecretDevDefault = secretDevDefault,
                 SecretIsAuto = secretIsAuto,
-                SecretDevDefaultFromCode = secretDevDefaultFromCode
+                SecretCodeDevDefault = secretCodeDevDefault
             } );
         }
         AddAbsentLocks( result, rules, found );

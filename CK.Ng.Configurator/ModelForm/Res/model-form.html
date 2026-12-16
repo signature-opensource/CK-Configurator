@@ -25,13 +25,14 @@
                    [placeholder]="n.secretIsAuto ? ('CK.Configurator.ModelForm.AutomaticName' | translate: { name: n.secretName ?? '?' }) : ''"
                    (keyup.enter)="writeSecretName( path, sn.value )" (blur)="writeSecretName( path, sn.value )" />
             @if ( !deploymentView() ) {
-                @if ( n.secretDevDefaultFromCode && n.secretDevDefault ) {
+                @if ( n.secretCodeDevDefault ) {
+                    <!-- The development default of the code, even when the handle overrides it below. -->
                     <span class="ck-model-form-secret-label">{{ 'CK.Configurator.ModelForm.DevDefaultOfCode' | translate }}</span>
-                    <span class="ck-model-form-secret-code">{{ n.secretDevDefault }}</span>
+                    <span class="ck-model-form-secret-code">{{ n.secretCodeDevDefault }}</span>
                 }
                 <span class="ck-model-form-secret-label">{{ 'CK.Configurator.ModelForm.SecretDevDefault' | translate }}</span>
                 <input nz-input #dd [ngModel]="writtenDevDefault( path ) ?? ''" [disabled]="disabled()"
-                       [placeholder]="n.secretDevDefaultFromCode ? ('CK.Configurator.ModelForm.DevDefaultOverride' | translate) : ''"
+                       [placeholder]="n.secretCodeDevDefault ? ('CK.Configurator.ModelForm.DevDefaultOverride' | translate) : ''"
                        (keyup.enter)="writeDevDefault( path, dd.value )" (blur)="writeDevDefault( path, dd.value )" />
             }
             @if ( n.secretStatus ) {
