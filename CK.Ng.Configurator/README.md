@@ -297,7 +297,13 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   that several items implement, or a requirement that only another package brings: "Add the package" closes the
   dialog); a choice is followed by the requirements of the chosen item, that may have to be chosen in turn. The backend
   computes the impact (`IGetPlugImpactQCommand`, again after each choice); an item of another level says where it is.
-  Whether a type is opt-in or opt-out is not shown, only the `"Defaults"` above that gives the state, with a link to it. A `"Defaults"` declares an item or not: "not declared",
+  Each item says its state, an icon whose shape and fill differ (not only its color): a filled green check when it is on,
+  an empty grey ring with a dash when it is off (the ones that another package brings have none: the App doesn't have
+  them), and its cause: its type ("by default (opt-out)", "by default (opt-in)"), the level above that gives it ("from"
+  with a link to its property), the level itself ("plugged here", "unplugged here"), an exclusion of the App ("excluded
+  by the App" with its entry, or its package cut), or a requirement that is off: an option enabled by default is
+  disabled with its requirement, as the run time does ("requires PasswordLost, which is off"; plugging it writes it
+  with its requirement). A `"Defaults"` declares an item or not: "not declared",
   "on" or "off". The backend computes them (`IGetLevelItemsQCommand`), as the run time finds what a level inherits (the
   central `"Defaults:App"` too, and the options of a feature in a `"Defaults"`); they are read again when the state
   changes. An excluded type is greyed, with the entry of the `"ExcludedTypes"` that excludes it, or "cut" when another

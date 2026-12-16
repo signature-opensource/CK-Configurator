@@ -1651,7 +1651,8 @@ public interface IEditorLevelItem : IPoco
 
     /// <summary>
     /// Gets or sets where the state comes from: "Here" (written on the level), "Defaults" (a level above:
-    /// <see cref="From"/>) or "Type" (opt-out: on, opt-in: off).
+    /// <see cref="From"/>), "Type" (opt-out: on, opt-in: off) or "Requirement" (an option enabled by default that a
+    /// requirement that is off disables: <see cref="DisabledBy"/>).
     /// </summary>
     string Source { get; set; }
 
@@ -1661,10 +1662,16 @@ public interface IEditorLevelItem : IPoco
     string? From { get; set; }
 
     /// <summary>
-    /// Gets or sets the state without what the level writes (a level above, or the type): a toggle to it removes what
-    /// the level writes.
+    /// Gets or sets the state without what the level writes (a level above, the type, or a requirement that is off): a
+    /// toggle to it removes what the level writes.
     /// </summary>
     bool InheritedOn { get; set; }
+
+    /// <summary>
+    /// Gets or sets the name of the requirement that is off when <see cref="Source"/> is "Requirement" (an option enabled
+    /// by default is disabled with its requirement, as the run time does).
+    /// </summary>
+    string? DisabledBy { get; set; }
 
     /// <summary>
     /// Gets or sets the entry of the "ExcludedTypes" that excludes it, null when its package is cut by another exclusion

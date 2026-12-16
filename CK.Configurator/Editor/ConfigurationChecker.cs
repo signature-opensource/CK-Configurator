@@ -116,6 +116,21 @@ public static class ConfigurationChecker
                 c.Problems.Distinct().ToList());
     }
 
+    /// <summary>
+    /// Gets the options enabled by default that a requirement disables (the cascade that <see cref="Check"/> reports as
+    /// an "Info", as the run time does): the level of each one (the path of its feature in its party or in its client),
+    /// the full name of its type and the name of the requirement that is off.
+    /// </summary>
+    /// <param name="nodes">The properties of the document, in document order.</param>
+    /// <param name="catalog">The catalog.</param>
+    /// <returns>The disabled options.</returns>
+    internal static IReadOnlyList<(string LevelPath, string TypeName, string Requirement)> DisabledOptions( IReadOnlyList<EditorNodeData> nodes, CatalogModel catalog )
+    {
+        var c = new Checker( nodes, catalog, isDeployment: false );
+        c.Run();
+        return c.DisabledOptions;
+    }
+
     sealed class Checker : SchemaChecker.IWalker
     {
         readonly CatalogModel _catalog;
@@ -127,6 +142,8 @@ public static class ConfigurationChecker
         readonly bool _isDeployment;
         public readonly Dictionary<string, (string Role, string? TypeName)> Roles = new( StringComparer.OrdinalIgnoreCase );
         public readonly List<EditorProblemData> Problems = new();
+        // The options enabled by default that a requirement disables (see DisabledOptions).
+        public readonly List<(string LevelPath, string TypeName, string Requirement)> DisabledOptions = new();
 
         public Checker( IReadOnlyList<EditorNodeData> nodes, CatalogModel catalog, bool isDeployment )
         {
@@ -699,8 +716,7 @@ public static class ConfigurationChecker
                 changed = false;
                 foreach( var o in options.Where( enabled.Contains ).ToList() )
                 {
-                    var missing = FindMissingRequirement( scopes, client, o, options, enabled );
-                    if( missing == null ) continue;
+                    if( FindMissingRequirement( scopes, client, o, options, enabled ) is not var (missing, missingName) ) continue;
                     var declaration = declarations[o];
                     var name = o.Configurable!.Name;
                     if( declaration != null && !IsOff( declaration ) )
@@ -712,6 +728,8 @@ public static class ConfigurationChecker
                     {
                         enabled.Remove( o );
                         changed = true;
+                        // The level of the option: its feature in the party (or the client) itself.
+                        DisabledOptions.Add( ($"{scope.Levels[0]}:{ownerName}", o.FullName, missingName) );
                         Problems.Add( new EditorProblemData( owner.Path, "Info", $"The option '{name}' (enabled by default) is disabled: it requires {missing} that is disabled." ) );
                     }
                 }
@@ -782,9 +800,9 @@ public static class ConfigurationChecker
             static string Describe( TypeAnalysis t ) => t.Configurable!.Kind == "PartyClientFeature" ? "client feature" : "party feature";
         }
 
-        // Names the first non optional requirement of an option that is not met, null when they are all met. A requirement
-        // that the catalog doesn't know (or that is not a configurable type) is ignored.
-        string? FindMissingRequirement( AppScopes scopes, Scope? client, TypeAnalysis option, List<TypeAnalysis> options, HashSet<TypeAnalysis> enabled )
+        // Describes and names the first non optional requirement of an option that is not met, null when they are all met.
+        // A requirement that the catalog doesn't know (or that is not a configurable type) is ignored.
+        (string Description, string Name)? FindMissingRequirement( AppScopes scopes, Scope? client, TypeAnalysis option, List<TypeAnalysis> options, HashSet<TypeAnalysis> enabled )
         {
             foreach( var r in option.Relations )
             {
@@ -794,7 +812,7 @@ public static class ConfigurationChecker
                 var name = target.Configurable.Name;
                 if( options.Contains( target ) )
                 {
-                    if( !enabled.Contains( target ) ) return $"the option '{name}'";
+                    if( !enabled.Contains( target ) ) return ($"the option '{name}'", name);
                     continue;
                 }
                 // A party feature is the one of the party of the owner (a local party, a remote: by its key there, as
@@ -802,10 +820,14 @@ public static class ConfigurationChecker
                 switch( target.Configurable.Kind )
                 {
                     case "PartyFeature":
-                        if( !IsActiveIn( scopes, target ) ) return $"the party feature '{KeyOf( target, scopes.IsRemote ) ?? name}'";
+                        if( !IsActiveIn( scopes, target ) )
+                        {
+                            var key = KeyOf( target, scopes.IsRemote ) ?? name;
+                            return ($"the party feature '{key}'", key);
+                        }
                         break;
                     case "PartyClientFeature":
-                        if( client != null && !IsActive( target, Lookup( client, name ) ) ) return $"the client feature '{name}'";
+                        if( client != null && !IsActive( target, Lookup( client, name ) ) ) return ($"the client feature '{name}'", name);
                         break;
                 }
             }

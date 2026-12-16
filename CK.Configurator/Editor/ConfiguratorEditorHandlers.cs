@@ -590,6 +590,7 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
             p.From = i.From;
             p.InheritedOn = i.InheritedOn;
             p.ExcludedBy = i.ExcludedBy;
+            p.DisabledBy = i.DisabledBy;
             p.Requires.AddRange( i.Requires );
         } ) ).ToList();
     }

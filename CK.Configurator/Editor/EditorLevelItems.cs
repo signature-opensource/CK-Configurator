@@ -65,6 +65,17 @@ static class EditorLevelItems
                         : System.Text.RegularExpressions.Regex.IsMatch( path, ":Remotes:[^:]+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase )
                             ? "Remote"
                             : null;
+        // The options enabled by default that a requirement disables, as the checker finds them (in a party or a client:
+        // a "Defaults" is not a scope, its items say what it gives).
+        var disabled = typeKind is "PartyFeatureOption" or "PartyClientFeatureOption"
+                        ? ConfigurationChecker.DisabledOptions( nodes.Where( n => n.Origin != EditorTree.RemovedOrigin
+                                                                                  && n.Kind != EditorAnnotations.AbsentKind
+                                                                                  && n.Kind != EditorAppSets.ImplicitKind ).ToList(),
+                                                                catalog )
+                                              .Where( d => d.LevelPath.Equals( path, StringComparison.OrdinalIgnoreCase ) )
+                                              .GroupBy( d => d.TypeName, StringComparer.Ordinal )
+                                              .ToDictionary( g => g.Key, g => g.First().Requirement, StringComparer.Ordinal )
+                        : null;
         var seen = new HashSet<string>( StringComparer.Ordinal );
         foreach( var t in catalog.Packages.SelectMany( p => p.Types ) )
         {
@@ -100,7 +111,11 @@ static class EditorLevelItems
                         ? new EditorLevelItem( t.FullName, on ? "On" : "Off", "Here", null, inheritedOn, null )
                         : inherited != null
                             ? new EditorLevelItem( t.FullName, on ? "On" : "Off", "Defaults", inherited.Path, inheritedOn, null )
-                            : new EditorLevelItem( t.FullName, on ? "On" : "Off", "Type", null, inheritedOn, null );
+                            : disabled != null && disabled.TryGetValue( t.FullName, out var requirement )
+                                // Nothing declares it: enabled by default, a requirement that is off disables it (plugging
+                                // it writes it, with its requirement).
+                                ? new EditorLevelItem( t.FullName, "Off", "Requirement", null, false, null ) { DisabledBy = requirement }
+                                : new EditorLevelItem( t.FullName, on ? "On" : "Off", "Type", null, inheritedOn, null );
             result.Add( (c.Name, item with { Requires = requires }) );
         }
         return result.OrderBy( r => r.Item.State switch { "Excluded" => 1, "Package" => 2, _ => 0 } )
@@ -122,11 +137,12 @@ static class EditorLevelItems
 /// another package brings it, the App must reference it).
 /// </param>
 /// <param name="Source">
-/// Where the state comes from: "Here" (written on the level), "Defaults" (a level above: <paramref name="From"/>) or
-/// "Type" (opt-out: on, opt-in: off).
+/// Where the state comes from: "Here" (written on the level), "Defaults" (a level above: <paramref name="From"/>),
+/// "Type" (opt-out: on, opt-in: off) or "Requirement" (an option enabled by default that a requirement that is off
+/// disables: <see cref="DisabledBy"/>).
 /// </param>
 /// <param name="From">The path of the property of the level above that gives the state, when <paramref name="Source"/> is "Defaults".</param>
-/// <param name="InheritedOn">The state without what the level writes (a level above, or the type).</param>
+/// <param name="InheritedOn">The state without what the level writes (a level above, the type, or a requirement that is off).</param>
 /// <param name="ExcludedBy">
 /// The entry of the "ExcludedTypes" that excludes it, null when its package is cut by another exclusion (or it is not excluded).
 /// </param>
@@ -137,4 +153,10 @@ public sealed record EditorLevelItem( string TypeName, string State, string Sour
     /// required abstractions with the features that implement them ("IWebAppBuild (NgApp)").
     /// </summary>
     public IReadOnlyList<string> Requires { get; init; } = [];
+
+    /// <summary>
+    /// Gets the name of the requirement that is off when <see cref="Source"/> is "Requirement": an option enabled by
+    /// default is disabled with its requirement (the run time does the same).
+    /// </summary>
+    public string? DisabledBy { get; init; }
 }

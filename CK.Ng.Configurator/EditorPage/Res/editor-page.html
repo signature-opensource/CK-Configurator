@@ -312,8 +312,12 @@
                                 <!-- A level (LF1-LF4, M1-M3): the features of a party, a remote, a "Defaults" or a client, the
                                      options of a feature, that the App has. A party has them or not (a checkbox: it writes
                                      what differs from what it inherits), a "Defaults" declares them or not (three states).
-                                     Only a "Defaults" above that gives the state is said. A written or active item selects
-                                     its property. Then, folded, the ones that another package brings. -->
+                                     Each one says its state (an icon: a filled green check when on, an empty grey ring with
+                                     a dash when off: a shape, not only a color) and its cause: its type (opt-out, opt-in),
+                                     the level above that gives it, the level itself, an exclusion of the App, or a
+                                     requirement that is off (an option enabled by default is disabled with it). A written
+                                     or active item selects its property. Then, folded, the ones that another package
+                                     brings (no state: the App doesn't have them). -->
                                 <span class="ck-editor-label">{{ ('CK.Configurator.Editor.Level.List.' + k) | translate }}</span>
                                 @if ( levelApp(); as app ) {
                                     @if ( !app.isComputed ) { <span class="ck-explanation">{{ 'CK.Configurator.Editor.Level.NotComputed' | translate }}</span> }
@@ -334,29 +338,51 @@
                                                 <button nz-button nzSize="small" nzType="primary" nzGhost class="ck-editor-level-plug" (click)="plugAsync( n, i )" [disabled]="busy() || i.state === 'Excluded'">{{ 'CK.Configurator.Editor.Level.Plug' | translate }}</button>
                                             }
                                         }
+                                        @let on = i.state === 'On';
+                                        @let stateLabel = ( on ? 'CK.Configurator.Editor.Level.State.On' : 'CK.Configurator.Editor.Level.State.Off' ) | translate;
+                                        <span class="ck-editor-state-icon" nz-tooltip [nzTooltipTitle]="stateLabel">
+                                            @if ( on ) {
+                                                <svg class="ck-editor-state ck-editor-state-on" viewBox="0 0 16 16" role="img" [attr.aria-label]="stateLabel"><circle cx="8" cy="8" r="8" /><path d="M4.6 8.3l2.3 2.3 4.6-4.8" /></svg>
+                                            } @else {
+                                                <svg class="ck-editor-state ck-editor-state-off" viewBox="0 0 16 16" role="img" [attr.aria-label]="stateLabel"><circle cx="8" cy="8" r="7.25" /><path d="M5 8h6" /></svg>
+                                            }
+                                        </span>
                                         @if ( itemNode( n.path, i ); as item ) {
                                             <a (click)="select( item.path )" nz-tooltip [nzTooltipTitle]="typeTip( i.type )"><b>{{ i.type.name }}</b></a>
                                         } @else {
                                             <b nz-tooltip [nzTooltipTitle]="typeTip( i.type )">{{ i.type.name }}</b>
                                         }
-                                        @if ( i.source === 'Defaults' && i.from ) {
-                                            <span class="sub">{{ 'CK.Configurator.Editor.Level.Source.Defaults' | translate }}</span>
-                                            @if ( nodeAt( i.from ); as from ) {
-                                                <a class="sub" (click)="select( from.path )"><code>{{ shortPath( i.from ) }}</code></a>
-                                            } @else {
-                                                <code class="sub">{{ shortPath( i.from ) }}</code>
+                                        @switch ( i.state === 'Excluded' ? 'Excluded' : i.source ) {
+                                            @case ( 'Excluded' ) {
+                                                <span class="sub">{{ 'CK.Configurator.Editor.Level.Cause.Excluded' | translate }}</span>
+                                                @if ( i.excludedBy ) {
+                                                    <code class="sub">{{ i.excludedBy }}</code>
+                                                } @else {
+                                                    <span class="sub">({{ 'CK.Configurator.Editor.Level.Cut' | translate }})</span>
+                                                }
+                                            }
+                                            @case ( 'Here' ) {
+                                                <span class="sub">{{ ( on ? 'CK.Configurator.Editor.Level.Cause.HereOn' : 'CK.Configurator.Editor.Level.Cause.HereOff' ) | translate }}</span>
+                                            }
+                                            @case ( 'Defaults' ) {
+                                                <span class="sub">{{ 'CK.Configurator.Editor.Level.Cause.From' | translate }}</span>
+                                                @if ( i.from ) {
+                                                    @if ( nodeAt( i.from ); as from ) {
+                                                        <a class="sub" (click)="select( from.path )"><code>{{ shortPath( i.from ) }}</code></a>
+                                                    } @else {
+                                                        <code class="sub">{{ shortPath( i.from ) }}</code>
+                                                    }
+                                                }
+                                            }
+                                            @case ( 'Requirement' ) {
+                                                <span class="sub">{{ 'CK.Configurator.Editor.Level.Cause.Requirement' | translate: { name: i.disabledBy } }}</span>
+                                            }
+                                            @default {
+                                                <span class="sub">{{ ( on ? 'CK.Configurator.Editor.Level.Cause.TypeOn' : 'CK.Configurator.Editor.Level.Cause.TypeOff' ) | translate }}</span>
                                             }
                                         }
                                         @if ( i.requires.length > 0 ) {
                                             <nz-tag>{{ 'CK.Configurator.Editor.Level.Requires' | translate: { names: i.requires.join( ', ' ) } }}</nz-tag>
-                                        }
-                                        @if ( i.state === 'Excluded' ) {
-                                            <nz-tag>{{ 'CK.Configurator.Editor.Level.Excluded' | translate }}</nz-tag>
-                                            @if ( i.excludedBy ) {
-                                                <code class="sub">{{ i.excludedBy }}</code>
-                                            } @else {
-                                                <span class="sub">{{ 'CK.Configurator.Editor.Level.Cut' | translate }}</span>
-                                            }
                                         }
                                         @if ( levelItemProblems( n.path, i ); as c ) {
                                             @if ( c.errors > 0 ) { <nz-badge nzStandalone [nzCount]="c.errors" /> }

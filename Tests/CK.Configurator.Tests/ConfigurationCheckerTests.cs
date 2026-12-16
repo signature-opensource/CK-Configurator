@@ -521,6 +521,69 @@ public class ConfigurationCheckerTests
     }
 
     [Test]
+    public void the_items_of_a_level_say_the_options_disabled_with_their_requirement()
+    {
+        // The rule of the checker: the items of the options of AuthCenter (in the local party) say why an option enabled
+        // by default is off, and name the requirement that is off.
+        const string level = "AppContexts:B:App:AppIdentity:Local:AuthCenter";
+        static (string, string, string, bool, string?)[] Items( string local, string defaults = "{}" )
+        {
+            var text = $$"""
+                {
+                  "Defaults": { "App": { "AppIdentity": { "Defaults": {{defaults}} } } },
+                  "AppContexts": { "B": { "App": { "AppIdentity": { "Local": {{local}} } } } }
+                }
+                """;
+            return EditorLevelItems.Compute( ConfiguratorEditorService.ReadNodes( text ), _requirements, null, level, "PartyFeatureOption", "Sample.AuthCenter" ).Select( Of ).ToArray();
+        }
+        // The record has a list (Requires): its relevant fields are compared.
+        static (string, string, string, bool, string?) Of( EditorLevelItem i ) => (i.TypeName, i.State, i.Source, i.InheritedOn, i.DisabledBy);
+        Items( """{ "AuthCenter": true }""" ).ShouldBe(
+        [
+            ("Sample.Audit", "Off", "Requirement", false, "AutoLost"),
+            ("Sample.AutoLost", "Off", "Requirement", false, "PasswordLost"),
+            ("Sample.Password", "Off", "Type", false, null),
+            ("Sample.PasswordLost", "Off", "Type", false, null)
+        ] );
+        // PasswordLost unplugged here: AutoLost and Audit follow.
+        var items = Items( """{ "AuthCenter": { "Password": true, "PasswordLost": false } }""" );
+        items[1].ShouldBe( ("Sample.AutoLost", "Off", "Requirement", false, "PasswordLost") );
+        items[3].ShouldBe( ("Sample.PasswordLost", "Off", "Here", false, null) );
+        // Everything met: on by default.
+        items = Items( """{ "AuthCenter": true }""", defaults: """{ "MailSender": true, "AuthCenter": { "Password": true, "PasswordLost": true } }""" );
+        items[0].ShouldBe( ("Sample.Audit", "On", "Type", true, null) );
+        items[1].ShouldBe( ("Sample.AutoLost", "On", "Type", true, null) );
+        // An option declared on stays on (the checker reports its missing requirement): PasswordLost requires MailSender.
+        items = Items( """{ "AuthCenter": { "Password": true, "PasswordLost": true } }""" );
+        items[3].ShouldBe( ("Sample.PasswordLost", "On", "Here", false, null) );
+        items[1].ShouldBe( ("Sample.AutoLost", "On", "Type", true, null) );
+        // A requirement that is a party feature is named by its key in the party.
+        var notify = CatalogModel.Create( TestHelper.Monitor, null!,
+        [
+            new PackageAnalysis
+            {
+                PackageId = "Sample",
+                Version = "1.0.0",
+                Assembly = new AssemblyAnalysis
+                {
+                    Name = "Sample",
+                    Types = [Configurable( "Sample.Sender", "PartyFeature", "Sender" ),
+                             Configurable( "Sample.MailSender", "PartyFeature", "MailSender" ),
+                             TestAppIdentity.Type,
+                             Requiring( Configurable( "Sample.Notify", "PartyFeatureOption", "Notify", optOut: true, owners: ["Sample.Sender"] ), "Sample.MailSender" )]
+                }
+            }
+        ] ).ShouldNotBeNull();
+        EditorLevelItems.Compute( ConfiguratorEditorService.ReadNodes( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "Sender": true } } } } } }""" ),
+                                  notify, null, "AppContexts:B:App:AppIdentity:Local:Sender", "PartyFeatureOption", "Sample.Sender" )
+                        .Select( Of ).ShouldHaveSingleItem().ShouldBe( ("Sample.Notify", "Off", "Requirement", false, "MailSender") );
+        // A "Defaults" is not a party: its options say what it gives.
+        EditorLevelItems.Compute( ConfiguratorEditorService.ReadNodes( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Defaults": { "AuthCenter": true } } } } } }""" ),
+                                  _requirements, null, "AppContexts:B:App:AppIdentity:Defaults:AuthCenter", "PartyFeatureOption", "Sample.AuthCenter" )
+                        .Select( Of ).First().ShouldBe( ("Sample.Audit", "On", "Type", true, null) );
+    }
+
+    [Test]
     public void false_turns_a_type_off_with_nothing_to_say()
     {
         // An opt-out option turned off (AutoLost and Audit are opt-out).

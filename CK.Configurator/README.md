@@ -330,8 +330,10 @@ into the standard result of the command (`IEditorState` is an `IStandardResultPa
   `Defaults` level (key by key, as the reader of the models), for the forms. `GetLevelItemsAsync`
   ([`EditorLevelItems`](Editor/EditorLevelItems.cs)) gives the items of a level: the configurable types of its kind in
   the set of the App or excluded from it (a party: the features of its side), with their state and where it comes from
-  (written there, the nearest of its levels, `EditorLevels`: a `Defaults` above, the central `Defaults:App`; or the
-  type), then the ones that another package brings (state "Package"). `GetPlugImpactAsync`
+  (written there, the nearest of its levels, `EditorLevels`: a `Defaults` above, the central `Defaults:App`; the type;
+  or, for an option enabled by default, a requirement that is off: the checker's rule,
+  `ConfigurationChecker.DisabledOptions`, the cascade that it reports as an "Info"), then the ones that another package
+  brings (state "Package"). `GetPlugImpactAsync`
   ([`EditorPlugImpact`](Editor/EditorPlugImpact.cs)) gives what plugging or unplugging an item changes, since the run
   time never unplugs a feature whose requirement is missing (its party fails): unplugging unplugs the items that lose a
   requirement, plugging plugs the requirements that a single available item satisfies (or the chosen one), transitively;

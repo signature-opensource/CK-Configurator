@@ -426,12 +426,17 @@ export interface LevelItem {
     readonly type: ConfigurableTypeInfo;
     /** On, off, excluded from the set of the App, or brought by another package (the App doesn't reference it). */
     readonly state: 'On' | 'Off' | 'Excluded' | 'Package';
-    /** Where the state comes from: written on the level, a "Defaults" above it, or the type (opt-out: on, opt-in: off). */
-    readonly source: 'Here' | 'Defaults' | 'Type';
+    /**
+     * Where the state comes from: written on the level, a "Defaults" above it, the type (opt-out: on, opt-in: off), or a
+     * requirement that is off (an option enabled by default is disabled with it: see disabledBy).
+     */
+    readonly source: 'Here' | 'Defaults' | 'Type' | 'Requirement';
     /** The property of the level above that gives the state, when the source is 'Defaults'. */
     readonly from?: string | null;
-    /** The state without what the level writes (a "Defaults" above, or the type). */
+    /** The state without what the level writes (a "Defaults" above, the type, or a requirement that is off). */
     readonly inheritedOn: boolean;
+    /** The name of the requirement that is off, when the source is 'Requirement'. */
+    readonly disabledBy?: string | null;
     /** The entry of the "ExcludedTypes" that excludes it (null when its package is cut by another exclusion). */
     readonly excludedBy?: string | null;
     /** What the type requires (R4): required features, abstractions with the features that implement them. */
@@ -1647,7 +1652,8 @@ export class EditorPage {
         return items.flatMap( i => {
             const type = types.get( i.typeName );
             return type ? [{ type, state: i.state as LevelItem['state'], source: i.source as LevelItem['source'], from: i.from ?? null,
-                             inheritedOn: i.inheritedOn, excludedBy: i.excludedBy ?? null, requires: i.requires }] : [];
+                             inheritedOn: i.inheritedOn, excludedBy: i.excludedBy ?? null, disabledBy: i.disabledBy ?? null,
+                             requires: i.requires }] : [];
         } );
     }
 
