@@ -93,7 +93,8 @@ public sealed partial class ConfiguratorEditorService
            && app.Configuration["Name"] == null;
 
     /// <summary>
-    /// Gets what renaming an AppContext or an App changes, without changing anything.
+    /// Gets what renaming an AppContext or an App changes, without changing anything. Unsaved edits are fine: it is
+    /// computed on the documents of the editor (what the save writes), the rename itself needs them saved.
     /// </summary>
     /// <param name="monitor">The monitor.</param>
     /// <param name="path">The path of the AppContext or of the App.</param>
@@ -139,7 +140,8 @@ public sealed partial class ConfiguratorEditorService
     }
 
     /// <summary>
-    /// Gets what renaming the domain of the solution changes, without changing anything.
+    /// Gets what renaming the domain of the solution changes, without changing anything. Unsaved edits are fine (see
+    /// <see cref="GetRenameImpactAsync"/>).
     /// </summary>
     /// <param name="monitor">The monitor.</param>
     /// <param name="domain">The new "Domain".</param>
@@ -278,10 +280,10 @@ public sealed partial class ConfiguratorEditorService
         }
     }
 
+    // The plan of a rename: on the documents of the editor (the rename checks first that they are saved, CheckStructuralEdit).
     RenamePlan PlanRename( IActivityMonitor monitor, string path, string newName, bool renameFolder )
     {
         var plan = new RenamePlan();
-        if( AllDocuments.Any( d => d.IsDirty ) ) return plan.Fail( "The solution has unsaved edits: save them first." );
         var central = TryParseCentral( GetCentral().Text, out var parseError );
         if( central == null ) return plan.Fail( $"The central configuration is invalid: {parseError}" );
         path = (path ?? "").Trim();
@@ -596,10 +598,10 @@ public sealed partial class ConfiguratorEditorService
         }
     }
 
+    // The plan of a domain rename: on the documents of the editor (the rename checks first that they are saved).
     RenamePlan PlanDomainRename( IActivityMonitor monitor, string domain, string? globalDomainPrefix )
     {
         var plan = new RenamePlan();
-        if( AllDocuments.Any( d => d.IsDirty ) ) return plan.Fail( "The solution has unsaved edits: save them first." );
         var central = TryParseCentral( GetCentral().Text, out var parseError );
         if( central == null ) return plan.Fail( $"The central configuration is invalid: {parseError}" );
         domain = (domain ?? "").Trim().Trim( '/' );

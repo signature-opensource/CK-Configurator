@@ -324,12 +324,15 @@ public class SolutionTests
             await Should.ThrowAsync<CKException>( () => editor.AddAppAsync( TestHelper.Monitor, "Front", "Jobs", ["CK.AppIdentity"] ) );
 
             // Renaming an App of "Apps": its projects (folders and files), their references, its key and the values that
-            // name its party. The documents must be saved, the name must be free.
+            // name its party. The documents must be saved (the client saves them first: "Save and rename"), the name must
+            // be free. Its impact is computed with unsaved edits: on the documents of the editor, what the save writes.
             s = await editor.SetValueAsync( TestHelper.Monitor, null, "AppContexts:Front:Apps:$Front:Peer", "\"$Jobs\"", createPath: true );
             // A remote that is the App (its key is its party name) follows it; another party with the same name doesn't.
             s = await editor.AddRemoteAsync( TestHelper.Monitor, "AppContexts:Front:Apps:$Front", "Jobs", reverse: false );
             s = await editor.SetValueAsync( TestHelper.Monitor, null, "AppContexts:Front:Apps:$Front:AppIdentity:Tenants:Paris:Remotes:Jobs:DomainName", "\"External\"", createPath: true );
-            (await editor.GetRenameImpactAsync( TestHelper.Monitor, "AppContexts:Front:Apps:$Jobs", "Batch", false )).Error.ShouldContain( "unsaved" );
+            (await editor.GetRenameImpactAsync( TestHelper.Monitor, "AppContexts:Front:Apps:$Jobs", "Batch", false )).Error.ShouldBeNull();
+            (await Should.ThrowAsync<CKException>( () => editor.RenameAsync( TestHelper.Monitor, "AppContexts:Front:Apps:$Jobs", "Batch", false ) ))
+                .Message.ShouldContain( "unsaved" );
             s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
             (await editor.GetRenameImpactAsync( TestHelper.Monitor, "AppContexts:Front:Apps:$Jobs", "Front", false )).Error.ShouldBe( "The App '$Front' already exists." );
             (await editor.GetRenameImpactAsync( TestHelper.Monitor, "AppContexts:Front:Apps:$Jobs", "Bad name", false )).Error.ShouldNotBeNull();
@@ -439,6 +442,10 @@ public class SolutionTests
             ReadJson( folder ).GetProperty( "AppContexts" ).GetProperty( "Store" ).GetProperty( "Apps" ).GetProperty( "$Front" ).GetProperty( "Peer" ).GetString().ShouldBe( "$Office" );
             s.AppContexts.Select( c => c.Path ).ShouldBe( ["AppContexts:Store", "AppContexts:Office"] );
             s = await editor.RemovePropertyAsync( TestHelper.Monitor, null, "AppContexts:Store:Apps:$Front:Peer" );
+            // The impact of a domain rename is computed with unsaved edits too; the rename needs them saved.
+            (await editor.GetDomainRenameImpactAsync( TestHelper.Monitor, "Acme/Store", "Acme" )).Error.ShouldBeNull();
+            (await Should.ThrowAsync<CKException>( () => editor.RenameDomainAsync( TestHelper.Monitor, "Acme/Store", "Acme" ) ))
+                .Message.ShouldContain( "unsaved" );
             s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
             s = await editor.RemoveAppContextAsync( TestHelper.Monitor, "Office" );
 

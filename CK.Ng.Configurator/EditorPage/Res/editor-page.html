@@ -1127,6 +1127,7 @@
               nzWidth="700px" (nzOnCancel)="structureDialog.set( null )" [nzFooter]="structureFooter">
         <ng-container *nzModalContent>
             <ng-container [ngTemplateOutlet]="modalError" />
+            <ng-container [ngTemplateOutlet]="saveFirstNotice" />
             @if ( structureDialog(); as d ) {
                 <div class="ck-editor-structure">
                     <span>{{ (d.kind === 'App' ? 'CK.Configurator.Editor.Structure.Party' : 'CK.Configurator.Editor.Structure.AppContextName') | translate }}</span>
@@ -1141,7 +1142,7 @@
         <ng-template #structureFooter>
             <button nz-button (click)="structureDialog.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
             <button nz-button nzType="primary" (click)="addStructureAsync()"
-                    [disabled]="busy() || !structureDialog()?.name?.trim()">{{ 'CK.Configurator.Editor.Add' | translate }}</button>
+                    [disabled]="busy() || !structureDialog()?.name?.trim()">{{ (state()?.isDirty ? 'CK.Configurator.Editor.SaveFirst.Add' : 'CK.Configurator.Editor.Add') | translate }}</button>
         </ng-template>
     </nz-modal>
 
@@ -1164,6 +1165,7 @@
               (nzOnCancel)="cancelRename()" [nzFooter]="renameFooter">
         <ng-container *nzModalContent>
             <ng-container [ngTemplateOutlet]="modalError" />
+            <ng-container [ngTemplateOutlet]="saveFirstNotice" />
             @if ( renameDialog(); as d ) {
                 <div class="ck-editor-structure ck-editor-rename">
                     @if ( d.kind === 'Domain' ) {
@@ -1216,7 +1218,7 @@
         </ng-container>
         <ng-template #renameFooter>
             <button nz-button (click)="cancelRename()">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
-            <button nz-button nzType="primary" (click)="confirmRenameAsync()" [disabled]="busy() || !renameImpact() || !!renameImpact()?.error">{{ 'CK.Configurator.Editor.Rename.Confirm' | translate }}</button>
+            <button nz-button nzType="primary" (click)="confirmRenameAsync()" [disabled]="busy() || !renameImpact() || !!renameImpact()?.error">{{ (state()?.isDirty ? 'CK.Configurator.Editor.SaveFirst.Rename' : 'CK.Configurator.Editor.Rename.Confirm') | translate }}</button>
         </ng-template>
     </nz-modal>
 
@@ -1327,6 +1329,7 @@
               (nzOnCancel)="removeStructure.set( null )" [nzFooter]="removeStructureFooter">
         <ng-container *nzModalContent>
             <ng-container [ngTemplateOutlet]="modalError" />
+            <ng-container [ngTemplateOutlet]="saveFirstNotice" />
             @if ( removeStructure(); as d ) {
                 <div class="ck-editor-structure">
                     <span>{{ (d.kind === 'App' ? 'CK.Configurator.Editor.Structure.RemoveAppText' : 'CK.Configurator.Editor.Structure.RemoveAppContextText') | translate: { name: d.name } }}</span>
@@ -1336,7 +1339,7 @@
         </ng-container>
         <ng-template #removeStructureFooter>
             <button nz-button (click)="removeStructure.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
-            <button nz-button nzType="primary" nzDanger (click)="removeStructureAsync()" [disabled]="busy()">{{ 'CK.Configurator.Editor.Destroy.Confirm' | translate }}</button>
+            <button nz-button nzType="primary" nzDanger (click)="removeStructureAsync()" [disabled]="busy()">{{ (state()?.isDirty ? 'CK.Configurator.Editor.SaveFirst.Destroy' : 'CK.Configurator.Editor.Destroy.Confirm') | translate }}</button>
         </ng-template>
     </nz-modal>
 
@@ -1660,6 +1663,12 @@
     </nz-modal>
 
     <!-- The error of the last command, in the dialogs too: the alert of the page is behind them. -->
+    <!-- A dialog of an operation that writes the projects at once, opened with unsaved edits: they are saved first ("Save and ..."). -->
+    <ng-template #saveFirstNotice>
+        @if ( state()?.isDirty ) {
+            <nz-alert class="ck-editor-modal-notice" nzType="info" [nzMessage]="'CK.Configurator.Editor.SaveFirst.Notice' | translate" nzShowIcon />
+        }
+    </ng-template>
     <ng-template #modalError>
         @if ( error() ) {
             <nz-alert class="ck-editor-modal-error" nzType="error" [nzMessage]="error()!" nzShowIcon nzCloseable (nzOnClose)="error.set( null )" />

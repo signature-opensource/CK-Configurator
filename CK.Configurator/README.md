@@ -188,8 +188,9 @@ into the standard result of the command (`IEditorState` is an `IStandardResultPa
   (`AppSetResult.ExcludedModelTypes`), the editor doesn't match the names.
 - **The structure of the solution** is created and changed by the commands of
   [`ConfiguratorEditorService.Solution.cs`](Editor/ConfiguratorEditorService.Solution.cs). They write the files at
-  once, so they need a solution without unsaved edits; then the solution is read again (the undo history restarts)
-  and the builders check it. The texts are in [`SolutionFiles`](Editor/SolutionFiles.cs), with the constants of the
+  once, so they need a solution without unsaved edits (the client saves them first: "Save and add"); then the solution
+  is read again (the undo history restarts) and the builders check it. The impact of a rename (`GetRenameImpactAsync`,
+  `GetDomainRenameImpactAsync`) is computed with unsaved edits: on the documents of the editor, what the save writes. The texts are in [`SolutionFiles`](Editor/SolutionFiles.cs), with the constants of the
   configurator (the SDK, `net10.0`).
   - `CreateSolutionAsync` writes a new solution in an empty or new folder: its `.slnx`, its `ckonf.jsonc` (the
     `"Domain"`, the optional `"GlobalDomainPrefix"`, the `"$configurator"` catalog, no AppContext yet), a

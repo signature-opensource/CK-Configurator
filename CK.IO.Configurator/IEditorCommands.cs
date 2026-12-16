@@ -960,7 +960,8 @@ public interface IOpenSolutionItemCommand : ICommand, ICommandLocalCallerOnly, I
 }
 
 /// <summary>
-/// Gets what renaming an AppContext or an App changes (<see cref="IRenameCommand"/>), without changing anything.
+/// Gets what renaming an AppContext or an App changes (<see cref="IRenameCommand"/>), without changing anything. Unsaved
+/// edits are fine: it is computed on the documents of the editor (the rename itself needs them saved).
 /// </summary>
 public interface IGetRenameImpactQCommand : ICommand<IRenameImpact>, ICommandRename
 {
@@ -1002,6 +1003,7 @@ public interface ICommandRename : ICommandPart
 
 /// <summary>
 /// Gets what renaming the domain of the solution changes (<see cref="IRenameDomainCommand"/>), without changing anything.
+/// Unsaved edits are fine: it is computed on the documents of the editor (the rename itself needs them saved).
 /// </summary>
 public interface IGetDomainRenameImpactQCommand : ICommand<IRenameImpact>, ICommandDomainRename
 {

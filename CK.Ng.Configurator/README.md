@@ -309,8 +309,10 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   menu), "+ Add an App" and "Destroy this AppContext..."/"Destroy this App..." (the detail pane and
   the contextual menu of an AppContext or an App) are dialogs:
   a name (a new App, the first App of a new AppContext too, references CK.AppIdentity only: its other packages are
-  added on its page), or a confirmation. They need the edits
-  saved first.
+  added on its page), or a confirmation. They write the projects at once (the server refuses unsaved edits): opened
+  with unsaved edits, such a dialog says so at its top and its button is "Save and add", "Save and rename" or "Save and
+  destroy" (the save of "Save", then the operation; a failed save, a file changed on disk, keeps the dialog open with
+  what was typed and the error). The impact of a rename is computed with unsaved edits (on the documents of the editor).
 - **Undo, Redo, Save**, the "Not saved" tag (the bar above the path); a file that changed on disk offers "Reload" or
   "Overwrite" (above the path, whatever is selected). The home lists the files that the commands edited besides the
   views (the projects, the development secrets): an unsaved one ends with `*`.

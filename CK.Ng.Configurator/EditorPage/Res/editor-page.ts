@@ -1479,6 +1479,7 @@ export class EditorPage {
         const d = this.renameDialog();
         const i = this.renameImpact();
         if( !d || !i || i.error || this.busy() ) return;
+        if( !await this.#saveFirstAsync() ) return;
         if( d.kind === 'Domain' ) {
             const dc = new RenameDomainCommand();
             dc.domain = d.newName.trim();
@@ -2454,6 +2455,17 @@ export class EditorPage {
     }
 
     /**
+     * Saves the unsaved edits before an operation that writes the projects at once (Add an AppContext or an App, Rename,
+     * Destroy: the server refuses it with unsaved edits; its dialog says so and its button is "Save and ..."). False when
+     * the save failed (a file changed on disk): the dialog stays open, with what was typed and the error of the save.
+     */
+    async #saveFirstAsync(): Promise<boolean> {
+        if( !this.state()?.isDirty ) return true;
+        await this.saveAsync( false );
+        return !this.error() && !this.state()?.isDirty;
+    }
+
+    /**
      * Opens the "Change the profile of the solution" dialog: the opened catalog becomes the one of the solution, what it
      * changes in the projects is computed first.
      */
@@ -2962,7 +2974,7 @@ export class EditorPage {
     /** Adds the AppContext or the App of the dialog: its projects are written at once, then its Builder checks the configuration. */
     async addStructureAsync(): Promise<void> {
         const d = this.structureDialog();
-        if( !d ) return;
+        if( !d || !await this.#saveFirstAsync() ) return;
         if( d.kind === 'AppContext' ) {
             const c = new AddAppContextCommand();
             c.name = d.name.trim();
@@ -3440,7 +3452,7 @@ export class EditorPage {
     /** Removes the AppContext or the App of the confirmation: their projects are deleted (git is the undo). */
     async removeStructureAsync(): Promise<void> {
         const d = this.removeStructure();
-        if( !d ) return;
+        if( !d || !await this.#saveFirstAsync() ) return;
         if( d.kind === 'AppContext' ) {
             const c = new RemoveAppContextCommand();
             c.name = d.name;
