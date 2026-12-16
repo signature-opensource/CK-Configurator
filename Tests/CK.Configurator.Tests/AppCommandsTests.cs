@@ -22,7 +22,8 @@ public class AppCommandsTests
 
     const string _app = "AppContexts:Front:App";
 
-    // The "architecture.json" that the build writes (CK.AppBuilder, the "Cris" section of CK.Cris), with an unknown section.
+    // The "architecture.json" that the build writes (CK.AppBuilder, the "Cris" section of CK.Cris, the "CrisChannel" section of
+    // CK.AppIdentity.Cris.Engine), with an unknown section.
     const string _description = """
         {
           "Cris": {
@@ -36,6 +37,18 @@ public class AppCommandsTests
                 "Restorers": [], "PostHandlers": [], "Future": 3 }
             ],
             "Events": [ { "Name": "Sample.IChanged", "Kind": "LocalEvent", "Exposure": "Internal", "Handlers": [ "Sample.Audit.OnChanged" ] } ]
+          },
+          "CrisChannel": {
+            "Frontiers": [
+              { "Name": "AllExchangeable", "AcceptedFromInside": [ "Sample.IWhoAmIQCommand", "Other.IAddCommand" ], "AcceptedFromOutside": [ "Sample.IWhoAmIQCommand" ] },
+              { "Name": "Frontier:Who", "AcceptedFromInside": [ "Sample.IWhoAmIQCommand" ], "AcceptedFromOutside": [ "Sample.IWhoAmIQCommand" ] }
+            ],
+            "Remotes": [
+              { "Remote": "AppIdentity:Remotes:Worker", "Frontier": "AllExchangeable", "InsideSystem": true },
+              { "Remote": "AppIdentity:Remotes:Partner", "Frontier": "AllExchangeable", "InsideSystem": false },
+              { "Remote": "AppIdentity:Remotes:Fleet", "Frontier": "Frontier:Who", "IsTemplate": true,
+                "Refused": [ { "Command": "Other.IAddCommand, Other", "Reason": "the App doesn't handle it" } ] }
+            ]
           },
           "Other": { "Ignored": true }
         }
@@ -105,6 +118,18 @@ public class AppCommandsTests
         // The catalog is not opened: no summary, no package.
         r.Commands.ShouldAllBe( c => c.Summary == null && c.Package == null );
         r.Events.ShouldHaveSingleItem().Handlers.ShouldBe( ["Sample.Audit.OnChanged"] );
+        // The remotes, ordered by path: their commands are the ones that their frontier accepts from inside the System or
+        // from outside (a template counts as inside). Each command knows the remotes that can send it.
+        r.Remotes.Select( x => x.Path ).ShouldBe( ["AppIdentity:Remotes:Fleet", "AppIdentity:Remotes:Partner", "AppIdentity:Remotes:Worker"] );
+        var fleet = r.Remotes[0];
+        fleet.IsTemplate.ShouldBeTrue();
+        fleet.InsideSystem.ShouldBeNull();
+        fleet.Commands.ShouldBe( ["Sample.IWhoAmIQCommand"] );
+        fleet.Refused.ShouldHaveSingleItem().ShouldBe( new EditorAppCommands.RefusedCommand( "Other.IAddCommand, Other", "the App doesn't handle it" ) );
+        r.Remotes[1].Commands.ShouldBe( ["Sample.IWhoAmIQCommand"] );
+        r.Remotes[2].Commands.ShouldBe( ["Other.IAddCommand", "Sample.IWhoAmIQCommand"] );
+        add.Remotes.ShouldBe( ["AppIdentity:Remotes:Worker"] );
+        whoAmI.Remotes.ShouldBe( ["AppIdentity:Remotes:Fleet", "AppIdentity:Remotes:Partner", "AppIdentity:Remotes:Worker"] );
 
         // The configuration changed since the build.
         File.SetLastWriteTimeUtc( r.File, DateTime.UtcNow.AddMinutes( -10 ) );
@@ -115,6 +140,10 @@ public class AppCommandsTests
         r = await editor.GetAppCommandsAsync( null, _app );
         r.Error.ShouldNotBeNull().ShouldContain( "can't be read" );
         r.Commands.ShouldBeEmpty();
+        r.Remotes.ShouldBeEmpty();
+        // A remote whose frontier is not described: the file is invalid (written later: the file is read again).
+        WriteDescription( app.HostProjectFolder, """{ "CrisChannel": { "Remotes": [ { "Remote": "R", "Frontier": "Nope" } ] } }""", built.AddSeconds( 1 ) );
+        (await editor.GetAppCommandsAsync( null, _app )).Error.ShouldNotBeNull().ShouldContain( "The frontier 'Nope' of the remote 'R' is not described." );
 
         await Should.ThrowAsync<CKException>( () => editor.GetAppCommandsAsync( null, "AppContexts:Front:Nope" ) );
     }
@@ -139,6 +168,8 @@ public class AppCommandsTests
         r = await editor.GetAppCommandsAsync( "#Production", _app );
         r.Commands.ShouldHaveSingleItem().Command.ShouldSatisfyAllConditions( c => c.Name.ShouldBe( "A.ICommand" ),
                                                                               c => c.Handler.ShouldBeNull(),
-                                                                              c => c.AmbientValues.ShouldBeEmpty() );
+                                                                              c => c.AmbientValues.ShouldBeEmpty(),
+                                                                              c => c.Remotes.ShouldBeEmpty() );
+        r.Remotes.ShouldBeEmpty();
     }
 }

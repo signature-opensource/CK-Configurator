@@ -193,6 +193,11 @@ public interface IAppCommands : IPoco
     /// Gets the events of the App, ordered by name.
     /// </summary>
     IList<IAppEvent> Events { get; }
+
+    /// <summary>
+    /// Gets the remotes of the parties of the App that have the Cris channel, ordered by path.
+    /// </summary>
+    IList<IAppRemote> Remotes { get; }
 }
 
 /// <summary>
@@ -266,6 +271,11 @@ public interface IAppCommand : IPoco
     string? Route { get; set; }
 
     /// <summary>
+    /// Gets the paths of the remotes that can send it (<see cref="IAppRemote.Commands"/>).
+    /// </summary>
+    IList<string> Remotes { get; }
+
+    /// <summary>
     /// Gets or sets the summary of its primary interface (Markdown), null when the catalog doesn't know it.
     /// </summary>
     string? Summary { get; set; }
@@ -279,6 +289,44 @@ public interface IAppCommand : IPoco
     /// Gets or sets whether its package is the local code of an App.
     /// </summary>
     bool IsLocal { get; set; }
+}
+
+/// <summary>
+/// A remote of a party of an App that has the Cris channel (<see cref="IAppCommands.Remotes"/>): what its frontier lets
+/// it make the App execute.
+/// </summary>
+public interface IAppRemote : IPoco
+{
+    /// <summary>
+    /// Gets or sets its path in the App ("AppIdentity:Remotes:Worker").
+    /// </summary>
+    string Path { get; set; }
+
+    /// <summary>
+    /// Gets or sets the name of its compiled frontier ("AllExchangeable", "Frontier:Who"...).
+    /// </summary>
+    string Frontier { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether it is a remote template: its instances are declared at run time.
+    /// </summary>
+    bool IsTemplate { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether it is inside the System, null for a template.
+    /// </summary>
+    bool? InsideSystem { get; set; }
+
+    /// <summary>
+    /// Gets the commands it can send: the ones of its frontier that the App accepts from it. A template is counted inside
+    /// the System (its [Internal] commands reach the App from its instances inside the System only).
+    /// </summary>
+    IList<string> Commands { get; }
+
+    /// <summary>
+    /// Gets the commands named in its frontier that it can't send ("Command: reason").
+    /// </summary>
+    IList<string> Refused { get; }
 }
 
 /// <summary>

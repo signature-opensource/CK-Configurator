@@ -20,7 +20,7 @@ import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
 import {
     AddAppCommand, AddAppContextCommand, AddRemoteCommand, AlignPackageVersionsCommand, ChangeProfileCommand, GetProfileChangeImpactQCommand, ProfileImpact, ProfileChange, AddAppPackageCommand, SyncBuilderEnginesCommand, AddPropertyCommand, CKliStacks, CKliWorld, CreateCKliSolutionCommand, CreateSolutionCommand,
-    AppCommand, AppCommands, GetAppCommandsQCommand,
+    AppCommand, AppCommands, AppRemote, GetAppCommandsQCommand,
     GetCKliStacksQCommand, GetCKliWorldQCommand, RemoveAppCommand, RemoveAppContextCommand, EditorAppProjects, GetRenameImpactQCommand, GetDomainRenameImpactQCommand, GetValueTextQCommand, OpenSolutionItemCommand, RenameCommand, RenameDomainCommand, RenameImpact, AppPackageCandidate, AppPackageImpact, AddAppPackagesCommand, GetAppPackagesImpactQCommand, CatalogSource,
     ActivityIndicator, Breadcrumb, BreadcrumbItem, CatalogSourcePicker, CheckSolutionCommand, CloseSolutionCommand, ConfigurableTypeInfo, CreateDeploymentCommand, EditorApp,
     EditorDocument, EditorNode, EditorParty, EditorProblem, EditorState, GetAppPackageCandidatesQCommand, GetLevelItemsQCommand, EditorLevelItem,
@@ -1561,6 +1561,18 @@ export class EditorPage {
         ].filter( g => g.commands.length > 0 );
     } );
 
+    /** The remotes that have the Cris channel (FR10) that pass the filter (on their path, their frontier, their commands). */
+    readonly shownRemotes = computed( () => {
+        const all = this.appCommands()?.remotes ?? [];
+        const f = this.commandsFilter().trim().toLowerCase();
+        return f ? all.filter( r => [r.path, r.frontier, ...r.commands].some( s => s.toLowerCase().includes( f ) ) ) : all;
+    } );
+
+    /** Where a remote is: inside the System, outside, or unknown (a template). */
+    remoteSystemKey( r: AppRemote ): string {
+        return 'CK.Configurator.Editor.Remotes.' + ( r.isTemplate ? 'Template' : r.insideSystem ? 'InsideSystem' : 'OutsideSystem' );
+    }
+
     async #readAppCommandsAsync( appPath: string ): Promise<void> {
         const request = ++this.#commandsRequest;
         const c = new GetAppCommandsQCommand();
@@ -1600,6 +1612,7 @@ export class EditorPage {
         add( 'Restorers', c.restorers );
         add( 'PostHandlers', c.postHandlers );
         add( 'Route', c.route );
+        add( 'Remotes', c.remotes );
         return facts;
     }
 

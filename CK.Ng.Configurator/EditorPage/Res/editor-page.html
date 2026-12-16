@@ -698,6 +698,37 @@
                                                     </div>
                                                 }
                                             }
+                                            <!-- FR10: the remotes that have the Cris channel, their frontier and what it lets them send (the
+                                                 "CrisChannel" section of the architecture.json). -->
+                                            @if ( shownRemotes().length > 0 ) {
+                                                <span class="header">{{ 'CK.Configurator.Editor.Remotes.Title' | translate: { count: shownRemotes().length } }}</span>
+                                                @for ( r of shownRemotes(); track r.path ) {
+                                                    <details class="ck-editor-command">
+                                                        <summary>
+                                                            <code>{{ r.path }}</code>
+                                                            <nz-tag [title]="'CK.Configurator.Editor.Remotes.Frontier' | translate">{{ r.frontier }}</nz-tag>
+                                                            <span class="sub" [title]="r.isTemplate ? ( 'CK.Configurator.Editor.Remotes.TemplateHint' | translate ) : ''">{{ remoteSystemKey( r ) | translate }}</span>
+                                                            <span class="sub">{{ 'CK.Configurator.Editor.Remotes.Count' | translate: { count: r.commands.length } }}</span>
+                                                        </summary>
+                                                        <dl>
+                                                            <dt>{{ 'CK.Configurator.Editor.Remotes.Commands' | translate }}</dt>
+                                                            <dd>
+                                                                @for ( c of r.commands; track c; let last = $last ) {
+                                                                    <code [title]="c">{{ shortName( c ) }}</code>@if ( !last ) {, }
+                                                                } @empty {
+                                                                    <span class="ck-explanation">{{ 'CK.Configurator.Editor.Remotes.NoCommand' | translate }}</span>
+                                                                }
+                                                            </dd>
+                                                            @if ( r.refused.length > 0 ) {
+                                                                <dt>{{ 'CK.Configurator.Editor.Remotes.Refused' | translate }}</dt>
+                                                                <dd>
+                                                                    @for ( x of r.refused; track x ) { <div><code>{{ x }}</code></div> }
+                                                                </dd>
+                                                            }
+                                                        </dl>
+                                                    </details>
+                                                }
+                                            }
                                         }
                                     } @else {
                                         <span class="sub">{{ 'CK.Configurator.Editor.Commands.Loading' | translate }}</span>

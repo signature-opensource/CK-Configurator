@@ -265,8 +265,11 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   view, the one of the host that the build of the deployment generates), "as of its last build (date)", and a note when
   its configuration changed since. The commands handled here first (their handler `Type.Method`), then the others, each
   with its exposure, its package and its summary (from the catalog); a command opens on the rest of what the build says
-  (result, ambient values, validators, restorers, post handlers, route); a filter; the events when the App has some. The
-  configurator never computes whether a command is handled: not built, it says so.
+  (result, ambient values, validators, restorers, post handlers, route, the remotes that can send it); a filter; the
+  events when the App has some; "Its remotes": the remotes of its parties that have the Cris channel, each with its
+  frontier, inside or outside the System (or a template), the commands that it can send and the ones that its frontier
+  names and that it can't send, with the reason (the "CrisChannel" section of the `architecture.json`). The
+  configurator never computes whether a command is handled or accepted: not built, it says so.
 - **An AppContext** (the AppContext selected) starts with the folder of its Builder ("{RootPath}/{Name}.Builder",
   `IEditorState.AppContexts`; "not found" when it doesn't exist) and its project file, links too.
 - **"Rename..."** (central view: on an AppContext, on an App, and in their contextual menu) opens a dialog: the name
