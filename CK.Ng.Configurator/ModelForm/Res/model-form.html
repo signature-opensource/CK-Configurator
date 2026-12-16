@@ -75,19 +75,23 @@
                     }
                 </div>
                 @if ( isPage ) {
-                    <!-- D5: a property that is a page: a summary and its link (an absent one is created). -->
-                    <div class="ck-model-form-summary">
-                        @if ( pageNode( keyPath ); as pn ) {
-                            @if ( p.kind === 'dictionary' ) {
-                                @let es = entries( keyPath );
-                                @if ( es.length === 0 ) { {{ 'CK.Configurator.ModelForm.NoEntry' | translate }} }
-                                @else { {{ es.join( ', ' ) }} }
-                            }
-                            <a (click)="selectPath.emit( pn.path )">{{ 'CK.Configurator.ModelForm.Open' | translate }}</a>
-                        } @else if ( !disabled() ) {
-                            <a (click)="emitWrite( keyPath, newSection( p ) )">{{ 'CK.Configurator.ModelForm.Create' | translate }}</a>
+                    <!-- D5: a property that is a page: its name is its link; a dictionary links its entries; an absent
+                         one is created ("Create" writes it, its name is not a link). -->
+                    @if ( pageNode( keyPath ); as pn ) {
+                        @if ( p.kind === 'dictionary' ) {
+                            <div class="ck-model-form-summary">
+                                @for ( e of entries( keyPath ); track e ) {
+                                    <a (click)="selectPath.emit( pn.path + ':' + e )">{{ e }}</a>
+                                } @empty {
+                                    {{ 'CK.Configurator.ModelForm.NoEntry' | translate }}
+                                }
+                            </div>
                         }
-                    </div>
+                    } @else if ( !disabled() ) {
+                        <div class="ck-model-form-summary">
+                            <a (click)="emitWrite( keyPath, newSection( p ) )">{{ 'CK.Configurator.ModelForm.Create' | translate }}</a>
+                        </div>
+                    }
                 }
 
                 @if ( !isPage && (!isFolded( p ) || isOpened( keyPath )) ) {

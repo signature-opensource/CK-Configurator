@@ -29,7 +29,7 @@
     // D4: the "..." menu of a written key, at the end of its label.
     .ck-model-form-menu { margin-left: auto; cursor: pointer; font-weight: bold; padding: 0 6px; opacity: 0.6; &:hover { opacity: 1; } }
     // D5: the summary of a property that is a page (a dictionary, a model).
-    .ck-model-form-summary { font-size: 13px; opacity: 0.85; a { cursor: pointer; } }
+    .ck-model-form-summary { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 13px; opacity: 0.85; a { cursor: pointer; } }
     // D3: the row of a key selected elsewhere (a problem, a link) flashes.
     .ck-model-form-flash { animation: ck-model-form-flash 1.6s ease-out; }
     @keyframes ck-model-form-flash { from { background: rgba(250, 173, 20, 0.35); } to { background: transparent; } }

@@ -173,7 +173,7 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   settings of the level (the store, the strictness, its "Defaults"), the one of a tenant or of a remote its own keys.
   These pages are the general ones: any property that is not folded has its page, its form is the submodel of its
   owner's model (a nested model, an entry of a dictionary: the model of its entries), and a form shows a property that
-  is a page as a summary (the names of the entries of a dictionary) with "Open" ("Create" when it is absent).
+  is a page by its name, a link to its page (a dictionary also links its entries; "Create" when it is absent).
   **A dictionary that is a page** lists its entries ("+ Add an entry", each entry with its keys that are pages), then
   its "Defaults" (a link, or "Add defaults" in the central view). **An entry's page** is its form with "Rename..."
   (`IRenamePropertyCommand`: its value and its comments are kept; in a deployment, only an entry that its overlay
@@ -212,7 +212,7 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   configuration model, its JSON Schema in the catalog): every property of the model, present or not, its editor by
   kind (a switch, a number, a select for an `enum`, tags for a list of strings, a text for a string, a time span, a uuid
   or an uri, a fieldset for a flat nested model, one fieldset per entry of a flat dictionary (its name and its "..."
-  menu: "Remove this entry...") and "Add an entry", a summary with "Open" for a property that is a page, the JSON editor
+  menu: "Remove this entry...") and "Add an entry", the name of a property that is a page as its link (and the links of its entries for a dictionary), the JSON editor
   for another list and an opaque section with a link to its schema), "required", its level (a Compile key is burnt in
   the binary, a Compile secret's value included), secret and per deployment flags, its lock and its origin, its documentation, and for an absent key the value that it takes from a `Defaults`
   level or the default of the model; the page can hide keys (`hidden`: the ones that it edits elsewhere); the

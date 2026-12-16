@@ -19,7 +19,6 @@
     "CK.Configurator.ModelForm.AddEntry": "Add an entry",
     "CK.Configurator.ModelForm.Actions": "Actions...",
     "CK.Configurator.ModelForm.NoEntry": "No entry.",
-    "CK.Configurator.ModelForm.Open": "Open",
     "CK.Configurator.ModelForm.Create": "Create",
     "CK.Configurator.ModelForm.InvalidSchema": "The schema of this model can't be read.",
     "CK.Configurator.ModelForm.Default": "default: {{value}}",
