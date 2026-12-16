@@ -201,6 +201,7 @@ static class EditorAnnotations
             {
                 LockLevel = best?.Level,
                 LockSource = best?.Source,
+                LockContainer = best?.Container,
                 CanUnlock = best?.CanUnlock ?? false,
                 MaxLevel = catalog != null ? GetMaxLevel( n, isValue: (n.Kind != "Object" && n.Kind != EditorAppSets.ImplicitKind) || secretName != null || secretIsAuto, byPath, catalog ) : null,
                 SecretName = secretName,
@@ -246,6 +247,7 @@ static class EditorAnnotations
             {
                 LockLevel = l.Level,
                 LockSource = l.Source,
+                LockContainer = l.Container,
                 CanUnlock = true
             } );
         }

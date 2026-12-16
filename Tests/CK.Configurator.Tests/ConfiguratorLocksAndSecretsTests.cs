@@ -60,10 +60,13 @@ public class ConfiguratorLocksAndSecretsTests
         var editor = CreateEditor();
         var s = await editor.OpenAsync( TestHelper.Monitor, CreateSolution( "locks-view" ) );
         // "Defaults:App" applies to every App; the "Defaults" of an App to its local party too.
+        // The object whose "$LOCK" holds the entry: where it is unlocked (or removed, for a pattern).
         s.Nodes.Single( n => n.Path == _local + ":Demo:Password" ).ShouldSatisfyAllConditions( n => n.LockLevel.ShouldBe( "Init" ),
-                                                                                             n => n.CanUnlock.ShouldBeFalse() );
+                                                                                             n => n.CanUnlock.ShouldBeFalse(),
+                                                                                             n => n.LockContainer.ShouldBe( "Defaults:App" ) );
         s.Nodes.Single( n => n.Path == _app + ":Defaults:Store" ).ShouldSatisfyAllConditions( n => n.LockLevel.ShouldBe( "Compile" ),
-                                                                                            n => n.CanUnlock.ShouldBeTrue() );
+                                                                                            n => n.CanUnlock.ShouldBeTrue(),
+                                                                                            n => n.LockContainer.ShouldBe( _app + ":Defaults" ) );
         s.Nodes.Single( n => n.Path == _local + ":HttpEndpoint:Urls" ).LockLevel.ShouldBeNull();
         // The entries of a "$LOCK" are not locked values.
         s.Nodes.Where( n => n.Path.Contains( "$LOCK" ) ).ShouldAllBe( n => n.LockLevel == null );
@@ -73,7 +76,8 @@ public class ConfiguratorLocksAndSecretsTests
                                            n => n.Name.ShouldBe( "Local:Demo" ),
                                            n => n.Depth.ShouldBe( 2 ),
                                            n => n.LockLevel.ShouldBe( "Init" ),
-                                           n => n.CanUnlock.ShouldBeTrue() );
+                                           n => n.CanUnlock.ShouldBeTrue(),
+                                           n => n.LockContainer.ShouldBe( "Defaults:App" ) );
         // After the properties of "Defaults:App".
         var index = s.Nodes.ToList().FindIndex( n => n.Path == "Defaults:App:Local:Demo" );
         s.Nodes[index - 1].Path.ShouldStartWith( "Defaults:App" );
@@ -353,6 +357,7 @@ public class ConfiguratorLocksAndSecretsTests
         kestrel.LockLevel.ShouldBe( "Compile" );
         kestrel.LockSource.ShouldBe( "[ConfigurationLock( \"Party:Kestrel\" )] of 'HttpEndpoint'" );
         kestrel.CanUnlock.ShouldBeFalse();
+        kestrel.LockContainer.ShouldBeNull( "A lock of the code is in no \"$LOCK\"." );
         nodes.Single( n => n.Path == "AppContexts:B:App:AppIdentity:Local:HttpEndpoint:Urls" ).ShouldSatisfyAllConditions( n => n.MaxLevel.ShouldBe( "Init" ),
                                                                                                           n => n.LockLevel.ShouldBeNull() );
         nodes.Single( n => n.Path == "AppContexts:B:App:AppIdentity:Local:HttpEndpoint:Kestrel" ).MaxLevel.ShouldBeNull();

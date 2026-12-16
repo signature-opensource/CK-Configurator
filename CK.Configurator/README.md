@@ -83,7 +83,7 @@ into the standard result of the command (`IEditorState` is an `IStandardResultPa
   (the App, for a singleton), its value is checked against the schema of each of them (an error when none accepts it),
   a key in none is an error. Then the configurable types known by the catalog (a key of a party that is no feature is a warning: the
   build leaves it to the run time), an option under another owner, a configurable type that is not `true`, `false` or a
-  section (`false` turns it off, on an opt-in type too: it is what the switch of the form writes), the syntax of `"$LOCK"`, `"$PER_DEPLOYMENT"` and `{ "$SECRET": "..." }` (with its
+  section (`false` turns it off, on an opt-in type too: it is what "Unplug" writes where the level inherits it), the syntax of `"$LOCK"`, `"$PER_DEPLOYMENT"` and `{ "$SECRET": "..." }` (with its
   optional `"$DEV_DEFAULT"`, a warning in a deployment that never uses it), the sealed sections (CK.ConfigurationReader's
   rule: a nearer level that redefines a sealed section is an error; a `"SealedSection"` outside a `"Defaults"` seals
   nothing and is an error, and so is a sealed `Defaults:App`: every App is a nearer level of it), a secret written as a plain value (an error, as the

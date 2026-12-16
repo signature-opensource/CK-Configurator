@@ -2882,6 +2882,12 @@ public sealed record EditorNodeData( string Path,
     public string? LockSource { get; init; }
 
     /// <summary>
+    /// Gets the path of the object whose <c>"$LOCK"</c> holds the entry that locks the property (where it is unlocked, or
+    /// removed for a pattern): the root is "", a lock of the code (<c>[ConfigurationLock]</c>) has none (null).
+    /// </summary>
+    public string? LockContainer { get; init; }
+
+    /// <summary>
     /// Gets whether the property is named by a literal pattern of a "$LOCK": it can be unlocked.
     /// </summary>
     public bool CanUnlock { get; init; }

@@ -70,7 +70,7 @@
                     @if ( n?.secretName ) { <span nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.SecretOf' | translate: { name: n!.secretName }">&#128273;</span> }
                     @if ( deploymentView() && n?.origin ) { <span class="ck-model-form-origin">{{ n!.origin }}</span> }
                     @if ( n ) {
-                        <a class="ck-model-form-menu" (click)="menu.emit( { node: n, event: $event, keep: isKept( p ) } )"
+                        <a class="ck-model-form-menu" (click)="menu.emit( { node: n, event: $event, keep: isKept( p ), reset: resetOf( p, isPage ) } )"
                            [title]="'CK.Configurator.ModelForm.Actions' | translate">&#8943;</a>
                     }
                 </div>
@@ -108,13 +108,13 @@
                                                  [nzPlaceHolder]="effective( keyPath, p )?.text ?? ''" />
                             }
                             @case ( 'enum' ) {
-                                <nz-select class="ck-model-form-select" [ngModel]="value( keyPath )" (ngModelChange)="emitWrite( keyPath, toJson( $event ) )" [nzDisabled]="disabled()"
+                                <nz-select class="ck-model-form-select" nzAllowClear [ngModel]="value( keyPath )" (ngModelChange)="writeChoice( keyPath, $event )" [nzDisabled]="disabled()"
                                            [nzPlaceHolder]="effective( keyPath, p )?.text ?? ''">
                                     @for ( v of p.enumValues; track v ) { <nz-option [nzValue]="v" [nzLabel]="v" /> }
                                 </nz-select>
                             }
                             @case ( 'stringList' ) {
-                                <nz-select class="ck-model-form-select" nzMode="tags" [ngModel]="stringList( keyPath )" (ngModelChange)="emitWrite( keyPath, toJson( $event ) )"
+                                <nz-select class="ck-model-form-select" nzMode="tags" [ngModel]="stringList( keyPath )" (ngModelChange)="writeChoice( keyPath, $event )"
                                            [nzDisabled]="disabled()" [nzPlaceHolder]="effective( keyPath, p )?.text ?? ''" />
                             }
                             @case ( 'model' ) { }
@@ -137,10 +137,6 @@
                                 @if ( p.kind === 'timespan' ) { <span class="ck-explanation">{{ 'CK.Configurator.ModelForm.TimeSpanHint' | translate }}</span> }
                             }
                         }
-                    }
-                    @if ( canReset( n ) && p.kind !== 'model' && p.kind !== 'dictionary' && (deploymentView() || !isKept( p )) ) {
-                        <!-- A required key stays (R2); a secret has no default: an optional one is removed. -->
-                        <a class="ck-model-form-reset" (click)="reset.emit( n! )">{{ (deploymentView() ? 'CK.Configurator.Editor.Revert' : p.secret ? 'CK.Configurator.Editor.Remove' : 'CK.Configurator.ModelForm.Reset') | translate }}</a>
                     }
                 </div>
 
@@ -168,8 +164,8 @@
                     <legend>{{ p.name }}</legend>
                     @for ( e of entries( keyPath ); track e ) {
                         @if ( p.model ) {
-                            <!-- An entry of a dictionary of models: its name, its removal (in a deployment: its revert,
-                                 when its overlay writes it), then its model. -->
+                            <!-- An entry of a dictionary of models: its name and its "..." menu (its removal, U2), then its
+                                 model. -->
                             @let modelEntry = node( keyPath + ':' + e );
                             <fieldset class="ck-model-form-nested" [attr.data-ck-path]="(keyPath + ':' + e).toLowerCase()">
                                 <legend>
@@ -178,14 +174,11 @@
                                         <a class="ck-model-form-menu" (click)="menu.emit( { node: modelEntry, event: $event, keep: false } )"
                                            [title]="'CK.Configurator.ModelForm.Actions' | translate">&#8943;</a>
                                     }
-                                    @if ( canReset( modelEntry ) ) {
-                                        <a class="ck-model-form-reset" (click)="!disabled() && reset.emit( modelEntry! )">{{ (deploymentView() ? 'CK.Configurator.Editor.Revert' : 'CK.Configurator.Editor.Remove') | translate }}</a>
-                                    }
                                 </legend>
                                 <ng-container *ngTemplateOutlet="modelTpl; context: { schema: p.model, path: keyPath + ':' + e }" />
                             </fieldset>
                         } @else {
-                            <!-- An entry of a dictionary of values: its name and its value. -->
+                            <!-- An entry of a dictionary of values: its name, its value and its "..." menu (its removal, U2). -->
                             @let entryPath = keyPath + ':' + e;
                             @let en = node( entryPath );
                             <div class="ck-model-form-entry" [attr.data-ck-path]="entryPath.toLowerCase()">
@@ -201,7 +194,7 @@
                                         <nz-input-number [ngModel]="value( entryPath )" (ngModelChange)="writeNumber( entryPath, $event )" [nzDisabled]="disabled()" />
                                     }
                                     @case ( 'enum' ) {
-                                        <nz-select class="ck-model-form-select" [ngModel]="value( entryPath )" (ngModelChange)="emitWrite( entryPath, toJson( $event ) )" [nzDisabled]="disabled()">
+                                        <nz-select class="ck-model-form-select" [ngModel]="value( entryPath )" (ngModelChange)="writeChoice( entryPath, $event )" [nzDisabled]="disabled()">
                                             @for ( v of p.entryEnumValues; track v ) { <nz-option [nzValue]="v" [nzLabel]="v" /> }
                                         </nz-select>
                                     }
@@ -209,9 +202,6 @@
                                         <input nz-input #ev [ngModel]="value( entryPath ) ?? ''" (keyup.enter)="writeText( entryPath, ev.value )" (blur)="writeText( entryPath, ev.value )" [disabled]="disabled()" />
                                         @if ( p.entryKind === 'timespan' ) { <span class="ck-explanation">{{ 'CK.Configurator.ModelForm.TimeSpanHint' | translate }}</span> }
                                     }
-                                }
-                                @if ( canReset( en ) ) {
-                                    <a class="ck-model-form-reset" (click)="reset.emit( en! )">{{ (deploymentView() ? 'CK.Configurator.Editor.Revert' : 'CK.Configurator.Editor.Remove') | translate }}</a>
                                 }
                                 @if ( en ) {
                                     <a class="ck-model-form-menu" (click)="menu.emit( { node: en, event: $event, keep: false } )"

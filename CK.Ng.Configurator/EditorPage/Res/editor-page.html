@@ -240,7 +240,7 @@
                             }
                             @if ( selectedEntries(); as se ) {
                                 <!-- A list: the clients of a "PartyClient" feature, the remotes, the tenants. Their names and
-                                     their keys select them; "Remove" ("Revert" in a deployment, for what its overlay writes). -->
+                                     their keys select them (U2: an entry is removed from its page, at its bottom). -->
                                 <span class="ck-editor-label">{{ se.kind === 'Entry' ? se.label : (('CK.Configurator.Editor.Identity.' + se.kind + 's') | translate) }}</span>
                                 @for ( e of se.entries; track e.path ) {
                                     <div class="ck-editor-app-entry">
@@ -251,9 +251,6 @@
                                                     nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.Identity.RemoteIsAppInfo' | translate">{{ 'CK.Configurator.Editor.Identity.RemoteIsApp' | translate: { party: app.party } }}</nz-tag>
                                         }
                                         @for ( k of pageKeys( e.keys ); track k.path ) { <a class="sub" (click)="select( k.path )">{{ k.name }}</a> }
-                                        @if ( canRemoveEntry( e.path ) ) {
-                                            <a class="ck-editor-entry-remove" (click)="!busy() && removeEntryAsync( e.path )">{{ (isDeploymentView() ? 'CK.Configurator.Editor.Revert' : 'CK.Configurator.Editor.Remove') | translate }}</a>
-                                        }
                                     </div>
                                 } @empty {
                                     <span class="sub ck-editor-app-entry">{{ 'CK.Configurator.Editor.Identity.None' | translate }}</span>
@@ -271,14 +268,13 @@
                                 }
                             }
                             @if ( selectedDictionaryEntry(); as de ) {
-                                <!-- D5: an entry of a dictionary is renamed and removed from its page (in a deployment:
-                                     what its overlay writes, "Revert"). -->
-                                <div class="ck-editor-entry-actions">
-                                    @if ( canRemoveEntry( de.path ) ) {
+                                <!-- D5: an entry of a dictionary is renamed from its page (in a deployment: what its overlay
+                                     writes); its removal is at its bottom (U2). -->
+                                @if ( canRenameEntry( de.path ) ) {
+                                    <div class="ck-editor-entry-actions">
                                         <button nz-button nzSize="small" (click)="startRenameEntry( de )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Rename.Button' | translate }}</button>
-                                        <button nz-button nzSize="small" nzDanger (click)="removeSelectedEntryAsync( de )" [disabled]="busy()">{{ (isDeploymentView() ? 'CK.Configurator.Editor.Revert' : 'CK.Configurator.Editor.Remove') | translate }}</button>
-                                    }
-                                </div>
+                                    </div>
+                                }
                             }
                             @if ( childPages().length > 0 ) {
                                 <!-- N3: the pages below this one that nothing else links. -->
@@ -324,70 +320,7 @@
                                 }
                                 @for ( i of levelAvailable(); track i.type.typeName ) {
                                     <div class="ck-editor-level-item" [class.ck-editor-level-excluded]="i.state === 'Excluded'" [class.ck-editor-level-off]="i.state === 'Off'">
-                                        @if ( isDefaultsLevel( n ) ) {
-                                            <nz-select nzSize="small" class="ck-editor-level-state" [ngModel]="defaultsState( n.path, i )"
-                                                       (ngModelChange)="setDefaultsItemAsync( n.path, i, $event )" [nzDisabled]="busy() || i.state === 'Excluded'">
-                                                <nz-option nzValue="Inherit" [nzLabel]="'CK.Configurator.Editor.Level.State.Inherit' | translate" />
-                                                <nz-option nzValue="On" [nzLabel]="'CK.Configurator.Editor.Level.State.On' | translate" />
-                                                <nz-option nzValue="Off" [nzLabel]="'CK.Configurator.Editor.Level.State.Off' | translate" />
-                                            </nz-select>
-                                        } @else {
-                                            @if ( i.state === 'On' ) {
-                                                <button nz-button nzSize="small" class="ck-editor-level-plug" (click)="unplugAsync( n, i )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Level.Unplug' | translate }}</button>
-                                            } @else {
-                                                <button nz-button nzSize="small" nzType="primary" nzGhost class="ck-editor-level-plug" (click)="plugAsync( n, i )" [disabled]="busy() || i.state === 'Excluded'">{{ 'CK.Configurator.Editor.Level.Plug' | translate }}</button>
-                                            }
-                                        }
-                                        @let on = i.state === 'On';
-                                        @let stateLabel = ( on ? 'CK.Configurator.Editor.Level.State.On' : 'CK.Configurator.Editor.Level.State.Off' ) | translate;
-                                        <span class="ck-editor-state-icon" nz-tooltip [nzTooltipTitle]="stateLabel">
-                                            @if ( on ) {
-                                                <svg class="ck-editor-state ck-editor-state-on" viewBox="0 0 16 16" role="img" [attr.aria-label]="stateLabel"><circle cx="8" cy="8" r="8" /><path d="M4.6 8.3l2.3 2.3 4.6-4.8" /></svg>
-                                            } @else {
-                                                <svg class="ck-editor-state ck-editor-state-off" viewBox="0 0 16 16" role="img" [attr.aria-label]="stateLabel"><circle cx="8" cy="8" r="7.25" /><path d="M5 8h6" /></svg>
-                                            }
-                                        </span>
-                                        @if ( itemNode( n.path, i ); as item ) {
-                                            <a (click)="select( item.path )" nz-tooltip [nzTooltipTitle]="typeTip( i.type )"><b>{{ i.type.name }}</b></a>
-                                        } @else {
-                                            <b nz-tooltip [nzTooltipTitle]="typeTip( i.type )">{{ i.type.name }}</b>
-                                        }
-                                        @switch ( i.state === 'Excluded' ? 'Excluded' : i.source ) {
-                                            @case ( 'Excluded' ) {
-                                                <span class="sub">{{ 'CK.Configurator.Editor.Level.Cause.Excluded' | translate }}</span>
-                                                @if ( i.excludedBy ) {
-                                                    <code class="sub">{{ i.excludedBy }}</code>
-                                                } @else {
-                                                    <span class="sub">({{ 'CK.Configurator.Editor.Level.Cut' | translate }})</span>
-                                                }
-                                            }
-                                            @case ( 'Here' ) {
-                                                <span class="sub">{{ ( on ? 'CK.Configurator.Editor.Level.Cause.HereOn' : 'CK.Configurator.Editor.Level.Cause.HereOff' ) | translate }}</span>
-                                            }
-                                            @case ( 'Defaults' ) {
-                                                <span class="sub">{{ 'CK.Configurator.Editor.Level.Cause.From' | translate }}</span>
-                                                @if ( i.from ) {
-                                                    @if ( nodeAt( i.from ); as from ) {
-                                                        <a class="sub" (click)="select( from.path )"><code>{{ shortPath( i.from ) }}</code></a>
-                                                    } @else {
-                                                        <code class="sub">{{ shortPath( i.from ) }}</code>
-                                                    }
-                                                }
-                                            }
-                                            @case ( 'Requirement' ) {
-                                                <span class="sub">{{ 'CK.Configurator.Editor.Level.Cause.Requirement' | translate: { name: i.disabledBy } }}</span>
-                                            }
-                                            @default {
-                                                <span class="sub">{{ ( on ? 'CK.Configurator.Editor.Level.Cause.TypeOn' : 'CK.Configurator.Editor.Level.Cause.TypeOff' ) | translate }}</span>
-                                            }
-                                        }
-                                        @if ( i.requires.length > 0 ) {
-                                            <nz-tag>{{ 'CK.Configurator.Editor.Level.Requires' | translate: { names: i.requires.join( ', ' ) } }}</nz-tag>
-                                        }
-                                        @if ( levelItemProblems( n.path, i ); as c ) {
-                                            @if ( c.errors > 0 ) { <nz-badge nzStandalone [nzCount]="c.errors" /> }
-                                            @if ( c.warnings > 0 ) { <nz-badge nzStandalone [nzCount]="c.warnings" [nzStyle]="{ backgroundColor: '#faad14' }" /> }
-                                        }
+                                        <ng-container *ngTemplateOutlet="levelItemTpl; context: { $implicit: i, level: n, own: false }" />
                                     </div>
                                 } @empty {
                                     <span class="sub ck-editor-app-entry">{{ 'CK.Configurator.Editor.Identity.None' | translate }}</span>
@@ -412,17 +345,32 @@
                                     &#128274; {{ 'CK.Configurator.Editor.Locked' | translate: { level: n.lockLevel, source: n.lockSource } }}
                                     @if ( n.canUnlock && !isDeploymentView() ) {
                                         <button nz-button nzSize="small" (click)="unlockAsync( n.path )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Menu.Unlock' | translate }}</button>
+                                    } @else if ( n.lockContainer ) {
+                                        <!-- U5: locked by the "$LOCK" of another object (a "Defaults", a pattern above): it is
+                                             unlocked there (a literal entry links its property, a pattern is removed). -->
+                                        <span class="sub">{{ 'CK.Configurator.Editor.Level.Cause.From' | translate }}</span>
+                                        @if ( nodeAt( n.lockContainer ); as c ) {
+                                            <a (click)="select( c.path )"><code>{{ shortPath( c.path ) }}</code></a>
+                                        } @else {
+                                            <code>{{ shortPath( n.lockContainer ) }}</code>
+                                        }
                                     }
                                 </span>
                             }
                             @if ( selectedLocks().length > 0 ) {
                                 <div class="ck-editor-locks">
                                     <span>&#128274; {{ 'CK.Configurator.Editor.LocksHere' | translate }}</span>
+                                    <!-- U5: a literal entry names a property: it selects it ("Unlock" is there); a pattern names
+                                         none: it is removed here. -->
                                     @for ( l of selectedLocks(); track l.pattern ) {
                                         <div class="ck-editor-lock-entry">
-                                            <code>{{ l.pattern }}</code> <b>{{ l.level }}</b>
-                                            @if ( !isDeploymentView() ) {
-                                                <a (click)="removeLockEntryAsync( n.path, l.pattern )">{{ 'CK.Configurator.Editor.Remove' | translate }}</a>
+                                            @if ( isLockPattern( l.pattern ) ) {
+                                                <code>{{ l.pattern }}</code> <b>{{ l.level }}</b>
+                                                @if ( !isDeploymentView() ) {
+                                                    <a (click)="!busy() && removeLockEntryAsync( n.path, l.pattern )">{{ 'CK.Configurator.Editor.Remove' | translate }}</a>
+                                                }
+                                            } @else {
+                                                <a (click)="select( n.path + ':' + l.pattern )"><code>{{ l.pattern }}</code></a> <b>{{ l.level }}</b>
                                             }
                                         </div>
                                     }
@@ -777,7 +725,10 @@
                                 @case ( 'Absent' ) { }
                                 @case ( 'Implicit' ) { }
                                 @case ( 'Boolean' ) {
-                                    <div><nz-switch [ngModel]="n.value === 'true'" (ngModelChange)="setValueAsync( n.path, $event ? 'true' : 'false' )" [nzDisabled]="busy()" /></div>
+                                    <!-- A feature or an option written true or false is plugged or unplugged at the bottom (U4). -->
+                                    @if ( !levelNodeOf( n ) ) {
+                                        <div><nz-switch [ngModel]="n.value === 'true'" (ngModelChange)="setValueAsync( n.path, $event ? 'true' : 'false' )" [nzDisabled]="busy()" /></div>
+                                    }
                                 }
                                 @case ( 'String' ) {
                                     <input nz-input [ngModel]="stringValue( n )" #s (keyup.enter)="setStringAsync( n.path, s.value )" (blur)="s.value !== stringValue( n ) && setStringAsync( n.path, s.value )" />
@@ -802,10 +753,26 @@
                                     }
                                 }
                             }
-                            @if ( isStructure( n ) && canDestroy( n ) ) {
-                                <!-- Only an AppContext or an App has a visible "Destroy" (its projects are deleted, git is the
-                                     undo): any other removal is in the "..." menus (the page, the rows of a form, the tree). -->
-                                <div><button nz-button nzDanger (click)="startDestroy( n )" [disabled]="busy()">{{ destroyKey( n ) | translate }}</button></div>
+                            <!-- What ends the thing (U1-U4), at the bottom of its page (the "..." menus have it too): a feature
+                                 or an option says its state and its cause, and is plugged or unplugged (in a "Defaults":
+                                 declared or not); an AppContext or an App is destroyed (its projects, git is the undo); any
+                                 other thing is removed once confirmed (Undo restores it); in a deployment, what its overlay
+                                 writes is reverted and an inherited thing is removed here. A value is reset from its menu. -->
+                            @if ( selectedEnd(); as end ) {
+                                @if ( end === 'Remove' ) {
+                                <div class="ck-editor-end">
+                                    @if ( isDeploymentView() && isWrittenHere( n ) ) {
+                                        <button nz-button (click)="revertAsync( n.path )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Revert' | translate }}</button>
+                                    }
+                                    @if ( canDestroy( n ) ) {
+                                        <button nz-button nzDanger (click)="startDestroy( n )" [disabled]="busy()">{{ destroyKey( n ) | translate }}</button>
+                                    }
+                                </div>
+                                } @else {
+                                    <div class="ck-editor-level-item ck-editor-own-item" [class.ck-editor-level-excluded]="end.item.state === 'Excluded'" [class.ck-editor-level-off]="end.item.state === 'Off'">
+                                        <ng-container *ngTemplateOutlet="levelItemTpl; context: { $implicit: end.item, level: end.level, own: true }" />
+                                    </div>
+                                }
                             }
                             @if ( n.kind === 'Boolean' || n.kind === 'String' || n.kind === 'Object' ) {
                                 <!-- The source text of the value (comments included), preceded by the comment above the property: any edit of both. -->
@@ -1002,7 +969,7 @@
                         @if ( canEditComment( m ) && m.path !== selectedPath() ) {
                             <li nz-menu-item (click)="startCommentDialog( m )">{{ 'CK.Configurator.Editor.Menu.Comment' | translate }}</li>
                         }
-                        @if ( isDictionaryEntry( m ) && canRemoveEntry( m.path ) ) {
+                        @if ( isDictionaryEntry( m ) && canRenameEntry( m.path ) ) {
                             <li nz-menu-item (click)="startRenameEntry( m )">{{ 'CK.Configurator.Editor.Rename.Button' | translate }}</li>
                         }
                         @if ( isInherited( m ) && m.value ) {
@@ -1027,14 +994,104 @@
                                 <li nz-menu-item (click)="unlockAsync( m.path )">{{ 'CK.Configurator.Editor.Menu.Unlock' | translate }}</li>
                             }
                         }
-                        @if ( canDestroy( m ) && !menuKeep() ) {
-                            <li nz-menu-item nzDanger (click)="startDestroy( m )">{{ destroyKey( m ) | translate }}</li>
+                        <!-- What ends the property (U1-U4): a feature or an option is plugged or unplugged (in a "Defaults",
+                             its page declares it or not), a value is reset (central view, no confirmation), a thing is
+                             removed once confirmed (an AppContext or an App is destroyed). A kept key offers none. -->
+                        @if ( !menuKeep() ) {
+                            @if ( menuPlug( m ); as plug ) {
+                                @if ( plug === 'Plug' ) {
+                                    <li nz-menu-item (click)="plugNodeAsync( m, true )">{{ 'CK.Configurator.Editor.Level.Plug' | translate }}</li>
+                                } @else {
+                                    <li nz-menu-item (click)="plugNodeAsync( m, false )">{{ 'CK.Configurator.Editor.Level.Unplug' | translate }}</li>
+                                }
+                            } @else if ( levelNodeOf( m ) ) {
+                            } @else if ( menuReset() && !isDeploymentView() ) {
+                                @if ( canDestroy( m ) ) {
+                                    <li nz-menu-item (click)="resetKeyAsync( m )">{{ (menuReset() === 'Remove' ? 'CK.Configurator.Editor.Remove' : 'CK.Configurator.ModelForm.Reset') | translate }}</li>
+                                }
+                            } @else if ( canDestroy( m ) ) {
+                                <li nz-menu-item nzDanger (click)="startDestroy( m )">{{ destroyKey( m ) | translate }}</li>
+                            }
                         }
                         <li nz-menu-divider></li>
                         <li nz-menu-item (click)="copyPathAsync( m.path )">{{ 'CK.Configurator.Editor.Menu.CopyPath' | translate }}</li>
                     </ul>
                 }
             </nz-dropdown-menu>
+
+            <!-- An item of a level (U4): plugged or unplugged (in a "Defaults": declared or not, three states), its state (an
+                 icon: a filled green check when on, an empty grey ring with a dash when off: a shape, not only a color), its
+                 name (not on its own page), its cause, its requirements and its problems (not on its own page). -->
+            <ng-template #levelItemTpl let-i let-level="level" let-own="own">
+                @if ( isDefaultsLevel( level ) ) {
+                    <nz-select nzSize="small" class="ck-editor-level-state" [ngModel]="defaultsState( level.path, i )"
+                               (ngModelChange)="setDefaultsItemAsync( level.path, i, $event )" [nzDisabled]="busy() || i.state === 'Excluded'">
+                        <nz-option nzValue="Inherit" [nzLabel]="'CK.Configurator.Editor.Level.State.Inherit' | translate" />
+                        <nz-option nzValue="On" [nzLabel]="'CK.Configurator.Editor.Level.State.On' | translate" />
+                        <nz-option nzValue="Off" [nzLabel]="'CK.Configurator.Editor.Level.State.Off' | translate" />
+                    </nz-select>
+                } @else {
+                    @if ( i.state === 'On' ) {
+                        <button nz-button nzSize="small" class="ck-editor-level-plug" (click)="unplugAsync( level, i )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Level.Unplug' | translate }}</button>
+                    } @else {
+                        <button nz-button nzSize="small" nzType="primary" nzGhost class="ck-editor-level-plug" (click)="plugAsync( level, i )" [disabled]="busy() || i.state === 'Excluded'">{{ 'CK.Configurator.Editor.Level.Plug' | translate }}</button>
+                    }
+                }
+                @let on = i.state === 'On';
+                @let stateLabel = ( on ? 'CK.Configurator.Editor.Level.State.On' : 'CK.Configurator.Editor.Level.State.Off' ) | translate;
+                <span class="ck-editor-state-icon" nz-tooltip [nzTooltipTitle]="stateLabel">
+                    @if ( on ) {
+                        <svg class="ck-editor-state ck-editor-state-on" viewBox="0 0 16 16" role="img" [attr.aria-label]="stateLabel"><circle cx="8" cy="8" r="8" /><path d="M4.6 8.3l2.3 2.3 4.6-4.8" /></svg>
+                    } @else {
+                        <svg class="ck-editor-state ck-editor-state-off" viewBox="0 0 16 16" role="img" [attr.aria-label]="stateLabel"><circle cx="8" cy="8" r="7.25" /><path d="M5 8h6" /></svg>
+                    }
+                </span>
+                @if ( !own ) {
+                    @if ( itemNode( level.path, i ); as item ) {
+                        <a (click)="select( item.path )" nz-tooltip [nzTooltipTitle]="typeTip( i.type )"><b>{{ i.type.name }}</b></a>
+                    } @else {
+                        <b nz-tooltip [nzTooltipTitle]="typeTip( i.type )">{{ i.type.name }}</b>
+                    }
+                }
+                @switch ( i.state === 'Excluded' ? 'Excluded' : i.source ) {
+                    @case ( 'Excluded' ) {
+                        <span class="sub">{{ 'CK.Configurator.Editor.Level.Cause.Excluded' | translate }}</span>
+                        @if ( i.excludedBy ) {
+                            <code class="sub">{{ i.excludedBy }}</code>
+                        } @else {
+                            <span class="sub">({{ 'CK.Configurator.Editor.Level.Cut' | translate }})</span>
+                        }
+                    }
+                    @case ( 'Here' ) {
+                        <span class="sub">{{ ( on ? 'CK.Configurator.Editor.Level.Cause.HereOn' : 'CK.Configurator.Editor.Level.Cause.HereOff' ) | translate }}</span>
+                    }
+                    @case ( 'Defaults' ) {
+                        <span class="sub">{{ 'CK.Configurator.Editor.Level.Cause.From' | translate }}</span>
+                        @if ( i.from ) {
+                            @if ( nodeAt( i.from ); as from ) {
+                                <a class="sub" (click)="select( from.path )"><code>{{ shortPath( i.from ) }}</code></a>
+                            } @else {
+                                <code class="sub">{{ shortPath( i.from ) }}</code>
+                            }
+                        }
+                    }
+                    @case ( 'Requirement' ) {
+                        <span class="sub">{{ 'CK.Configurator.Editor.Level.Cause.Requirement' | translate: { name: i.disabledBy } }}</span>
+                    }
+                    @default {
+                        <span class="sub">{{ ( on ? 'CK.Configurator.Editor.Level.Cause.TypeOn' : 'CK.Configurator.Editor.Level.Cause.TypeOff' ) | translate }}</span>
+                    }
+                }
+                @if ( i.requires.length > 0 ) {
+                    <nz-tag>{{ 'CK.Configurator.Editor.Level.Requires' | translate: { names: i.requires.join( ', ' ) } }}</nz-tag>
+                }
+                @if ( !own ) {
+                    @if ( levelItemProblems( level.path, i ); as c ) {
+                        @if ( c.errors > 0 ) { <nz-badge nzStandalone [nzCount]="c.errors" /> }
+                        @if ( c.warnings > 0 ) { <nz-badge nzStandalone [nzCount]="c.warnings" [nzStyle]="{ backgroundColor: '#faad14' }" /> }
+                    }
+                }
+            </ng-template>
 
             <!-- What adding packages brings (the "Add packages..." picker of a feature). -->
             <ng-template #impactDetails let-i>

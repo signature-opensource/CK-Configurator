@@ -73,7 +73,7 @@ export class ModelForm {
      * The "..." menu of a written key (D4): the editor page opens the contextual menu of the key. A kept key (see
      * {@link isKept}) offers no removal.
      */
-    readonly menu = output<{ node: EditorNode, event: MouseEvent, keep: boolean }>();
+    readonly menu = output<{ node: EditorNode, event: MouseEvent, keep: boolean, reset?: 'Reset' | 'Remove' | null }>();
 
     /** The paths of the folded rows that are opened (a folded row is closed by default, see {@link isFolded}). */
     readonly #opened = signal<ReadonlySet<string>>( new Set() );
@@ -313,6 +313,16 @@ export class ModelForm {
         this.emitWrite( path, JSON.stringify( text ) );
     }
 
+    /** Writes the choice of a select (an enum, a list of strings): cleared (null, an empty list), the key is reset. */
+    writeChoice( path: string, value: unknown ): void {
+        if( value === null || value === undefined || (Array.isArray( value ) && value.length === 0) ) {
+            const n = this.node( path );
+            if( n ) this.reset.emit( n );
+            return;
+        }
+        this.emitWrite( path, JSON.stringify( value ) );
+    }
+
     writeNumber( path: string, value: number | null ): void {
         if( value === null || value === undefined ) {
             const n = this.node( path );
@@ -354,9 +364,11 @@ export class ModelForm {
         return p.required;
     }
 
-    /** A written key can be reset (in a deployment: only what its overlay writes). */
-    canReset( n: EditorNode | undefined ): boolean {
-        if( !n ) return false;
-        return !this.deploymentView() || n.origin === 'Deployment';
+    /**
+     * How the "..." menu of a written key resets it (U1): a value is reset to its default ("Reset", a secret has no default:
+     * "Remove"), without confirmation; a model, a dictionary or a page is a thing (null): it is removed once confirmed.
+     */
+    resetOf( p: ModelProperty, isPage: boolean ): 'Reset' | 'Remove' | null {
+        return isPage || p.kind === 'model' || p.kind === 'dictionary' ? null : p.secret ? 'Remove' : 'Reset';
     }
 }

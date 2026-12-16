@@ -2020,6 +2020,12 @@ public interface IEditorNode : IPoco
     string? LockSource { get; set; }
 
     /// <summary>
+    /// Gets or sets the path of the object whose <c>"$LOCK"</c> holds the entry that locks the property: where it is
+    /// unlocked (or removed, for a pattern). The root is "", a lock of the code (<c>[ConfigurationLock]</c>) has none.
+    /// </summary>
+    string? LockContainer { get; set; }
+
+    /// <summary>
     /// Gets or sets whether a literal pattern of a <c>"$LOCK"</c> names the property: <see cref="IUnlockPropertyCommand"/> applies.
     /// </summary>
     bool CanUnlock { get; set; }

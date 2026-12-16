@@ -215,6 +215,7 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
                     node.Origin = n.Origin;
                     node.LockLevel = n.LockLevel;
                     node.LockSource = n.LockSource;
+                    node.LockContainer = n.LockContainer;
                     node.CanUnlock = n.CanUnlock;
                     node.MaxLevel = n.MaxLevel;
                     node.SecretName = n.SecretName;

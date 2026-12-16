@@ -403,6 +403,9 @@ function isConfigurableObject( n: EditorNode ): boolean {
 const removeRoles = new Set( ['Party', 'PartyDefaults', 'PartyFeature', 'PartyFeatureOption', 'Client', 'Remote', 'HostSection',
                               'ClientFeature', 'ClientFeatureOption'] );
 
+/** The roles of the items of a level (U4): they are plugged or unplugged (declared or not in a "Defaults"), never removed. */
+const itemRoles = new Set( ['PartyFeature', 'PartyFeatureOption', 'ClientFeature', 'ClientFeatureOption'] );
+
 export interface RemoveStructureDialog {
     readonly kind: 'AppContext' | 'App';
     readonly name: string;
@@ -573,6 +576,12 @@ export class EditorPage {
     readonly menuNode = signal<EditorNode | undefined>( undefined );
     /** Whether the property of the contextual menu is kept: a required key of a form (R2) offers no removal. */
     readonly menuKeep = signal( false );
+    /**
+     * The removal of the property of the contextual menu when it is a value (U1): "Reset to default" (a secret has no
+     * default: "Remove"), without confirmation; null for a thing (an object, an entry, a feature...): it is removed once
+     * confirmed, a feature or an option is plugged or unplugged.
+     */
+    readonly menuReset = signal<'Reset' | 'Remove' | null>( null );
 
     /**
      * The "Add a package" panel (shown in the page of its App when not null), the candidates of the App, the filter of
@@ -967,7 +976,7 @@ export class EditorPage {
         return !!this.shapes().get( n.path.toLowerCase() )?.isEntry;
     }
 
-    /** The entry of a dictionary that is selected (D5): its page has "Rename..." and "Remove". */
+    /** The entry of a dictionary that is selected (D5): its page has "Rename..." (its removal is at its bottom). */
     readonly selectedDictionaryEntry = computed( () => {
         const n = this.selected();
         if( !n || n.kind === 'Implicit' || n.kind === 'Absent' ) return undefined;
@@ -1021,12 +1030,6 @@ export class EditorPage {
         }
     }
 
-    /** Removes the selected entry (in a deployment: reverts what its overlay writes) and selects its dictionary. */
-    async removeSelectedEntryAsync( n: EditorNode ): Promise<void> {
-        await this.removeEntryAsync( n.path );
-        if( !this.error() ) this.select( n.path.substring( 0, n.path.lastIndexOf( ':' ) ) );
-    }
-
     /** The "Comment..." dialog (shown when not null). */
     readonly commentDialog = signal<CommentDialog | null>( null );
 
@@ -1046,11 +1049,12 @@ export class EditorPage {
     }
 
     /** The "..." menu of a row of a form (D4): the contextual menu of the tree, on the key (the page stays selected). */
-    openFormMenu( e: { node: EditorNode, event: MouseEvent, keep: boolean }, menu: NzDropdownMenuComponent ): void {
+    openFormMenu( e: { node: EditorNode, event: MouseEvent, keep: boolean, reset?: 'Reset' | 'Remove' | null }, menu: NzDropdownMenuComponent ): void {
         e.event.preventDefault();
         e.event.stopPropagation();
         this.menuNode.set( e.node );
         this.menuKeep.set( e.keep && !this.isDeploymentView() );
+        this.menuReset.set( e.reset !== undefined ? e.reset : this.#resetOf( e.node ) );
         this.#contextMenu.create( e.event, menu );
     }
 
@@ -1981,6 +1985,7 @@ export class EditorPage {
             this.view();
             this.types();
             untracked( () => void this.#loadSelectedLevelItemsAsync( n ) );
+            untracked( () => void this.#loadSelectedItemAsync( n ) );
         } );
         // The packages that the selected declared feature opens (J3) follow the selection and the state.
         effect( () => {
@@ -2292,6 +2297,7 @@ export class EditorPage {
         this.select( n.path );
         this.menuNode.set( n );
         this.menuKeep.set( false );
+        this.menuReset.set( this.#resetOf( n ) );
         this.#contextMenu.create( event, menu );
     }
 
@@ -2305,6 +2311,7 @@ export class EditorPage {
         const r = row.getBoundingClientRect();
         this.menuNode.set( n );
         this.menuKeep.set( false );
+        this.menuReset.set( this.#resetOf( n ) );
         this.#contextMenu.create( { x: r.left + 24, y: r.bottom }, menu );
     }
 
@@ -2702,7 +2709,95 @@ export class EditorPage {
     destroyKey( n: EditorNode ): string {
         if( this.isDeploymentView() ) return 'CK.Configurator.Editor.RemoveHere';
         if( this.isStructure( n ) ) return 'CK.Configurator.Editor.Destroy.' + n.role;
-        return 'CK.Configurator.Editor.RemoveThis.' + (n.role && removeRoles.has( n.role ) ? n.role : 'Property');
+        return 'CK.Configurator.Editor.RemoveThis.' + (n.role && removeRoles.has( n.role ) ? n.role : this.isDictionaryEntry( n ) ? 'Entry' : 'Property');
+    }
+
+    /**
+     * Whether a property is a thing (U1-U3): an object, an entry of a dictionary, a party, a feature, an option... It is
+     * removed once confirmed (from the bottom of its page and the "..." menus); any other property is a value: it is reset
+     * (no confirmation, from the "..." menus).
+     */
+    isThing( n: EditorNode ): boolean {
+        return n.kind === 'Object' || n.kind === 'Implicit' || (!!n.role && removeRoles.has( n.role )) || this.isDictionaryEntry( n );
+    }
+
+    // The removal of a property of the tree or of a page when it is a value (see menuReset): a secret has no default.
+    #resetOf( n: EditorNode ): 'Reset' | 'Remove' | null {
+        return this.isThing( n ) ? null : n.secretName || n.secretIsAuto ? 'Remove' : 'Reset';
+    }
+
+    /**
+     * The level of a feature or an option (U4): the party, the remote, the "Defaults" or the client of a feature, the
+     * feature of an option (written or implicit). Undefined for any other property.
+     */
+    levelNodeOf( n: EditorNode ): EditorNode | undefined {
+        if( !n.role || !itemRoles.has( n.role ) || n.kind === 'Absent' ) return undefined;
+        const p = n.path.substring( 0, n.path.lastIndexOf( ':' ) ).toLowerCase();
+        const level = this.state()?.nodes.find( x => x.path.toLowerCase() === p && x.origin !== 'Removed' && x.kind !== 'Absent' );
+        return level && this.levelKind( level ) ? level : undefined;
+    }
+
+    /**
+     * What the "..." menu of a feature or an option offers (U4): "Plug" when it is written off, "Unplug..." otherwise;
+     * nothing in a "Defaults" (its page declares it or not) or for any other property.
+     */
+    menuPlug( n: EditorNode ): 'Plug' | 'Unplug' | undefined {
+        const level = this.levelNodeOf( n );
+        if( !level || this.isDefaultsLevel( level ) ) return undefined;
+        return n.kind === 'Boolean' && n.value === 'false' ? 'Plug' : 'Unplug';
+    }
+
+    /** Plugs or unplugs a feature or an option from its "..." menu: its item is read in its level (the impact follows). */
+    async plugNodeAsync( n: EditorNode, plug: boolean ): Promise<void> {
+        const level = this.levelNodeOf( n );
+        const d = level ? this.#levelOf( level ) : undefined;
+        if( !level || !d ) return;
+        const items = await this.#queryLevelItemsAsync( d, () => true );
+        if( !items ) return;
+        const item = items.find( i => `${level.path}:${i.type.name}`.toLowerCase() === n.path.toLowerCase() );
+        // An item that its level doesn't have (an unknown name) is removed.
+        if( !item ) this.startDestroy( n );
+        else await (plug ? this.plugAsync( level, item ) : this.unplugAsync( level, item ));
+    }
+
+    /**
+     * What ends the selected thing at the bottom of its page (U2, U4): a feature or an option is its item in its level (its
+     * state, its cause; plugged or unplugged, in a "Defaults" declared or not); any other thing is removed ("Remove"); a
+     * value has none (it is reset from its menu).
+     */
+    readonly selectedEnd = computed<{ readonly level: EditorNode, readonly item: LevelItem } | 'Remove' | undefined>( () => {
+        const n = this.selected();
+        if( !n ) return undefined;
+        if( !this.levelNodeOf( n ) ) return this.isThing( n ) ? 'Remove' : undefined;
+        // While its item is read, nothing; an item that its level doesn't have (an unknown name) is removed.
+        const si = this.#selectedItem();
+        if( !si || si.path !== n.path ) return undefined;
+        return si.item ? { level: si.level, item: si.item } : 'Remove';
+    } );
+    readonly #selectedItem = signal<{ readonly path: string, readonly level: EditorNode, readonly item: LevelItem | null } | undefined>( undefined );
+    #selectedItemRequest = 0;
+
+    async #loadSelectedItemAsync( n: EditorNode | undefined ): Promise<void> {
+        const request = ++this.#selectedItemRequest;
+        const level = n ? this.levelNodeOf( n ) : undefined;
+        const d = level ? this.#levelOf( level ) : undefined;
+        if( !n || !level || !d ) {
+            this.#selectedItem.set( undefined );
+            return;
+        }
+        const items = await this.#queryLevelItemsAsync( d, () => request === this.#selectedItemRequest );
+        if( request !== this.#selectedItemRequest ) return;
+        if( !items ) {
+            this.#selectedItem.set( undefined );
+            return;
+        }
+        const item = items.find( i => `${level.path}:${i.type.name}`.toLowerCase() === n.path.toLowerCase() );
+        this.#selectedItem.set( { path: n.path, level, item: item ?? null } );
+    }
+
+    /** Whether an entry of a "$LOCK" is a pattern (a '*' or '[*]' segment): it names no property, it is removed from the list. */
+    isLockPattern( pattern: string ): boolean {
+        return pattern.split( ':' ).some( s => s === '*' || s === '[*]' );
     }
 
     /**
@@ -3089,16 +3184,10 @@ export class EditorPage {
         return keys.filter( k => pages.has( k.path.toLowerCase() ) );
     }
 
-    /** Whether an entry of a list can be removed: written, in a deployment only by its overlay ("Revert"). */
-    canRemoveEntry( path: string ): boolean {
+    /** Whether an entry of a dictionary can be renamed: written, in a deployment only by its overlay. */
+    canRenameEntry( path: string ): boolean {
         const n = this.#nodesByPath().get( path.toLowerCase() );
         return !!n && (!this.isDeploymentView() || n.origin === 'Deployment');
-    }
-
-    /** Removes an entry of a list; in a deployment, reverts what its overlay writes. */
-    removeEntryAsync( path: string ): Promise<void> {
-        const n = this.#nodesByPath().get( path.toLowerCase() );
-        return n ? this.resetKeyAsync( n ) : Promise.resolve();
     }
 
     /**

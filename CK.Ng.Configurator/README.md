@@ -124,17 +124,26 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
 - **The contextual menu** of a row of the tree (a right click, or Shift+F10 and the menu key on the selected row): the
   actions that apply to it: Collapse/Expand, Edit as JSON..., Comment... (a key that is not the selected page),
   Rename... (an entry of a dictionary), Write it here, Revert to inherited, Lock (the levels that lower the one of
-  the property: below the capability of the code, "Init" by default, never "Run"; no Lock when none does) and Unlock, Remove this... (Destroy this... for an AppContext or an App; Remove here... in a deployment), Copy the path. The same menu is the "..." after the path
-  (the selected page) and the "..." at the end of the label of each written key of a form.
+  the property: below the capability of the code, "Init" by default, never "Run"; no Lock when none does) and Unlock,
+  then what ends the property: "Plug" or "Unplug..." for a feature or an option (none in a `"Defaults"`: its page
+  declares it or not), "Reset to default" for a value (a secret has no default: "Remove"; central view, no
+  confirmation), "Remove this {role}..." for a thing (an object, an entry, a party...: "Destroy this..." for an
+  AppContext or an App, "Remove here..." in a deployment), then Copy the path. The same menu is the "..." after the path
+  (the selected page) and the "..." at the end of the label of each written key of a form; a required key has no
+  removal.
 - **The "#Dev secrets" node** (central view, after the properties): the development secrets (`#Dev/Secrets.json`), every
   name that a handle resolves to with its status and the properties that use it, its value hidden until "Show" (it is
   set by "Set", removed by "Remove"), then the names of the file that no handle uses ("Remove").
 - **The tree** (left): the properties in document order, the objects collapsible, the typed ones (an AppContext,
   a real object, a party, a feature, a client, an option) with their role, the counts of their errors and warnings, a lock mark (its
   level and what locks it in a tooltip) and a key mark on a secret. The `"$LOCK"` are not rows: the object that holds
-  one (an App, a real object) has a lock counter (its patterns and levels in a tooltip) and lists its entries
-  (pattern, level, "Remove") in the detail pane. An absent value that a literal pattern locks is an "(absent)" row in
-  italic at its place (its detail says what its lock means), with Unlock. The paths are shown
+  one (an App, a real object) has a lock counter (its patterns and levels in a tooltip) and lists its entries in the
+  detail pane: a literal pattern selects the property that it names (its Unlock removes the entry), a pattern (a `*` or
+  `[*]` segment) names none: it has "Remove" (`IRemoveLockEntryCommand`). An absent value that a literal pattern locks
+  is an "(absent)" row in italic at its place (its detail says what its lock means), with Unlock. A property that the
+  `"$LOCK"` of another object locks (a `"Defaults"`: the central `"Defaults:App"` locks the Apps, the `"Defaults"` of an
+  `"AppIdentity"` its local party; a pattern above it) has no Unlock: its lock says "from" that object
+  (`IEditorNode.LockContainer`) with a link to it, where the entry is unlocked or removed. The paths are shown
   without their "AppContexts:" prefix; the keys of the document don't change. The three panes are the panels of a
   splitter (`nz-splitter`): they take the height of the window, scroll on their own and are resized by their bars; the
   tree collapses (the button before the path, or the arrows of its bar). Their sizes are kept in the local storage.
@@ -165,10 +174,10 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   These pages are the general ones: any property that is not folded has its page, its form is the submodel of its
   owner's model (a nested model, an entry of a dictionary: the model of its entries), and a form shows a property that
   is a page as a summary (the names of the entries of a dictionary) with "Open" ("Create" when it is absent).
-  **A dictionary that is a page** lists its entries ("+ Add an entry", each entry with its keys that are pages and
-  "Remove"), then its "Defaults" (a link, or "Add defaults" in the central view). **An entry's page** is its form with
-  "Rename..." (`IRenamePropertyCommand`: its value and its comments are kept; in a deployment, only an entry that its
-  overlay writes and doesn't inherit) and "Remove" ("Revert" in a deployment). A page lists, under "Below", its child
+  **A dictionary that is a page** lists its entries ("+ Add an entry", each entry with its keys that are pages), then
+  its "Defaults" (a link, or "Add defaults" in the central view). **An entry's page** is its form with "Rename..."
+  (`IRenamePropertyCommand`: its value and its comments are kept; in a deployment, only an entry that its overlay
+  writes and doesn't inherit); it is removed at its bottom, as any thing. A page lists, under "Below", its child
   pages that nothing else links (an untyped key that the model doesn't declare).
   The page of the "Local" of an App starts with its "Full name" (`IEditorState.Parties`: derived from the name of the
   App, the domain and the environment of the view, or written: no domain, a fleet) and "Names...": its domain, its
@@ -176,38 +185,45 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   the App, or of the AppContext of a single App; a deployment's path can't be changed there), and the full name when
   it is written (no domain, the pattern of a fleet); the names stay where the run time reads them (the
   `"AppIdentity"`). The lists: the "Remotes", the "Tenants" and the clients of a "PartyClient" feature (an opt-out
-  feature that has its page before anything is written), each entry with its keys (its features) and "Remove"
-  ("Revert" in a deployment, for what its overlay writes), all of them selectable, then "+ Add a client", "+ Add a
+  feature that has its page before anything is written), each entry with its keys (its features), all of them
+  selectable (an entry is removed from its page), then "+ Add a client", "+ Add a
   tenant" or "+ Add a remote" that writes `"{Name}": {}` (the sections above it when they are implicit) and selects it.
   A remote that is an App of the solution (`IEditorParty.RemotePaths`) has a tag "The App $X" that selects the App;
   "+ Add a remote" of an App writes `"Remotes:{Name}": {}` (`IAddRemoteCommand`): it lists the Apps that the App
   doesn't have as remotes yet (their `RemoteKey`), and for a remote that is an App, "$Y also gets $X as a remote"
   (checked by default) writes the other side of the connection in the same edit, unless $Y has it already (a
-  one-sided connection is valid). Then its problems, its value (a switch for a boolean, a text for a string, JSON text otherwise; "Edit as JSON" replaces it by
+  one-sided connection is valid). Then its problems, its value (a switch for a boolean, but a feature or an option
+  written `true` or `false`: its bottom plugs it; a text for a string, JSON text otherwise; "Edit as JSON" replaces it by
   any value, for a boolean, a string or an object: the comment above the property then the source text of the value with
   its comments, read when the section opens, `IGetValueTextQCommand`; Apply writes both, the comment of the text
   replacing the one of the property; in a deployment, the text that its overlay writes). The bottom of the page is, in
-  this order: the specializations of its type (its name and its comment are at the top), for an AppContext or an App of the
-  central view "Destroy this AppContext..."/"Destroy this App..." (destroyed with its projects, see below), then "Edit
-  as JSON". Any other removal is in the "..." menus (the page, the rows of a form, the tree): "Remove this {role}..."
-  ("Remove this option...", "Remove this property..." without a role; "Remove here..." in a deployment) asks for a
-  confirmation (Undo restores the property); a configurable real object or singleton of the central view is never
-  removed: its section is its configuration, and its exclusion is not offered: its consumers would stay. The properties
+  this order: the specializations of its type (its name and its comment are at the top), what ends the thing, then
+  "Edit as JSON". What ends a thing is at the bottom of its page, and in its "..." menus (the page, the rows of a form,
+  the tree), never in the lists that show it: a feature or an option is its line of the list of its level (its state,
+  its cause, "Plug" or "Unplug..."; in a `"Defaults"`, its three states); an AppContext or an App of the central view
+  has "Destroy this AppContext..."/"Destroy this App..." (destroyed with its projects, see below); any other thing (an
+  object, an entry of a dictionary, a party, a client...) has "Remove this {role}..." ("Remove this entry...", "Remove
+  this property..." without a role), that asks for a confirmation (Undo restores it); in a deployment, "Revert to
+  inherited" (what its overlay writes) and "Remove here...". A value is reset from its "..." menu. A configurable real
+  object or singleton of the central view is never removed: its section is its configuration, and its exclusion is not
+  offered: its consumers would stay. The properties
   are added by the form of the model and the list of a level (its features, its options), or in the JSON text of their object.
 - **The form of a modeled section** (`ck-model-form`, `ModelFormComponent`: the selected section's type has a
   configuration model, its JSON Schema in the catalog): every property of the model, present or not, its editor by
   kind (a switch, a number, a select for an `enum`, tags for a list of strings, a text for a string, a time span, a uuid
-  or an uri, a fieldset for a flat nested model, one fieldset per entry of a flat dictionary (its name and "Remove", "Revert" in a deployment for what its overlay writes) and "Add an entry", a summary with "Open" for a property that is a page, the JSON editor
+  or an uri, a fieldset for a flat nested model, one fieldset per entry of a flat dictionary (its name and its "..."
+  menu: "Remove this entry...") and "Add an entry", a summary with "Open" for a property that is a page, the JSON editor
   for another list and an opaque section with a link to its schema), "required", its level (a Compile key is burnt in
   the binary, a Compile secret's value included), secret and per deployment flags, its lock and its origin, its documentation, and for an absent key the value that it takes from a `Defaults`
   level or the default of the model; the page can hide keys (`hidden`: the ones that it edits elsewhere); the
   `"SealedSection"` that the schema declares in every object is shown only in a section of a `Defaults` (elsewhere it
-  seals nothing), and the catalog's table of the keys never shows it. An edit writes the key (`ISetValueCommand` with `CreatePath`); "Reset to default"
-  removes it ("Revert to inherited" in a deployment); a secret property is a handle: its name (empty: the automatic
+  seals nothing), and the catalog's table of the keys never shows it. An edit writes the key (`ISetValueCommand` with
+  `CreatePath`); clearing a text, a number, the select of an `enum` or the tags of a list removes it, and "Reset to
+  default" in its "..." menu removes any value ("Revert to inherited" in a deployment); a secret property is a handle: its name (empty: the automatic
   name, shown as a placeholder), its "#Dev default" (central view: the one of the code is the line above it,
   "#Dev default (from code)", shown even when the input overrides it; an absent secret shows the template of the code) and its status; a missing one has "Configure"
   and a plain value (an error) "Replace it by a handle", both with the automatic name. A required key has no removal
-  (neither in the form nor in its "..." menu); a secret has no default: an optional one has "Remove". A new entry of a
+  in its "..." menu; a secret has no default: the menu of an optional one has "Remove". A new entry of a
   dictionary of models gets the automatic name for its required secrets (`ModelSchema.newSection`), and any write of the
   form in a section fills silently the required secrets that it lacks (unless a "Defaults" gives them), in the same
   edit (`ISetValuesCommand`, one undo step); a document that is not edited shows a missing required secret as an error
@@ -307,7 +323,9 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   by the App" with its entry, or its package cut), or a requirement that is off: an option enabled by default is
   disabled with its requirement, as the run time does ("requires PasswordLost, which is off"; plugging it writes it
   with its requirement). A `"Defaults"` declares an item or not: "not declared",
-  "on" or "off". The backend computes them (`IGetLevelItemsQCommand`), as the run time finds what a level inherits (the
+  "on" or "off". The page of an item (its property, written or implicit) ends with its line: its state, its cause and
+  "Plug"/"Unplug..." (its three states in a `"Defaults"`); its "..." menu plugs or unplugs it too (an item that its level
+  doesn't have, an unknown name, is removed). The backend computes them (`IGetLevelItemsQCommand`), as the run time finds what a level inherits (the
   central `"Defaults:App"` too, and the options of a feature in a `"Defaults"`); they are read again when the state
   changes. An excluded type is greyed, with the entry of the `"ExcludedTypes"` that excludes it, or "cut" when another
   exclusion cuts its package. Then, folded, "{n} more features with a package": the types that another package brings
