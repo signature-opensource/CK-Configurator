@@ -307,13 +307,17 @@ into the standard result of the command (`IEditorState` is an `IStandardResultPa
   step each), `GetDevSecretAsync` gives it (the state never does: `DevSecrets` is the sorted list of the names, in the
   central view).
 - **The locks** are edited in the central configuration: `LockPropertyAsync` writes an entry of the `"$LOCK"` of the App
-  or of the configurable real object that contains the property (its path relative to it as the pattern), up to the capability of
-  the code; `UnlockPropertyAsync` removes the literal pattern that names it (and the `"$LOCK"` that becomes empty).
+  or of the configurable real object that contains the property (its path relative to it as the pattern), at a level
+  that `EditorAnnotations.LockLevels` gives: a lock lowers the level of a value, never raises it, so only the levels
+  below its capability (a value is "Init" by default, a section may hold "Run" values), never "Run" (a `"$LOCK"` entry
+  at "Run" is a warning of the checker: it restricts nothing), below the level of a lock that it can't change, and not
+  the level of its own entry; `UnlockPropertyAsync` removes the literal pattern that names it (and the `"$LOCK"` that
+  becomes empty).
   [`EditorAnnotations`](Editor/EditorAnnotations.cs) gives each property of a view its lock (the lowest level of the
   `"$LOCK"` patterns that cover it, a `"$LOCK"` of `Defaults:App` or of the `Defaults` of an App applying like the build
   applies it, and the `[ConfigurationLock]` of the types of the catalog, placed on the anchors by
-  [`EditorAnchors`](Editor/EditorAnchors.cs) like the values per deployment), its capability (`[ConfigurationLevel]`)
-  and its secret (the name of a handle, and whether the development secrets have it). A literal pattern that names no
+  [`EditorAnchors`](Editor/EditorAnchors.cs) like the values per deployment), its capability (`[ConfigurationLevel]`;
+  "Init" by default for a value of a configurable type, unknown for a section) and its secret (the name of a handle, and whether the development secrets have it). A literal pattern that names no
   property (the build burns its absence) is a property of kind "Absent" at its path, so that the lock is visible.
 - **A modeled section** (a configurable type that has a configuration model: its JSON Schema in the catalog) is checked
   against its schema by [`SchemaChecker`](Editor/SchemaChecker.cs): an unknown key is an error (the model is closed), and

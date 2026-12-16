@@ -123,8 +123,8 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   one (a problem, a link) selects the page of the owner and scrolls to its row in the form, which flashes.
 - **The contextual menu** of a row of the tree (a right click, or Shift+F10 and the menu key on the selected row): the
   actions that apply to it: Collapse/Expand, Edit as JSON..., Comment... (a key that is not the selected page),
-  Rename... (an entry of a dictionary), Write it here, Revert to inherited, Lock (the levels up to the capability of
-  the code) and Unlock, Remove this... (Destroy this... for an AppContext or an App; Remove here... in a deployment), Copy the path. The same menu is the "..." after the path
+  Rename... (an entry of a dictionary), Write it here, Revert to inherited, Lock (the levels that lower the one of
+  the property: below the capability of the code, "Init" by default, never "Run"; no Lock when none does) and Unlock, Remove this... (Destroy this... for an AppContext or an App; Remove here... in a deployment), Copy the path. The same menu is the "..." after the path
   (the selected page) and the "..." at the end of the label of each written key of a form.
 - **The "#Dev secrets" node** (central view, after the properties): the development secrets (`#Dev/Secrets.json`), every
   name that a handle resolves to with its status and the properties that use it, its value hidden until "Show" (it is

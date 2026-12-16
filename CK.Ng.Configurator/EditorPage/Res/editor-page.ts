@@ -2324,10 +2324,17 @@ export class EditorPage {
         return false;
     }
 
-    /** The levels at which a property can be locked: up to the capability of the code when the catalog gives it. */
+    /**
+     * The levels at which a property can be locked (EditorAnnotations.LockLevels, L1, L2): a lock lowers the level of a
+     * value, never raises it. The levels below its capability (a value is "Init" by default, a section may hold "Run"
+     * values), so never "Run"; below the level of its lock when it can't change it, and not the level of its own entry.
+     */
     lockLevels( n: EditorNode ): string[] {
-        const max = n.maxLevel ? levels.indexOf( n.maxLevel ) : levels.length - 1;
-        return levels.slice( 0, max + 1 );
+        const isSection = (n.kind === 'Object' && !n.secretName && !n.secretIsAuto) || n.kind === 'Implicit';
+        let top = levels.indexOf( n.maxLevel ?? (isSection ? 'Run' : 'Init') );
+        const locked = n.lockLevel ? levels.indexOf( n.lockLevel ) : -1;
+        if( locked >= 0 && !n.canUnlock && locked < top ) top = locked;
+        return levels.slice( 0, top ).filter( l => l !== n.lockLevel );
     }
 
     /** The tooltip of the lock mark: its level, and what locks it. */

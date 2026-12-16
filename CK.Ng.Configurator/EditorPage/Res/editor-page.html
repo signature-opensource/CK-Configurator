@@ -986,13 +986,17 @@
                             <li nz-menu-item (click)="revertAsync( m.path )">{{ 'CK.Configurator.Editor.Revert' | translate }}</li>
                         }
                         @if ( canLock( m ) ) {
-                            <li nz-submenu [nzTitle]="'CK.Configurator.Editor.Menu.Lock' | translate">
-                                <ul>
-                                    @for ( l of lockLevels( m ); track l ) {
-                                        <li nz-menu-item (click)="lockAsync( m.path, l )">{{ l }}</li>
-                                    }
-                                </ul>
-                            </li>
+                            <!-- The levels that lower the one of the property (never "Run"): none, no "Lock". -->
+                            @let lockable = lockLevels( m );
+                            @if ( lockable.length > 0 ) {
+                                <li nz-submenu [nzTitle]="'CK.Configurator.Editor.Menu.Lock' | translate">
+                                    <ul>
+                                        @for ( l of lockable; track l ) {
+                                            <li nz-menu-item (click)="lockAsync( m.path, l )">{{ l }}</li>
+                                        }
+                                    </ul>
+                                </li>
+                            }
                             @if ( m.canUnlock ) {
                                 <li nz-menu-item (click)="unlockAsync( m.path )">{{ 'CK.Configurator.Editor.Menu.Unlock' | translate }}</li>
                             }

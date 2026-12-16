@@ -829,6 +829,14 @@ public static class ConfigurationChecker
                         {
                             Error( n.Path, "\"$LOCK\" must be an object whose values are \"Compile\", \"Init\" or \"Run\"." );
                         }
+                        else
+                        {
+                            // A lock lowers a level: "Run" is the highest one.
+                            foreach( var l in Children( n.Path ).Where( l => l.Value == "\"Run\"" ) )
+                            {
+                                Warn( l.Path, "A lock at \"Run\" restricts nothing: a lock lowers the level of a value (to \"Compile\" or \"Init\")." );
+                            }
+                        }
                     }
                     else if( n.Name.Equals( "$PER_DEPLOYMENT", StringComparison.OrdinalIgnoreCase ) )
                     {

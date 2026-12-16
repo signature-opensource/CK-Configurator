@@ -96,11 +96,19 @@ public class ConfiguratorLocksAndSecretsTests
         s.Nodes.Single( n => n.Path == _local + ":HttpEndpoint" ).ShouldSatisfyAllConditions( n => n.LockLevel.ShouldBe( "Init" ), n => n.CanUnlock.ShouldBeTrue() );
         // A pattern covers what is below it.
         s.Nodes.Single( n => n.Path == _local + ":HttpEndpoint:Urls" ).ShouldSatisfyAllConditions( n => n.LockLevel.ShouldBe( "Init" ), n => n.CanUnlock.ShouldBeFalse() );
-        // Another entry of the same "$LOCK", then a new level for an existing one; the lowest level wins.
+        // Another entry of the same "$LOCK"; the lowest level wins.
         s = await editor.LockPropertyAsync( TestHelper.Monitor, null, _local + ":HttpEndpoint:Urls", "Compile" );
         s.Nodes.Single( n => n.Path == _local + ":HttpEndpoint:Urls" ).ShouldSatisfyAllConditions( n => n.LockLevel.ShouldBe( "Compile" ), n => n.CanUnlock.ShouldBeTrue() );
-        s = await editor.LockPropertyAsync( TestHelper.Monitor, null, _local + ":HttpEndpoint", "Run" );
-        s.Nodes.Single( n => n.Path == _local + ":HttpEndpoint:Limit" ).LockLevel.ShouldBe( "Run" );
+        // A lock lowers a level: "Run" restricts nothing, a value is "Init" by default (without a catalog too), and the
+        // level that it is already locked at, or a level above the one of a lock that it can't change, is nothing new.
+        (await Should.ThrowAsync<CKException>( () => editor.LockPropertyAsync( TestHelper.Monitor, null, _local + ":HttpEndpoint", "Run" ) ))
+            .Message.ShouldContain( "\"Run\" restricts nothing" );
+        (await Should.ThrowAsync<CKException>( () => editor.LockPropertyAsync( TestHelper.Monitor, null, _local + ":HttpEndpoint:Limit", "Init" ) ))
+            .Message.ShouldContain( "a lock lowers" );
+        await Should.ThrowAsync<CKException>( () => editor.LockPropertyAsync( TestHelper.Monitor, null, _local + ":HttpEndpoint:Urls", "Compile" ) );
+        await Should.ThrowAsync<CKException>( () => editor.LockPropertyAsync( TestHelper.Monitor, null, _local + ":HttpEndpoint", "Init" ) );
+        s = await editor.LockPropertyAsync( TestHelper.Monitor, null, _local + ":HttpEndpoint", "Compile" );
+        s.Nodes.Single( n => n.Path == _local + ":HttpEndpoint:Limit" ).LockLevel.ShouldBe( "Compile" );
 
         // The view of a deployment shows the locks; they are edited in the central configuration.
         var p = await editor.GetStateAsync( "#Production" );
@@ -113,7 +121,7 @@ public class ConfiguratorLocksAndSecretsTests
         (await Should.ThrowAsync<CKException>( () => editor.UnlockPropertyAsync( TestHelper.Monitor, null, _local + ":Demo:Password" ) )).Message.ShouldContain( "\"$LOCK\" of 'Defaults:App'" );
 
         s = await editor.UnlockPropertyAsync( TestHelper.Monitor, null, _local + ":HttpEndpoint:Urls" );
-        s.Nodes.Single( n => n.Path == _local + ":HttpEndpoint:Urls" ).LockLevel.ShouldBe( "Run" );
+        s.Nodes.Single( n => n.Path == _local + ":HttpEndpoint:Urls" ).LockLevel.ShouldBe( "Compile" );
         s = await editor.UnlockPropertyAsync( TestHelper.Monitor, null, _local + ":HttpEndpoint" );
         s.Nodes.Single( n => n.Path == _local + ":HttpEndpoint:Urls" ).LockLevel.ShouldBeNull();
         // The "$LOCK" that became empty is removed: back to the file as it was.
@@ -154,7 +162,7 @@ public class ConfiguratorLocksAndSecretsTests
         var editor = CreateEditor();
         await editor.OpenAsync( TestHelper.Monitor, folder );
         // "Store" is in the "Defaults" of the App: "Local:Nothing" names no property (it burns an absence).
-        await editor.LockPropertyAsync( TestHelper.Monitor, null, _local + ":HttpEndpoint:Limit", "Init" );
+        await editor.LockPropertyAsync( TestHelper.Monitor, null, _local + ":HttpEndpoint:Limit", "Compile" );
         var s = await editor.RemoveLockEntryAsync( TestHelper.Monitor, null, _app, "Local:HttpEndpoint:Limit" );
         s.Nodes.ShouldNotContain( n => n.Path == _app + ":$LOCK" );
         s = await editor.RemoveLockEntryAsync( TestHelper.Monitor, null, "Defaults:App", "Local:Demo" );
@@ -347,5 +355,12 @@ public class ConfiguratorLocksAndSecretsTests
         nodes.Single( n => n.Path == "AppContexts:B:App:AppIdentity:Local:HttpEndpoint:Urls" ).ShouldSatisfyAllConditions( n => n.MaxLevel.ShouldBe( "Init" ),
                                                                                                           n => n.LockLevel.ShouldBeNull() );
         nodes.Single( n => n.Path == "AppContexts:B:App:AppIdentity:Local:HttpEndpoint:Kestrel" ).MaxLevel.ShouldBeNull();
+        // A value of a configurable type without a declared level is "Init" (the default); a section may hold "Run" values.
+        kestrel.MaxLevel.ShouldBe( "Init" );
+        // The levels of a lock (L1, L2): below the level of the value, never "Run", nothing below its lock.
+        EditorAnnotations.LockLevels( nodes.Single( n => n.Path == "AppContexts:B:App:AppIdentity:Local:HttpEndpoint:Urls" ) ).ShouldBe( ["Compile"] );
+        EditorAnnotations.LockLevels( nodes.Single( n => n.Path == "AppContexts:B:App:AppIdentity:Local:HttpEndpoint" ) ).ShouldBe( ["Compile", "Init"] );
+        EditorAnnotations.LockLevels( kestrel ).ShouldBeEmpty();
+        EditorAnnotations.LockLevels( nodes.Single( n => n.Path == "AppContexts:B:App:AppIdentity:Local:HttpEndpoint:Kestrel" ) ).ShouldBeEmpty();
     }
 }

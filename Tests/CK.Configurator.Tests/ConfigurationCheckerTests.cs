@@ -228,6 +228,7 @@ public class ConfigurationCheckerTests
     [TestCase( """{ "AppContexts": { "B": { "App": {}, "Vault": { "Password": "s3cr3t" } } } }""", "AppContexts:B:Vault:Password", "Error", "'Password' is a secret" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "PartyClient": { "App": { "Unknown": true } } } } } } } }""", "AppContexts:B:App:AppIdentity:Local:PartyClient:App:Unknown", "Warning", "'Unknown' is not a client feature of the catalog." )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "$LOCK": { "Local:HttpEndpoint:Urls": "Later" } } } } }""", "AppContexts:B:App:$LOCK", "Error", "\"$LOCK\" must be an object" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": { "$LOCK": { "X": "Run" } } } } }""", "AppContexts:B:App:$LOCK:X", "Warning", "A lock at \"Run\" restricts nothing" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "$PER_DEPLOYMENT": [ 1 ] } } } }""", "AppContexts:B:App:$PER_DEPLOYMENT", "Error", "\"$PER_DEPLOYMENT\" must be an array of paths" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "Logging": { "$SECRET": "k", "Other": 1 } } } } }""", "AppContexts:B:App:Logging:$SECRET", "Error", "must be the only key of its object" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "Logging": { "$SECRET": "k", "$DEV_DEFAULT": "d", "Other": 1 } } } } }""", "AppContexts:B:App:Logging:$SECRET", "Error", "must be the only key of its object (with its optional \"$DEV_DEFAULT\")" )]

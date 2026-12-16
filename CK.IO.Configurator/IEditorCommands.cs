@@ -377,8 +377,9 @@ public interface IRevertPropertyCommand : ICommand<IEditorState>, ICommandEditor
 
 /// <summary>
 /// Locks a property in the central configuration: an entry of the <c>"$LOCK"</c> of the App or of the configurable real
-/// object that contains it (its path relative to it as the pattern). The level can't be above the capability of the code
-/// (<see cref="IEditorNode.MaxLevel"/>).
+/// object that contains it (its path relative to it as the pattern). A lock lowers the level of a value: the level is below
+/// the capability of the code (<see cref="IEditorNode.MaxLevel"/>, "Init" by default for a value), never "Run", below the
+/// level of a lock that the property can't change and not the level of its own entry.
 /// </summary>
 public interface ILockPropertyCommand : ICommand<IEditorState>, ICommandEditorView
 {
@@ -2017,8 +2018,9 @@ public interface IEditorNode : IPoco
     bool CanUnlock { get; set; }
 
     /// <summary>
-    /// Gets or sets the highest level that the code supports for the property (its <c>[ConfigurationLevel]</c>), null when
-    /// the catalog doesn't say.
+    /// Gets or sets the highest level that the code supports for the property (its <c>[ConfigurationLevel]</c>; "Init" by
+    /// default for a value of a configurable type), null for a section without a level of its own (its values may differ)
+    /// or when the catalog doesn't say.
     /// </summary>
     string? MaxLevel { get; set; }
 

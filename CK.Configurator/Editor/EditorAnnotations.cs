@@ -91,6 +91,22 @@ static class EditorAnnotations
     public static int Rank( string? level ) => level == null ? -1 : Array.IndexOf( _levels, level );
 
     /// <summary>
+    /// Gets the levels at which an annotated property can be locked: a lock lowers the level of a value, never raises it.
+    /// The levels below its capability (<see cref="EditorNodeData.MaxLevel"/>: a value is "Init" by default, a section
+    /// may hold "Run" values), so never "Run" (it restricts nothing); below the level of its lock when it can't change
+    /// it (a package, a pattern above it), and not the level of its own entry (the lock replaces it).
+    /// </summary>
+    /// <param name="n">The annotated property.</param>
+    /// <returns>The levels, the lowest first (empty when a lock changes nothing).</returns>
+    public static IReadOnlyList<string> LockLevels( EditorNodeData n )
+    {
+        bool isSection = (n.Kind == "Object" && n.SecretName == null && !n.SecretIsAuto) || n.Kind == EditorAppSets.ImplicitKind;
+        var top = n.MaxLevel ?? (isSection ? "Run" : "Init");
+        if( n.LockLevel != null && !n.CanUnlock && Rank( n.LockLevel ) < Rank( top ) ) top = n.LockLevel;
+        return _levels.Where( l => Rank( l ) < Rank( top ) && l != n.LockLevel ).ToList();
+    }
+
+    /// <summary>
     /// Annotates the properties of a view.
     /// </summary>
     /// <param name="nodes">The typed properties of the view.</param>
@@ -186,7 +202,7 @@ static class EditorAnnotations
                 LockLevel = best?.Level,
                 LockSource = best?.Source,
                 CanUnlock = best?.CanUnlock ?? false,
-                MaxLevel = catalog != null ? GetMaxLevel( n, byPath, catalog ) : null,
+                MaxLevel = catalog != null ? GetMaxLevel( n, isValue: (n.Kind != "Object" && n.Kind != EditorAppSets.ImplicitKind) || secretName != null || secretIsAuto, byPath, catalog ) : null,
                 SecretName = secretName,
                 SecretStatus = secretStatus,
                 SecretDevDefault = secretDevDefault,
@@ -361,7 +377,9 @@ static class EditorAnnotations
         }
     }
 
-    static string? GetMaxLevel( EditorNodeData n, Dictionary<string, EditorNodeData> byPath, CatalogModel catalog )
+    // The capability of the code for a property: the level of the property of the nearest configurable type above it,
+    // "Init" by default for a value (a section may hold values of different levels: null), null outside a configurable type.
+    static string? GetMaxLevel( EditorNodeData n, bool isValue, Dictionary<string, EditorNodeData> byPath, CatalogModel catalog )
     {
         var path = n.Path;
         while( true )
@@ -386,7 +404,7 @@ static class EditorAnnotations
                                            .Select( l => l.Level )
                                            .MaxBy( Rank );
                 }
-                return level;
+                return level ?? (isValue ? "Init" : null);
             }
             path = parent;
         }

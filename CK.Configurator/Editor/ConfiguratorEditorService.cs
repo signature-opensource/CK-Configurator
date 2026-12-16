@@ -923,9 +923,14 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             if( EditorAnnotations.Rank( level ) < 0 ) Throw.CKException( $"Invalid level '{level}': \"Compile\", \"Init\" or \"Run\" is expected." );
             var nodes = GetViewNodes( d );
             var n = nodes.FirstOrDefault( x => x.Path.Equals( path, _comparison ) ) ?? Throw.CKException<EditorNodeData>( $"'{path}' doesn't exist." );
-            if( n.MaxLevel != null && EditorAnnotations.Rank( level ) > EditorAnnotations.Rank( n.MaxLevel ) )
+            // A lock lowers a level (L1, L2): "Run" restricts nothing, and neither does the level of the value or of its lock.
+            if( level == "Run" ) Throw.CKException( "A lock lowers the level of a value: \"Run\" restricts nothing." );
+            var allowed = EditorAnnotations.LockLevels( n );
+            if( !allowed.Contains( level ) )
             {
-                Throw.CKException( $"'{path}' can't be locked at the level '{level}': the code supports '{n.MaxLevel}' at most." );
+                Throw.CKException( allowed.Count == 0
+                                    ? $"'{path}' can't be locked at '{level}': a lock lowers its level, and nothing is below it."
+                                    : $"'{path}' can't be locked at '{level}': a lock lowers its level ({string.Join( " or ", allowed.Select( l => $"'{l}'" ) )})." );
             }
             var container = FindLockContainer( nodes, path ) ?? Throw.CKException<string>( $"'{path}' is not in an App or a configurable real object: it can't be locked." );
             var pattern = path.Substring( container.Length + 1 );

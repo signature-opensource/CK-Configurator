@@ -87,7 +87,7 @@ configuration: without the catalog).
 | `IRemovePropertyCommand` (`Path`) | Removes a property with its comma and its comments; in a deployment, an inherited one is removed by a `null`. |
 | `IRevertPropertyCommand` (`Path`) | In a deployment, removes a property from its overlay: it is inherited again. |
 | `IRenamePropertyCommand` (`Path`, `NewName`) | Renames a property (an entry of a dictionary), its value and its comments kept; in a deployment, only one that its overlay writes and doesn't inherit. |
-| `ILockPropertyCommand` (`Path`, `Level`) | In the central configuration, locks a property: an entry of the `"$LOCK"` of its App or configurable real object. |
+| `ILockPropertyCommand` (`Path`, `Level`) | In the central configuration, locks a property: an entry of the `"$LOCK"` of its App or configurable real object, at a level that lowers its level (below the capability of the code, "Init" by default for a value; never "Run"). |
 | `IUnlockPropertyCommand` (`Path`) | Removes the literal pattern of a `"$LOCK"` that names the property. |
 | `IRemoveLockEntryCommand` (`ObjectPath`, `Pattern`) | Removes an entry of the `"$LOCK"` of an object, even one that names no property. |
 | `ISetDevSecretCommand` (`Name`, `Value`) | Sets a development secret (`#Dev/Secrets.json`): the value of a secret name for the development. |
