@@ -291,14 +291,10 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   ...)" in its tooltip; excluded or cut; or empty), then the package (the package tooltip); the heads (in any App) first, then, below a
   toggle row ("Transitive dependencies (n)", closed by default), the others. It is read only: a package is added to an App or removed from it on the page of the App only. A last column
   "+ Add an App" (its header) adds an App (its party name; its .App project references CK.AppIdentity only).
-- **The packages that a feature opens** (J3-J5): a declared feature (a party feature or a client feature, not `false`)
-  shows, in the central view, the number of the packages that it opens (the candidates of its App that require its
-  package, `IAppPackageCandidate.OpenedBy`) and "Add packages...": a picker of them, nothing checked. A checked package
-  without features shows below it the packages that it opens in turn (one with features opens them once one of them is
-  declared); a package that needs something else is greyed with what it misses. The impact of the checked packages
-  (`IGetAppPackagesImpactQCommand`) says which ones become heads and which come with them; "Add" adds them in one edit
-  (`IAddAppPackagesCommand`). In "+ Add Package", a selected candidate that a package of the set doesn't open says
-  which one and the features to declare.
+- **The packages that a feature opens:** a package that brings features opens the packages that require it once one
+  of them is declared (J1). This concerns the packages of the App, not the feature: a feature page says nothing of it.
+  The packages are added on the page of the App only; in its "+ Add Package", a selected candidate that a package of
+  the set doesn't open says which one and the features to declare.
 - **The list of a level** (the page of a party, a remote, a `"Defaults"` of parties or a client: its features; of a
   feature or a client feature: its options): the configurable types of its kind that the App has (in its set, every
   type of the catalog when the set is not computed; a party lists the features of its side: a local party never has a

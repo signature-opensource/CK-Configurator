@@ -1748,21 +1748,9 @@ public interface IAppPackageCandidate : IPoco
     IList<string> Requirements { get; }
 
     /// <summary>
-    /// Gets its requirements that are in the set of the App and open it (J1): a package opens the packages that require
-    /// it by its presence or, when it brings features, once one of them is declared in the App.
-    /// </summary>
-    IList<string> OpenedBy { get; }
-
-    /// <summary>
     /// Gets its requirements that are in the set of the App but don't open it: none of their features is declared.
     /// </summary>
     IList<IAppPackageClosedRequirement> ClosedBy { get; }
-
-    /// <summary>
-    /// Gets or sets whether it brings features (party features, client features): it opens the packages that require it
-    /// once one of them is declared, not by its presence.
-    /// </summary>
-    bool HasFeatures { get; set; }
 }
 
 /// <summary>

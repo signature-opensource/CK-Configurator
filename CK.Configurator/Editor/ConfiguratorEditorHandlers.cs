@@ -657,7 +657,6 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
             p.MissingRequirements.AddRange( c.MissingRequirements );
             p.CutBy.AddRange( c.CutBy );
             p.Requirements.AddRange( c.Requirements );
-            p.OpenedBy.AddRange( c.OpenedBy );
             foreach( var r in c.ClosedBy )
             {
                 p.ClosedBy.Add( pocos.Create<IAppPackageClosedRequirement>( x =>
@@ -666,7 +665,6 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
                     x.Features.AddRange( r.Features );
                 } ) );
             }
-            p.HasFeatures = c.HasFeatures;
         } ) ).ToList();
     }
 

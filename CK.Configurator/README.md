@@ -177,7 +177,7 @@ into the standard result of the command (`IEditorState` is an `IStandardResultPa
   that can be added (`EditorAppCandidate`: the ones of a configurable singleton or real object, then by their
   requirements, the first Model packages of the catalog that its dependencies reach through the packages without
   one, in the set, partly, not);
-  a package of the set opens the packages that require it (J1, `EditorAppCandidate.OpenedBy`): by its presence or, when
+  a package of the set opens the packages that require it (J1): by its presence or, when
   it brings features (party features, client features), once one of them is declared in the App or in the central
   `"Defaults"` (`EditorAppSets.ClosedPackages`; an opt-out feature is declared unless turned off); the requirements in
   the set that don't open a candidate make it "Unopened" (`EditorAppCandidate.ClosedBy`, below the "Satisfied" ones);

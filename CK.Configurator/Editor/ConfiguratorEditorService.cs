@@ -1602,7 +1602,6 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                 var requirements = EditorAppSets.ModelRequirements( p, byId );
                 var missing = requirements.Where( r => !kept.Contains( r ) ).ToList();
                 var closedBy = requirements.Where( closed.ContainsKey ).Select( r => new EditorClosedRequirement( r, closed[r] ) ).ToList();
-                var openedBy = requirements.Where( r => !missing.Contains( r ) && !closed.ContainsKey( r ) ).ToList();
                 var types = p.Types;
                 string rank = types.Any( t => t.Singleton != null || t.RealObject != null )
                                 ? "Aspect"
@@ -1619,9 +1618,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                                                     EditorAppSets.CutBy( set, catalog, p ) )
                 {
                     Requirements = requirements,
-                    OpenedBy = openedBy,
-                    ClosedBy = closedBy,
-                    HasFeatures = EditorAppSets.FeatureTypes( p ).Any()
+                    ClosedBy = closedBy
                 } );
             }
             string[] ranks = ["Aspect", "Satisfied", "Unopened", "PartlySatisfied", "Other"];
@@ -2753,20 +2750,9 @@ public sealed record EditorAppCandidate( string PackageId,
     public IReadOnlyList<string> Requirements { get; init; } = [];
 
     /// <summary>
-    /// Gets its requirements that are in the set of the App and open it (J1): by their presence, or a declared feature.
-    /// </summary>
-    public IReadOnlyList<string> OpenedBy { get; init; } = [];
-
-    /// <summary>
     /// Gets its requirements that are in the set of the App but don't open it: none of their features is declared.
     /// </summary>
     public IReadOnlyList<EditorClosedRequirement> ClosedBy { get; init; } = [];
-
-    /// <summary>
-    /// Gets whether it brings features (party features, client features): it opens the packages that require it once
-    /// one of them is declared, not by its presence.
-    /// </summary>
-    public bool HasFeatures { get; init; }
 }
 
 /// <summary>
