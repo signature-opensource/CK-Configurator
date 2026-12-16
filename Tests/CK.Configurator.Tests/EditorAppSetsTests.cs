@@ -523,54 +523,6 @@ public class EditorAppSetsTests
     }
 
     [Test]
-    public void an_implicit_feature_whose_requirement_is_off_is_an_error()
-    {
-        static TypeAnalysis Feature( string name, params string[] requires )
-            => new()
-            {
-                FullName = $"Sample.{name}",
-                CSharpName = $"Sample.{name}",
-                Configurable = new CK.Configurator.Catalog.ConfigurableType( "PartyFeature", name, true, "Party" ),
-                Relations = requires.Select( r => new TypeRelation( "Requires", $"Sample.{r}", IsOptional: false ) ).ToList()
-            };
-        var catalog = CatalogModel.Create( TestHelper.Monitor, _source,
-        [
-            new PackageAnalysis
-            {
-                PackageId = "CK.Chain",
-                Version = "1.0.0",
-                Assembly = new AssemblyAnalysis { Name = "CK.Chain", Role = AssemblyRole.Model, Types = [Feature( "KeyManagement" ), Feature( "Transport", "KeyManagement" )] }
-            }
-        ] ).ShouldNotBeNull();
-        var set = new EditorAppSet( "AppContexts:A:App", "$A", "A.App.csproj", ["A.App"], ["CK.Chain"], [],
-                                    ["CK.Chain"], new Dictionary<string, IReadOnlyList<string>>(), [], [], [] );
-        set.Result = new AppSetResult { Models = ["CK.Chain"], Kept = ["CK.Chain"] };
-        set.ComputeTypes( catalog );
-        // Both are opt-out: the "Local" turns KeyManagement off, Transport stays active without being written.
-        IReadOnlyList<EditorNodeData> nodes =
-        [
-            new( "AppContexts", "AppContexts", 0, "Object", null, null ),
-            new( "AppContexts:A", "A", 1, "Object", null, null ),
-            new( "AppContexts:A:App", "App", 2, "Object", null, null ),
-            new( "AppContexts:A:App:AppIdentity", "AppIdentity", 3, "Object", null, null ),
-            new( "AppContexts:A:App:AppIdentity:Local", "Local", 4, "Object", null, null ),
-            new( "AppContexts:A:App:AppIdentity:Local:KeyManagement", "KeyManagement", 5, "Boolean", "false", null )
-        ];
-        var result = EditorAppSets.AddImplicitParties( nodes, [set], catalog );
-        var problems = new List<EditorProblemData>();
-        EditorAppSets.Check( [set], result, catalog, isCentral: false, problems );
-        problems.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
-            p => p.Path.ShouldBe( "AppContexts:A:App:AppIdentity:Local:Transport" ),
-            p => p.Severity.ShouldBe( "Error" ),
-            p => p.Message.ShouldBe( "The party feature 'Transport' (active without being written) requires the party feature 'KeyManagement' that the party doesn't have: unplug 'Transport', or plug 'KeyManagement'." ) );
-        // Written on: no problem.
-        problems.Clear();
-        nodes = [.. nodes.Take( 5 ), new( "AppContexts:A:App:AppIdentity:Local:KeyManagement", "KeyManagement", 5, "Boolean", "true", null )];
-        EditorAppSets.Check( [set], EditorAppSets.AddImplicitParties( nodes, [set], catalog ), catalog, isCentral: false, problems );
-        problems.ShouldBeEmpty();
-    }
-
-    [Test]
     public void a_type_that_an_excluded_base_type_excludes_is_excluded_by_its_entry()
     {
         // The worker applies the engine's rule (Liskov): Sample.Audit implements Sample.IAuditing that the App excludes.

@@ -2451,9 +2451,10 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             {
                 // The real objects and the singletons that are there without a section.
                 nodes = EditorAppSets.AddImplicit( nodes, _appSets.Current, catalog );
-                (nodes, var p) = ConfigurationChecker.Check( nodes, catalog );
+                // The checker checks the party features that are active in a party without being written there as
+                // declared ones (their requirements, their options); then the view has them.
+                (nodes, var p) = ConfigurationChecker.Check( nodes, catalog, implicitFeatures: EditorAppSets.ImplicitFeatures( nodes, _appSets.Current, catalog ) );
                 problems.AddRange( p );
-                // The party features that are active in a local party without being written there.
                 nodes = EditorAppSets.AddImplicitParties( nodes, _appSets.Current, catalog );
                 EditorAppSets.Check( _appSets.Current, nodes, catalog, isCentral: true, problems );
                 _localCode.Check( _appSets.Current, problems );
@@ -2470,8 +2471,11 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             if( catalog != null )
             {
                 nodes = EditorAppSets.AddImplicit( nodes, _appSets.For( d.Name ), catalog );
-                // The removed properties are not in the merged configuration.
-                var (typed, p) = ConfigurationChecker.Check( nodes.Where( n => n.Origin != EditorTree.RemovedOrigin ).ToList(), catalog, isDeployment: true );
+                // The removed properties are not in the merged configuration. The checker checks the party features that
+                // are active in a party without being written there as declared ones.
+                var present = nodes.Where( n => n.Origin != EditorTree.RemovedOrigin ).ToList();
+                var (typed, p) = ConfigurationChecker.Check( present, catalog, isDeployment: true,
+                                                             implicitFeatures: EditorAppSets.ImplicitFeatures( present, _appSets.For( d.Name ), catalog ) );
                 var roles = typed.ToDictionary( n => n.Path, StringComparer.OrdinalIgnoreCase );
                 nodes = nodes.Select( n => roles.TryGetValue( n.Path, out var t ) ? n with { Role = t.Role, TypeName = t.TypeName } : n ).ToList();
                 problems.AddRange( p );

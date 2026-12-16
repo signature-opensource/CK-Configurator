@@ -583,6 +583,95 @@ public class ConfigurationCheckerTests
                         .Select( Of ).First().ShouldBe( ("Sample.Audit", "On", "Type", true, null) );
     }
 
+    // KeyManagement and Transport are opt-out (Transport requires KeyManagement), Audit is opt-in; Retry is an opt-out
+    // option of Transport that requires Audit.
+    static readonly CatalogModel _implicit = CatalogModel.Create( TestHelper.Monitor, null!,
+    [
+        new PackageAnalysis
+        {
+            PackageId = "CK.Chain",
+            Version = "1.0.0",
+            Assembly = new AssemblyAnalysis
+            {
+                Name = "CK.Chain",
+                Role = AssemblyRole.Model,
+                Types = [Configurable( "Sample.KeyManagement", "PartyFeature", "KeyManagement", optOut: true ),
+                         Requiring( Configurable( "Sample.Transport", "PartyFeature", "Transport", optOut: true ), "Sample.KeyManagement" ),
+                         Configurable( "Sample.Audit", "PartyFeature", "Audit" ),
+                         Requiring( Configurable( "Sample.Retry", "PartyFeatureOption", "Retry", optOut: true, owners: ["Sample.Transport"] ), "Sample.Audit" ),
+                         TestAppIdentity.Type]
+            }
+        }
+    ] ).ShouldNotBeNull();
+
+    // The set of the App "B": the whole package, but the excluded types.
+    static EditorAppSet ImplicitSet( params string[] excluded )
+    {
+        var set = new EditorAppSet( "AppContexts:B:App", "$B", "B.App.csproj", ["B.App"], ["CK.Chain"], [], ["CK.Chain"],
+                                    new System.Collections.Generic.Dictionary<string, System.Collections.Generic.IReadOnlyList<string>>(),
+                                    [], [], excluded.Select( e => $"{e}, CK.Chain" ).ToArray() );
+        set.Result = new AppSetResult
+        {
+            Models = ["CK.Chain"],
+            Kept = ["CK.Chain"],
+            ExcludedModelTypes = excluded.Select( e => new ExcludedModelType { Type = e, ExcludedBy = $"{e}, CK.Chain" } ).ToList()
+        };
+        set.ComputeTypes( _implicit );
+        return set;
+    }
+
+    static EditorProblemData[] CheckImplicit( string identity, EditorAppSet set )
+    {
+        var nodes = ConfiguratorEditorService.ReadNodes( $$"""{ "AppContexts": { "B": { "App": { "AppIdentity": {{identity}} } } } }""" );
+        return ConfigurationChecker.Check( nodes, _implicit, implicitFeatures: EditorAppSets.ImplicitFeatures( nodes, [set], _implicit ) ).Problems.ToArray();
+    }
+
+    [Test]
+    public void a_feature_active_without_being_written_is_checked_as_a_declared_one()
+    {
+        const string identity = "AppContexts:B:App:AppIdentity";
+        // In the local party: Transport, active without being written, requires KeyManagement that it turns off.
+        var p = CheckImplicit( """{ "Local": { "KeyManagement": false } }""", ImplicitSet() ).Where( p => p.Severity == "Error" ).ShouldHaveSingleItem();
+        p.Path.ShouldBe( $"{identity}:Local:Transport" );
+        p.Message.ShouldBe( "The party feature 'Transport' (active without being written) requires the party feature 'KeyManagement' that the party doesn't have." );
+        p.Fix.ShouldBe( EditorProblemData.DeclareFix );
+        p.FixArgument.ShouldBe( $"{identity}:Local:KeyManagement" );
+        // On a remote too (each party is a scope).
+        p = CheckImplicit( """{ "Remotes": { "Front": { "KeyManagement": false } } }""", ImplicitSet() ).Where( p => p.Severity == "Error" ).ShouldHaveSingleItem();
+        p.Path.ShouldBe( $"{identity}:Remotes:Front:Transport" );
+        p.Message.ShouldBe( "The party feature 'Transport' (active without being written) requires the party feature 'KeyManagement' that the remote 'Front' doesn't have." );
+        p.FixArgument.ShouldBe( $"{identity}:Remotes:Front:KeyManagement" );
+        // A feature that the App doesn't have is not active, even opt-out: its set excludes KeyManagement.
+        CheckImplicit( """{ "Local": {} }""", ImplicitSet( "Sample.KeyManagement" ) ).Where( p => p.Severity == "Error" ).ShouldHaveSingleItem()
+            .Path.ShouldBe( $"{identity}:Local:Transport" );
+        // Its options: Retry (enabled by default) is disabled with Audit, in the local party and in the remote.
+        CheckImplicit( """{ "Local": {}, "Remotes": { "Front": {} } }""", ImplicitSet() ).Select( p => (p.Path, p.Severity, p.Message) ).ShouldBe(
+        [
+            ($"{identity}:Local:Transport", "Info", "The option 'Retry' (enabled by default) is disabled: it requires the party feature 'Audit' that is disabled."),
+            ($"{identity}:Remotes:Front:Transport", "Info", "The option 'Retry' (enabled by default) is disabled: it requires the party feature 'Audit' that is disabled.")
+        ], ignoreOrder: true );
+        // Audit declared in the "Defaults": met.
+        CheckImplicit( """{ "Defaults": { "Audit": true }, "Local": {}, "Remotes": { "Front": {} } }""", ImplicitSet() ).ShouldBeEmpty();
+    }
+
+    [Test]
+    public void the_view_has_the_features_active_without_being_written_and_their_options_say_their_state()
+    {
+        const string identity = "AppContexts:B:App:AppIdentity";
+        var set = ImplicitSet();
+        var nodes = ConfiguratorEditorService.ReadNodes( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Remotes": { "Front": { "KeyManagement": false } } } } } } }""" );
+        var view = EditorAppSets.AddImplicitParties( nodes, [set], _implicit );
+        // A remote has its features active without being written (Transport), as the local party.
+        view.Where( n => n.Kind == EditorAppSets.ImplicitKind && n.Role == "PartyFeature" ).Select( n => n.Path ).ShouldBe(
+            [$"{identity}:Local:KeyManagement", $"{identity}:Local:Transport", $"{identity}:Remotes:Front:Transport"], ignoreOrder: true );
+        // The options of Transport, active without being written: Retry is disabled with Audit.
+        foreach( var party in new[] { $"{identity}:Local", $"{identity}:Remotes:Front" } )
+        {
+            var retry = EditorLevelItems.Compute( view, _implicit, set, $"{party}:Transport", "PartyFeatureOption", "Sample.Transport" ).ShouldHaveSingleItem();
+            (retry.TypeName, retry.State, retry.Source, retry.DisabledBy).ShouldBe( ("Sample.Retry", "Off", "Requirement", "Audit") );
+        }
+    }
+
     [Test]
     public void false_turns_a_type_off_with_nothing_to_say()
     {

@@ -273,8 +273,8 @@ sealed class EditorAppSets
     /// The kind of a configurable real object or singleton that the document doesn't write: its type is in the set of an
     /// App, so it is there with its defaults (it has no activation, T1). Writing one of its values writes its section.
     /// Also the kind of the structure of an "AppIdentity" that is not written ("Local", "Remotes", "Tenants"; "Local" and
-    /// "Remotes" of a tenant) and of a party feature that is active in a local party without being written there
-    /// (<see cref="AddImplicitParties"/>).
+    /// "Remotes" of a tenant) and of a party feature that is active in a party (a local party, a remote) without being
+    /// written there (<see cref="AddImplicitParties"/>).
     /// </summary>
     public const string ImplicitKind = "Implicit";
 
@@ -934,23 +934,111 @@ sealed class EditorAppSets
     }
 
     /// <summary>
+    /// Gets the party features that are active in the parties of the Apps without being written there: by the path of
+    /// each party of an App whose set is computed (the "Local" of its "AppIdentity" or of a tenant, written or not, and
+    /// their remotes), the keys of the features of its side (a local party: parent section kind "Local" or "Party"; a
+    /// remote: "Remote" or "Party") in the computed set of the App that the party doesn't write while they are active
+    /// there: the nearest declaration of their key in the levels of the party (<see cref="EditorLevels"/>: the
+    /// "Defaults" above it) is not false or, without declaration, the feature is opt-out (as the run time decides it).
+    /// A party of an App whose set is not computed is not there: what is active there is unknown.
+    /// <para>
+    /// The checker checks them as declared features (<see cref="ConfigurationChecker.Check"/>: their requirements and
+    /// their options), the view shows them (<see cref="AddImplicitParties"/>). The properties may already have them: an
+    /// implicit property is not written.
+    /// </para>
+    /// </summary>
+    /// <param name="nodes">The properties of the view (in document order).</param>
+    /// <param name="sets">The sets of the Apps of the view (<see cref="For"/>).</param>
+    /// <param name="catalog">The catalog.</param>
+    /// <returns>The keys of the features, by the path of their party.</returns>
+    public static IReadOnlyDictionary<string, IReadOnlyList<string>> ImplicitFeatures( IReadOnlyList<EditorNodeData> nodes, IReadOnlyList<EditorAppSet> sets, Catalog.Catalog catalog )
+    {
+        var result = new Dictionary<string, IReadOnlyList<string>>( StringComparer.OrdinalIgnoreCase );
+        foreach( var (party, features) in GetImplicitFeatures( nodes, sets, catalog ) ) result.TryAdd( party, features.Select( f => f.Key ).ToList() );
+        return result;
+    }
+
+    static List<(string Party, List<(string Key, Catalog.ConfigurableType Type)> Features)> GetImplicitFeatures( IReadOnlyList<EditorNodeData> nodes,
+                                                                                                                 IReadOnlyList<EditorAppSet> sets,
+                                                                                                                 Catalog.Catalog catalog )
+    {
+        var result = new List<(string, List<(string, Catalog.ConfigurableType)>)>();
+        // The properties (a removed one of a deployment is not) and the written ones.
+        var all = new Dictionary<string, EditorNodeData>( StringComparer.OrdinalIgnoreCase );
+        var written = new Dictionary<string, EditorNodeData>( StringComparer.OrdinalIgnoreCase );
+        foreach( var n in nodes )
+        {
+            if( n.Origin == EditorTree.RemovedOrigin || n.Kind == EditorAnnotations.AbsentKind ) continue;
+            all.TryAdd( n.Path, n );
+            if( n.Kind != ImplicitKind ) written.TryAdd( n.Path, n );
+        }
+        foreach( var set in sets )
+        {
+            if( set.Result == null ) continue;
+            var identity = $"{set.AppPath}:AppIdentity";
+            if( !all.TryGetValue( identity, out var id ) || id.Kind is not ("Object" or ImplicitKind) ) continue;
+            var features = set.ConfigurableTypes.Select( t => catalog.FindType( t )?.Type.Configurable )
+                                                .OfType<Catalog.ConfigurableType>()
+                                                .Where( c => c.Kind == "PartyFeature" )
+                                                .ToList();
+            foreach( var party in Children( identity + ":Tenants" ).Where( IsParty ).Select( n => n.Path ).Prepend( identity ) )
+            {
+                // The local party is there, written (a section) or not.
+                var local = $"{party}:Local";
+                if( !written.TryGetValue( local, out var l ) || l.Kind == "Object" ) Add( local, "Local" );
+                foreach( var remote in Children( party + ":Remotes" ).Where( IsParty ) ) Add( remote.Path, "Remote" );
+            }
+
+            void Add( string party, string side )
+            {
+                var levels = EditorLevels.Of( party );
+                var keys = features.Where( c => c.ParentSectionKind == side || c.ParentSectionKind == "Party" )
+                                   .Select( c => (Key: c.SectionKey ?? c.Name, Type: c) )
+                                   .Where( f => !written.ContainsKey( $"{party}:{f.Key}" ) && IsActive( levels, f.Key, f.Type ) )
+                                   .DistinctBy( f => f.Key, StringComparer.OrdinalIgnoreCase )
+                                   .OrderBy( f => f.Key, StringComparer.OrdinalIgnoreCase )
+                                   .ToList();
+                result.Add( (party, keys) );
+            }
+        }
+        return result;
+
+        // The written children of a property, in document order.
+        IEnumerable<EditorNodeData> Children( string path )
+            => nodes.Where( n => n.Kind != ImplicitKind
+                                 && n.Origin != EditorTree.RemovedOrigin
+                                 && n.Path.Length > path.Length + 1
+                                 && n.Path.StartsWith( path + ":", _comparison )
+                                 && n.Path.IndexOf( ':', path.Length + 1 ) < 0 );
+
+        // A tenant or a remote: a section that is not their "Defaults".
+        static bool IsParty( EditorNodeData n ) => n.Kind == "Object" && !n.Name.Equals( "Defaults", _comparison );
+
+        // The nearest declaration decides (not false: active), none: an opt-out feature is active.
+        bool IsActive( IReadOnlyList<string> levels, string key, Catalog.ConfigurableType c )
+        {
+            foreach( var level in levels )
+            {
+                if( written.TryGetValue( $"{level}:{key}", out var d ) ) return !(d.Kind == "Null" || (d.Kind == "Boolean" && d.Value == "false"));
+            }
+            return c.OptOut;
+        }
+    }
+
+    /// <summary>
     /// Adds to the properties of a view the structure of the "AppIdentity" of each App and the party features that are
-    /// active in its local parties, when they are not written (<see cref="ImplicitKind"/>): each one has its page.
+    /// active in its parties without being written there (<see cref="ImplicitKind"/>): each one has its page.
     /// <list type="bullet">
     ///   <item>
     ///   The structure: the "AppIdentity" (written or implicit) has its "Local" (role "Party"), its "Remotes" and its
     ///   "Tenants"; each tenant has its "Local" and its "Remotes". The missing ones are inserted at the end of their parent.
     ///   </item>
     ///   <item>
-    ///   The features of a local party ("Local" of the "AppIdentity" or of a tenant), role "PartyFeature": the features of
-    ///   the local parties (parent section kind "Local" or "Party") of the computed set of the App that the "Local" doesn't
-    ///   write while they are active there: the nearest declaration of their key in the levels of the "Local"
-    ///   (<see cref="EditorLevels"/>: the "Defaults" above it) is not false or, without declaration, the feature is
-    ///   opt-out (as the run time and the checker decide it). They are inserted at the end of their "Local".
+    ///   The features of a party (a "Local" of the "AppIdentity" or of a tenant, a remote of them), role "PartyFeature":
+    ///   the ones that are active there without being written (<see cref="ImplicitFeatures"/>), inserted at the end of
+    ///   their party.
     ///   </item>
     /// </list>
-    /// Called after <see cref="ConfigurationChecker.Check"/>: the checker checks what the document writes, and the run time
-    /// reads nothing for what is not written (the defaults are the configuration).
     /// </summary>
     /// <param name="nodes">The typed properties of the view (in document order).</param>
     /// <param name="sets">The sets of the Apps of the view (<see cref="For"/>).</param>
@@ -977,43 +1065,24 @@ sealed class EditorAppSets
                                                         && n.Kind == "Object"
                                                         && !n.Name.Equals( "Defaults", _comparison ) )
                                            .Select( n => n.Path ) );
-            var features = set.Result == null
-                            ? []
-                            : set.ConfigurableTypes.Select( t => catalog.FindType( t )?.Type.Configurable )
-                                                   .OfType<Catalog.ConfigurableType>()
-                                                   .Where( c => c is { Kind: "PartyFeature", ParentSectionKind: "Local" or "Party" } )
-                                                   .ToList();
             foreach( var party in parties )
             {
                 Ensure( party, "Local", "Party" );
                 Ensure( party, "Remotes", null );
                 if( party == identity ) Ensure( party, "Tenants", null );
-                var local = $"{party}:Local";
-                int iLocal = IndexOf( local );
-                if( iLocal < 0 || result[iLocal].Kind is not ("Object" or ImplicitKind) ) continue;
-                var levels = EditorLevels.Of( local );
-                var keys = features.Select( c => (Key: c.SectionKey ?? c.Name, Type: c) )
-                                   .Where( f => !byPath.ContainsKey( $"{local}:{f.Key}" ) && IsActive( f.Key, f.Type ) )
-                                   .DistinctBy( f => f.Key, StringComparer.OrdinalIgnoreCase )
-                                   .OrderBy( f => f.Key, StringComparer.OrdinalIgnoreCase )
-                                   .ToList();
-                if( keys.Count == 0 ) continue;
-                var l = result[iLocal];
-                result.InsertRange( SubtreeEnd( iLocal ),
-                                    keys.Select( f => new EditorNodeData( $"{l.Path}:{f.Key}", f.Key, l.Depth + 1, ImplicitKind, null, null,
-                                                                          Role: "PartyFeature", TypeName: f.Type.Name ) ) );
-                changed = true;
-
-                // The nearest declaration decides (not false: active), none: an opt-out feature is active.
-                bool IsActive( string key, Catalog.ConfigurableType c )
-                {
-                    foreach( var level in levels )
-                    {
-                        if( byPath.TryGetValue( $"{level}:{key}", out var d ) ) return !(d.Kind == "Null" || (d.Kind == "Boolean" && d.Value == "false"));
-                    }
-                    return c.OptOut;
-                }
             }
+        }
+        // The features active without being written, at the end of their party.
+        foreach( var (party, features) in GetImplicitFeatures( nodes, sets, catalog ) )
+        {
+            if( features.Count == 0 ) continue;
+            int i = IndexOf( party );
+            if( i < 0 ) continue;
+            var p = result[i];
+            result.InsertRange( SubtreeEnd( i ),
+                                features.Select( f => new EditorNodeData( $"{p.Path}:{f.Key}", f.Key, p.Depth + 1, ImplicitKind, null, null,
+                                                                          Role: "PartyFeature", TypeName: f.Type.Name ) ) );
+            changed = true;
         }
         return changed ? result : nodes;
 
@@ -1071,40 +1140,6 @@ sealed class EditorAppSets
             if( set.Result != null ) CheckSections( set, set.Result, nodes, catalog, isCentral, problems );
         }
         CheckSharedRealObjects( sets, nodes, catalog, problems );
-        CheckImplicitFeatures( nodes, catalog, problems );
-    }
-
-    // A feature that is active in a local party without being written there (AddImplicitParties) is in its scope: the
-    // build and the run time check its requirements as the ones of a declared feature (the checker sees what is written
-    // only). A required party feature (or an implementation of a required abstraction) is active in the same "Local":
-    // written and not false, or implicit. A missing one fails the party: an error on the implicit feature.
-    static void CheckImplicitFeatures( IReadOnlyList<EditorNodeData> nodes, Catalog.Catalog catalog, List<EditorProblemData> problems )
-    {
-        var byPath = new Dictionary<string, EditorNodeData>( StringComparer.OrdinalIgnoreCase );
-        foreach( var n in nodes )
-        {
-            if( n.Origin != EditorTree.RemovedOrigin && n.Kind != EditorAnnotations.AbsentKind ) byPath.TryAdd( n.Path, n );
-        }
-        foreach( var n in nodes )
-        {
-            if( n.Kind != ImplicitKind || n.Role != "PartyFeature" || n.TypeName == null ) continue;
-            var feature = catalog.FindConfigurable( n.TypeName ).Select( c => c.Type ).FirstOrDefault( t => t.Configurable!.Kind == "PartyFeature" );
-            if( feature == null ) continue;
-            var local = n.Path.Substring( 0, n.Path.Length - n.Name.Length - 1 );
-            foreach( var r in EditorRequirements.Of( feature, catalog ) )
-            {
-                IReadOnlyList<TypeAnalysis> satisfiers = r.Type != null ? [r.Type] : r.Implementations;
-                // A requirement of another kind is not the party's (the checker of the declared features ignores it too).
-                if( satisfiers.Count == 0 || satisfiers.Any( s => s.Configurable!.Kind != "PartyFeature" ) ) continue;
-                if( satisfiers.Any( s => IsActive( $"{local}:{s.Configurable!.SectionKey ?? s.Configurable.Name}" ) ) ) continue;
-                problems.Add( new EditorProblemData( n.Path, "Error",
-                                                     $"The party feature '{n.Name}' (active without being written) requires {(r.Type != null ? $"the party feature '{r.DisplayName}'" : r.DisplayName)} that the party doesn't have: unplug '{n.Name}', or plug {(r.Type != null ? $"'{r.DisplayName}'" : "one of them")}." ) );
-            }
-        }
-
-        bool IsActive( string path ) => byPath.TryGetValue( path, out var f )
-                                        && f.Kind != "Null"
-                                        && !(f.Kind == "Boolean" && f.Value == "false");
     }
 
     // A real object is there in the AppContext when one of its Apps holds it: an App that excludes it doesn't have it.

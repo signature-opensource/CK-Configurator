@@ -106,11 +106,19 @@ public static class ConfigurationChecker
     /// <param name="catalog">The catalog.</param>
     /// <returns>The typed properties and the problems.</returns>
     /// <param name="isDeployment">True for the merged view of a deployment: its <c>"$BASE"</c> root key is accepted.</param>
+    /// <param name="implicitFeatures">
+    /// The party features that are active in a party without being written there, by the path of the party
+    /// (<see cref="EditorAppSets.ImplicitFeatures"/>): they are checked as declared features (their requirements and their
+    /// options), as the build and the run time do. In a party that is there, a feature that is neither written nor active
+    /// without being written is not active (its App doesn't have it, even opt-out); without it, an opt-out feature that is
+    /// not written is active.
+    /// </param>
     public static (IReadOnlyList<EditorNodeData> Nodes, IReadOnlyList<EditorProblemData> Problems) Check( IReadOnlyList<EditorNodeData> nodes,
                                                                                                          CatalogModel catalog,
-                                                                                                         bool isDeployment = false )
+                                                                                                         bool isDeployment = false,
+                                                                                                         IReadOnlyDictionary<string, IReadOnlyList<string>>? implicitFeatures = null )
     {
-        var c = new Checker( nodes, catalog, isDeployment );
+        var c = new Checker( nodes, catalog, isDeployment, implicitFeatures );
         c.Run();
         return (nodes.Select( n => c.Roles.TryGetValue( n.Path, out var r ) ? n with { Role = r.Role, TypeName = r.TypeName } : n ).ToList(),
                 c.Problems.Distinct().ToList());
@@ -123,10 +131,13 @@ public static class ConfigurationChecker
     /// </summary>
     /// <param name="nodes">The properties of the document, in document order.</param>
     /// <param name="catalog">The catalog.</param>
+    /// <param name="implicitFeatures">The party features active in a party without being written there (see <see cref="Check"/>).</param>
     /// <returns>The disabled options.</returns>
-    internal static IReadOnlyList<(string LevelPath, string TypeName, string Requirement)> DisabledOptions( IReadOnlyList<EditorNodeData> nodes, CatalogModel catalog )
+    internal static IReadOnlyList<(string LevelPath, string TypeName, string Requirement)> DisabledOptions( IReadOnlyList<EditorNodeData> nodes,
+                                                                                                           CatalogModel catalog,
+                                                                                                           IReadOnlyDictionary<string, IReadOnlyList<string>>? implicitFeatures )
     {
-        var c = new Checker( nodes, catalog, isDeployment: false );
+        var c = new Checker( nodes, catalog, isDeployment: false, implicitFeatures );
         c.Run();
         return c.DisabledOptions;
     }
@@ -140,15 +151,21 @@ public static class ConfigurationChecker
         // The host sections ([assembly: ConfigurationHostSection]).
         readonly HashSet<string> _hostSections;
         readonly bool _isDeployment;
+        // The party features active in a party without being written there, by the path of the party.
+        readonly IReadOnlyDictionary<string, IReadOnlyList<string>>? _implicit;
         public readonly Dictionary<string, (string Role, string? TypeName)> Roles = new( StringComparer.OrdinalIgnoreCase );
         public readonly List<EditorProblemData> Problems = new();
         // The options enabled by default that a requirement disables (see DisabledOptions).
         public readonly List<(string LevelPath, string TypeName, string Requirement)> DisabledOptions = new();
 
-        public Checker( IReadOnlyList<EditorNodeData> nodes, CatalogModel catalog, bool isDeployment )
+        public Checker( IReadOnlyList<EditorNodeData> nodes,
+                        CatalogModel catalog,
+                        bool isDeployment,
+                        IReadOnlyDictionary<string, IReadOnlyList<string>>? implicitFeatures )
         {
             _catalog = catalog;
             _isDeployment = isDeployment;
+            _implicit = implicitFeatures;
             // The parent of a property is the last one above it at a lower depth (document order): a key may contain ':'
             // (the patterns of a "$LOCK"), its path can't be cut at its last ':'.
             var ancestors = new List<string>();
@@ -657,18 +674,33 @@ public static class ConfigurationChecker
             return PartyFeatures.Where( t => string.Equals( KeyOf( t, isRemote ), key, StringComparison.OrdinalIgnoreCase ) );
         }
 
-        // Whether a party feature is active in a party: its key is declared (not false) or, without declaration, it is opt-out.
+        // Whether a party feature is active in a party: its key is declared (not false), or active without being written.
+        // Without declaration, in a party whose implicit features are unknown, it is active when it is opt-out.
         bool IsActiveIn( AppScopes scopes, TypeAnalysis t )
-            => KeyOf( t, scopes.IsRemote ) is { } key && IsActive( t, Lookup( scopes.Party, key ) );
+            => KeyOf( t, scopes.IsRemote ) is { } key
+               && (Lookup( scopes.Party, key ) is { } declaration
+                    ? !IsOff( declaration )
+                    : !IsKnown( scopes.Party ) && t.Configurable!.OptOut);
 
+        // The nearest declaration in the levels of a scope or, in the scope itself, a feature active without being written.
         EditorNodeData? Lookup( Scope scope, string relative )
         {
             foreach( var level in scope.Levels )
             {
                 if( _byPath.TryGetValue( $"{level}:{relative}", out var n ) ) return n;
             }
+            if( _implicit != null
+                && _implicit.TryGetValue( scope.Levels[0], out var keys )
+                && keys.Contains( relative, StringComparer.OrdinalIgnoreCase ) )
+            {
+                var path = $"{scope.Levels[0]}:{relative}";
+                return new EditorNodeData( path, relative, path.Count( c => c == ':' ), EditorAppSets.ImplicitKind, null, null );
+            }
             return null;
         }
+
+        // Whether the features active without being written in a scope are known (the set of its App is computed).
+        bool IsKnown( Scope scope ) => _implicit != null && _implicit.ContainsKey( scope.Levels[0] );
 
         static bool IsOff( EditorNodeData n ) => n.Kind == "Null" || (n.Kind == "Boolean" && n.Value == "false");
 
@@ -690,7 +722,11 @@ public static class ConfigurationChecker
         // The owners of a kind declared in a scope (and not disabled): their requirements and their options.
         void CheckOwners( AppScopes scopes, Scope scope, string ownerKind, Scope? client = null, string? clientName = null )
         {
-            var names = scope.Levels.SelectMany( Children ).Select( n => n.Name ).Distinct( StringComparer.OrdinalIgnoreCase );
+            // What the levels write, and the features active without being written in the scope.
+            var names = scope.Levels.SelectMany( Children )
+                                    .Select( n => n.Name )
+                                    .Concat( _implicit?.GetValueOrDefault( scope.Levels[0] ) ?? [] )
+                                    .Distinct( StringComparer.OrdinalIgnoreCase );
             foreach( var name in names )
             {
                 var declaration = Lookup( scope, name )!;
@@ -744,6 +780,8 @@ public static class ConfigurationChecker
         void CheckFeatureRequirements( AppScopes scopes, Scope? client, string? clientName, EditorNodeData declaration, TypeAnalysis feature )
         {
             var where = clientName != null ? $"the client '{clientName}'" : scopes.Description;
+            // A feature active without being written is said (the user didn't write it).
+            var name = declaration.Kind == EditorAppSets.ImplicitKind ? $"'{declaration.Name}' (active without being written)" : $"'{declaration.Name}'";
             // The level where a feature of the party of a client is declared: the "Local" above "PartyClient".
             int iClient = declaration.Path.IndexOf( ":PartyClient:", StringComparison.OrdinalIgnoreCase );
             string? partyLevel = client != null && iClient > 0 ? declaration.Path.Substring( 0, iClient ) : null;
@@ -755,7 +793,7 @@ public static class ConfigurationChecker
                     var fixPath = FixPath( r.Type );
                     Problems.Add( new EditorProblemData( declaration.Path,
                                                          "Error",
-                                                         $"The {Describe( feature )} '{declaration.Name}' requires the {Describe( r.Type )} '{NameOf( r.Type )}' that {where} doesn't have.",
+                                                         $"The {Describe( feature )} {name} requires the {Describe( r.Type )} '{NameOf( r.Type )}' that {where} doesn't have.",
                                                          Fix: fixPath != null ? EditorProblemData.DeclareFix : null,
                                                          FixArgument: fixPath ) );
                 }
@@ -765,7 +803,7 @@ public static class ConfigurationChecker
                     var fixPath = placeable.Count == 1 ? placeable[0].Path : null;
                     Problems.Add( new EditorProblemData( declaration.Path,
                                                          "Error",
-                                                         $"The {Describe( feature )} '{declaration.Name}' requires {r.DisplayName} that {where} doesn't have: a feature that implements it.",
+                                                         $"The {Describe( feature )} {name} requires {r.DisplayName} that {where} doesn't have: a feature that implements it.",
                                                          Fix: fixPath != null ? EditorProblemData.DeclareFix : null,
                                                          FixArgument: fixPath ) );
                 }

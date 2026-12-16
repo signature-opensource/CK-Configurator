@@ -157,7 +157,9 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   property that its overlay writes has its comment edited there. Then an App starts with its "Application folder" and its "Host folder" (each one with its project
   file, `IEditorAppContext.Apps`; links that the operating system opens, the IDE for a project file). The
   `"AppIdentity"` of an App has a fixed structure, always in the tree (written or "Implicit"): its "Local", its
-  "Remotes" and its "Tenants"; a tenant has its "Local" and its "Remotes". Each part has its page, and its form is its
+  "Remotes" and its "Tenants"; a tenant has its "Local" and its "Remotes". A party (a "Local", a remote) also has the
+  features that are active there without being written (opt-out, or declared in a "Defaults" above), "Implicit" too.
+  Each part has its page, and its form is its
   model in the schema of the `"AppIdentity"` (`ck-model-form`'s `submodel`): the page of the `"AppIdentity"` has the
   settings of the level (the store, the strictness, its "Defaults"), the one of a tenant or of a remote its own keys.
   These pages are the general ones: any property that is not folded has its page, its form is the submodel of its
@@ -285,7 +287,8 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   feature or a client feature: its options): the configurable types of its kind that the App has (in its set, every
   type of the catalog when the set is not computed; a party lists the features of its side: a local party never has a
   feature of the remotes) and the excluded ones, each with what it requires ("requires TypeScript"), its problems and
-  a link to its property when it is written or active (an implicit feature). A declared feature whose requirement is
+  a link to its property when it is written or active (an implicit feature, in a local party or a remote). A declared
+  feature, or an active one that is not written, whose requirement is
   missing has an error with "Plug TypeScript", that declares it (`true`) where its scope has it. A party (or a feature,
   for its options) plugs an item or not: a "Plug" or "Unplug" button (an unplugged item is dimmed), that writes `true`
   or `false` where the level differs from what it inherits and removes what it writes otherwise (its declaration or its

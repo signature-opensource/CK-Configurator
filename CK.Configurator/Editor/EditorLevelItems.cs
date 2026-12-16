@@ -66,12 +66,14 @@ static class EditorLevelItems
                             ? "Remote"
                             : null;
         // The options enabled by default that a requirement disables, as the checker finds them (in a party or a client:
-        // a "Defaults" is not a scope, its items say what it gives).
+        // a "Defaults" is not a scope, its items say what it gives). The checker reads what is written, and the features
+        // active without being written in the party of the App of the level.
         var disabled = typeKind is "PartyFeatureOption" or "PartyClientFeatureOption"
                         ? ConfigurationChecker.DisabledOptions( nodes.Where( n => n.Origin != EditorTree.RemovedOrigin
                                                                                   && n.Kind != EditorAnnotations.AbsentKind
                                                                                   && n.Kind != EditorAppSets.ImplicitKind ).ToList(),
-                                                                catalog )
+                                                                catalog,
+                                                                set != null ? EditorAppSets.ImplicitFeatures( nodes, [set], catalog ) : null )
                                               .Where( d => d.LevelPath.Equals( path, StringComparison.OrdinalIgnoreCase ) )
                                               .GroupBy( d => d.TypeName, StringComparer.Ordinal )
                                               .ToDictionary( g => g.Key, g => g.First().Requirement, StringComparer.Ordinal )

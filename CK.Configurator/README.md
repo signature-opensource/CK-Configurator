@@ -88,8 +88,10 @@ into the standard result of the command (`IEditorState` is an `IStandardResultPa
   rule: a nearer level that redefines a sealed section is an error; a `"SealedSection"` outside a `"Defaults"` seals
   nothing and is an error, and so is a sealed `Defaults:App`: every App is a nearer level of it), a secret written as a plain value (an error, as the
   builders: no fallback), an optional handle (`"$SECRET?"`: an error, the code decides with a nullable property) and an
-  invalid secret name (`"(auto)"`, the automatic name, is valid), the requirements of a declared feature
-  ([`EditorRequirements`](Editor/EditorRequirements.cs): its `[Requires]`, a feature or an abstraction that features
+  invalid secret name (`"(auto)"`, the automatic name, is valid), the requirements of a declared feature, or of a party
+  feature active in a party without being written there (`EditorAppSets.ImplicitFeatures`: it is said "active without
+  being written"; in a party of an App whose set is computed, a feature that the App doesn't have is not active, even
+  opt-out) ([`EditorRequirements`](Editor/EditorRequirements.cs): its `[Requires]`, a feature or an abstraction that features
   implement; as the build and the run time check them, a required feature or abstraction is in its scope, a client or
   a party, and for a client its party too: a missing one is an error with the fix `EditorProblemData.DeclareFix`, the
   path where it is declared, when it is a feature or an abstraction that one feature implements), a missing required
@@ -120,14 +122,15 @@ into the standard result of the command (`IEditorState` is an `IStandardResultPa
   `AddRemoteAsync` adds a remote to an App and, for a remote that is an App, its reverse (this App as a remote of the
   other one) in the same edit. Without its catalog, a document has an Info
   problem that says so. The keys of a section are free.
-- **The structure of an "AppIdentity" and a party feature active in a local party have their page,** written or not
-  (`EditorAppSets.AddImplicitParties`, after the check: the checker checks what is written). The view has, with the
-  kind "Implicit", the "Local" (a role "Party"), the "Remotes" and the "Tenants" of the "AppIdentity" of an App, the
-  "Local" and the "Remotes" of each of its tenants, and (a role "PartyFeature") the features of the computed set of the App that are of the local parties
-  (parent section kind "Local" or "Party") and that the "Local" of its "AppIdentity", or of one of its tenants, doesn't
-  write while they are active there: the nearest declaration in the levels of the "Local" is not `false` or, without
-  declaration, the feature is opt-out. Writing one of their values writes their section; `false` turns an opt-out
-  feature off.
+- **The structure of an "AppIdentity" and a party feature active in a party have their page,** written or not
+  (`EditorAppSets.AddImplicitParties`, after the check: the checker checks what is written, and the features active
+  without being written as declared ones). The view has, with the kind "Implicit", the "Local" (a role "Party"), the
+  "Remotes" and the "Tenants" of the "AppIdentity" of an App, the "Local" and the "Remotes" of each of its tenants, and
+  (a role "PartyFeature") the features of the computed set of the App that a party (the "Local" of its "AppIdentity" or
+  of one of its tenants, a remote of them) doesn't write while they are active there (`EditorAppSets.ImplicitFeatures`):
+  the features of its side (parent section kind "Local" or "Party" for a local party, "Remote" or "Party" for a
+  remote) whose nearest declaration in the levels of the party is not `false` or, without declaration, that are
+  opt-out. Writing one of their values writes their section; `false` turns an opt-out feature off.
 - **The sets of the Apps** ([`EditorAppSets`](Editor/EditorAppSets.cs)): the set of each App of the central
   configuration is computed by the worker of the catalog (`CatalogWorkerServer.GetAppSetAsync`, started by the first
   one), as the engine computes it, and kept until what it depends on changes (`EditorAppSet`). The packages of an App
@@ -343,8 +346,7 @@ into the standard result of the command (`IEditorState` is an `IStandardResultPa
   an AppContext without App, in the central configuration or in the merged view of a deployment: it is refused (an App
   is removed with its projects, `RemoveAppAsync`, the last one with its AppContext; a deployment that doesn't deploy an
   AppContext leaves it out of its `"Deployment": { "AppContexts": [ ... ] }`). An AppContext without App before the edit
-  (a file edited by hand) is the checker's error, and any edit can fix it. The checker reports a
-  feature active in a local party without being written there whose requirement the party doesn't have.
+  (a file edited by hand) is the checker's error, and any edit can fix it.
 - **Once saved, the Builders check the configuration** ([`SolutionCheckRunner`](Editor/SolutionCheckRunner.cs)): the
   Builder of each of the `"AppContexts"` (`{RootPath}/{Name}.Builder`) is restored, built without running it
   (`-p:CKAppBuilderRunAfterBuild=false`) and run with `--check <file>` (CK.AppBuilder: the run stops before the engine),
