@@ -75,9 +75,11 @@ export interface DevSecret {
     readonly usedBy: ReadonlyArray<string>;
 }
 
-/** A row of the tree: a property and its problems (its own and the ones below it). */
+/** A row of the tree: a property, its level and its problems (its own and the ones below it). */
 export interface EditorRow {
     readonly node: EditorNode;
+    /** Its indentation: its depth, minus one below the hidden "Apps" of an AppContext (levelOf). */
+    readonly level: number;
     readonly errors: number;
     readonly warnings: number;
 }
@@ -94,13 +96,22 @@ function isInLock( n: EditorNode ): boolean {
 }
 
 /**
- * Whether a property is not a row of the tree: an entry of a "$LOCK", or the "RootPath" of an AppContext (renaming the
- * AppContext changes it, with its folders).
+ * Whether a property is not a row of the tree: an entry of a "$LOCK", the "RootPath" of an AppContext (renaming the
+ * AppContext changes it, with its folders), or the "Apps" of an AppContext: its Apps are below the AppContext (an
+ * AppContext has few Apps, "Apps" has nothing of its own). An "Apps" that is not an object stays (with its error).
  */
 function isHiddenNode( n: EditorNode ): boolean {
     if( isInLock( n ) ) return true;
     const p = n.path.split( ':' );
-    return p.length === 3 && p[0] === 'AppContexts' && p[2].toLowerCase() === 'rootpath';
+    if( p.length !== 3 || p[0] !== 'AppContexts' ) return false;
+    const key = p[2].toLowerCase();
+    return key === 'rootpath' || (key === 'apps' && n.kind === 'Object');
+}
+
+/** The level of a property in the tree and the breadcrumb: its depth, minus one below the hidden "Apps" of an AppContext. */
+function levelOf( n: EditorNode ): number {
+    const p = n.path.split( ':' );
+    return p.length > 3 && p[0] === 'AppContexts' && p[2].toLowerCase() === 'apps' ? n.depth - 1 : n.depth;
 }
 
 /** The name of the central configuration in the path: the development deployment (a deployment can't be named so). */
@@ -679,7 +690,7 @@ export class EditorPage {
             }
             if( hidden ) continue;
             const mine = problems.filter( p => p.path === n.path || p.path.startsWith( n.path + ':' ) );
-            rows.push( { node: n, errors: mine.filter( p => p.severity === 'Error' ).length, warnings: mine.filter( p => p.severity === 'Warning' ).length } );
+            rows.push( { node: n, level: levelOf( n ), errors: mine.filter( p => p.severity === 'Error' ).length, warnings: mine.filter( p => p.severity === 'Warning' ).length } );
         }
         return rows;
     } );
@@ -699,8 +710,9 @@ export class EditorPage {
         if( !this.isOpened() ) return [];
         const shapes = this.shapes();
         const nodes = (this.state()?.nodes ?? []).filter( x => !isHiddenNode( x ) && !shapes.get( x.path.toLowerCase() )?.folded );
+        // The Apps of an AppContext are its children: its "Apps" is hidden (levelOf).
         const childrenOf = ( a: EditorNode | null ) => nodes.filter( c => a
-                                                                        ? c.depth === a.depth + 1 && c.path.startsWith( a.path + ':' )
+                                                                        ? levelOf( c ) === levelOf( a ) + 1 && c.path.startsWith( a.path + ':' )
                                                                         : c.depth === 0 );
         const toItem = ( c: EditorNode ): BreadcrumbItem => ( { name: this.displayName( c ), onClick: () => this.select( c.path ) } );
         const views = this.documents().map( d => ( {
@@ -1042,8 +1054,9 @@ export class EditorPage {
 
     /**
      * The default comment of the selected page (markdown): the comment of its configurable type (its summary and its
-     * remarks), the number of AppContexts for "AppContexts". It is shown dimmed when the property has no comment, and
-     * below the text box of its edit (C2, C3); it is never written.
+     * remarks), the number of AppContexts for "AppContexts", the number of its Apps for an AppContext (it has at least
+     * one). It is shown dimmed when the property has no comment, and below the text box of its edit (C2, C3); it is never
+     * written.
      */
     readonly defaultComment = computed<string | undefined>( () => {
         const n = this.selected();
@@ -1054,6 +1067,11 @@ export class EditorPage {
                                                                    && c.kind !== 'Absent' && c.kind !== 'Implicit' ).length;
             const key = count === 0 ? 'None' : count === 1 ? 'One' : 'Count';
             return this.#translate.instant( 'CK.Configurator.Editor.Comment.AppContexts' + key, { count } );
+        }
+        if( /^appcontexts:[^:$][^:]*$/i.test( n.path ) ) {
+            const prefix = n.path.toLowerCase() + ':';
+            const count = (this.state()?.apps ?? []).filter( a => a.appPath.toLowerCase().startsWith( prefix ) ).length;
+            return this.#translate.instant( 'CK.Configurator.Editor.Comment.AppContext' + (count === 1 ? 'One' : 'Count'), { name: n.name, count } );
         }
         const t = this.selectedType();
         return [t?.summary, t?.remarks].filter( x => !!x ).join( '\n\n' ) || undefined;
@@ -2285,13 +2303,17 @@ export class EditorPage {
 
     closeMenu(): void { this.#contextMenu.close(); }
 
-    /** Whether a property is in an App ("AppContexts:{b}:App", "Defaults:App") or a configurable real object: it can be locked. */
+    /**
+     * Whether a property is in an App ("AppContexts:{b}:App", "AppContexts:{b}:Apps:{app}", "Defaults:App") or a configurable
+     * real object: it can be locked.
+     */
     canLock( n: EditorNode ): boolean {
         if( this.isDeploymentView() ) return false;
         const s = n.path.split( ':' );
         for( let i = s.length - 1; i > 0; --i ) {
             const p = s.slice( 0, i );
             const isApp = (p.length === 3 && p[0] === 'AppContexts' && p[2].toLowerCase() === 'app')
+                          || (p.length === 4 && p[0] === 'AppContexts' && p[2].toLowerCase() === 'apps')
                           || (p.length === 2 && p[0].toLowerCase() === 'defaults' && p[1].toLowerCase() === 'app');
             // A configurable real object is a root key of its AppContext that is not structural.
             const isRealObject = p.length === 3 && p[0] === 'AppContexts' && !p[2].startsWith( '$' )

@@ -107,7 +107,10 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   origin and offers "Write it here" (inherited) or "Revert to inherited" (written), and "Remove this..." is "Remove here...". An
   inherited value per deployment has "Write it here" in the problems too. An undo shows the view of the document it changed.
 - **The rows of the tree** are the properties of the view but the entries of a `"$LOCK"` (the lock counter of their
-  object), the `"RootPath"` of an AppContext ("Rename..." changes it, with its folders) and the **folded** properties.
+  object), the `"RootPath"` of an AppContext ("Rename..." changes it, with its folders), the `"Apps"` of an AppContext
+  (an AppContext has few Apps and `"Apps"` has nothing of its own: its Apps are the rows below the AppContext, one level
+  up, and in the path; a link to it selects the AppContext; an `"Apps"` that is not an object stays, with its error)
+  and the **folded** properties.
   A typed property (a singleton, a real object, a party, a feature, an option) is always a row. An untyped property
   inside a model is folded into the page of its owner when it is flat (`ModelSchema.isFlat`, decided on the model, never
   on the value: the tree doesn't change while typing): its values are values, enums, durations, secrets or lists of
@@ -136,14 +139,15 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
 - **The path** of the selected property, above the panes (`ck-backoffice-breadcrumb`, CK.Ng.Zorro.Breadcrumb): the
   home (the separator after it lists the views: one is selected there), the view ("#Dev" or the name of the deployment:
   the separator after it lists the top of the document, the AppContexts instead of "AppContexts"), then the ancestors
-  of the property without "AppContexts" and itself. The home and the view select the home, an item selects its
+  of the property without "AppContexts" and the "Apps" of an AppContext, and itself. The home and the view select the home, an item selects its
   property; the separator after an item lists its children.
 - **The selected property** (centre): no header (the path names it, the tree gives its role). A page of a configurable
   type starts with **its type**: "CrisChannel (CK.AppIdentity.Cris)", the tooltip of the package is its description, its
   name opens its readme (its `docs/Package.md`) in a dialog; a local type shows its assembly; a page without a type (the
   AppContexts, an AppContext, an App) has none. Then **its comment**: the comment written above the property, or a
   default one, dimmed and never written (the comment of its configurable type, its summary and remarks in Markdown;
-  "{n} AppContexts exist in this solution." for the AppContexts); without either, an "Add a comment" link. The pencil
+  "{n} AppContexts exist in this solution." for the AppContexts, "AppContext '{name}' contains {n} Apps." for an
+  AppContext); without either, an "Add a comment" link. The pencil
   edits it in place (Save, the closing cross cancels): the text box starts with the written comment (empty without one)
   and the default one stays below it. `ISetCommentCommand` writes it as `//` lines above the property, an empty line
   between the paragraphs, wrapped at 120 columns; an empty comment removes it; one undo step. A type that is there by

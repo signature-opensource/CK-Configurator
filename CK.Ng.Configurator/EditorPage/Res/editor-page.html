@@ -100,7 +100,7 @@
                             <div class="ck-editor-row" [class.ck-editor-selected]="selectedPath() === r.node.path"
                                  [class.ck-editor-inherited]="isInherited( r.node )" [class.ck-editor-written]="r.node.origin === 'Deployment'"
                                  [class.ck-editor-removed]="r.node.origin === 'Removed'" [class.ck-editor-absent]="isAbsent( r.node )"
-                                 [style.padding-left.px]="4 + r.node.depth * 16" (click)="select( r.node.path )"
+                                 [style.padding-left.px]="4 + r.level * 16" (click)="select( r.node.path )"
                                  (contextmenu)="openMenu( $event, r.node, rowMenu )">
                                 @if ( canCollapse( r.node ) ) {
                                     <span class="ck-editor-toggle" (click)="toggleCollapsed( r.node ); $event.stopPropagation()">{{ collapsed().has( r.node.path ) ? '▸' : '▾' }}</span>

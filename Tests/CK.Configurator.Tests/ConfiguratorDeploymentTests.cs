@@ -112,6 +112,32 @@ public class ConfiguratorDeploymentTests
     }
 
     [Test]
+    public async Task an_edit_never_leaves_an_AppContext_without_App_Async()
+    {
+        var folder = CreateSolution( "no-app", ("#Production", _production) );
+        var editor = CreateEditor();
+        await editor.OpenAsync( TestHelper.Monitor, folder );
+
+        // The central configuration: an App is removed with its projects ("Destroy this App"), the last one with its
+        // AppContext; a generic edit can't remove it, rename it or rewrite its AppContext without it.
+        await Should.ThrowAsync<CKException>( () => editor.RemovePropertyAsync( TestHelper.Monitor, null, "AppContexts:App:App" ) );
+        await Should.ThrowAsync<CKException>( () => editor.RenamePropertyAsync( TestHelper.Monitor, null, "AppContexts:App:App", "Other" ) );
+        await Should.ThrowAsync<CKException>( () => editor.SetValueAsync( TestHelper.Monitor, null, "AppContexts:App", "{ \"RootPath\": \"X\" }" ) );
+        // A deployment can't remove it either (a null in its overlay).
+        await Should.ThrowAsync<CKException>( () => editor.RemovePropertyAsync( TestHelper.Monitor, "#Production", "AppContexts:App:App" ) );
+        var s = await editor.GetStateAsync();
+        s.CanUndo.ShouldBeFalse();
+        s.Nodes.ShouldContain( n => n.Path == "AppContexts:App:App" );
+        (await editor.GetStateAsync( "#Production" )).Nodes.Single( n => n.Path == "AppContexts:App:App" ).Origin.ShouldNotBe( "Removed" );
+
+        // The other edits of the AppContext are fine, and so is the removal of the AppContext itself.
+        s = await editor.RemovePropertyAsync( TestHelper.Monitor, null, _local + ":Demo" );
+        s.Nodes.ShouldNotContain( n => n.Path == _local + ":Demo" );
+        s = await editor.RemovePropertyAsync( TestHelper.Monitor, null, "AppContexts:App" );
+        s.Nodes.ShouldNotContain( n => n.Path == "AppContexts:App" );
+    }
+
+    [Test]
     public async Task the_edits_of_a_deployment_are_written_in_its_overlay_Async()
     {
         var folder = CreateSolution( "edits", ("#Production", _production) );

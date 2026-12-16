@@ -851,6 +851,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             }
             if( result != d.Text )
             {
+                CheckAppContextsKeepAnApp( d, result );
                 _undo.Add( new UndoEntry( [(d.Name, d.Text)], d.Name ) );
                 _redo.Clear();
                 d.Text = result;
@@ -2226,10 +2227,47 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     }
 
     // The merged view of a deployment.
-    EditorTree GetMergedTree( Document d )
+    EditorTree GetMergedTree( Document d ) => GetMergedTree( d, d.Text );
+
+    // The merged view of a deployment with a text of its overlay.
+    EditorTree GetMergedTree( Document d, string overlay )
     {
         var bases = GetBases( d, null ) ?? [];
-        return EditorTree.Merge( EditorTree.Parse( GetCentral().Text ), bases.Select( b => (b.Base.Name!, b.Tree) ), EditorTree.Parse( d.Text ) );
+        return EditorTree.Merge( EditorTree.Parse( GetCentral().Text ), bases.Select( b => (b.Base.Name!, b.Tree) ), EditorTree.Parse( overlay ) );
+    }
+
+    // An edit never leaves an AppContext without App (CkonfReader.ReadApps): an App is removed with its projects ("Destroy
+    // this App"), the last one with its AppContext; a deployment that doesn't deploy an AppContext leaves it out of its
+    // "Deployment:AppContexts". Only what the edit changes is refused: an AppContext that has no App before it (a file
+    // edited by hand) is reported by the checker, and any edit can fix it.
+    void CheckAppContextsKeepAnApp( Document d, string text )
+    {
+        EditorTree View( string t ) => d.Name == null ? EditorTree.Parse( t ) : GetMergedTree( d, t );
+        var before = AppContextsWithoutApp( View( d.Text ) );
+        var lost = AppContextsWithoutApp( View( text ) ).FirstOrDefault( c => !before.Contains( c ) );
+        if( lost != null )
+        {
+            Throw.CKException( d.Name == null
+                                ? $"The AppContext '{lost}' would have no App: an App is removed with its projects (\"Destroy this App...\"), the last one with its AppContext."
+                                : $"The AppContext '{lost}' would have no App in the deployment '{d.Name}': a deployment that doesn't deploy an AppContext leaves it out of its \"Deployment\": {{ \"AppContexts\": [ ... ] }}." );
+        }
+    }
+
+    // The AppContexts of a view that have neither an "App" nor an "Apps" with an App (a null of the viewed overlay
+    // removes them). A value instead of an object is an error of its own (the checker).
+    static HashSet<string> AppContextsWithoutApp( EditorTree tree )
+    {
+        static bool Present( EditorTree.Node? n ) => n != null && n.Kind != "Null";
+        var result = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
+        var appContexts = tree.Root.FirstOrDefault( n => n.Name.Equals( CentralConfiguration.AppContextsKey, _comparison ) );
+        foreach( var c in appContexts?.Children ?? [] )
+        {
+            if( c.Children == null ) continue;
+            var app = c.Find( "App" );
+            var apps = c.Find( "Apps" );
+            if( !Present( app ) && !(Present( apps ) && (apps!.Children == null || apps.Children.Any( Present ))) ) result.Add( c.Name );
+        }
+        return result;
     }
 
     // What a deployment inherits: the merged view of its bases, without its own overlay.

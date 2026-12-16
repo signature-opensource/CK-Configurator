@@ -60,7 +60,8 @@ into the standard result of the command (`IEditorState` is an `IStandardResultPa
   AppContext, a configurable real object, an App, a singleton, a party, a party feature, a client, a client feature, an option) and
   checks the document statically, with the rules of the build: the root keys, the keys of an AppContext (its
   structural keys, published by the App builder: `AppContextConfiguration.StructuralKeys`; its other keys are its
-  configurable real objects, by their name, a role "RealObject"; one that the catalog doesn't know is a warning) and
+  configurable real objects, by their name, a role "RealObject"; one that the catalog doesn't know is a warning; it has
+  one App, `"App"`, or several, `"Apps"` with at least one, never none and never both: an error) and
   the root keys of an App (its structural keys, `AppContextConfiguration.AppStructuralKeys`; its configurable
   singletons, by their name, a role "Singleton", `"AppIdentity"` included: its parties are the slots and the entries of
   its model; the sections of the host that the packages declare
@@ -331,7 +332,11 @@ into the standard result of the command (`IEditorState` is an `IStandardResultPa
   requirement, plugging plugs the requirements that a single available item satisfies (or the chosen one), transitively;
   the other requirements are to be chosen. A local party and its clients are one scope (a client feature can require a
   party feature of its party). `SetValuesAsync` applies the edits in one undo step. `SetValueAsync` with `createPath`
-  writes a key with the missing objects of its path (a section that is `true` becomes an object). The checker reports a
+  writes a key with the missing objects of its path (a section that is `true` becomes an object). An edit never leaves
+  an AppContext without App, in the central configuration or in the merged view of a deployment: it is refused (an App
+  is removed with its projects, `RemoveAppAsync`, the last one with its AppContext; a deployment that doesn't deploy an
+  AppContext leaves it out of its `"Deployment": { "AppContexts": [ ... ] }`). An AppContext without App before the edit
+  (a file edited by hand) is the checker's error, and any edit can fix it. The checker reports a
   feature active in a local party without being written there whose requirement the party doesn't have.
 - **Once saved, the Builders check the configuration** ([`SolutionCheckRunner`](Editor/SolutionCheckRunner.cs)): the
   Builder of each of the `"AppContexts"` (`{RootPath}/{Name}.Builder`) is restored, built without running it

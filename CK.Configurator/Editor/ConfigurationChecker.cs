@@ -229,10 +229,22 @@ public static class ConfigurationChecker
                     Error( b.Path, $"The AppContext '{b.Name}' must be an object." );
                     continue;
                 }
-                foreach( var k in Children( b.Path ) )
+                // An AppContext has one App ("App") or several ("Apps"), never none (CkonfReader.ReadApps).
+                var keys = Children( b.Path );
+                bool hasApp = keys.Any( k => k.Kind != "Null" && k.Name.Equals( "App", StringComparison.OrdinalIgnoreCase ) );
+                bool hasApps = keys.Any( k => k.Kind != "Null" && k.Name.Equals( "Apps", StringComparison.OrdinalIgnoreCase ) );
+                if( hasApp && hasApps )
+                {
+                    Error( b.Path, $"The AppContext '{b.Name}' defines \"App\" and \"Apps\": it has one App (\"App\": {{ ... }}) or several (\"Apps\": {{ \"$Party\": {{ ... }}, ... }}), not both." );
+                }
+                else if( !hasApp && !hasApps )
+                {
+                    Error( b.Path, $"The AppContext '{b.Name}' has no App: it has one App (\"App\": {{ ... }}) or several (\"Apps\": {{ \"$Party\": {{ ... }}, ... }})." );
+                }
+                foreach( var k in keys )
                 {
                     if( k.Name.Equals( "App", StringComparison.OrdinalIgnoreCase ) ) CheckApp( k );
-                    else if( k.Name.Equals( "Apps", StringComparison.OrdinalIgnoreCase ) ) CheckApps( k );
+                    else if( k.Name.Equals( "Apps", StringComparison.OrdinalIgnoreCase ) ) CheckApps( b.Name, k );
                     else if( k.Name.StartsWith( '$' ) || AppContextConfiguration.StructuralKeys.Contains( k.Name ) ) continue;
                     // Another key is a configurable real object, by its name.
                     else if( _catalog.FindRealObject( k.Name )?.Type is { } realObject )
@@ -251,12 +263,17 @@ public static class ConfigurationChecker
             }
         }
 
-        // The Apps of an AppContext, keyed by their name (the build checks the names).
-        void CheckApps( EditorNodeData apps )
+        // The Apps of an AppContext, keyed by their name (the build checks the names), at least one.
+        void CheckApps( string appContextName, EditorNodeData apps )
         {
             if( apps.Kind != "Object" )
             {
                 Error( apps.Path, "\"Apps\" must be an object: the Apps keyed by their name (\"Apps\": { \"$Party\": { ... } })." );
+                return;
+            }
+            if( Children( apps.Path ).Count == 0 )
+            {
+                Error( apps.Path, $"\"Apps\" of the AppContext '{appContextName}' has no App: it has at least one (\"Apps\": {{ \"$Party\": {{ ... }}, ... }})." );
                 return;
             }
             foreach( var a in Children( apps.Path ) )

@@ -202,16 +202,19 @@ public class ConfigurationCheckerTests
 
     [TestCase( """{ "Unknown": 1 }""", "Unknown", "Warning", "Unknown root key 'Unknown'" )]
     [TestCase( """{ "$configurator": { "World": "w" } }""", "$configurator", "Error", "\"$configurator\" must be" )]
-    [TestCase( """{ "AppContexts": { "B": { "Apps2": [] } } }""", "AppContexts:B:Apps2", "Warning", "Unknown key 'Apps2' in the AppContext 'B'" )]
-    [TestCase( """{ "AppContexts": { "B": { "Aspects": {} } } }""", "AppContexts:B:Aspects", "Warning", "Unknown key 'Aspects' in the AppContext 'B': its keys are RootPath, App (or Apps) and its configurable real objects" )]
-    [TestCase( """{ "AppContexts": { "B": { "Oracle": {} } } }""", "AppContexts:B:Oracle", "Warning", "'Oracle' is not a configurable real object of the catalog" )]
-    [TestCase( """{ "AppContexts": { "B": { "SqlServer": false } } }""", "AppContexts:B:SqlServer", "Error", "The real object 'SqlServer' must be true or a section" )]
-    [TestCase( """{ "AppContexts": { "B": { "SqlServer": { "Nope": 1 } } } }""", "AppContexts:B:SqlServer:Nope", "Error", "Unknown key 'Nope'" )]
-    [TestCase( """{ "AppContexts": { "B": { "Globalization": {} } } }""", "AppContexts:B:Globalization", "Error", "'Globalization' is a configurable singleton: it is configured by an App" )]
+    [TestCase( """{ "AppContexts": { "B": { "RootPath": "B" } } }""", "AppContexts:B", "Error", "The AppContext 'B' has no App: it has one App (\"App\": { ... }) or several (\"Apps\": { \"$Party\": { ... }, ... })." )]
+    [TestCase( """{ "AppContexts": { "B": { "Apps": {} } } }""", "AppContexts:B:Apps", "Error", "\"Apps\" of the AppContext 'B' has no App: it has at least one" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": {}, "Apps": { "$X": {} } } } }""", "AppContexts:B", "Error", "The AppContext 'B' defines \"App\" and \"Apps\"" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": {}, "Apps2": [] } } }""", "AppContexts:B:Apps2", "Warning", "Unknown key 'Apps2' in the AppContext 'B'" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": {}, "Aspects": {} } } }""", "AppContexts:B:Aspects", "Warning", "Unknown key 'Aspects' in the AppContext 'B': its keys are RootPath, App (or Apps) and its configurable real objects" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": {}, "Oracle": {} } } }""", "AppContexts:B:Oracle", "Warning", "'Oracle' is not a configurable real object of the catalog" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": {}, "SqlServer": false } } }""", "AppContexts:B:SqlServer", "Error", "The real object 'SqlServer' must be true or a section" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": {}, "SqlServer": { "Nope": 1 } } } }""", "AppContexts:B:SqlServer:Nope", "Error", "Unknown key 'Nope'" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": {}, "Globalization": {} } } }""", "AppContexts:B:Globalization", "Error", "'Globalization' is a configurable singleton: it is configured by an App" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "SqlServer": {} } } } }""", "AppContexts:B:App:SqlServer", "Error", "'SqlServer' is a configurable real object: it is configured by the AppContext" )]
-    [TestCase( """{ "AppContexts": { "B": { "SqlServer": { "$LOCK": { "Db": "Later" } } } } }""", "AppContexts:B:SqlServer:$LOCK", "Error", "\"$LOCK\" must be an object" )]
-    [TestCase( """{ "AppContexts": { "B": { "$LOCK": { "SqlServer:Db": "Later" } } } }""", "AppContexts:B:$LOCK", "Error", "\"$LOCK\" must be an object" )]
-    [TestCase( """{ "AppContexts": { "B": { "RootPath": { "$LOCK": { "X": "Init" } } } } }""", "AppContexts:B:RootPath:$LOCK", "Error", "it is outside them" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": {}, "SqlServer": { "$LOCK": { "Db": "Later" } } } } }""", "AppContexts:B:SqlServer:$LOCK", "Error", "\"$LOCK\" must be an object" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": {}, "$LOCK": { "SqlServer:Db": "Later" } } } }""", "AppContexts:B:$LOCK", "Error", "\"$LOCK\" must be an object" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": {}, "RootPath": { "$LOCK": { "X": "Init" } } } } }""", "AppContexts:B:RootPath:$LOCK", "Error", "it is outside them" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "Globalization": false } } } }""", "AppContexts:B:App:Globalization", "Error", "The singleton 'Globalization' must be true or a section" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "Globalization": { "Cultures": "fr" } } } } }""", "AppContexts:B:App:Globalization:Cultures", "Error", "Unknown key 'Cultures'" )]
     [TestCase( """{ "Defaults": { "App": { "Globalization": { "ActiveCultures": 3 } } } }""", "Defaults:App:Globalization:ActiveCultures", "Error", "ActiveCultures" )]
@@ -222,7 +225,7 @@ public class ConfigurationCheckerTests
     [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "AuthCenter": { "Oidc": { "G": { "ClientSecret": "s3cr3t" } } } } } } } } }""", "AppContexts:B:App:AppIdentity:Local:AuthCenter:Oidc:G:ClientSecret", "Error", "'ClientSecret' is a secret" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "Demo": { "AlbertPassword": "s3cr3t" } } } } }""", "AppContexts:B:App:Demo:AlbertPassword", "Error", "'AlbertPassword' is a secret" )]
     [TestCase( """{ "Defaults": { "App": { "Demo": { "AlbertPassword": "s3cr3t" } } } }""", "Defaults:App:Demo:AlbertPassword", "Error", "'AlbertPassword' is a secret" )]
-    [TestCase( """{ "AppContexts": { "B": { "Vault": { "Password": "s3cr3t" } } } }""", "AppContexts:B:Vault:Password", "Error", "'Password' is a secret" )]
+    [TestCase( """{ "AppContexts": { "B": { "App": {}, "Vault": { "Password": "s3cr3t" } } } }""", "AppContexts:B:Vault:Password", "Error", "'Password' is a secret" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "PartyClient": { "App": { "Unknown": true } } } } } } } }""", "AppContexts:B:App:AppIdentity:Local:PartyClient:App:Unknown", "Warning", "'Unknown' is not a client feature of the catalog." )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "$LOCK": { "Local:HttpEndpoint:Urls": "Later" } } } } }""", "AppContexts:B:App:$LOCK", "Error", "\"$LOCK\" must be an object" )]
     [TestCase( """{ "AppContexts": { "B": { "App": { "$PER_DEPLOYMENT": [ 1 ] } } } }""", "AppContexts:B:App:$PER_DEPLOYMENT", "Error", "\"$PER_DEPLOYMENT\" must be an array of paths" )]
@@ -634,7 +637,7 @@ public class ConfigurationCheckerTests
     }
 
     static EditorProblemData[] CheckSqlServer( string section )
-        => Check( $$"""{ "AppContexts": { "B": { "SqlServer": {{section}} } } }""" ).Problems;
+        => Check( $$"""{ "AppContexts": { "B": { "App": {}, "SqlServer": {{section}} } } }""" ).Problems;
 
     const string _sqlServer = "AppContexts:B:SqlServer";
 
