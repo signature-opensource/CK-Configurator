@@ -110,7 +110,9 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   object), the `"RootPath"` of an AppContext ("Rename..." changes it, with its folders), the `"Apps"` of an AppContext
   (an AppContext has few Apps and `"Apps"` has nothing of its own: its Apps are the rows below the AppContext, one level
   up, and in the path; a link to it selects the AppContext; an `"Apps"` that is not an object stays, with its error)
-  and the **folded** properties.
+  and the **folded** properties. The single `"App"` of an AppContext shows the name of its App (`"$Front"`: its
+  `"Name"`, or the name of the AppContext with a `$`), in the tree, the path and the structure of the home, as the Apps
+  of `"Apps"` show their name (their key).
   A typed property (a singleton, a real object, a party, a feature, an option) is always a row. An untyped property
   inside a model is folded into the page of its owner when it is flat (`ModelSchema.isFlat`, decided on the model, never
   on the value: the tree doesn't change while typing): its values are values, enums, durations, secrets or lists of

@@ -3495,8 +3495,15 @@ export class EditorPage {
         return path.startsWith( 'AppContexts:' ) ? path.substring( 'AppContexts:'.length ) : path;
     }
 
-    /** The name of a property as it is shown. */
+    /**
+     * The name of a property as it is shown (the tree, the path, the structure of the home): its key, but the name of the
+     * single "App" of an AppContext ("$Front": its "Name", or the name of the AppContext with a '$'), as the Apps of
+     * "Apps" show their name (their key).
+     */
     displayName( n: EditorNode ): string {
+        if( n.kind === 'Object' && /^appcontexts:[^:]+:app$/i.test( n.path ) ) {
+            return this.state()?.apps.find( a => a.appPath === n.path )?.appName ?? n.name;
+        }
         return n.name;
     }
 }
