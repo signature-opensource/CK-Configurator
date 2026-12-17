@@ -134,7 +134,8 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
 - **The "#Dev secrets" node** (central view, after the properties): the development secrets (`#Dev/Secrets.json`), every
   name that a handle resolves to with its status and the properties that use it, its value hidden until "Show" (it is
   set by "Set", removed by "Remove"), then the names of the file that no handle uses ("Remove").
-- **The tree** (left): the properties in document order, the objects collapsible, the typed ones (an AppContext,
+- **The tree** (left): the properties in document order, the ones that have children in the tree collapsible (the keys
+  folded into the page of their owner are not rows: a client feature whose keys are flat has no toggle), the typed ones (an AppContext,
   a real object, a party, a feature, a client, an option) with their role, the counts of their errors and warnings, a lock mark (its
   level and what locks it in a tooltip) and a key mark on a secret. The `"$LOCK"` are not rows: the object that holds
   one (an App, a real object) has a lock counter (its patterns and levels in a tooltip) and lists its entries in the

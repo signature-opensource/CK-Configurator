@@ -2006,20 +2006,29 @@ export class EditorPage {
         return n.kind === 'Object';
     }
 
-    /** The properties that have children in the tree (an implicit one too: the structure of an "AppIdentity"). */
+    /**
+     * The properties that have children in the tree (an implicit one too: the structure of an "AppIdentity"). A child
+     * folded into the page of its owner is not in the tree; the Apps of an AppContext are the children of the AppContext
+     * (its "Apps" is hidden).
+     */
     readonly #parents = computed<ReadonlySet<string>>( () => {
+        const shapes = this.shapes();
         const s = new Set<string>();
         for( const n of this.state()?.nodes ?? [] ) {
-            if( isHiddenNode( n ) ) continue;
+            if( isHiddenNode( n ) || shapes.get( n.path.toLowerCase() )?.folded ) continue;
             const i = n.path.lastIndexOf( ':' );
-            if( i > 0 ) s.add( n.path.substring( 0, i ) );
+            if( i <= 0 ) continue;
+            const parent = n.path.substring( 0, i );
+            s.add( parent );
+            const p = parent.split( ':' );
+            if( p.length === 3 && p[0] === 'AppContexts' && p[2].toLowerCase() === 'apps' ) s.add( p[0] + ':' + p[1] );
         }
         return s;
     } );
 
-    /** Whether a property can be collapsed: an object, or an implicit property that has children. */
+    /** Whether a property can be collapsed: it has children in the tree (the keys folded into its page are not). */
     canCollapse( n: EditorNode ): boolean {
-        return n.kind === 'Object' || this.#parents().has( n.path );
+        return this.#parents().has( n.path );
     }
 
     toggleCollapsed( n: EditorNode ): void {
