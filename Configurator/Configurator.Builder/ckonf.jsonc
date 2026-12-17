@@ -14,7 +14,13 @@
               "RequestPath": "/",
               "DevServerPort": 4500
             },
-            "Hosting": true
+            "Hosting": true,
+            "Cris": {
+              "Frontier": [
+                "*, CK.IO.Configurator",
+                "*, CK.IO.LocalFileSystem"
+              ]
+            }
           }
         }
       }

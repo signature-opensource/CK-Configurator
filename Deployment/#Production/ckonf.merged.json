@@ -41,7 +41,13 @@
                     "Title": "CK Configurator"
                   }
                 },
-                "Hosting": true
+                "Hosting": true,
+                "Cris": {
+                  "Frontier": [
+                    "*, CK.IO.Configurator",
+                    "*, CK.IO.LocalFileSystem"
+                  ]
+                }
               }
             }
           }
