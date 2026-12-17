@@ -198,6 +198,11 @@ public interface IAppCommands : IPoco
     /// Gets the remotes of the parties of the App that have the Cris channel, ordered by path.
     /// </summary>
     IList<IAppRemote> Remotes { get; }
+
+    /// <summary>
+    /// Gets the client applications of the App that send Cris commands, ordered by name.
+    /// </summary>
+    IList<IAppClient> Clients { get; }
 }
 
 /// <summary>
@@ -276,6 +281,11 @@ public interface IAppCommand : IPoco
     IList<string> Remotes { get; }
 
     /// <summary>
+    /// Gets the names of the client applications that can send it (<see cref="IAppClient.Commands"/>).
+    /// </summary>
+    IList<string> Clients { get; }
+
+    /// <summary>
     /// Gets or sets the summary of its primary interface (Markdown), null when the catalog doesn't know it.
     /// </summary>
     string? Summary { get; set; }
@@ -327,6 +337,33 @@ public interface IAppRemote : IPoco
     /// Gets the commands named in its frontier that it can't send ("Command: reason").
     /// </summary>
     IList<string> Refused { get; }
+}
+
+/// <summary>
+/// A client application of an App that sends Cris commands to its "/.cris" endpoint (<see cref="IAppCommands.Clients"/>):
+/// what its frontier lets it send. There is no verdict: a command that the App doesn't handle may be relayed by its host.
+/// </summary>
+public interface IAppClient : IPoco
+{
+    /// <summary>
+    /// Gets or sets its name ("App").
+    /// </summary>
+    string Name { get; set; }
+
+    /// <summary>
+    /// Gets or sets its frontier, as it could be written (<c>"*, Acme.Front"</c>, with its quotes).
+    /// </summary>
+    string Frontier { get; set; }
+
+    /// <summary>
+    /// Gets or sets the name of its run time filter ("Client:App").
+    /// </summary>
+    string Filter { get; set; }
+
+    /// <summary>
+    /// Gets the commands it can send, ordered.
+    /// </summary>
+    IList<string> Commands { get; }
 }
 
 /// <summary>

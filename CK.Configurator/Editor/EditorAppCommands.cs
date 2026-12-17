@@ -10,9 +10,10 @@ namespace CK.Configurator;
 
 /// <summary>
 /// The commands of an App as its last build describes them: the <c>"Cris"</c> section of the <c>"architecture.json"</c>
-/// of its host (CK.AppBuilder writes it after a successful engine run), and the remotes that can send them (its
-/// <c>"CrisChannel"</c> section). The configurator never computes whether a command is handled or accepted: the engines
-/// say it. Read on demand, kept by file and write time.
+/// of its host (CK.AppBuilder writes it after a successful engine run), the remotes that can send them (its
+/// <c>"CrisChannel"</c> section) and the frontiers of its client applications (its <c>"CrisClients"</c> section). The
+/// configurator never computes whether a command is handled or accepted: the engines say it. Read on demand, kept by file
+/// and write time.
 /// </summary>
 public sealed class EditorAppCommands
 {
@@ -43,6 +44,7 @@ public sealed class EditorAppCommands
     /// <param name="PostHandlers">Its post handlers.</param>
     /// <param name="Route">The route that receives it from the clients, null when the App has none.</param>
     /// <param name="Remotes">The paths of the remotes that can send it (<see cref="Remote.Commands"/>), ordered.</param>
+    /// <param name="Clients">The names of the client applications that can send it (<see cref="Client.Commands"/>), ordered.</param>
     public sealed record Command( string Name,
                                   string Kind,
                                   string Exposure,
@@ -56,7 +58,8 @@ public sealed class EditorAppCommands
                                   IReadOnlyList<string> Restorers,
                                   IReadOnlyList<string> PostHandlers,
                                   string? Route,
-                                  IReadOnlyList<string> Remotes );
+                                  IReadOnlyList<string> Remotes,
+                                  IReadOnlyList<string> Clients );
 
     /// <summary>
     /// An event of the App.
@@ -94,17 +97,29 @@ public sealed class EditorAppCommands
     public sealed record RefusedCommand( string Command, string Reason );
 
     /// <summary>
+    /// A client application of the App that sends Cris commands to its "/.cris" endpoint: what its frontier lets it send.
+    /// There is no verdict: a command that the App doesn't handle may be relayed by its host (to an AuthCenter).
+    /// </summary>
+    /// <param name="Name">Its name ("App").</param>
+    /// <param name="Frontier">Its frontier, as it could be written (<c>"*, Acme.Front"</c>, with its quotes).</param>
+    /// <param name="Filter">The name of its run time filter ("Client:App").</param>
+    /// <param name="Commands">The commands it can send, ordered.</param>
+    public sealed record Client( string Name, string Frontier, string Filter, IReadOnlyList<string> Commands );
+
+    /// <summary>
     /// The description read in a file.
     /// </summary>
     /// <param name="Date">The write time of the file (UTC).</param>
     /// <param name="Commands">The commands, ordered by name.</param>
     /// <param name="Events">The events, ordered by name.</param>
     /// <param name="Remotes">The remotes that have the Cris channel, ordered by path.</param>
+    /// <param name="Clients">The client applications that send Cris commands, ordered by name.</param>
     /// <param name="Error">The reason why the file can't be read (no command then), null when it is read.</param>
     public sealed record Description( DateTime Date,
                                       IReadOnlyList<Command> Commands,
                                       IReadOnlyList<Event> Events,
                                       IReadOnlyList<Remote> Remotes,
+                                      IReadOnlyList<Client> Clients,
                                       string? Error );
 
     /// <summary>
@@ -165,6 +180,20 @@ public sealed class EditorAppCommands
                           .ToList();
             var senders = remotes.SelectMany( r => r.Commands.Select( c => (Command: c, Remote: r.Path) ) )
                                  .ToLookup( x => x.Command, x => x.Remote, StringComparer.Ordinal );
+            // The client applications (CK.Cris.AspNet.Engine): no section, no client sends Cris commands.
+            var clients = Items( (root["CrisClients"] as JsonObject)?["Clients"] )
+                          .Select( c =>
+                          {
+                              var name = Text( c["Name"] ) ?? Throw.CKException<string>( "A client has no name." );
+                              return new Client( name,
+                                                 Text( c["Frontier"] ) ?? Throw.CKException<string>( $"The client '{name}' has no frontier." ),
+                                                 Text( c["Filter"] ) ?? "",
+                                                 Texts( c["Commands"] ).Order( StringComparer.Ordinal ).ToList() );
+                          } )
+                          .OrderBy( c => c.Name, StringComparer.Ordinal )
+                          .ToList();
+            var clientSenders = clients.SelectMany( c => c.Commands.Select( x => (Command: x, Client: c.Name) ) )
+                                       .ToLookup( x => x.Command, x => x.Client, StringComparer.Ordinal );
             // An App without Cris (no section): no command.
             var cris = root["Cris"] as JsonObject;
             var commands = Items( cris?["Commands"] )
@@ -181,7 +210,8 @@ public sealed class EditorAppCommands
                                                       Texts( c["Restorers"] ),
                                                       Texts( c["PostHandlers"] ),
                                                       Text( c["Route"] ),
-                                                      senders[Text( c["Name"] )!].ToList() ) )
+                                                      senders[Text( c["Name"] )!].ToList(),
+                                                      clientSenders[Text( c["Name"] )!].ToList() ) )
                            .OrderBy( c => c.Name, StringComparer.Ordinal )
                            .ToList();
             var events = Items( cris?["Events"] )
@@ -191,11 +221,11 @@ public sealed class EditorAppCommands
                                                   Texts( e["Handlers"] ) ) )
                          .OrderBy( e => e.Name, StringComparer.Ordinal )
                          .ToList();
-            return new Description( date, commands, events, remotes, null );
+            return new Description( date, commands, events, remotes, clients, null );
         }
         catch( Exception ex )
         {
-            return new Description( date, [], [], [], $"'{file}' can't be read: {ex.Message}" );
+            return new Description( date, [], [], [], [], $"'{file}' can't be read: {ex.Message}" );
         }
 
         static IEnumerable<JsonObject> Items( JsonNode? n ) => n is JsonArray a ? a.OfType<JsonObject>() : [];

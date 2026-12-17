@@ -729,6 +729,32 @@
                                                     </details>
                                                 }
                                             }
+                                            <!-- D3: the client applications that send Cris commands, their frontier and its commands (the
+                                                 "CrisClients" section of the architecture.json). No verdict: the host may relay a command. -->
+                                            @if ( shownClients().length > 0 ) {
+                                                <span class="header">{{ 'CK.Configurator.Editor.Clients.Title' | translate: { count: shownClients().length } }}</span>
+                                                @for ( cl of shownClients(); track cl.name ) {
+                                                    <details class="ck-editor-command">
+                                                        <summary>
+                                                            <code>{{ cl.name }}</code>
+                                                            <nz-tag [title]="'CK.Configurator.Editor.Clients.Frontier' | translate">{{ cl.frontier }}</nz-tag>
+                                                            <span class="sub">{{ 'CK.Configurator.Editor.Remotes.Count' | translate: { count: cl.commands.length } }}</span>
+                                                        </summary>
+                                                        <dl>
+                                                            <dt>{{ 'CK.Configurator.Editor.Clients.Filter' | translate }}</dt>
+                                                            <dd><code>{{ cl.filter }}</code></dd>
+                                                            <dt>{{ 'CK.Configurator.Editor.Clients.Commands' | translate }}</dt>
+                                                            <dd>
+                                                                @for ( c of cl.commands; track c; let last = $last ) {
+                                                                    <code [title]="c">{{ shortName( c ) }}</code>@if ( !last ) {, }
+                                                                } @empty {
+                                                                    <span class="ck-explanation">{{ 'CK.Configurator.Editor.Clients.NoCommand' | translate }}</span>
+                                                                }
+                                                            </dd>
+                                                        </dl>
+                                                    </details>
+                                                }
+                                            }
                                         }
                                     } @else {
                                         <span class="sub">{{ 'CK.Configurator.Editor.Commands.Loading' | translate }}</span>

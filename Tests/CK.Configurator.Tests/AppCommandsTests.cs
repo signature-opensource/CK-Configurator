@@ -23,7 +23,7 @@ public class AppCommandsTests
     const string _app = "AppContexts:Front:App";
 
     // The "architecture.json" that the build writes (CK.AppBuilder, the "Cris" section of CK.Cris, the "CrisChannel" section of
-    // CK.AppIdentity.Cris.Engine), with an unknown section.
+    // CK.AppIdentity.Cris.Engine, the "CrisClients" section of CK.Cris.AspNet.Engine), with an unknown section.
     const string _description = """
         {
           "Cris": {
@@ -48,6 +48,12 @@ public class AppCommandsTests
               { "Remote": "AppIdentity:Remotes:Partner", "Frontier": "AllExchangeable", "InsideSystem": false },
               { "Remote": "AppIdentity:Remotes:Fleet", "Frontier": "Frontier:Who", "IsTemplate": true,
                 "Refused": [ { "Command": "Other.IAddCommand, Other", "Reason": "the App doesn't handle it" } ] }
+            ]
+          },
+          "CrisClients": {
+            "Clients": [
+              { "Name": "MiniApp", "Frontier": "[\"Sample.IWhoAmIQCommand, Sample\", \"*, Sample.Front\"]", "Filter": "Client:MiniApp", "Commands": [ "Sample.IWhoAmIQCommand" ] },
+              { "Name": "App", "Frontier": "\"AllExchangeable\"", "Filter": "Client:App", "Commands": [ "Sample.IWhoAmIQCommand", "Auth.IRelayedCommand" ] }
             ]
           },
           "Other": { "Ignored": true }
@@ -130,6 +136,15 @@ public class AppCommandsTests
         r.Remotes[2].Commands.ShouldBe( ["Other.IAddCommand", "Sample.IWhoAmIQCommand"] );
         add.Remotes.ShouldBe( ["AppIdentity:Remotes:Worker"] );
         whoAmI.Remotes.ShouldBe( ["AppIdentity:Remotes:Fleet", "AppIdentity:Remotes:Partner", "AppIdentity:Remotes:Worker"] );
+        // The client applications, ordered by name, with their commands (ordered): no verdict, a command that the App
+        // doesn't describe may be relayed by its host. Each command knows the clients that can send it.
+        r.Clients.Select( x => x.Name ).ShouldBe( ["App", "MiniApp"] );
+        r.Clients[0].ShouldSatisfyAllConditions( c => c.Frontier.ShouldBe( "\"AllExchangeable\"" ),
+                                                 c => c.Filter.ShouldBe( "Client:App" ),
+                                                 c => c.Commands.ShouldBe( ["Auth.IRelayedCommand", "Sample.IWhoAmIQCommand"] ) );
+        r.Clients[1].Frontier.ShouldBe( "[\"Sample.IWhoAmIQCommand, Sample\", \"*, Sample.Front\"]" );
+        whoAmI.Clients.ShouldBe( ["App", "MiniApp"] );
+        add.Clients.ShouldBeEmpty();
 
         // The configuration changed since the build.
         File.SetLastWriteTimeUtc( r.File, DateTime.UtcNow.AddMinutes( -10 ) );
@@ -141,6 +156,7 @@ public class AppCommandsTests
         r.Error.ShouldNotBeNull().ShouldContain( "can't be read" );
         r.Commands.ShouldBeEmpty();
         r.Remotes.ShouldBeEmpty();
+        r.Clients.ShouldBeEmpty();
         // A remote whose frontier is not described: the file is invalid (written later: the file is read again).
         WriteDescription( app.HostProjectFolder, """{ "CrisChannel": { "Remotes": [ { "Remote": "R", "Frontier": "Nope" } ] } }""", built.AddSeconds( 1 ) );
         (await editor.GetAppCommandsAsync( null, _app )).Error.ShouldNotBeNull().ShouldContain( "The frontier 'Nope' of the remote 'R' is not described." );
@@ -169,7 +185,9 @@ public class AppCommandsTests
         r.Commands.ShouldHaveSingleItem().Command.ShouldSatisfyAllConditions( c => c.Name.ShouldBe( "A.ICommand" ),
                                                                               c => c.Handler.ShouldBeNull(),
                                                                               c => c.AmbientValues.ShouldBeEmpty(),
-                                                                              c => c.Remotes.ShouldBeEmpty() );
+                                                                              c => c.Remotes.ShouldBeEmpty(),
+                                                                              c => c.Clients.ShouldBeEmpty() );
         r.Remotes.ShouldBeEmpty();
+        r.Clients.ShouldBeEmpty();
     }
 }

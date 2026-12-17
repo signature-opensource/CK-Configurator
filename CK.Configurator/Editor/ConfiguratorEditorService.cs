@@ -325,7 +325,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             var hostFolder = Full( d.Name == null ? app.HostProjectFolder : CentralDeployment.GetGeneratedHostFolder( d.Name, app ) );
             var file = Path.Combine( hostFolder, EditorAppCommands.FileName );
             var description = _appCommands.Read( hostFolder );
-            if( description == null ) return new AppCommandsData( file, null, false, null, [], [], [] );
+            if( description == null ) return new AppCommandsData( file, null, false, null, [], [], [], [] );
             // What its build read and that changed since: the saved configuration of the view, the App project.
             var sources = new[] { centralDocument.FilePath, d.FilePath, ProjectFile( app.AppProjectFolder ) };
             var changedSince = sources.Any( f => File.Exists( f ) && File.GetLastWriteTimeUtc( f ) > description.Date );
@@ -338,7 +338,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                                           return new AppCommandData( c, f?.Primary.Type.Summary, f?.Primary.Package.PackageId, f?.Primary.Package.IsLocal ?? false );
                                       } )
                                       .ToList();
-            return new AppCommandsData( file, description.Date, changedSince, description.Error, commands, description.Events, description.Remotes );
+            return new AppCommandsData( file, description.Date, changedSince, description.Error, commands, description.Events, description.Remotes, description.Clients );
         }
         finally
         {
@@ -2694,13 +2694,15 @@ public sealed record EditorAppProjectsData( string Path, string AppProject, bool
 /// <param name="Commands">The commands, ordered by name.</param>
 /// <param name="Events">The events, ordered by name.</param>
 /// <param name="Remotes">The remotes that have the Cris channel, ordered by path.</param>
+/// <param name="Clients">The client applications that send Cris commands, ordered by name.</param>
 public sealed record AppCommandsData( string File,
                                       DateTime? BuiltAt,
                                       bool ChangedSince,
                                       string? Error,
                                       IReadOnlyList<AppCommandData> Commands,
                                       IReadOnlyList<EditorAppCommands.Event> Events,
-                                      IReadOnlyList<EditorAppCommands.Remote> Remotes );
+                                      IReadOnlyList<EditorAppCommands.Remote> Remotes,
+                                      IReadOnlyList<EditorAppCommands.Client> Clients );
 
 /// <summary>
 /// A command of an App (<see cref="AppCommandsData.Commands"/>): its description and what the catalog says of it.

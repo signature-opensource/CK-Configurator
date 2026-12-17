@@ -494,6 +494,7 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
                 c.PostHandlers.AddRange( x.Command.PostHandlers );
                 c.Route = x.Command.Route;
                 c.Remotes.AddRange( x.Command.Remotes );
+                c.Clients.AddRange( x.Command.Clients );
                 c.Summary = x.Summary;
                 c.Package = x.Package;
                 c.IsLocal = x.IsLocal;
@@ -513,6 +514,13 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
                 m.InsideSystem = x.InsideSystem;
                 m.Commands.AddRange( x.Commands );
                 m.Refused.AddRange( x.Refused.Select( f => $"{f.Command}: {f.Reason}" ) );
+            } ) ) );
+            r.Clients.AddRange( d.Clients.Select( x => pocos.Create<IAppClient>( m =>
+            {
+                m.Name = x.Name;
+                m.Frontier = x.Frontier;
+                m.Filter = x.Filter;
+                m.Commands.AddRange( x.Commands );
             } ) ) );
         } );
     }

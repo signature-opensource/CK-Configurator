@@ -1568,6 +1568,13 @@ export class EditorPage {
         return f ? all.filter( r => [r.path, r.frontier, ...r.commands].some( s => s.toLowerCase().includes( f ) ) ) : all;
     } );
 
+    /** The client applications that send Cris commands (D3) that pass the filter (on their name, their frontier, their commands). */
+    readonly shownClients = computed( () => {
+        const all = this.appCommands()?.clients ?? [];
+        const f = this.commandsFilter().trim().toLowerCase();
+        return f ? all.filter( c => [c.name, c.frontier, ...c.commands].some( s => s.toLowerCase().includes( f ) ) ) : all;
+    } );
+
     /** Where a remote is: inside the System, outside, or unknown (a template). */
     remoteSystemKey( r: AppRemote ): string {
         return 'CK.Configurator.Editor.Remotes.' + ( r.isTemplate ? 'Template' : r.insideSystem ? 'InsideSystem' : 'OutsideSystem' );
@@ -1613,6 +1620,7 @@ export class EditorPage {
         add( 'PostHandlers', c.postHandlers );
         add( 'Route', c.route );
         add( 'Remotes', c.remotes );
+        add( 'Clients', c.clients );
         return facts;
     }
 

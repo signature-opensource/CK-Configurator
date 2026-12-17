@@ -32,7 +32,9 @@
             "PartyClient": {
               "App": {
                 "TypeScript": true, "NgApp": { "RequestPath": "/", "DevServerPort": 4500 },
-                "Hosting": true
+                "Hosting": true,
+                // The commands that it sends to "/.cris": the ones of the editor and of the folder browser.
+                "Cris": { "Frontier": [ "*, CK.IO.Configurator", "*, CK.IO.LocalFileSystem" ] }
               }
             }
           }

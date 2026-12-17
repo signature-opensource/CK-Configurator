@@ -269,8 +269,11 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   (result, ambient values, validators, restorers, post handlers, route, the remotes that can send it); a filter; the
   events when the App has some; "Its remotes": the remotes of its parties that have the Cris channel, each with its
   frontier, inside or outside the System (or a template), the commands that it can send and the ones that its frontier
-  names and that it can't send, with the reason (the "CrisChannel" section of the `architecture.json`). The
-  configurator never computes whether a command is handled or accepted: not built, it says so.
+  names and that it can't send, with the reason (the "CrisChannel" section of the `architecture.json`); "Its client
+  applications": the client applications that send Cris commands to its "/.cris" endpoint, each with its frontier, its
+  filter and the commands that it can send (the "CrisClients" section; no verdict: its host may relay a command that
+  the App doesn't handle), and an opened command lists the client applications that can send it. The configurator never
+  computes whether a command is handled or accepted: not built, it says so.
 - **An AppContext** (the AppContext selected) starts with the folder of its Builder ("{RootPath}/{Name}.Builder",
   `IEditorState.AppContexts`; "not found" when it doesn't exist) and its project file, links too.
 - **"Rename..."** (central view: on an AppContext, on an App, and in their contextual menu) opens a dialog: the name
