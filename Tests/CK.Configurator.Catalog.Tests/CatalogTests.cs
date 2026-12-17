@@ -314,10 +314,6 @@ public class CatalogTests
                                                                  ("Local", Path.GetFullPath( Path.Combine( root, "Feed" ) ))] );
     }
 
-    /// <summary>
-    /// The local code of an AppContext: a solution with an App project that references a local project, analyzed by the
-    /// worker of its local code (built with the analyzer project).
-    /// </summary>
     [Test]
     public void the_closure_of_a_project_follows_references_written_with_backslashes()
     {
@@ -334,6 +330,10 @@ public class CatalogTests
         CatalogWorker.GetProjectClosure( a ).ShouldBe( [a, b] );
     }
 
+    /// <summary>
+    /// The local code of an AppContext: a solution with an App project that references a local project, analyzed by the
+    /// worker of its local code (built with the analyzer project).
+    /// </summary>
     [Test]
     public async Task analyzing_the_local_code_of_an_AppContext_Async()
     {
