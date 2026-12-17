@@ -7,7 +7,7 @@ namespace CK.IO.Configurator;
 /// <summary>
 /// The World that a command targets: a Stack and, for a Long Term Support World, its LTS name.
 /// </summary>
-public interface ICommandCatalogWorld : ICommandPart
+public partial interface ICommandCatalogWorld : ICommandPart
 {
     /// <summary>
     /// Gets or sets the World: the URL of the GitHub repository of its Stack ("https://github.com/signature-opensource/CK-Stack"
@@ -22,7 +22,7 @@ public interface ICommandCatalogWorld : ICommandPart
 /// The backend keeps the opened catalogs by their source.
 /// </summary>
 [CKTypeDefiner]
-public interface ICommandCatalogSource : ICommandCatalogWorld
+public partial interface ICommandCatalogSource : ICommandCatalogWorld
 {
     /// <summary>
     /// Gets or sets the version of the profile ("2026.11.23-0.uc.0.ci.0").
@@ -34,7 +34,7 @@ public interface ICommandCatalogSource : ICommandCatalogWorld
 /// Lists the Worlds of the Stack of a World: its default World first, then its Long Term Support Worlds (the ones that
 /// the index of the default World names). Returns the Worlds as <see cref="ICommandCatalogWorld.World"/> expects them.
 /// </summary>
-public interface IGetWorldsQCommand : ICommand<IList<string>>, ICommandCatalogWorld
+public partial interface IGetWorldsQCommand : ICommand<IList<string>>, ICommandCatalogWorld
 {
 }
 
@@ -42,7 +42,7 @@ public interface IGetWorldsQCommand : ICommand<IList<string>>, ICommandCatalogWo
 /// Lists the branches of a World, each with its latest profile (its regular and CI builds together): the stable line
 /// first, then by name.
 /// </summary>
-public interface IGetBranchesQCommand : ICommand<IList<IBranchInfo>>, ICommandCatalogWorld
+public partial interface IGetBranchesQCommand : ICommand<IList<IBranchInfo>>, ICommandCatalogWorld
 {
     /// <summary>
     /// Gets or sets whether the deprecated profiles are considered (a branch whose profiles are all deprecated is
@@ -54,7 +54,7 @@ public interface IGetBranchesQCommand : ICommand<IList<IBranchInfo>>, ICommandCa
 /// <summary>
 /// A branch of a World.
 /// </summary>
-public interface IBranchInfo : IPoco
+public partial interface IBranchInfo : IPoco
 {
     /// <summary>
     /// Gets or sets the branch name: "stable" for the stable line, "alpha" to "zulu", "explo/{name}".
@@ -70,7 +70,7 @@ public interface IBranchInfo : IPoco
 /// <summary>
 /// Lists the profiles of a branch of a World (its regular and CI builds together), the latest first.
 /// </summary>
-public interface IGetProfilesQCommand : ICommand<IList<IProfileInfo>>, ICommandCatalogWorld
+public partial interface IGetProfilesQCommand : ICommand<IList<IProfileInfo>>, ICommandCatalogWorld
 {
     /// <summary>
     /// Gets or sets the branch: "stable" (or empty) for the stable line, "alpha" to "zulu", "explo/{name}".
@@ -86,7 +86,7 @@ public interface IGetProfilesQCommand : ICommand<IList<IProfileInfo>>, ICommandC
 /// <summary>
 /// A published profile of a World.
 /// </summary>
-public interface IProfileInfo : IPoco
+public partial interface IProfileInfo : IPoco
 {
     /// <summary>
     /// Gets or sets the version of the profile (the <see cref="ICommandCatalogSource.Version"/> of a catalog).
@@ -124,14 +124,14 @@ public interface IProfileInfo : IPoco
 /// Opens a catalog: its source is resolved, the packages that are not analyzed yet are analyzed (about a minute when
 /// nothing is: the packages are restored and their types are loaded). Returns when the catalog is ready.
 /// </summary>
-public interface IOpenCatalogCommand : ICommand<ICatalogInfo>, ICommandCatalogSource
+public partial interface IOpenCatalogCommand : ICommand<ICatalogInfo>, ICommandCatalogSource
 {
 }
 
 /// <summary>
 /// What an opened catalog is.
 /// </summary>
-public interface ICatalogInfo : IPoco
+public partial interface ICatalogInfo : IPoco
 {
     /// <summary>
     /// Gets or sets the number of packages of the catalog.
@@ -153,14 +153,14 @@ public interface ICatalogInfo : IPoco
 /// Lists the configurable types of a catalog: the party features and their options, the client features and their
 /// options, the configurable real objects.
 /// </summary>
-public interface IGetConfigurableTypesQCommand : ICommand<IList<IConfigurableTypeInfo>>, ICommandCatalogSource
+public partial interface IGetConfigurableTypesQCommand : ICommand<IList<IConfigurableTypeInfo>>, ICommandCatalogSource
 {
 }
 
 /// <summary>
 /// A configurable type: the configuration names it, configures it and switches it.
 /// </summary>
-public interface IConfigurableTypeInfo : IPoco
+public partial interface IConfigurableTypeInfo : IPoco
 {
     /// <summary>
     /// Gets or sets the configuration name ("HttpEndpoint").
@@ -266,7 +266,7 @@ public interface IConfigurableTypeInfo : IPoco
 /// <summary>
 /// A specialization of a configurable real object or singleton: a type of the catalog that inherits its name.
 /// </summary>
-public interface IConfigurableTypeSpecializationInfo : IPoco
+public partial interface IConfigurableTypeSpecializationInfo : IPoco
 {
     /// <summary>
     /// Gets or sets the full name of the specialization.
@@ -287,7 +287,7 @@ public interface IConfigurableTypeSpecializationInfo : IPoco
 /// <summary>
 /// A restriction declared by a configurable type.
 /// </summary>
-public interface ILockInfo : IPoco
+public partial interface ILockInfo : IPoco
 {
     /// <summary>
     /// Gets or sets the path (the kind of the parties, then the path in the section of the type).
@@ -308,7 +308,7 @@ public interface ILockInfo : IPoco
 /// <summary>
 /// The capability of a property of a configurable type: the highest level its code supports.
 /// </summary>
-public interface IPropertyLevelInfo : IPoco
+public partial interface IPropertyLevelInfo : IPoco
 {
     /// <summary>
     /// Gets or sets the property name.
@@ -326,7 +326,7 @@ public interface IPropertyLevelInfo : IPoco
 /// packages when some of them are the roots (the required references are kept, the optional ones never keep a package,
 /// a reference to a single abstraction keeps its implementation). Returns their full names, ordered.
 /// </summary>
-public interface IGetClosureQCommand : ICommand<IList<string>>, ICommandCatalogSource
+public partial interface IGetClosureQCommand : ICommand<IList<string>>, ICommandCatalogSource
 {
     /// <summary>
     /// Gets the full names of the roots (see <see cref="IConfigurableTypeInfo.TypeName"/>).
@@ -342,14 +342,14 @@ public interface IGetClosureQCommand : ICommand<IList<string>>, ICommandCatalogS
 /// <summary>
 /// Lists the commands of a catalog.
 /// </summary>
-public interface IGetCommandsQCommand : ICommand<IList<ICommandInfo>>, ICommandCatalogSource
+public partial interface IGetCommandsQCommand : ICommand<IList<ICommandInfo>>, ICommandCatalogSource
 {
 }
 
 /// <summary>
 /// A command of a catalog: the family of its command interfaces.
 /// </summary>
-public interface ICommandInfo : IPoco
+public partial interface ICommandInfo : IPoco
 {
     /// <summary>
     /// Gets or sets the name of the command (its external name or the C# name of its primary interface).
@@ -391,14 +391,14 @@ public interface ICommandInfo : IPoco
 /// <summary>
 /// Lists the packages of a catalog, ordered by identifier.
 /// </summary>
-public interface IGetPackagesQCommand : ICommand<IList<ICatalogPackageInfo>>, ICommandCatalogSource
+public partial interface IGetPackagesQCommand : ICommand<IList<ICatalogPackageInfo>>, ICommandCatalogSource
 {
 }
 
 /// <summary>
 /// A package of a catalog in the list of its packages (its readme is read by <see cref="IGetPackageQCommand"/>).
 /// </summary>
-public interface ICatalogPackageInfo : IPoco
+public partial interface ICatalogPackageInfo : IPoco
 {
     /// <summary>
     /// Gets or sets the package identifier.
@@ -439,7 +439,7 @@ public interface ICatalogPackageInfo : IPoco
 /// <summary>
 /// A direct dependency of a package.
 /// </summary>
-public interface IPackageDependencyInfo : IPoco
+public partial interface IPackageDependencyInfo : IPoco
 {
     /// <summary>
     /// Gets or sets the package identifier.
@@ -455,7 +455,7 @@ public interface IPackageDependencyInfo : IPoco
 /// <summary>
 /// Gets a package of a catalog.
 /// </summary>
-public interface IGetPackageQCommand : ICommand<IPackageInfo>, ICommandCatalogSource
+public partial interface IGetPackageQCommand : ICommand<IPackageInfo>, ICommandCatalogSource
 {
     /// <summary>
     /// Gets or sets the package identifier.
@@ -466,7 +466,7 @@ public interface IGetPackageQCommand : ICommand<IPackageInfo>, ICommandCatalogSo
 /// <summary>
 /// A package of a catalog.
 /// </summary>
-public interface IPackageInfo : IPoco
+public partial interface IPackageInfo : IPoco
 {
     /// <summary>
     /// Gets or sets the package identifier.

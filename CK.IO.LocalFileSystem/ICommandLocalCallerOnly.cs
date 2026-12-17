@@ -12,6 +12,6 @@ namespace CK.IO.LocalFileSystem;
 /// </para>
 /// </summary>
 [CKTypeDefiner]
-public interface ICommandLocalCallerOnly : ICommandEndpointOnly
+public partial interface ICommandLocalCallerOnly : ICommandEndpointOnly
 {
 }
