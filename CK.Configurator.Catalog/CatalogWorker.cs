@@ -518,7 +518,7 @@ public static class CatalogWorker
     // built in Debug): a worker never rewrites the Debug output of the analyzer project, the one of its own build (a test
     // run between the build and the pack of the repository removed its documentation file: the pack failed).
     // A project and the projects that it references, directly or not (their full paths, the project first).
-    static List<string> GetProjectClosure( string projectPath )
+    internal static List<string> GetProjectClosure( string projectPath )
     {
         var closure = new List<string>();
         var visited = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
@@ -535,7 +535,8 @@ public static class CatalogWorker
             foreach( XmlElement r in doc.GetElementsByTagName( "ProjectReference" ) )
             {
                 var include = r.GetAttribute( "Include" );
-                if( include.Length > 0 ) Collect( Path.GetFullPath( Path.Combine( folder, include ) ) );
+                // Project files separate their paths with '\' on every platform.
+                if( include.Length > 0 ) Collect( Path.GetFullPath( Path.Combine( folder, include.Replace( '\\', Path.DirectorySeparatorChar ) ) ) );
             }
         }
     }
