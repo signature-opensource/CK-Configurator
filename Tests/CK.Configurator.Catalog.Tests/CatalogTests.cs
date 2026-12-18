@@ -388,7 +388,7 @@ public class CatalogTests
     {
         // Visual Studio writes ..\B\B.csproj: on Linux the referenced project was missed, so the local code worker built it in
         // Debug over the outputs of the repository's build (NU5026 at the pack of CK-Configurator).
-        var root = Path.Combine( TestHelper.TestProjectFolder, "bin", "ProjectClosure" );
+        var root = Path.GetFullPath( Path.Combine( TestHelper.TestProjectFolder, "bin", "ProjectClosure" ) );
         if( Directory.Exists( root ) ) Directory.Delete( root, recursive: true );
         Directory.CreateDirectory( Path.Combine( root, "A" ) );
         Directory.CreateDirectory( Path.Combine( root, "B" ) );
