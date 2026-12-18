@@ -22,7 +22,6 @@ sealed class SourceLocator
     static readonly Guid _sourceLink = new( "CC110556-A091-4D38-9FEC-25AB9A351A6A" );
     static readonly Guid _typeDocuments = new( "932E74BC-DBA9-4478-8D46-0F32A7BAB3D3" );
 
-    readonly IActivityMonitor _monitor;
     readonly IReadOnlySet<string> _localAssemblies;
     // The source file by type metadata token, per assembly (null when the assembly has no PDB, or no SourceLink and is
     // not local).
@@ -31,11 +30,9 @@ sealed class SourceLocator
     /// <summary>
     /// Initializes a new locator.
     /// </summary>
-    /// <param name="monitor">The monitor.</param>
     /// <param name="localAssemblies">The names of the local assemblies: their types have their local path.</param>
-    public SourceLocator( IActivityMonitor monitor, IReadOnlySet<string>? localAssemblies = null )
+    public SourceLocator( IReadOnlySet<string>? localAssemblies = null )
     {
-        _monitor = monitor;
         _localAssemblies = localAssemblies ?? new HashSet<string>();
     }
 
@@ -43,19 +40,20 @@ sealed class SourceLocator
     /// Gets the source file of a type: its local path (a type of a local assembly, when its PDB names a full path: a
     /// deterministic build names "/_/...") and its raw URL (from the SourceLink of the PDB).
     /// </summary>
+    /// <param name="monitor">The monitor (an unreadable PDB is a warning).</param>
     /// <param name="type">The type.</param>
     /// <returns>The local path and the raw URL, each null when it is unknown.</returns>
-    public (string? Path, string? Url) GetSource( Type type )
+    public (string? Path, string? Url) GetSource( IActivityMonitor monitor, Type type )
     {
         if( type.IsConstructedGenericType ) type = type.GetGenericTypeDefinition();
         if( !_assemblies.TryGetValue( type.Assembly, out var sources ) )
         {
-            _assemblies.Add( type.Assembly, sources = Read( type.Assembly ) );
+            _assemblies.Add( type.Assembly, sources = Read( monitor, type.Assembly ) );
         }
         return sources != null && sources.TryGetValue( type.MetadataToken, out var source ) ? source : default;
     }
 
-    Dictionary<int, (string? Path, string? Url)>? Read( Assembly assembly )
+    Dictionary<int, (string? Path, string? Url)>? Read( IActivityMonitor monitor, Assembly assembly )
     {
         if( string.IsNullOrEmpty( assembly.Location ) ) return null;
         try
@@ -108,7 +106,7 @@ sealed class SourceLocator
         }
         catch( Exception ex )
         {
-            _monitor.Warn( $"Unable to read the source files of '{assembly.GetName().Name}'.", ex );
+            monitor.Warn( $"Unable to read the source files of '{assembly.GetName().Name}'.", ex );
             return null;
         }
 

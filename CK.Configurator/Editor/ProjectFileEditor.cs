@@ -62,7 +62,7 @@ static class ProjectFileEditor
                                                               .ToList();
         if( elements.Count == 0 ) return null;
         // The attribute is set from the last element: the spans of the previous ones are not changed.
-        return Edit( code, editor => Enumerable.Reverse( elements ).All( e => editor.SetXmlAttribute( e, "Version", version, _msbuild ) ) );
+        return Edit( code, ( monitor, editor ) => Enumerable.Reverse( elements ).All( e => editor.SetXmlAttribute( monitor, e, "Version", version, _msbuild ) ) );
     }
 
     /// <summary>
@@ -109,7 +109,7 @@ static class ProjectFileEditor
         var code = Parse( text );
         var r = References( code, "ProjectReference" ).FirstOrDefault( r => SamePath( r.Include, include ) );
         if( r.Element == null ) return null;
-        return Edit( code, editor => editor.SetXmlAttribute( r.Element, "Include", newInclude, _msbuild ) );
+        return Edit( code, ( monitor, editor ) => editor.SetXmlAttribute( monitor, r.Element, "Include", newInclude, _msbuild ) );
     }
 
     static bool SamePath( string a, string b ) => a.Replace( '/', '\\' ).Equals( b.Replace( '/', '\\' ), StringComparison.OrdinalIgnoreCase );
@@ -142,11 +142,11 @@ static class ProjectFileEditor
     {
         var code = Parse( text );
         var last = References( code, elementName ).LastOrDefault().Element;
-        return Edit( code, editor =>
+        return Edit( code, ( monitor, editor ) =>
         {
-            if( last != null ) return editor.AddXmlElement( last.ParentElement!, xml, last ) != null;
-            var group = editor.AddXmlElement( Root( code ), "<ItemGroup />" );
-            return group != null && editor.AddXmlElement( group, xml ) != null;
+            if( last != null ) return editor.AddXmlElement( monitor, last.ParentElement!, xml, last ) != null;
+            var group = editor.AddXmlElement( monitor, Root( code ), "<ItemGroup />" );
+            return group != null && editor.AddXmlElement( monitor, group, xml ) != null;
         } );
     }
 
@@ -156,7 +156,7 @@ static class ProjectFileEditor
         var code = Parse( text );
         var r = References( code, elementName ).FirstOrDefault( r => include( r.Include ) );
         if( r.Element == null ) return null;
-        return Edit( code, editor =>
+        return Edit( code, ( monitor, editor ) =>
         {
             // The elements before the removed one are not changed: the group is found again at its start tag.
             int groupIndex = r.Element.ParentElement!.StartTagIndex;
@@ -180,5 +180,5 @@ static class ProjectFileEditor
 
     static XmlElementSpan Root( SourceCode code ) => XmlFile.Root( code, "Project" );
 
-    static string Edit( SourceCode code, Func<SourceCodeEditor, bool> edit ) => XmlFile.Edit( code, edit );
+    static string Edit( SourceCode code, Func<IActivityMonitor, SourceCodeEditor, bool> edit ) => XmlFile.Edit( code, edit );
 }

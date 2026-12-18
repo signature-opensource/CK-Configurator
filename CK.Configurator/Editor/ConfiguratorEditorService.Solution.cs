@@ -211,11 +211,11 @@ public sealed partial class ConfiguratorEditorService
             var text = Apply( monitor, central.Text, e =>
             {
                 if( e.Code.FindJsonProperty( CentralConfiguration.AppContextsKey, _comparison ) == null
-                    && !e.AddJsonProperty( "", CentralConfiguration.AppContextsKey, "{}", _comparison ) )
+                    && !e.AddJsonProperty( monitor, "", CentralConfiguration.AppContextsKey, "{}", _comparison ) )
                 {
                     return false;
                 }
-                return e.AddJsonProperty( CentralConfiguration.AppContextsKey,
+                return e.AddJsonProperty( monitor, CentralConfiguration.AppContextsKey,
                                           name,
                                           $$"""
                                           {
@@ -271,21 +271,21 @@ public sealed partial class ConfiguratorEditorService
             var contextPath = $"{CentralConfiguration.AppContextsKey}:{appContext.Name}";
             var text = Apply( monitor, central.Text, e =>
             {
-                if( e.Code.FindJsonProperty( $"{contextPath}:Apps", _comparison ) != null ) return e.AddJsonProperty( $"{contextPath}:Apps", appName, "{}", _comparison );
+                if( e.Code.FindJsonProperty( $"{contextPath}:Apps", _comparison ) != null ) return e.AddJsonProperty( monitor, $"{contextPath}:Apps", appName, "{}", _comparison );
                 // The single App of the AppContext becomes the first one of its "Apps": its name is its key.
                 if( e.Code.FindJsonProperty( $"{contextPath}:App:Name", _comparison ) != null
-                    && !e.RemoveJsonProperty( $"{contextPath}:App:Name", _comparison ) )
+                    && !e.RemoveJsonProperty( monitor, $"{contextPath}:App:Name", _comparison ) )
                 {
                     return false;
                 }
                 var single = e.Code.FindJsonProperty( $"{contextPath}:App", _comparison );
                 var first = single == null ? null : Rebase( e.Code.GetJsonValueText( single ) );
-                if( single != null && !e.RemoveJsonProperty( $"{contextPath}:App", _comparison ) ) return false;
+                if( single != null && !e.RemoveJsonProperty( monitor, $"{contextPath}:App", _comparison ) ) return false;
                 var entry = $"{JsonSerializer.Serialize( appName )}: {{}}";
                 var items = first == null
                                 ? $"  {entry}"
                                 : $"  {JsonSerializer.Serialize( appContext.Apps[0].Name )}: {Indent( first, "  " )},\n  {entry}";
-                return e.AddJsonProperty( contextPath, "Apps", $"{{\n{items}\n}}", _comparison );
+                return e.AddJsonProperty( monitor, contextPath, "Apps", $"{{\n{items}\n}}", _comparison );
             } );
             var app = ParseCentral( text ).AllApps.Single( a => a.Name.Equals( appName, _comparison ) );
             var builderFile = BuilderFile( app.AppContext );
@@ -334,7 +334,7 @@ public sealed partial class ConfiguratorEditorService
             var appContext = app.AppContext;
             if( appContext.Apps.Count == 1 ) Throw.CKException( $"The App '{app.Name}' is the only App of the AppContext '{appContext.Name}': remove the AppContext." );
             var path = $"{CentralConfiguration.AppContextsKey}:{appContext.Name}:Apps:{app.Name}";
-            var text = Apply( monitor, central.Text, e => e.RemoveJsonProperty( path, _comparison ) );
+            var text = Apply( monitor, central.Text, e => e.RemoveJsonProperty( monitor, path, _comparison ) );
             CommitPoint( $"Before removing the App '{app.Name}' (the configurator)." );
             // A running check of the Builders holds files of the projects.
             _check.Stop();
@@ -342,7 +342,7 @@ public sealed partial class ConfiguratorEditorService
             foreach( var d in _documents.Where( d => d.Name != null && d.Text.Length > 0 ) )
             {
                 if( EditorTree.Parse( d.Text ).Find( path ) == null ) continue;
-                WriteCentral( monitor, d, Apply( monitor, d.Text, e => e.RemoveJsonProperty( path, _comparison ) ), reload: false );
+                WriteCentral( monitor, d, Apply( monitor, d.Text, e => e.RemoveJsonProperty( monitor, path, _comparison ) ), reload: false );
             }
             var appFile = ProjectFile( app.AppProjectFolder );
             var hostFile = ProjectFile( app.HostProjectFolder );
@@ -385,7 +385,7 @@ public sealed partial class ConfiguratorEditorService
             var appContext = current.AppContexts.FirstOrDefault( c => c.Name.Equals( name?.Trim(), _comparison ) )
                              ?? Throw.CKException<CentralAppContext>( $"The AppContext '{name}' doesn't exist." );
             var path = $"{CentralConfiguration.AppContextsKey}:{appContext.Name}";
-            var text = Apply( monitor, central.Text, e => e.RemoveJsonProperty( path, _comparison ) );
+            var text = Apply( monitor, central.Text, e => e.RemoveJsonProperty( monitor, path, _comparison ) );
             CommitPoint( $"Before removing the AppContext '{appContext.Name}' (the configurator)." );
             // A running check of the Builders holds files of the projects.
             _check.Stop();
@@ -393,7 +393,7 @@ public sealed partial class ConfiguratorEditorService
             foreach( var d in _documents.Where( d => d.Name != null && d.Text.Length > 0 ) )
             {
                 if( EditorTree.Parse( d.Text ).Find( path ) == null ) continue;
-                WriteCentral( monitor, d, Apply( monitor, d.Text, e => e.RemoveJsonProperty( path, _comparison ) ), reload: false );
+                WriteCentral( monitor, d, Apply( monitor, d.Text, e => e.RemoveJsonProperty( monitor, path, _comparison ) ), reload: false );
             }
             var folders = appContext.Apps.SelectMany( a => new[] { a.AppProjectFolder, a.HostProjectFolder } ).Prepend( appContext.BuilderFolder ).ToList();
             RemoveFromSolution( monitor, folders.Select( f => ProjectFile( f ) ).ToList() );

@@ -195,8 +195,8 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                                                bool withLeadingComments = false )
     {
         return EditAsync( monitor, view, ( d, e ) => view == null && !createPath
-                                                     ? e.SetJsonValue( path, json, _comparison, withLeadingComments )
-                                                     : WriteInOverlay( e, path, json, withLeadingComments ) );
+                                                     ? e.SetJsonValue( monitor, path, json, _comparison, withLeadingComments )
+                                                     : WriteInOverlay( monitor, e, path, json, withLeadingComments ) );
     }
 
     /// <summary>
@@ -216,14 +216,14 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             foreach( var (path, json) in values )
             {
                 // A value is written with the missing objects of its path (as SetValueAsync with createPath).
-                if( json != null ) done |= WriteInOverlay( e, path, json );
+                if( json != null ) done |= WriteInOverlay( monitor, e, path, json );
                 else if( view == null )
                 {
-                    done |= e.RemoveJsonProperty( path, _comparison );
+                    done |= e.RemoveJsonProperty( monitor, path, _comparison );
                 }
                 else
                 {
-                    done |= GetInheritedTree( d ).Find( path ) != null ? WriteInOverlay( e, path, "null" ) : RevertInOverlay( d, e, path );
+                    done |= GetInheritedTree( d ).Find( path ) != null ? WriteInOverlay( monitor, e, path, "null" ) : RevertInOverlay( monitor, d, e, path );
                 }
             }
             return done;
@@ -266,15 +266,15 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                     {
                         var prefix = string.Join( ':', segments, 0, i );
                         var existing = e.Code.FindJsonProperty( prefix, _comparison );
-                        if( (existing == null || (i < segments.Length && existing.ObjectValue == null)) && !WriteInOverlay( e, prefix, "{}" ) ) return false;
+                        if( (existing == null || (i < segments.Length && existing.ObjectValue == null)) && !WriteInOverlay( monitor, e, prefix, "{}" ) ) return false;
                     }
-                    return e.SetJsonComment( path, comment, _comparison, CommentWidth );
+                    return e.SetJsonComment( monitor, path, comment, _comparison, CommentWidth );
                 }
                 Throw.CKException( view == null
                                     ? $"The property '{path}' doesn't exist: it has no comment."
                                     : $"The deployment '{view}' doesn't write '{path}': its comment is the one of the document that writes it." );
             }
-            return e.SetJsonComment( path, comment, _comparison, CommentWidth );
+            return e.SetJsonComment( monitor, path, comment, _comparison, CommentWidth );
         } );
     }
 
@@ -358,7 +358,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// <returns>The state.</returns>
     public Task<EditorSnapshot> AddPropertyAsync( IActivityMonitor monitor, string? view, string objectPath, string name, string json )
     {
-        if( view == null ) return EditAsync( monitor, view, ( d, e ) => e.AddJsonProperty( objectPath, name, json, _comparison ) );
+        if( view == null ) return EditAsync( monitor, view, ( d, e ) => e.AddJsonProperty( monitor, objectPath, name, json, _comparison ) );
         var path = objectPath.Length == 0 ? name : $"{objectPath}:{name}";
         return EditAsync( monitor, view, ( d, e ) =>
         {
@@ -367,7 +367,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             {
                 Throw.CKException( $"The deployment '{view}' already has '{path}'." );
             }
-            return WriteInOverlay( e, path, json );
+            return WriteInOverlay( monitor, e, path, json );
         } );
     }
 
@@ -403,10 +403,10 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             }
             var path = $"{appPath}:AppIdentity:Remotes:{name}";
             if( tree.Find( path ) != null ) Throw.CKException( $"The App already has the remote '{name}'." );
-            if( !WriteInOverlay( e, path, "{}" ) ) return false;
+            if( !WriteInOverlay( monitor, e, path, "{}" ) ) return false;
             if( !reverse || parties.FirstOrDefault( p => p.RemoteKey.Equals( name, _comparison ) ) is not { } target ) return true;
             var reversePath = $"{target.AppPath}:AppIdentity:Remotes:{app.RemoteKey}";
-            return tree.Find( reversePath ) != null || WriteInOverlay( e, reversePath, "{}" );
+            return tree.Find( reversePath ) != null || WriteInOverlay( monitor, e, reversePath, "{}" );
         } );
     }
 
@@ -420,11 +420,11 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// <returns>The state.</returns>
     public Task<EditorSnapshot> RemovePropertyAsync( IActivityMonitor monitor, string? view, string path )
     {
-        if( view == null ) return EditAsync( monitor, view, ( d, e ) => e.RemoveJsonProperty( path, _comparison ) );
+        if( view == null ) return EditAsync( monitor, view, ( d, e ) => e.RemoveJsonProperty( monitor, path, _comparison ) );
         return EditAsync( monitor, view, ( d, e ) =>
         {
-            if( GetInheritedTree( d ).Find( path ) != null ) return WriteInOverlay( e, path, "null" );
-            return RevertInOverlay( d, e, path );
+            if( GetInheritedTree( d ).Find( path ) != null ) return WriteInOverlay( monitor, e, path, "null" );
+            return RevertInOverlay( monitor, d, e, path );
         } );
     }
 
@@ -461,7 +461,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             {
                 Throw.CKException( $"'{siblingPath}' already exists." );
             }
-            return e.RenameJsonProperty( path, newName, _comparison );
+            return e.RenameJsonProperty( monitor, path, newName, _comparison );
         } );
     }
 
@@ -476,7 +476,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     public Task<EditorSnapshot> RevertPropertyAsync( IActivityMonitor monitor, string? view, string path )
     {
         if( view == null ) Throw.CKException( "Only a property of a deployment can be reverted to the inherited one." );
-        return EditAsync( monitor, view, ( d, e ) => RevertInOverlay( d, e, path ) );
+        return EditAsync( monitor, view, ( d, e ) => RevertInOverlay( monitor, d, e, path ) );
     }
 
     /// <summary>
@@ -544,7 +544,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             Throw.CKException( $"The profile '{version}' is the local profile of the World (its last build on this machine): it is never named in the \"$configurator\"." );
         }
         var value = CatalogSourceValue( world, version );
-        return EditAsync( monitor, null, ( d, e ) => e.EnsureJsonValue( "$configurator", value, _comparison ), view );
+        return EditAsync( monitor, null, ( d, e ) => e.EnsureJsonValue( monitor, "$configurator", value, _comparison ), view );
     }
 
     /// <summary>
@@ -841,7 +841,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             var analyzer = new JsonAnalyzer();
             var code = analyzer.ParseOrThrow( d.Text );
             string result;
-            using( var editor = new SourceCodeEditor( monitor, code, analyzer ) )
+            using( var editor = new SourceCodeEditor( code, analyzer ) )
             {
                 if( !edit( d, editor ) )
                 {
@@ -939,11 +939,11 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             var lockObject = e.Code.FindJsonObject( lockPath, _comparison );
             if( lockObject == null )
             {
-                return e.AddJsonProperty( container.Split( ':' ), "$LOCK", $"{{ {System.Text.Json.JsonSerializer.Serialize( pattern )}: {levelJson} }}", _comparison );
+                return e.AddJsonProperty( monitor, container.Split( ':' ), "$LOCK", $"{{ {System.Text.Json.JsonSerializer.Serialize( pattern )}: {levelJson} }}", _comparison );
             }
             return lockObject.FindProperty( pattern, _comparison ) != null
-                    ? e.SetJsonValue( lockPath.Append( pattern ).ToList(), levelJson, _comparison )
-                    : e.AddJsonProperty( lockPath, pattern, levelJson, _comparison );
+                    ? e.SetJsonValue( monitor, lockPath.Append( pattern ).ToList(), levelJson, _comparison )
+                    : e.AddJsonProperty( monitor, lockPath, pattern, levelJson, _comparison );
         } );
     }
 
@@ -966,7 +966,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             {
                 return Throw.CKException<bool>( n.LockSource != null ? $"'{path}' is locked by {n.LockSource}: it is not unlocked here." : $"'{path}' is not locked." );
             }
-            return RemoveLockEntry( e, l.Container, l.Pattern );
+            return RemoveLockEntry( monitor, e, l.Container, l.Pattern );
         } );
     }
 
@@ -989,21 +989,21 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             {
                 Throw.CKException( $"'{objectPath}' has no \"$LOCK\" entry '{pattern}'." );
             }
-            return RemoveLockEntry( e, objectPath, pattern );
+            return RemoveLockEntry( monitor, e, objectPath, pattern );
         } );
     }
 
     static IEnumerable<string> SplitObjectPath( string objectPath ) => objectPath.Length == 0 ? [] : objectPath.Split( ':' );
 
     // Removes the entry of a "$LOCK" (its key is a pattern: a ':' path), then the "$LOCK" if it became empty.
-    static bool RemoveLockEntry( SourceCodeEditor e, string container, string pattern )
+    static bool RemoveLockEntry( IActivityMonitor monitor, SourceCodeEditor e, string container, string pattern )
     {
         var lockPath = SplitObjectPath( container ).Append( "$LOCK" ).ToList();
-        if( !e.RemoveJsonProperty( lockPath.Append( pattern ).ToList(), _comparison ) ) return false;
+        if( !e.RemoveJsonProperty( monitor, lockPath.Append( pattern ).ToList(), _comparison ) ) return false;
         var lockProperty = e.Code.FindJsonProperty( lockPath, _comparison );
         if( lockProperty?.ObjectValue != null && e.Code.GetJsonValueText( lockProperty ).Trim() == "{}" )
         {
-            return e.RemoveJsonProperty( lockPath, _comparison );
+            return e.RemoveJsonProperty( monitor, lockPath, _comparison );
         }
         return true;
     }
@@ -1033,7 +1033,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     public Task<EditorSnapshot> SetDevSecretAsync( IActivityMonitor monitor, string name, string value )
     {
         Throw.CheckNotNullArgument( value );
-        return EditDevSecretsAsync( monitor, name, e => WriteInOverlay( e, name, System.Text.Json.JsonSerializer.Serialize( value ) ), $"The development secret '{name}' is set." );
+        return EditDevSecretsAsync( monitor, name, e => WriteInOverlay( monitor, e, name, System.Text.Json.JsonSerializer.Serialize( value ) ), $"The development secret '{name}' is set." );
     }
 
     /// <summary>
@@ -1044,7 +1044,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// <returns>The state of the central view.</returns>
     public Task<EditorSnapshot> RemoveDevSecretAsync( IActivityMonitor monitor, string name )
     {
-        return EditDevSecretsAsync( monitor, name, e => e.RemoveJsonProperty( name, _comparison ), $"The development secret '{name}' is removed." );
+        return EditDevSecretsAsync( monitor, name, e => e.RemoveJsonProperty( monitor, name, _comparison ), $"The development secret '{name}' is removed." );
     }
 
     /// <summary>
@@ -1094,7 +1094,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     static string Apply( IActivityMonitor monitor, string text, Func<SourceCodeEditor, bool> edit )
     {
         var analyzer = new JsonAnalyzer();
-        using var editor = new SourceCodeEditor( monitor, analyzer.ParseOrThrow( text ), analyzer );
+        using var editor = new SourceCodeEditor( analyzer.ParseOrThrow( text ), analyzer );
         if( !edit( editor ) ) Throw.CKException( "The edit failed (see the logs)." );
         return editor.Code.ToString();
     }
@@ -1194,8 +1194,8 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                             ? central.Text
                             : Apply( monitor, central.Text, e =>
                             {
-                                foreach( var x in excluded ) RemoveAppEntries( e, set.AppPath, "ExcludedTypes", $"*, {x}" );
-                                foreach( var w in written ) RemoveAppEntries( e, set.AppPath, "Types", $"*, {w}" );
+                                foreach( var x in excluded ) RemoveAppEntries( monitor, e, set.AppPath, "ExcludedTypes", $"*, {x}" );
+                                foreach( var w in written ) RemoveAppEntries( monitor, e, set.AppPath, "Types", $"*, {w}" );
                                 return true;
                             } );
         var dependencies = EditorAppSets.CatalogDependencies( catalog );
@@ -1246,10 +1246,10 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         var newText = Apply( monitor, deployment.Text, e =>
         {
             var own = e.Code.FindJsonProperty( arrayPath, _comparison );
-            if( own?.Value is JsonArraySpan ) return e.AddJsonArrayItem( arrayPath, json, _comparison );
+            if( own?.Value is JsonArraySpan ) return e.AddJsonArrayItem( monitor, arrayPath, json, _comparison );
             if( own != null ) Throw.CKException( $"'{arrayPath}' of the deployment '{deployment.Name}' is not an array." );
             var all = set.DeploymentPackages.Select( p => System.Text.Json.JsonSerializer.Serialize( p ) ).Append( json );
-            return WriteInOverlay( e, arrayPath, $"[ {string.Join( ", ", all )} ]" );
+            return WriteInOverlay( monitor, e, arrayPath, $"[ {string.Join( ", ", all )} ]" );
         } );
         _undo.Add( new UndoEntry( [(deployment.Name, deployment.Text)], deployment.Name ) );
         _redo.Clear();
@@ -1285,7 +1285,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                                 ? central.Text
                                 : Apply( monitor, central.Text, e =>
                                 {
-                                    foreach( var p in dead ) RemoveAppEntries( e, set.AppPath, "ExcludedTypes", $"*, {p}" );
+                                    foreach( var p in dead ) RemoveAppEntries( monitor, e, set.AppPath, "ExcludedTypes", $"*, {p}" );
                                     return true;
                                 } );
             Commit( central, centralText, project, projectText, builder, builderText );
@@ -1333,7 +1333,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                 monitor.Info( $"'{entry}' is already in the \"Types\" of the App '{set.AppName}'." );
                 return view;
             }
-            Commit( central, Apply( monitor, central.Text, e => AddAppEntry( e, set.AppPath, "Types", entry ) ), null, null );
+            Commit( central, Apply( monitor, central.Text, e => AddAppEntry( monitor, e, set.AppPath, "Types", entry ) ), null, null );
             return view;
         } );
     }
@@ -1398,7 +1398,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             var central = GetCentral();
             var centralText = Apply( monitor, central.Text, e =>
             {
-                if( RemoveAppEntries( e, set.AppPath, "Types", entry ) == 0 )
+                if( RemoveAppEntries( monitor, e, set.AppPath, "Types", entry ) == 0 )
                 {
                     Throw.CKException( $"'{entry}' is not in the \"Types\" of the App '{set.AppName}'." );
                 }
@@ -1441,7 +1441,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             }
             if( entries.Count == 0 ) return view;
             var central = GetCentral();
-            Commit( central, Apply( monitor, central.Text, e => entries.All( x => AddAppEntry( e, set.AppPath, "ExcludedTypes", x ) ) ), null, null );
+            Commit( central, Apply( monitor, central.Text, e => entries.All( x => AddAppEntry( monitor, e, set.AppPath, "ExcludedTypes", x ) ) ), null, null );
             return view;
         } );
     }
@@ -1559,7 +1559,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             var central = GetCentral();
             var centralText = Apply( monitor, central.Text, e =>
             {
-                if( RemoveAppEntries( e, set.AppPath, "ExcludedTypes", entry ) == 0 )
+                if( RemoveAppEntries( monitor, e, set.AppPath, "ExcludedTypes", entry ) == 0 )
                 {
                     Throw.CKException( $"'{entry}' is not in the \"ExcludedTypes\" of the App '{set.AppName}'." );
                 }
@@ -2030,18 +2030,18 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     }
 
     // Adds an entry at the end of the "Types" or "ExcludedTypes" of an App (the array is created when needed).
-    static bool AddAppEntry( SourceCodeEditor e, string appPath, string key, string entry )
+    static bool AddAppEntry( IActivityMonitor monitor, SourceCodeEditor e, string appPath, string key, string entry )
     {
         var json = System.Text.Json.JsonSerializer.Serialize( entry );
         var p = e.Code.FindJsonProperty( $"{appPath}:{key}", _comparison );
-        if( p == null ) return e.AddJsonProperty( appPath, key, $"[ {json} ]", _comparison );
+        if( p == null ) return e.AddJsonProperty( monitor, appPath, key, $"[ {json} ]", _comparison );
         if( p.Value is not JsonArraySpan ) Throw.CKException( $"'{appPath}:{key}' is not an array." );
-        return e.AddJsonArrayItem( $"{appPath}:{key}", json, _comparison );
+        return e.AddJsonArrayItem( monitor, $"{appPath}:{key}", json, _comparison );
     }
 
     // Removes the entries of the "Types" or "ExcludedTypes" of an App that are an entry (the same package, or the same
     // type name). Returns the number of removed entries.
-    static int RemoveAppEntries( SourceCodeEditor e, string appPath, string key, string entry )
+    static int RemoveAppEntries( IActivityMonitor monitor, SourceCodeEditor e, string appPath, string key, string entry )
     {
         if( !TypeNamePattern.TryGetPackageName( entry, out var assembly, out var error ) ) Throw.CKException( error );
         int count = 0;
@@ -2063,7 +2063,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                 }
             }
             if( index < 0 ) break;
-            if( !e.RemoveJsonArrayItem( $"{appPath}:{key}", index, _comparison ) ) Throw.CKException( "The edit failed (see the logs)." );
+            if( !e.RemoveJsonArrayItem( monitor, $"{appPath}:{key}", index, _comparison ) ) Throw.CKException( "The edit failed (see the logs)." );
             ++count;
         }
         return count;
@@ -2102,8 +2102,8 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         foreach( var n in values )
         {
             var analyzer = new JsonAnalyzer();
-            using var editor = new SourceCodeEditor( monitor, analyzer.ParseOrThrow( d.Text ), analyzer );
-            if( !WriteInOverlay( editor, n!.Path, n.Value! ) ) Throw.CKException( $"Unable to write '{n.Path}' in the deployment '{d.Name}' (see the logs)." );
+            using var editor = new SourceCodeEditor( analyzer.ParseOrThrow( d.Text ), analyzer );
+            if( !WriteInOverlay( monitor, editor, n!.Path, n.Value! ) ) Throw.CKException( $"Unable to write '{n.Path}' in the deployment '{d.Name}' (see the logs)." );
             d.Text = editor.Code.ToString();
         }
         monitor.Info( $"{values.Count} value(s) per deployment written in '{d.Name}'." );
@@ -2126,12 +2126,12 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
 
     // Writes a value in an overlay: the objects of its path that the overlay doesn't have are added with it. With its
     // leading comments, the property is created first: the comments go above it.
-    static bool WriteInOverlay( SourceCodeEditor e, string path, string json, bool withLeadingComments = false )
+    static bool WriteInOverlay( IActivityMonitor monitor, SourceCodeEditor e, string path, string json, bool withLeadingComments = false )
     {
         if( withLeadingComments )
         {
-            return (e.Code.FindJsonProperty( path, _comparison ) != null || WriteInOverlay( e, path, "null" ))
-                   && e.SetJsonValue( path, json, _comparison, withLeadingComments: true );
+            return (e.Code.FindJsonProperty( path, _comparison ) != null || WriteInOverlay( monitor, e, path, "null" ))
+                   && e.SetJsonValue( monitor, path, json, _comparison, withLeadingComments: true );
         }
         var segments = path.Split( ':' );
         var o = e.Code.GetJsonRootObject() ?? Throw.CKException<JsonObjectSpan>( "The overlay is not a JSON object." );
@@ -2145,9 +2145,9 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                 {
                     value = $"{{ {System.Text.Json.JsonSerializer.Serialize( segments[j] )}: {value} }}";
                 }
-                return e.AddJsonProperty( string.Join( ':', segments, 0, i ), segments[i], value, _comparison );
+                return e.AddJsonProperty( monitor, string.Join( ':', segments, 0, i ), segments[i], value, _comparison );
             }
-            if( i == segments.Length - 1 ) return e.SetJsonValue( path, json, _comparison );
+            if( i == segments.Length - 1 ) return e.SetJsonValue( monitor, path, json, _comparison );
             if( p.ObjectValue == null )
             {
                 var prefix = string.Join( ':', segments, 0, i + 1 );
@@ -2159,7 +2159,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                     {
                         value = $"{{ {System.Text.Json.JsonSerializer.Serialize( segments[j] )}: {value} }}";
                     }
-                    return e.SetJsonValue( prefix, value, _comparison );
+                    return e.SetJsonValue( monitor, prefix, value, _comparison );
                 }
                 Throw.CKException( $"'{prefix}' is not a section: edit its value." );
             }
@@ -2170,13 +2170,13 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
 
     // Removes a property from the overlay, then the objects of its path that became empty "{}" (no comment) when the
     // deployment inherits an object there (an empty object would otherwise create it).
-    bool RevertInOverlay( Document d, SourceCodeEditor e, string path )
+    bool RevertInOverlay( IActivityMonitor monitor, Document d, SourceCodeEditor e, string path )
     {
         if( e.Code.FindJsonProperty( path, _comparison ) == null )
         {
             Throw.CKException( $"The deployment '{d.Name}' doesn't write '{path}': it inherits it." );
         }
-        if( !e.RemoveJsonProperty( path, _comparison ) ) return false;
+        if( !e.RemoveJsonProperty( monitor, path, _comparison ) ) return false;
         var inherited = GetInheritedTree( d );
         var parent = path;
         while( true )
@@ -2187,7 +2187,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             var p = e.Code.FindJsonProperty( parent, _comparison );
             if( p?.ObjectValue == null || e.Code.GetJsonValueText( p ).Trim() != "{}" ) break;
             if( inherited.Find( parent )?.Kind != "Object" ) break;
-            if( !e.RemoveJsonProperty( parent, _comparison ) ) return false;
+            if( !e.RemoveJsonProperty( monitor, parent, _comparison ) ) return false;
         }
         return true;
     }

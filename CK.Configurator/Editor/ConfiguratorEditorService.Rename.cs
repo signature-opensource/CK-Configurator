@@ -431,11 +431,11 @@ public sealed partial class ConfiguratorEditorService
                 var contextPath = AppContextPath( appContext );
                 if( tree.Find( contextPath ) != null )
                 {
-                    Edit( $"{contextPath} → {newName}", e => e.RenameJsonProperty( contextPath, newName, _comparison ) );
+                    Edit( $"{contextPath} → {newName}", e => e.RenameJsonProperty( monitor, contextPath, newName, _comparison ) );
                     if( newRootPath != null && d.Name == null )
                     {
                         Edit( $"RootPath: \"{appContext.RootPath}\" → \"{newRootPath}\"",
-                              e => e.EnsureJsonValue( $"{CentralConfiguration.AppContextsKey}:{newName}:{CentralConfiguration.RootPathKey}", JsonSerializer.Serialize( newRootPath ), _comparison ) );
+                              e => e.EnsureJsonValue( monitor, $"{CentralConfiguration.AppContextsKey}:{newName}:{CentralConfiguration.RootPathKey}", JsonSerializer.Serialize( newRootPath ), _comparison ) );
                     }
                 }
                 // The AppContexts that a deployment deploys.
@@ -443,7 +443,7 @@ public sealed partial class ConfiguratorEditorService
                 if( tree.Find( deployed ) is { Kind: "Array" } )
                 {
                     int count = 0;
-                    text = Apply( monitor, text, e => e.ReplaceJsonStrings( deployed, s => s.Equals( appContext.Name, _comparison ) ? newName : null, out count, _comparison ) );
+                    text = Apply( monitor, text, e => e.ReplaceJsonStrings( monitor, deployed, s => s.Equals( appContext.Name, _comparison ) ? newName : null, out count, _comparison ) );
                     if( count > 0 ) plan.Changes.Add( new EditorRenameChange( "Entry", document, $"{deployed}: \"{appContext.Name}\" → \"{newName}\"" ) );
                 }
             }
@@ -452,7 +452,7 @@ public sealed partial class ConfiguratorEditorService
                 var appPath = DocumentPath( renamedApp );
                 if( appPath.EndsWith( ":App", StringComparison.OrdinalIgnoreCase ) )
                 {
-                    Edit( $"{appPath}:Name → \"{plan.NewParty}\"", e => e.SetJsonValue( $"{appPath}:Name", JsonSerializer.Serialize( plan.NewParty ), _comparison ) );
+                    Edit( $"{appPath}:Name → \"{plan.NewParty}\"", e => e.SetJsonValue( monitor, $"{appPath}:Name", JsonSerializer.Serialize( plan.NewParty ), _comparison ) );
                 }
             }
             if( renamedApp != null )
@@ -464,7 +464,7 @@ public sealed partial class ConfiguratorEditorService
                     foreach( var r in PartyOf( d.Name, nodes ).RemotePaths )
                     {
                         if( !r.EndsWith( ':' + oldRemoteKey, StringComparison.OrdinalIgnoreCase ) || own.Find( r ) == null ) continue;
-                        Edit( $"{r} → {newRemoteKey}", e => e.RenameJsonProperty( r, newRemoteKey!, _comparison ) );
+                        Edit( $"{r} → {newRemoteKey}", e => e.RenameJsonProperty( monitor, r, newRemoteKey!, _comparison ) );
                     }
                 }
                 // The keys named after the party (its entry in "Apps", "Deployment:Apps"...), the deepest first.
@@ -472,11 +472,11 @@ public sealed partial class ConfiguratorEditorService
                 CollectKeys( EditorTree.Parse( text ).Root, "", plan.Party!, keys );
                 foreach( var k in keys.OrderByDescending( k => k.Length ) )
                 {
-                    Edit( $"{k} → {plan.NewParty}", e => e.RenameJsonProperty( k, plan.NewParty!, _comparison ) );
+                    Edit( $"{k} → {plan.NewParty}", e => e.RenameJsonProperty( monitor, k, plan.NewParty!, _comparison ) );
                 }
                 // The values that name the party (a "PartyName" of a remote...).
                 int count = 0;
-                text = Apply( monitor, text, e => e.ReplaceJsonStrings( "", s => s.Equals( plan.Party, _comparison ) ? plan.NewParty : null, out count, _comparison ) );
+                text = Apply( monitor, text, e => e.ReplaceJsonStrings( monitor, "", s => s.Equals( plan.Party, _comparison ) ? plan.NewParty : null, out count, _comparison ) );
                 if( count > 0 ) plan.Changes.Add( new EditorRenameChange( "Entry", document, $"\"{plan.Party}\" → \"{plan.NewParty}\" ({count})" ) );
             }
             if( text != d.Text ) plan.Documents.Add( (d, text) );
@@ -614,7 +614,7 @@ public sealed partial class ConfiguratorEditorService
                 if( EditorTree.Parse( text ).Find( $"profiles:{oldHostName}" ) != null )
                 {
                     plan.Writes.Add( (Path.Combine( Path.GetDirectoryName( NewProjectFile( ProjectFile( app.HostProjectFolder ) ) )!, "Properties", "launchSettings.json" ),
-                                      Apply( monitor, text, e => e.RenameJsonProperty( ["profiles", oldHostName], newHostName, _comparison ) )) );
+                                      Apply( monitor, text, e => e.RenameJsonProperty( monitor, ["profiles", oldHostName], newHostName, _comparison ) )) );
                     plan.Changes.Add( new EditorRenameChange( "References", settings, null ) );
                 }
             }
@@ -696,14 +696,14 @@ public sealed partial class ConfiguratorEditorService
         var text = c.Text;
         if( domainChanged )
         {
-            text = Apply( monitor, text, e => e.EnsureJsonValue( CentralConfiguration.DomainKey, JsonSerializer.Serialize( domain ), _comparison ) );
+            text = Apply( monitor, text, e => e.EnsureJsonValue( monitor, CentralConfiguration.DomainKey, JsonSerializer.Serialize( domain ), _comparison ) );
             plan.Changes.Add( new EditorRenameChange( "Entry", document, $"{CentralConfiguration.DomainKey}: \"{oldDomain}\" → \"{domain}\"" ) );
         }
         if( prefixChanged )
         {
             text = prefix == null
-                    ? Apply( monitor, text, e => e.RemoveJsonProperty( CentralConfiguration.GlobalDomainPrefixKey, _comparison ) )
-                    : Apply( monitor, text, e => e.EnsureJsonValue( CentralConfiguration.GlobalDomainPrefixKey, JsonSerializer.Serialize( prefix ), _comparison, after: CentralConfiguration.DomainKey ) );
+                    ? Apply( monitor, text, e => e.RemoveJsonProperty( monitor, CentralConfiguration.GlobalDomainPrefixKey, _comparison ) )
+                    : Apply( monitor, text, e => e.EnsureJsonValue( monitor, CentralConfiguration.GlobalDomainPrefixKey, JsonSerializer.Serialize( prefix ), _comparison, after: CentralConfiguration.DomainKey ) );
             plan.Changes.Add( new EditorRenameChange( "Entry", document, $"{CentralConfiguration.GlobalDomainPrefixKey}: {Quote( oldPrefix )} → {Quote( prefix )}" ) );
         }
         plan.Documents.Add( (c, text) );

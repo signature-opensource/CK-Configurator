@@ -52,7 +52,6 @@ sealed class TypeAnalyzer
     const string _featureDriver = "CK.AppIdentity.ApplicationIdentityFeatureDriver`1";
     const string _staticFeatureDriver = "CK.AppIdentity.ApplicationIdentityStaticFeatureDriver`1";
 
-    readonly IActivityMonitor _monitor;
     readonly GlobalTypeCache _typeCache;
     readonly Dictionary<object, object?> _documentationCache;
     readonly SourceLocator _sources;
@@ -61,15 +60,13 @@ sealed class TypeAnalyzer
     /// <summary>
     /// Initializes a new analyzer.
     /// </summary>
-    /// <param name="monitor">The monitor.</param>
     /// <param name="typeCache">The type cache.</param>
     /// <param name="localAssemblies">The names of the local assemblies (the local code): their types have their local source path.</param>
-    public TypeAnalyzer( IActivityMonitor monitor, GlobalTypeCache typeCache, IReadOnlySet<string>? localAssemblies = null )
+    public TypeAnalyzer( GlobalTypeCache typeCache, IReadOnlySet<string>? localAssemblies = null )
     {
-        _monitor = monitor;
         _typeCache = typeCache;
         _documentationCache = new Dictionary<object, object?>();
-        _sources = new SourceLocator( monitor, localAssemblies );
+        _sources = new SourceLocator( localAssemblies );
         _success = true;
     }
 
@@ -78,7 +75,7 @@ sealed class TypeAnalyzer
     /// </summary>
     public bool Success => _success;
 
-    public AssemblyAnalysis Analyze( CachedAssembly assembly )
+    public AssemblyAnalysis Analyze( IActivityMonitor monitor, CachedAssembly assembly )
     {
         var kind = assembly.Kind;
         var role = kind.IsEngine()
@@ -93,7 +90,7 @@ sealed class TypeAnalyzer
         {
             foreach( var t in GetModelTypes( assembly, _typeCache ).OrderBy( t => t.Type.FullName, StringComparer.Ordinal ) )
             {
-                var a = AnalyzeType( t );
+                var a = AnalyzeType( monitor, t );
                 if( a != null ) types.Add( a );
             }
         }
@@ -114,7 +111,7 @@ sealed class TypeAnalyzer
                 anchors.Add( new HostSection( (string)a.ConstructorArguments[0].Value!,
                                               (string?)GetNamed( a, nameof( ConfigurationHostSectionAttribute.SchemaUri ) ),
                                               model?.FullName,
-                                              model != null ? GetSchema( model, model ) : null ) );
+                                              model != null ? GetSchema( monitor, model, model ) : null ) );
             }
             else if( a.AttributeType.FullName == _centralKey )
             {
@@ -150,7 +147,7 @@ sealed class TypeAnalyzer
                 : assembly.Assembly.GetExportedTypes().Select( typeCache.Get );
     }
 
-    TypeAnalysis? AnalyzeType( ICachedType t )
+    TypeAnalysis? AnalyzeType( IActivityMonitor monitor, ICachedType t )
     {
         var type = t.Type;
         if( type.FullName == null ) return null;
@@ -162,7 +159,7 @@ sealed class TypeAnalyzer
         if( isAbstract && !isCommandInterface ) return null;
 
         ConfigurableType? configurable = null;
-        if( !t.TryGetConfigurableType( _monitor, out var c ) )
+        if( !t.TryGetConfigurableType( monitor, out var c ) )
         {
             _success = false;
         }
@@ -187,7 +184,7 @@ sealed class TypeAnalyzer
         bool isInternal = false;
         bool isPrivate = false;
         string? externalName = null;
-        var modelType = GetModelType( type );
+        var modelType = GetModelType( monitor, type );
 
         foreach( var a in t.AttributesData )
         {
@@ -229,7 +226,7 @@ sealed class TypeAnalyzer
         }
         // The relations: read by the reader of the ResourceSpace (the rules and the checks of the space).
         var relationCollector = new RelationCollector();
-        if( !ResPackageRelationReader.Read( _monitor, t, ref relationCollector ) ) _success = false;
+        if( !ResPackageRelationReader.Read( monitor, t, ref relationCollector ) ) _success = false;
         // The types that come with this one ([AlsoRegisterType], [OptionalAlsoRegisterType]): the impact and the checks
         // of the editor know them.
         foreach( var also in t.AlsoRegisterTypes ) relationCollector.Add( "AlsoRegisterType", also, isOptional: false );
@@ -288,8 +285,8 @@ sealed class TypeAnalyzer
         {
             return null;
         }
-        var documentation = XmlDocumentationReader.GetDocumentationFor( _monitor, type, _documentationCache );
-        var description = modelType != null ? GetDescription( type, modelType ) : null;
+        var documentation = XmlDocumentationReader.GetDocumentationFor( monitor, type, _documentationCache );
+        var description = modelType != null ? GetDescription( monitor, type, modelType ) : null;
         var schema = description != null ? ConfigurationModelSchema.ToJsonSchema( description ) : null;
         // The secrets and the values per deployment of its model (properties of the model: a ConfigurationSecretValue,
         // a [ConfigurationPerDeployment]) are where the section of the type is: the kind of its anchors, then the path in
@@ -303,8 +300,8 @@ sealed class TypeAnalyzer
             foreach( var s in description.GetSecrets() ) (secrets ??= []).Add( new SecretDeclaration( $"{anchorKind}:{s.Path}", s.IsOptional, s.DevDefault ) );
             foreach( var p in description.GetPerDeploymentPaths() ) (perDeployment ??= []).Add( $"{anchorKind}:{p}" );
         }
-        var source = _sources.GetSource( type );
-        var modelSource = modelType != null ? _sources.GetSource( modelType ) : default;
+        var source = _sources.GetSource( monitor, type );
+        var modelSource = modelType != null ? _sources.GetSource( monitor, modelType ) : default;
         return new TypeAnalysis
         {
             FullName = type.FullName,
@@ -349,7 +346,7 @@ sealed class TypeAnalyzer
 
     // The configuration model of a type (its one configuration): a feature driver designates it by its base type, any
     // other type by its construction (ConfigurationOwner: the rule of CK.ConfigurationReader, written once).
-    Type? GetModelType( Type type )
+    Type? GetModelType( IActivityMonitor monitor, Type type )
     {
         for( var b = type.BaseType; b != null; b = b.BaseType )
         {
@@ -373,18 +370,18 @@ sealed class TypeAnalyzer
                         ? null
                         : modelType;
             }
-            _monitor.Warn( $"Invalid configuration of '{type:N}'. {error}" );
+            monitor.Warn( $"Invalid configuration of '{type:N}'. {error}" );
         }
         catch( Exception ex )
         {
-            _monitor.Warn( $"Unable to read the configuration of '{type:N}'.", ex );
+            monitor.Warn( $"Unable to read the configuration of '{type:N}'.", ex );
         }
         return null;
     }
 
     // The generated description of a model (its static ModelDescription): its JSON Schema, its secrets and its values
     // per deployment.
-    ConfigurationModelDescription? GetDescription( Type type, Type modelType )
+    ConfigurationModelDescription? GetDescription( IActivityMonitor monitor, Type type, Type modelType )
     {
         try
         {
@@ -392,19 +389,19 @@ sealed class TypeAnalyzer
             {
                 return d;
             }
-            _monitor.Warn( $"The schema of the configuration of '{type:N}' is unknown. {error}" );
+            monitor.Warn( $"The schema of the configuration of '{type:N}' is unknown. {error}" );
         }
         catch( Exception ex )
         {
-            _monitor.Warn( $"Unable to get the schema of the configuration model '{modelType:N}' of '{type:N}'.", ex );
+            monitor.Warn( $"Unable to get the schema of the configuration model '{modelType:N}' of '{type:N}'.", ex );
         }
         return null;
     }
 
     // The schema of the model of a host section.
-    JsonObject? GetSchema( Type type, Type modelType )
+    JsonObject? GetSchema( IActivityMonitor monitor, Type type, Type modelType )
     {
-        var d = GetDescription( type, modelType );
+        var d = GetDescription( monitor, type, modelType );
         return d != null ? ConfigurationModelSchema.ToJsonSchema( d ) : null;
     }
 
@@ -460,12 +457,12 @@ sealed class TypeAnalyzer
     {
         public List<TypeRelation>? Relations;
 
-        public void OnPackage( ResPackageDescriptor.Ref package )
+        public void OnPackage( IActivityMonitor monitor, ResPackageDescriptor.Ref package )
         {
             (Relations ??= []).Add( new TypeRelation( "Package", package.FullName!, false ) );
         }
 
-        public void OnRelation( ResRelationKind kind, ResPackageDescriptor.Ref target )
+        public void OnRelation( IActivityMonitor monitor, ResRelationKind kind, ResPackageDescriptor.Ref target )
         {
             (Relations ??= []).Add( new TypeRelation( kind.ToString(), target.FullName!, target.IsOptional ) );
         }

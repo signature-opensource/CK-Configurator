@@ -254,7 +254,7 @@ public static class WorkerProgram
     {
         var result = LoadTypes( monitor );
         if( result == null ) return false;
-        var analyzer = new TypeAnalyzer( monitor, result.TypeCache, names.ToHashSet( StringComparer.OrdinalIgnoreCase ) );
+        var analyzer = new TypeAnalyzer( result.TypeCache, names.ToHashSet( StringComparer.OrdinalIgnoreCase ) );
         var assemblies = new List<LocalAssembly>();
         bool success = true;
         foreach( var name in names )
@@ -267,7 +267,7 @@ public static class WorkerProgram
             }
             using( monitor.OpenInfo( $"Analyzing the local assembly '{name}'." ) )
             {
-                assemblies.Add( new LocalAssembly( cached.Assembly.ManifestModule.ModuleVersionId, analyzer.Analyze( cached ) ) );
+                assemblies.Add( new LocalAssembly( cached.Assembly.ManifestModule.ModuleVersionId, analyzer.Analyze( monitor, cached ) ) );
             }
         }
         if( !success || !analyzer.Success ) return false;
@@ -283,7 +283,7 @@ public static class WorkerProgram
     {
         var result = LoadTypes( monitor );
         if( result == null ) return false;
-        var analyzer = new TypeAnalyzer( monitor, result.TypeCache );
+        var analyzer = new TypeAnalyzer( result.TypeCache );
         bool success = true;
         foreach( var (id, version) in requested )
         {
@@ -317,7 +317,7 @@ public static class WorkerProgram
                 }
                 else
                 {
-                    assembly = analyzer.Analyze( cached );
+                    assembly = analyzer.Analyze( monitor, cached );
                 }
                 metadata.TryGetValue( $"{id}/{version}", out var m );
                 cache.Save( new PackageAnalysis

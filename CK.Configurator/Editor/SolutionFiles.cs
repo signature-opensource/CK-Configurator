@@ -333,18 +333,18 @@ static class SolutionFiles
         var existing = SlnxItems( code, element ).Select( e => e.GetAttribute( "Path" ) ).ToList();
         var added = paths.Select( SlnxPath ).Distinct( StringComparer.OrdinalIgnoreCase ).Where( p => !existing.Any( e => SameSlnxPath( e, p ) ) ).ToList();
         if( added.Count == 0 ) return text;
-        return XmlFile.Edit( code, editor =>
+        return XmlFile.Edit( code, ( monitor, editor ) =>
         {
             var parent = XmlFile.Root( code, "Solution" );
             if( folder != null )
             {
                 parent = parent.ElementsNamed( "Folder" ).FirstOrDefault( f => folder.Equals( f.GetAttribute( "Name" ), StringComparison.OrdinalIgnoreCase ) )
-                         ?? editor.AddXmlElement( parent, $"<Folder Name={XmlEncoding.QuoteAttributeValue( folder )} />" );
+                         ?? editor.AddXmlElement( monitor, parent, $"<Folder Name={XmlEncoding.QuoteAttributeValue( folder )} />" );
             }
             foreach( var p in added )
             {
                 if( parent == null ) return false;
-                parent = editor.AddXmlElement( parent, $"<{element} Path={XmlEncoding.QuoteAttributeValue( p )} />" )?.ParentElement;
+                parent = editor.AddXmlElement( monitor, parent, $"<{element} Path={XmlEncoding.QuoteAttributeValue( p )} />" )?.ParentElement;
             }
             return parent != null;
         } );
@@ -363,7 +363,7 @@ static class SolutionFiles
         var code = XmlFile.Parse( text, "Solution" );
         var files = SlnxItems( code, "File" ).Where( e => SameSlnxPath( e.GetAttribute( "Path" ), path ) ).ToList();
         if( files.Count == 0 ) return text;
-        return XmlFile.Edit( code, editor => Enumerable.Reverse( files ).All( e => editor.SetXmlAttribute( e, "Path", SlnxPath( newPath ) ) ) );
+        return XmlFile.Edit( code, ( monitor, editor ) => Enumerable.Reverse( files ).All( e => editor.SetXmlAttribute( monitor, e, "Path", SlnxPath( newPath ) ) ) );
     }
 
     /// <summary>
@@ -377,7 +377,7 @@ static class SolutionFiles
         var code = XmlFile.Parse( text, "Solution" );
         var removed = SlnxItems( code, "Project" ).Where( e => paths.Any( p => SameSlnxPath( e.GetAttribute( "Path" ), p ) ) ).ToList();
         if( removed.Count == 0 ) return text;
-        return XmlFile.Edit( code, editor =>
+        return XmlFile.Edit( code, ( monitor, editor ) =>
         {
             // The folders that hold the removed projects are found again by their name after the removals.
             var folders = removed.Select( e => e.ParentElement! ).Where( f => f.HasName( "Folder" ) ).Select( f => f.GetAttribute( "Name" ) ).ToList();

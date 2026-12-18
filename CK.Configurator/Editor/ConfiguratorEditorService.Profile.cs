@@ -121,9 +121,9 @@ public sealed partial class ConfiguratorEditorService
             var central = GetCentral();
             var analyzer = new JsonAnalyzer();
             string centralText;
-            using( var e = new SourceCodeEditor( monitor, analyzer.ParseOrThrow( central.Text ), analyzer ) )
+            using( var e = new SourceCodeEditor( analyzer.ParseOrThrow( central.Text ), analyzer ) )
             {
-                if( !e.EnsureJsonValue( "$configurator", CatalogSourceValue( world, version ), _comparison ) ) Throw.CKException( "The edit failed (see the logs)." );
+                if( !e.EnsureJsonValue( monitor, "$configurator", CatalogSourceValue( world, version ), _comparison ) ) Throw.CKException( "The edit failed (see the logs)." );
                 centralText = e.Code.ToString();
             }
             var changes = PlanVersions( target!, current, null );

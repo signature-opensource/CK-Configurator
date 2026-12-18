@@ -50,17 +50,19 @@ static class XmlFile
     /// Edits a code and returns its new text.
     /// </summary>
     /// <param name="code">The code to edit.</param>
-    /// <param name="edit">The edit (false on error).</param>
+    /// <param name="edit">
+    /// The edit (false on error): it receives the monitor of this edit, whose first error is the message of the exception.
+    /// </param>
     /// <returns>The new text.</returns>
-    public static string Edit( SourceCode code, Func<SourceCodeEditor, bool> edit )
+    public static string Edit( SourceCode code, Func<IActivityMonitor, SourceCodeEditor, bool> edit )
     {
         var monitor = new ActivityMonitor();
         using( monitor.CollectEntries( out var errors, LogLevelFilter.Error ) )
         {
             bool success;
-            using( var editor = new SourceCodeEditor( monitor, code ) )
+            using( var editor = new SourceCodeEditor( code ) )
             {
-                success = edit( editor ) && !editor.HasError;
+                success = edit( monitor, editor ) && errors.Count == 0;
             }
             if( !success ) throw new InvalidOperationException( $"Unable to edit the XML file: {errors.FirstOrDefault()?.Text}" );
         }
