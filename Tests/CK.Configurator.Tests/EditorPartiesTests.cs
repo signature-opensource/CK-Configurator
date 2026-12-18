@@ -173,7 +173,7 @@ public class EditorPartiesTests
         s = await editor.AddRemoteAsync( TestHelper.Monitor, "AppContexts:Front:App", "Auth3", reverse: true );
         s.Parties.Single( p => p.Party == "$Auth3" ).RemotePaths.ShouldBe( ["AppContexts:Front:App:AppIdentity:Remotes:Auth3"] );
         s.Parties.Single( p => p.Party == "$Front" ).RemotePaths.ShouldBe( ["AppContexts:Auth3:App:AppIdentity:Remotes:Front"] );
-        s = await editor.UndoAsync();
+        s = await editor.UndoAsync( TestHelper.Monitor );
         s.Parties.ShouldAllBe( p => p.RemotePaths.Count == 0 );
 
         // A fleet is named by its pattern; the reverse exists already: only the remote is added.

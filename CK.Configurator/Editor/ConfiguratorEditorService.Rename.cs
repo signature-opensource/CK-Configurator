@@ -35,7 +35,7 @@ public sealed partial class ConfiguratorEditorService
         try
         {
             CheckOpened();
-            target = ResolveItem( view, item, path );
+            target = ResolveItem( monitor, view, item, path );
         }
         finally
         {
@@ -60,13 +60,13 @@ public sealed partial class ConfiguratorEditorService
         using var _ = Process.Start( info );
     }
 
-    string ResolveItem( string? view, string item, string? path )
+    string ResolveItem( IActivityMonitor monitor, string? view, string item, string? path )
     {
         switch( item )
         {
             case "Folder": return _folder!;
             case "ViewFile": return (FindDocument( view ) ?? GetCentral()).FilePath;
-            case "TypeSource" or "ModelSource": return ResolveLocalSource( item, path );
+            case "TypeSource" or "ModelSource": return ResolveLocalSource( monitor, item, path );
         }
         var central = ParseCentral( GetCentral().Text );
         if( item is "Builder" or "BuilderProject" )
@@ -89,9 +89,9 @@ public sealed partial class ConfiguratorEditorService
 
     // The source file of a type of the local code (or of its configuration model): the path that its analysis has, a
     // file of the folder of the solution only.
-    string ResolveLocalSource( string item, string? typeName )
+    string ResolveLocalSource( IActivityMonitor monitor, string item, string? typeName )
     {
-        var catalog = GetCatalog( EditorTree.Parse( GetCentral().Text ) ).Catalog
+        var catalog = GetCatalog( monitor, EditorTree.Parse( GetCentral().Text ) ).Catalog
                       ?? Throw.CKException<Catalog.Catalog>( "The catalog of the solution is not opened." );
         var type = catalog.Packages.Where( p => p.IsLocal ).SelectMany( p => p.Types ).FirstOrDefault( t => t.FullName == typeName )
                    ?? Throw.CKException<Catalog.TypeAnalysis>( $"'{typeName}' is not a type of the local code." );
@@ -161,9 +161,9 @@ public sealed partial class ConfiguratorEditorService
     /// <returns>The state of the central view.</returns>
     public Task<EditorSnapshot> RenameAsync( IActivityMonitor monitor, string path, string newName, bool renameFolder )
     {
-        return RunAsync( null, () =>
+        return RunAsync( monitor, null, () =>
         {
-            CheckStructuralEdit( catalogRequired: false );
+            CheckStructuralEdit( monitor, catalogRequired: false );
             Execute( monitor, PlanRename( monitor, path, newName, renameFolder ), $"Before renaming '{path}' to '{newName}' (the configurator)." );
             return null;
         } );
@@ -203,9 +203,9 @@ public sealed partial class ConfiguratorEditorService
     /// <returns>The state of the central view.</returns>
     public Task<EditorSnapshot> RenameDomainAsync( IActivityMonitor monitor, string domain, string? globalDomainPrefix )
     {
-        return RunAsync( null, () =>
+        return RunAsync( monitor, null, () =>
         {
-            CheckStructuralEdit( catalogRequired: false );
+            CheckStructuralEdit( monitor, catalogRequired: false );
             Execute( monitor, PlanDomainRename( monitor, domain, globalDomainPrefix ), $"Before renaming the domain to '{domain}' (the configurator)." );
             return null;
         } );
@@ -233,8 +233,8 @@ public sealed partial class ConfiguratorEditorService
             monitor.Trace( $"Written '{file}'." );
         }
         foreach( var (d, text) in plan.Documents ) WriteCentral( monitor, d, text, reload: false );
-        Load( _folder! );
-        StartCheck();
+        Load( monitor, _folder! );
+        StartCheck( monitor );
     }
 
     // Moves the folders and the files in order. On a failure, the moves done are reverted.
@@ -572,12 +572,12 @@ public sealed partial class ConfiguratorEditorService
             if( moved.Count > 0 )
             {
                 var folders = moved.Select( p => SolutionFiles.FindSlnxFolder( text, Path.GetRelativePath( _folder!, p ) ) ).ToList();
-                var newText = SolutionFiles.RemoveSlnxProjects( text, moved.Select( p => Path.GetRelativePath( _folder!, p ) ) );
+                var newText = SolutionFiles.RemoveSlnxProjects( monitor, text, moved.Select( p => Path.GetRelativePath( _folder!, p ) ) );
                 foreach( var g in moved.Zip( folders ).GroupBy( m => m.Second, StringComparer.OrdinalIgnoreCase ) )
                 {
                     var folder = g.Key;
                     if( slnxFolder is { } f && folder != null && folder.Equals( f.Old, StringComparison.OrdinalIgnoreCase ) ) folder = f.New;
-                    newText = SolutionFiles.AddSlnxProjects( newText, folder, g.Select( m => Path.GetRelativePath( _folder!, NewProjectFile( m.First ) ) ) );
+                    newText = SolutionFiles.AddSlnxProjects( monitor, newText, folder, g.Select( m => Path.GetRelativePath( _folder!, NewProjectFile( m.First ) ) ) );
                 }
                 plan.Writes.Add( (slnx, newText) );
                 plan.Changes.Add( new EditorRenameChange( "References", slnx, null ) );
@@ -596,7 +596,7 @@ public sealed partial class ConfiguratorEditorService
                 var newInclude = SolutionFiles.RelativeProjectPath( newProjectFolder, NewProjectFile( target ) );
                 if( !newInclude.Equals( include.Replace( '/', '\\' ), StringComparison.OrdinalIgnoreCase ) )
                 {
-                    updated = ProjectFileEditor.ReplaceProjectReference( updated, include, newInclude ) ?? updated;
+                    updated = ProjectFileEditor.ReplaceProjectReference( monitor, updated, include, newInclude ) ?? updated;
                 }
             }
             if( updated != text )

@@ -1,3 +1,4 @@
+using CK.Core;
 using CK.Packaging.Abstractions;
 using CK.Transform.Core;
 using CK.Xml.Transform;
@@ -312,28 +313,30 @@ static class SolutionFiles
     /// Adds projects to a <c>.slnx</c>: at the end of a folder (created at the end of the solution when it doesn't exist),
     /// or at the end of the solution. A project that is already there is skipped.
     /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
     /// <param name="text">The text of the <c>.slnx</c>.</param>
     /// <param name="folder">The folder ("/Front/"), null for the root.</param>
     /// <param name="paths">The paths of the projects, relative to the solution.</param>
     /// <returns>The new text.</returns>
-    public static string AddSlnxProjects( string text, string? folder, IEnumerable<string> paths ) => AddSlnxItems( text, folder, paths, "Project" );
+    public static string AddSlnxProjects( IActivityMonitor monitor, string text, string? folder, IEnumerable<string> paths ) => AddSlnxItems( monitor, text, folder, paths, "Project" );
 
     /// <summary>
-    /// Adds files to a <c>.slnx</c>, as <see cref="AddSlnxProjects(string, string?, IEnumerable{string})"/> does for projects.
+    /// Adds files to a <c>.slnx</c>, as <see cref="AddSlnxProjects( monitor, string, string?, IEnumerable{string})"/> does for projects.
     /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
     /// <param name="text">The text of the <c>.slnx</c>.</param>
     /// <param name="folder">The folder ("/Solution Items/"), null for the root.</param>
     /// <param name="paths">The paths of the files, relative to the solution.</param>
     /// <returns>The new text.</returns>
-    public static string AddSlnxFiles( string text, string? folder, IEnumerable<string> paths ) => AddSlnxItems( text, folder, paths, "File" );
+    public static string AddSlnxFiles( IActivityMonitor monitor, string text, string? folder, IEnumerable<string> paths ) => AddSlnxItems( monitor, text, folder, paths, "File" );
 
-    static string AddSlnxItems( string text, string? folder, IEnumerable<string> paths, string element )
+    static string AddSlnxItems( IActivityMonitor monitor, string text, string? folder, IEnumerable<string> paths, string element )
     {
         var code = XmlFile.Parse( text, "Solution" );
         var existing = SlnxItems( code, element ).Select( e => e.GetAttribute( "Path" ) ).ToList();
         var added = paths.Select( SlnxPath ).Distinct( StringComparer.OrdinalIgnoreCase ).Where( p => !existing.Any( e => SameSlnxPath( e, p ) ) ).ToList();
         if( added.Count == 0 ) return text;
-        return XmlFile.Edit( code, ( monitor, editor ) =>
+        return XmlFile.Edit( monitor, code, editor =>
         {
             var parent = XmlFile.Root( code, "Solution" );
             if( folder != null )
@@ -354,30 +357,32 @@ static class SolutionFiles
     /// Renames a file of a <c>.slnx</c> (a configuration file moved to its new name): its <c>Path</c> is replaced, the rest
     /// of the text is kept. The text is unchanged when the solution doesn't have the file.
     /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
     /// <param name="text">The text of the <c>.slnx</c>.</param>
     /// <param name="path">The path of the file, relative to the solution.</param>
     /// <param name="newPath">The new path, relative to the solution.</param>
     /// <returns>The new text.</returns>
-    public static string RenameSlnxFile( string text, string path, string newPath )
+    public static string RenameSlnxFile( IActivityMonitor monitor, string text, string path, string newPath )
     {
         var code = XmlFile.Parse( text, "Solution" );
         var files = SlnxItems( code, "File" ).Where( e => SameSlnxPath( e.GetAttribute( "Path" ), path ) ).ToList();
         if( files.Count == 0 ) return text;
-        return XmlFile.Edit( code, ( monitor, editor ) => Enumerable.Reverse( files ).All( e => editor.SetXmlAttribute( monitor, e, "Path", SlnxPath( newPath ) ) ) );
+        return XmlFile.Edit( monitor, code, editor => Enumerable.Reverse( files ).All( e => editor.SetXmlAttribute( monitor, e, "Path", SlnxPath( newPath ) ) ) );
     }
 
     /// <summary>
     /// Removes projects from a <c>.slnx</c> (their lines when they are alone on them), then the folders that become empty.
     /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
     /// <param name="text">The text of the <c>.slnx</c>.</param>
     /// <param name="paths">The paths of the projects, relative to the solution.</param>
     /// <returns>The new text.</returns>
-    public static string RemoveSlnxProjects( string text, IEnumerable<string> paths )
+    public static string RemoveSlnxProjects( IActivityMonitor monitor, string text, IEnumerable<string> paths )
     {
         var code = XmlFile.Parse( text, "Solution" );
         var removed = SlnxItems( code, "Project" ).Where( e => paths.Any( p => SameSlnxPath( e.GetAttribute( "Path" ), p ) ) ).ToList();
         if( removed.Count == 0 ) return text;
-        return XmlFile.Edit( code, ( monitor, editor ) =>
+        return XmlFile.Edit( monitor, code, editor =>
         {
             // The folders that hold the removed projects are found again by their name after the removals.
             var folders = removed.Select( e => e.ParentElement! ).Where( f => f.HasName( "Folder" ) ).Select( f => f.GetAttribute( "Name" ) ).ToList();

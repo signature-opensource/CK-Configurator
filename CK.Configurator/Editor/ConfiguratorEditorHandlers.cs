@@ -31,7 +31,7 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
         catch( CKException ex )
         {
             monitor.Warn( $"The command '{command.CrisPocoModel.PocoName}' is refused: {ex.Message}" );
-            var state = ToState( pocos, await editor.GetStateAsync( (command as ICommandEditorView)?.Deployment ).ConfigureAwait( false ) );
+            var state = ToState( pocos, await editor.GetStateAsync( monitor, (command as ICommandEditorView)?.Deployment ).ConfigureAwait( false ) );
             state.Success = false;
             state.UserMessages.Add( UserMessage.Error( NormalizedCultureInfo.CodeDefault, ex.Message, "Configurator.Editor.Refused" ) );
             return state;
@@ -428,14 +428,14 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     /// </summary>
     [CommandHandler]
     public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IGetEditorStateQCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => RunAsync( monitor, pocos, editor, command, () => editor.GetStateAsync( command.Deployment ) );
+        => RunAsync( monitor, pocos, editor, command, () => editor.GetStateAsync( monitor, command.Deployment ) );
 
     /// <summary>
     /// Closes the solution.
     /// </summary>
     [CommandHandler]
     public Task<IEditorState> HandleAsync( IActivityMonitor monitor, ICloseSolutionCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => RunAsync( monitor, pocos, editor, command, () => editor.CloseAsync() );
+        => RunAsync( monitor, pocos, editor, command, () => editor.CloseAsync( monitor ) );
 
     /// <summary>
     /// Replaces a value.
@@ -469,9 +469,9 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     /// Gets the commands of an App as its last build describes them.
     /// </summary>
     [CommandHandler]
-    public async Task<IAppCommands> HandleAsync( IGetAppCommandsQCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+    public async Task<IAppCommands> HandleAsync( IActivityMonitor monitor, IGetAppCommandsQCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
     {
-        var d = await editor.GetAppCommandsAsync( command.Deployment, command.AppPath ).ConfigureAwait( false );
+        var d = await editor.GetAppCommandsAsync( monitor, command.Deployment, command.AppPath ).ConfigureAwait( false );
         return pocos.Create<IAppCommands>( r =>
         {
             r.File = d.File;
@@ -598,9 +598,9 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     /// Gets the items of a level.
     /// </summary>
     [CommandHandler]
-    public async Task<IList<IEditorLevelItem>> HandleAsync( IGetLevelItemsQCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+    public async Task<IList<IEditorLevelItem>> HandleAsync( IActivityMonitor monitor, IGetLevelItemsQCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
     {
-        var items = await editor.GetLevelItemsAsync( command.Deployment, command.Path, command.Kind, command.OwnerTypeName ).ConfigureAwait( false );
+        var items = await editor.GetLevelItemsAsync( monitor, command.Deployment, command.Path, command.Kind, command.OwnerTypeName ).ConfigureAwait( false );
         return items.Select( i => pocos.Create<IEditorLevelItem>( p =>
         {
             p.TypeName = i.TypeName;
@@ -618,9 +618,9 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     /// Gets what plugging or unplugging an item of a level changes.
     /// </summary>
     [CommandHandler]
-    public async Task<IPlugImpact> HandleAsync( IGetPlugImpactQCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+    public async Task<IPlugImpact> HandleAsync( IActivityMonitor monitor, IGetPlugImpactQCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
     {
-        var impact = await editor.GetPlugImpactAsync( command.Deployment, command.Path, command.Kind, command.OwnerTypeName,
+        var impact = await editor.GetPlugImpactAsync( monitor, command.Deployment, command.Path, command.Kind, command.OwnerTypeName,
                                                       command.TypeName, command.Plug, command.Chosen.ToList() ).ConfigureAwait( false );
         return pocos.Create<IPlugImpact>( p =>
         {
@@ -661,9 +661,9 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     /// Gets the ranked candidates of an App.
     /// </summary>
     [CommandHandler]
-    public async Task<IList<IAppPackageCandidate>> HandleAsync( IGetAppPackageCandidatesQCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+    public async Task<IList<IAppPackageCandidate>> HandleAsync( IActivityMonitor monitor, IGetAppPackageCandidatesQCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
     {
-        var candidates = await editor.GetAppPackageCandidatesAsync( command.AppPath ).ConfigureAwait( false );
+        var candidates = await editor.GetAppPackageCandidatesAsync( monitor, command.AppPath ).ConfigureAwait( false );
         return candidates.Select( c => pocos.Create<IAppPackageCandidate>( p =>
         {
             p.PackageId = c.PackageId;
@@ -810,7 +810,7 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     /// </summary>
     [CommandHandler]
     public Task<IEditorState> HandleAsync( IActivityMonitor monitor, ICheckSolutionCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => RunAsync( monitor, pocos, editor, command, () => editor.CheckAsync( command.Deployment ) );
+        => RunAsync( monitor, pocos, editor, command, () => editor.CheckAsync( monitor, command.Deployment ) );
 
     /// <summary>
     /// Sets the source of the catalog of the document.
@@ -895,14 +895,14 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     /// </summary>
     [CommandHandler]
     public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IUndoCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => RunAsync( monitor, pocos, editor, command, () => editor.UndoAsync() );
+        => RunAsync( monitor, pocos, editor, command, () => editor.UndoAsync( monitor ) );
 
     /// <summary>
     /// Redoes the last undone edit.
     /// </summary>
     [CommandHandler]
     public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IRedoCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => RunAsync( monitor, pocos, editor, command, () => editor.RedoAsync() );
+        => RunAsync( monitor, pocos, editor, command, () => editor.RedoAsync( monitor ) );
 
     /// <summary>
     /// Saves the document.

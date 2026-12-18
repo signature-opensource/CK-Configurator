@@ -49,11 +49,12 @@ static class ProjectFileEditor
     /// Sets the <c>Version</c> attribute of the <c>PackageReference</c>s of a package that have one: only its value
     /// changes.
     /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
     /// <param name="text">The text of the project file.</param>
     /// <param name="packageId">The package identifier.</param>
     /// <param name="version">The version.</param>
     /// <returns>The new text, null when the project has no such reference.</returns>
-    public static string? SetPackageVersion( string text, string packageId, string version )
+    public static string? SetPackageVersion( IActivityMonitor monitor, string text, string packageId, string version )
     {
         var code = Parse( text );
         var elements = References( code, "PackageReference" ).Where( r => r.Include.Equals( packageId, _msbuild )
@@ -62,7 +63,7 @@ static class ProjectFileEditor
                                                               .ToList();
         if( elements.Count == 0 ) return null;
         // The attribute is set from the last element: the spans of the previous ones are not changed.
-        return Edit( code, ( monitor, editor ) => Enumerable.Reverse( elements ).All( e => editor.SetXmlAttribute( monitor, e, "Version", version, _msbuild ) ) );
+        return Edit( monitor, code, editor => Enumerable.Reverse( elements ).All( e => editor.SetXmlAttribute( monitor, e, "Version", version, _msbuild ) ) );
     }
 
     /// <summary>
@@ -77,39 +78,42 @@ static class ProjectFileEditor
     /// Adds a <c>ProjectReference</c> after the last one, with its indentation (a project without one gets a new
     /// <c>ItemGroup</c>). Nothing changes when the project already references it.
     /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
     /// <param name="text">The text of the project file.</param>
     /// <param name="include">The path of the project (relative to the referencing one).</param>
     /// <returns>The new text.</returns>
-    public static string AddProjectReference( string text, string include )
+    public static string AddProjectReference( IActivityMonitor monitor, string text, string include )
     {
         if( References( Parse( text ), "ProjectReference" ).Any( r => SamePath( r.Include, include ) ) ) return text;
-        return AddReference( text, "ProjectReference", $"<ProjectReference Include={XmlEncoding.QuoteAttributeValue( include )} />" );
+        return AddReference( monitor, text, "ProjectReference", $"<ProjectReference Include={XmlEncoding.QuoteAttributeValue( include )} />" );
     }
 
     /// <summary>
     /// Removes the <c>ProjectReference</c> of a project (its lines when it is alone on them), and its <c>ItemGroup</c> when
     /// it becomes empty.
     /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
     /// <param name="text">The text of the project file.</param>
     /// <param name="include">The path of the project (relative to the referencing one).</param>
     /// <returns>The new text, null when the project doesn't reference it.</returns>
-    public static string? RemoveProjectReference( string text, string include )
-        => RemoveReference( text, "ProjectReference", r => SamePath( r, include ) );
+    public static string? RemoveProjectReference( IActivityMonitor monitor, string text, string include )
+        => RemoveReference( monitor, text, "ProjectReference", r => SamePath( r, include ) );
 
     /// <summary>
     /// Changes the path of a <c>ProjectReference</c>: only the value of its <c>Include</c> changes (its other attributes and
     /// its metadata are kept).
     /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
     /// <param name="text">The text of the project file.</param>
     /// <param name="include">The current path (relative to the referencing project).</param>
     /// <param name="newInclude">The new path.</param>
     /// <returns>The new text, null when the project doesn't reference it.</returns>
-    public static string? ReplaceProjectReference( string text, string include, string newInclude )
+    public static string? ReplaceProjectReference( IActivityMonitor monitor, string text, string include, string newInclude )
     {
         var code = Parse( text );
         var r = References( code, "ProjectReference" ).FirstOrDefault( r => SamePath( r.Include, include ) );
         if( r.Element == null ) return null;
-        return Edit( code, ( monitor, editor ) => editor.SetXmlAttribute( monitor, r.Element, "Include", newInclude, _msbuild ) );
+        return Edit( monitor, code, editor => editor.SetXmlAttribute( monitor, r.Element, "Include", newInclude, _msbuild ) );
     }
 
     static bool SamePath( string a, string b ) => a.Replace( '/', '\\' ).Equals( b.Replace( '/', '\\' ), StringComparison.OrdinalIgnoreCase );
@@ -118,12 +122,13 @@ static class ProjectFileEditor
     /// Adds a <c>PackageReference</c> after the last one, with its indentation. A project without one gets a new
     /// <c>ItemGroup</c> at its end.
     /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
     /// <param name="text">The text of the project file.</param>
     /// <param name="packageId">The package identifier.</param>
     /// <param name="version">The version.</param>
     /// <returns>The new text.</returns>
-    public static string AddPackageReference( string text, string packageId, string version )
-        => AddReference( text,
+    public static string AddPackageReference( IActivityMonitor monitor, string text, string packageId, string version )
+        => AddReference( monitor, text,
                          "PackageReference",
                          $"<PackageReference Include={XmlEncoding.QuoteAttributeValue( packageId )} Version={XmlEncoding.QuoteAttributeValue( version )} />" );
 
@@ -131,18 +136,19 @@ static class ProjectFileEditor
     /// Removes the <c>PackageReference</c> of a package (its lines when it is alone on them), and its <c>ItemGroup</c>
     /// when it becomes empty.
     /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
     /// <param name="text">The text of the project file.</param>
     /// <param name="packageId">The package identifier.</param>
     /// <returns>The new text, null when the project doesn't reference the package.</returns>
-    public static string? RemovePackageReference( string text, string packageId )
-        => RemoveReference( text, "PackageReference", r => r.Equals( packageId, _msbuild ) );
+    public static string? RemovePackageReference( IActivityMonitor monitor, string text, string packageId )
+        => RemoveReference( monitor, text, "PackageReference", r => r.Equals( packageId, _msbuild ) );
 
     // Adds an element after the last one of its kind, or in a new ItemGroup at the end of the project.
-    static string AddReference( string text, string elementName, string xml )
+    static string AddReference( IActivityMonitor monitor, string text, string elementName, string xml )
     {
         var code = Parse( text );
         var last = References( code, elementName ).LastOrDefault().Element;
-        return Edit( code, ( monitor, editor ) =>
+        return Edit( monitor, code, editor =>
         {
             if( last != null ) return editor.AddXmlElement( monitor, last.ParentElement!, xml, last ) != null;
             var group = editor.AddXmlElement( monitor, Root( code ), "<ItemGroup />" );
@@ -151,12 +157,12 @@ static class ProjectFileEditor
     }
 
     // Removes the first element of a kind whose Include matches, and its ItemGroup when it becomes empty.
-    static string? RemoveReference( string text, string elementName, Func<string, bool> include )
+    static string? RemoveReference( IActivityMonitor monitor, string text, string elementName, Func<string, bool> include )
     {
         var code = Parse( text );
         var r = References( code, elementName ).FirstOrDefault( r => include( r.Include ) );
         if( r.Element == null ) return null;
-        return Edit( code, ( monitor, editor ) =>
+        return Edit( monitor, code, editor =>
         {
             // The elements before the removed one are not changed: the group is found again at its start tag.
             int groupIndex = r.Element.ParentElement!.StartTagIndex;
@@ -180,5 +186,5 @@ static class ProjectFileEditor
 
     static XmlElementSpan Root( SourceCode code ) => XmlFile.Root( code, "Project" );
 
-    static string Edit( SourceCode code, Func<IActivityMonitor, SourceCodeEditor, bool> edit ) => XmlFile.Edit( code, edit );
+    static string Edit( IActivityMonitor monitor, SourceCode code, Func<SourceCodeEditor, bool> edit ) => XmlFile.Edit( monitor, code, edit );
 }

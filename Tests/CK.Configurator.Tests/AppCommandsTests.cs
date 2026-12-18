@@ -96,7 +96,7 @@ public class AppCommandsTests
         await editor.OpenAsync( TestHelper.Monitor, folder );
 
         // Never built: nothing is said.
-        var r = await editor.GetAppCommandsAsync( null, _app );
+        var r = await editor.GetAppCommandsAsync( TestHelper.Monitor, null, _app );
         r.File.ShouldBe( Path.Combine( Path.GetFullPath( app.HostProjectFolder ), "architecture.json" ) );
         r.BuiltAt.ShouldBeNull();
         r.Commands.ShouldBeEmpty();
@@ -104,7 +104,7 @@ public class AppCommandsTests
         // Built after the last change of the configuration.
         var built = DateTime.UtcNow.AddMinutes( 1 );
         WriteDescription( app.HostProjectFolder, _description, built );
-        r = await editor.GetAppCommandsAsync( null, _app );
+        r = await editor.GetAppCommandsAsync( TestHelper.Monitor, null, _app );
         r.BuiltAt.ShouldBe( built );
         r.ChangedSince.ShouldBeFalse();
         r.Error.ShouldBeNull();
@@ -148,20 +148,20 @@ public class AppCommandsTests
 
         // The configuration changed since the build.
         File.SetLastWriteTimeUtc( r.File, DateTime.UtcNow.AddMinutes( -10 ) );
-        (await editor.GetAppCommandsAsync( null, _app )).ChangedSince.ShouldBeTrue();
+        (await editor.GetAppCommandsAsync( TestHelper.Monitor, null, _app )).ChangedSince.ShouldBeTrue();
 
         // An unreadable file: its error, no command.
         WriteDescription( app.HostProjectFolder, "{ \"Cris\": ", built );
-        r = await editor.GetAppCommandsAsync( null, _app );
+        r = await editor.GetAppCommandsAsync( TestHelper.Monitor, null, _app );
         r.Error.ShouldNotBeNull().ShouldContain( "can't be read" );
         r.Commands.ShouldBeEmpty();
         r.Remotes.ShouldBeEmpty();
         r.Clients.ShouldBeEmpty();
         // A remote whose frontier is not described: the file is invalid (written later: the file is read again).
         WriteDescription( app.HostProjectFolder, """{ "CrisChannel": { "Remotes": [ { "Remote": "R", "Frontier": "Nope" } ] } }""", built.AddSeconds( 1 ) );
-        (await editor.GetAppCommandsAsync( null, _app )).Error.ShouldNotBeNull().ShouldContain( "The frontier 'Nope' of the remote 'R' is not described." );
+        (await editor.GetAppCommandsAsync( TestHelper.Monitor, null, _app )).Error.ShouldNotBeNull().ShouldContain( "The frontier 'Nope' of the remote 'R' is not described." );
 
-        await Should.ThrowAsync<CKException>( () => editor.GetAppCommandsAsync( null, "AppContexts:Front:Nope" ) );
+        await Should.ThrowAsync<CKException>( () => editor.GetAppCommandsAsync( TestHelper.Monitor, null, "AppContexts:Front:Nope" ) );
     }
 
     [Test]
@@ -174,14 +174,14 @@ public class AppCommandsTests
         WriteDescription( app.HostProjectFolder, _description, DateTime.UtcNow.AddMinutes( 1 ) );
 
         // The deployment is not built: the central build says nothing about it.
-        var r = await editor.GetAppCommandsAsync( "#Production", _app );
+        var r = await editor.GetAppCommandsAsync( TestHelper.Monitor, "#Production", _app );
         r.BuiltAt.ShouldBeNull();
         var generated = CentralDeployment.GetGeneratedHostFolder( "#Production", app );
         r.File.ShouldBe( Path.Combine( Path.GetFullPath( generated ), "architecture.json" ) );
         r.File.ShouldContain( Path.Combine( "Deployment", ".build", "Production" ) );
 
         WriteDescription( generated, """{ "Cris": { "Commands": [ { "Name": "A.ICommand", "Exposure": "Public" } ] } }""", DateTime.UtcNow.AddMinutes( 1 ) );
-        r = await editor.GetAppCommandsAsync( "#Production", _app );
+        r = await editor.GetAppCommandsAsync( TestHelper.Monitor, "#Production", _app );
         r.Commands.ShouldHaveSingleItem().Command.ShouldSatisfyAllConditions( c => c.Name.ShouldBe( "A.ICommand" ),
                                                                               c => c.Handler.ShouldBeNull(),
                                                                               c => c.AmbientValues.ShouldBeEmpty(),

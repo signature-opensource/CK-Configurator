@@ -67,7 +67,7 @@ public sealed partial class ConfiguratorEditorService
         try
         {
             CheckOpened();
-            (_, world, version) = GetCatalog( EditorTree.Parse( GetCentral().Text ) );
+            (_, world, version) = GetCatalog( monitor, EditorTree.Parse( GetCentral().Text ) );
             if( world == null || version == null || IsLocalProfile( world, version ) ) return (world, []);
         }
         finally
@@ -87,11 +87,11 @@ public sealed partial class ConfiguratorEditorService
     // U2: the latest published profile of the branch of a profile that is newer than it: among the regular ones, or among
     // all of them for a CI profile. Null when there is none, when the solution is in a clone of the Stack of its World
     // (CKli owns its versions), or when the profiles can't be listed (offline: logged).
-    async Task<string?> FindNewerProfileAsync( string world, string version )
+    async Task<string?> FindNewerProfileAsync( IActivityMonitor monitor, string world, string version )
     {
         if( !TimeVersion.TryParse( version, out var v ) ) return null;
-        if( await _catalogs.ReadLocalProfileAsync( _profileMonitor, world, _folder! ).ConfigureAwait( false ) != null ) return null;
-        var profiles = await _catalogs.GetProfilesAsync( _profileMonitor, world, v.BranchName, includeDeprecated: false ).ConfigureAwait( false );
+        if( await _catalogs.ReadLocalProfileAsync( monitor, world, _folder! ).ConfigureAwait( false ) != null ) return null;
+        var profiles = await _catalogs.GetProfilesAsync( monitor, world, v.BranchName, includeDeprecated: false ).ConfigureAwait( false );
         return profiles?.Where( p => p.HasFeeds && (v.IsCI || !p.Version.IsCI) && p.Version > v )
                         .MaxBy( p => p.Version )?.Version.ToString();
     }
@@ -111,10 +111,10 @@ public sealed partial class ConfiguratorEditorService
     {
         var (currentVersion, current, target, error) = await ReadProfilesAsync( monitor, world, version ).ConfigureAwait( false );
         if( error != null ) Throw.CKException( error );
-        return await RunAsync( view, () =>
+        return await RunAsync( monitor, view, () =>
         {
             CheckOpened();
-            if( GetCatalog( EditorTree.Parse( GetCentral().Text ) ).Version != currentVersion )
+            if( GetCatalog( monitor, EditorTree.Parse( GetCentral().Text ) ).Version != currentVersion )
             {
                 Throw.CKException( "The profile of the solution changed while the new one was read: change it again." );
             }
@@ -144,10 +144,10 @@ public sealed partial class ConfiguratorEditorService
     /// <returns>The state.</returns>
     public Task<EditorSnapshot> AlignPackageVersionsAsync( IActivityMonitor monitor, string? view, string? project )
     {
-        return RunAsync( view, () =>
+        return RunAsync( monitor, view, () =>
         {
             CheckOpened();
-            var catalog = GetCatalog( EditorTree.Parse( GetCentral().Text ) ).Catalog
+            var catalog = GetCatalog( monitor, EditorTree.Parse( GetCentral().Text ) ).Catalog
                           ?? Throw.CKException<Catalog.Catalog>( "The catalog of the solution is not opened: the versions are the ones of its profile." );
             var profile = catalog.Source.Profile;
             var changes = PlanVersions( profile, profile, project );
@@ -173,7 +173,6 @@ public sealed partial class ConfiguratorEditorService
     // Cached by the World, the stored version and the references: the profile files are read once per machine anyway. A
     // local profile changes with each build: while it is the effective one, its file is read again at each resolution.
     (string World, string Stored, string References, string Effective, bool IsLocal, string? Newer)? _profile;
-    readonly IActivityMonitor _profileMonitor = new ActivityMonitor();
 
     // The World and the version that the "$configurator" of the central configuration names.
     static (string? World, string? Version) ReadConfigurator( EditorTree centralTree )
@@ -190,7 +189,7 @@ public sealed partial class ConfiguratorEditorService
         return world != null && stored != null && _profile is { } p && p.World == world && p.Stored == stored ? p.Effective : stored;
     }
 
-    async Task ResolveProfileAsync()
+    async Task ResolveProfileAsync( IActivityMonitor monitor )
     {
         if( _folder == null )
         {
@@ -210,26 +209,26 @@ public sealed partial class ConfiguratorEditorService
             if( !p.IsLocal ) return;
             // The local profile is still the effective one when CKli didn't rebuild the World since (another build is
             // another version).
-            var local = await _catalogs.ReadLocalProfileAsync( _profileMonitor, world, _folder ).ConfigureAwait( false );
+            var local = await _catalogs.ReadLocalProfileAsync( monitor, world, _folder ).ConfigureAwait( false );
             if( local != null && local.Version.ToString() == p.Effective ) return;
         }
         var effective = stored;
         var isLocal = false;
         var profile = _catalogs.TryGetOpened( world, stored )?.Catalog.Source.Profile
-                      ?? await _catalogs.ReadProfileAsync( _profileMonitor, world, stored ).ConfigureAwait( false );
+                      ?? await _catalogs.ReadProfileAsync( monitor, world, stored ).ConfigureAwait( false );
         // The packages of the World are, here, the ones of the stored profile: a reference to a package that it doesn't
         // produce is ignored (a package of a later profile added by hand is not detected).
         if( profile == null
             || !profile.Carries( references, profile.ProducedPackages.Keys.ToHashSet( StringComparer.OrdinalIgnoreCase ) ) )
         {
-            var found = await _catalogs.FindProfileAsync( _profileMonitor, world, references, _folder ).ConfigureAwait( false );
+            var found = await _catalogs.FindProfileAsync( monitor, world, references, _folder ).ConfigureAwait( false );
             if( found != null )
             {
                 effective = found.Version.ToString();
                 isLocal = _catalogs.IsLocalProfile( found );
             }
         }
-        var newer = isLocal ? null : await FindNewerProfileAsync( world, effective ).ConfigureAwait( false );
+        var newer = isLocal ? null : await FindNewerProfileAsync( monitor, world, effective ).ConfigureAwait( false );
         _profile = (world, stored, signature, effective, isLocal, newer);
     }
 
@@ -301,7 +300,7 @@ public sealed partial class ConfiguratorEditorService
         try
         {
             CheckOpened();
-            (_, currentWorld, currentVersion) = GetCatalog( EditorTree.Parse( GetCentral().Text ) );
+            (_, currentWorld, currentVersion) = GetCatalog( monitor, EditorTree.Parse( GetCentral().Text ) );
         }
         finally
         {
@@ -402,7 +401,7 @@ public sealed partial class ConfiguratorEditorService
             var text = d.Text;
             foreach( var change in g )
             {
-                text = ProjectFileEditor.SetPackageVersion( text, change.PackageId, change.NewVersion! ) ?? text;
+                text = ProjectFileEditor.SetPackageVersion( monitor, text, change.PackageId, change.NewVersion! ) ?? text;
             }
             if( text != d.Text )
             {

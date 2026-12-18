@@ -20,14 +20,10 @@ static class XmlFile
     /// <returns>The source code.</returns>
     public static SourceCode Parse( string text, string rootName )
     {
-        var monitor = new ActivityMonitor();
-        using( monitor.CollectEntries( out var errors, LogLevelFilter.Error ) )
-        {
-            var r = new XmlAnalyzer().TryParse( monitor, text );
-            if( r == null ) throw new InvalidOperationException( $"Invalid <{rootName}> file: {errors.FirstOrDefault()?.Text}" );
-            Root( r.SourceCode, rootName );
-            return r.SourceCode;
-        }
+        var r = new XmlAnalyzer().Parse( text );
+        if( !r.Success ) throw new InvalidOperationException( $"Invalid <{rootName}> file: {r.FirstError?.ErrorMessage}" );
+        Root( r.SourceCode, rootName );
+        return r.SourceCode;
     }
 
     /// <summary>
@@ -47,22 +43,21 @@ static class XmlFile
     }
 
     /// <summary>
-    /// Edits a code and returns its new text.
+    /// Edits a code and returns its new text. On error (the edit returns false or logs an error), throws an
+    /// <see cref="InvalidOperationException"/> with the first error.
     /// </summary>
+    /// <param name="monitor">The monitor to use: the edit logs its errors in it.</param>
     /// <param name="code">The code to edit.</param>
-    /// <param name="edit">
-    /// The edit (false on error): it receives the monitor of this edit, whose first error is the message of the exception.
-    /// </param>
+    /// <param name="edit">The edit (false on error).</param>
     /// <returns>The new text.</returns>
-    public static string Edit( SourceCode code, Func<IActivityMonitor, SourceCodeEditor, bool> edit )
+    public static string Edit( IActivityMonitor monitor, SourceCode code, Func<SourceCodeEditor, bool> edit )
     {
-        var monitor = new ActivityMonitor();
         using( monitor.CollectEntries( out var errors, LogLevelFilter.Error ) )
         {
             bool success;
             using( var editor = new SourceCodeEditor( code ) )
             {
-                success = edit( monitor, editor ) && errors.Count == 0;
+                success = edit( editor ) && errors.Count == 0;
             }
             if( !success ) throw new InvalidOperationException( $"Unable to edit the XML file: {errors.FirstOrDefault()?.Text}" );
         }

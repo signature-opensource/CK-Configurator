@@ -42,7 +42,7 @@ public sealed partial class ConfiguratorEditorService
                                                                            string world,
                                                                            string version )
     {
-        return RunAsync( null, () =>
+        return RunAsync( monitor, null, () =>
         {
             Throw.CheckNotNullOrWhiteSpaceArgument( folder );
             var full = Path.GetFullPath( folder.Trim() );
@@ -62,7 +62,7 @@ public sealed partial class ConfiguratorEditorService
             var gitProblem = Git( full, "init" ) is { Success: false } init
                                 ? $"'git init' failed: {init.Output}"
                                 : CommitAll( full, "Created by the configurator." );
-            Load( full );
+            Load( monitor, full );
             if( gitProblem != null )
             {
                 monitor.Warn( gitProblem );
@@ -99,7 +99,7 @@ public sealed partial class ConfiguratorEditorService
                                                                                string world,
                                                                                string version )
     {
-        return RunAsync( null, () =>
+        return RunAsync( monitor, null, () =>
         {
             Throw.CheckNotNullOrWhiteSpaceArgument( stackPath );
             CheckNewSolution( ref domain, ref globalDomainPrefix, world, version );
@@ -136,10 +136,10 @@ public sealed partial class ConfiguratorEditorService
             const string fileName = CK.Packaging.Abstractions.CKonfFile.FileName;
             WriteNewFile( monitor, Path.Combine( repositoryFolder, fileName ), SolutionFiles.Central( domain, globalDomainPrefix!, world, version ) );
             var slnx = Directory.GetFiles( repositoryFolder, "*.slnx" ) is [var single] ? single : null;
-            if( slnx != null ) File.WriteAllText( slnx, SolutionFiles.AddSlnxFiles( File.ReadAllText( slnx ), SolutionFiles.SolutionItemsFolder, [fileName] ) );
+            if( slnx != null ) File.WriteAllText( slnx, SolutionFiles.AddSlnxFiles( monitor, File.ReadAllText( slnx ), SolutionFiles.SolutionItemsFolder, [fileName] ) );
             else monitor.Warn( $"The repository '{repositoryFolder}' has no single .slnx: the {fileName} is not added to it." );
             var gitProblem = CommitAll( repositoryFolder, "Created by the configurator." );
-            Load( repositoryFolder );
+            Load( monitor, repositoryFolder );
             if( gitProblem != null )
             {
                 monitor.Warn( gitProblem );
@@ -194,9 +194,9 @@ public sealed partial class ConfiguratorEditorService
     /// <returns>The state.</returns>
     public System.Threading.Tasks.Task<EditorSnapshot> AddAppContextAsync( IActivityMonitor monitor, string name, IReadOnlyList<string> packages )
     {
-        return RunAsync( null, () =>
+        return RunAsync( monitor, null, () =>
         {
-            var catalog = CheckStructuralEdit();
+            var catalog = CheckStructuralEdit( monitor );
             name = name?.Trim() ?? "";
             if( !_name.IsMatch( name ) ) Throw.CKException( $"Invalid AppContext name '{name}': letters, digits, '_' and '-'." );
             var central = GetCentral();
@@ -256,9 +256,9 @@ public sealed partial class ConfiguratorEditorService
     /// <returns>The state.</returns>
     public System.Threading.Tasks.Task<EditorSnapshot> AddAppAsync( IActivityMonitor monitor, string appContextName, string party, IReadOnlyList<string> packages )
     {
-        return RunAsync( null, () =>
+        return RunAsync( monitor, null, () =>
         {
-            var catalog = CheckStructuralEdit();
+            var catalog = CheckStructuralEdit( monitor );
             party = (party ?? "").Trim().TrimStart( '$' );
             if( !_name.IsMatch( party ) ) Throw.CKException( $"Invalid party name '{party}': letters, digits, '_' and '-'." );
             var appName = '$' + party;
@@ -294,7 +294,7 @@ public sealed partial class ConfiguratorEditorService
             var hostFile = ProjectFile( app.HostProjectFolder );
             CheckNew( appFile, hostFile );
             // The Builder: the new App project, and the engines that the Apps of the AppContext require.
-            var builderText = ProjectFileEditor.AddProjectReference( File.ReadAllText( builderFile ),
+            var builderText = ProjectFileEditor.AddProjectReference( monitor, File.ReadAllText( builderFile ),
                                                                      SolutionFiles.RelativeProjectPath( Path.GetDirectoryName( builderFile )!, appFile ) );
             if( NotComputedSet( appContext.Name ) is { } notComputed )
             {
@@ -324,9 +324,9 @@ public sealed partial class ConfiguratorEditorService
     /// <returns>The state.</returns>
     public System.Threading.Tasks.Task<EditorSnapshot> RemoveAppAsync( IActivityMonitor monitor, string appName )
     {
-        return RunAsync( null, () =>
+        return RunAsync( monitor, null, () =>
         {
-            var catalog = CheckStructuralEdit( catalogRequired: false );
+            var catalog = CheckStructuralEdit( monitor, catalogRequired: false );
             var central = GetCentral();
             var current = ParseCentral( central.Text );
             var app = current.AllApps.FirstOrDefault( a => a.Name.Equals( appName?.Trim(), _comparison ) )
@@ -350,7 +350,7 @@ public sealed partial class ConfiguratorEditorService
             if( File.Exists( builderFile ) )
             {
                 var original = File.ReadAllText( builderFile );
-                var builderText = ProjectFileEditor.RemoveProjectReference( original,
+                var builderText = ProjectFileEditor.RemoveProjectReference( monitor, original,
                                                                             SolutionFiles.RelativeProjectPath( Path.GetDirectoryName( builderFile )!, appFile ) )
                                   ?? original;
                 if( catalog != null )
@@ -377,9 +377,9 @@ public sealed partial class ConfiguratorEditorService
     /// <returns>The state.</returns>
     public System.Threading.Tasks.Task<EditorSnapshot> RemoveAppContextAsync( IActivityMonitor monitor, string name )
     {
-        return RunAsync( null, () =>
+        return RunAsync( monitor, null, () =>
         {
-            CheckStructuralEdit( catalogRequired: false );
+            CheckStructuralEdit( monitor, catalogRequired: false );
             var central = GetCentral();
             var current = ParseCentral( central.Text );
             var appContext = current.AppContexts.FirstOrDefault( c => c.Name.Equals( name?.Trim(), _comparison ) )
@@ -411,11 +411,11 @@ public sealed partial class ConfiguratorEditorService
 
     // The catalog of the solution, checked before a command that writes the files: no unsaved edit (they would be
     // lost: the documents are read again after it).
-    Catalog.Catalog CheckStructuralEdit( bool catalogRequired = true )
+    Catalog.Catalog CheckStructuralEdit( IActivityMonitor monitor, bool catalogRequired = true )
     {
         CheckOpened();
         if( AllDocuments.Any( d => d.IsDirty ) ) Throw.CKException( "The solution has unsaved edits: save them first (the projects are written at once, the documents are read again)." );
-        var catalog = GetCatalog( EditorTree.Parse( GetCentral().Text ) ).Catalog;
+        var catalog = GetCatalog( monitor, EditorTree.Parse( GetCentral().Text ) ).Catalog;
         if( catalog == null && catalogRequired ) Throw.CKException( "The catalog of the solution is not opened: the versions of the packages are the ones of its profile." );
         return catalog!;
     }
@@ -502,12 +502,12 @@ public sealed partial class ConfiguratorEditorService
         var (added, removed) = SolutionFiles.EngineChanges( catalog, ProjectFileEditor.GetPackageReferences( builderText ), appPackages );
         foreach( var e in removed )
         {
-            builderText = ProjectFileEditor.RemovePackageReference( builderText, e ) ?? builderText;
+            builderText = ProjectFileEditor.RemovePackageReference( monitor, builderText, e ) ?? builderText;
             monitor.Info( $"The Builder loses the engine '{e}': the Apps of its AppContext don't require it." );
         }
         foreach( var (id, version) in Versions( monitor, catalog, added ) )
         {
-            builderText = ProjectFileEditor.AddPackageReference( builderText, id, version );
+            builderText = ProjectFileEditor.AddPackageReference( monitor, builderText, id, version );
             monitor.Info( $"The Builder gets the engine '{id}'." );
         }
         return builderText;
@@ -577,8 +577,8 @@ public sealed partial class ConfiguratorEditorService
         WriteDocument( monitor, d, bytes );
         monitor.Info( $"Saved '{d.FilePath}'." );
         if( !reload ) return;
-        Load( _folder! );
-        StartCheck();
+        Load( monitor, _folder! );
+        StartCheck( monitor );
     }
 
     // The .slnx of the solution: the only one at its root (or the one named after its folder), null when there is none.
@@ -600,14 +600,14 @@ public sealed partial class ConfiguratorEditorService
         }
         var text = File.ReadAllText( slnx );
         if( sibling != null ) folder = SolutionFiles.FindSlnxFolder( text, Path.GetRelativePath( _folder!, sibling ) );
-        File.WriteAllText( slnx, SolutionFiles.AddSlnxProjects( text, folder, projectFiles.Select( p => Path.GetRelativePath( _folder!, p ) ) ) );
+        File.WriteAllText( slnx, SolutionFiles.AddSlnxProjects( monitor, text, folder, projectFiles.Select( p => Path.GetRelativePath( _folder!, p ) ) ) );
     }
 
     void RemoveFromSolution( IActivityMonitor monitor, IReadOnlyList<string> projectFiles )
     {
         var slnx = FindSolutionFile();
         if( slnx == null ) return;
-        File.WriteAllText( slnx, SolutionFiles.RemoveSlnxProjects( File.ReadAllText( slnx ), projectFiles.Select( p => Path.GetRelativePath( _folder!, p ) ) ) );
+        File.WriteAllText( slnx, SolutionFiles.RemoveSlnxProjects( monitor, File.ReadAllText( slnx ), projectFiles.Select( p => Path.GetRelativePath( _folder!, p ) ) ) );
     }
 
     // A commit of the changes of the repository before a removal (git is its undo). The solution must be in a git

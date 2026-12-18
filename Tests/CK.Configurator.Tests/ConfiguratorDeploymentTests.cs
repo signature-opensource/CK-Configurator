@@ -87,7 +87,7 @@ public class ConfiguratorDeploymentTests
         s.Nodes.ShouldAllBe( n => n.Origin == null );
         s.Nodes.ShouldContain( n => n.Name == "$PER_DEPLOYMENT" );
 
-        s = await editor.GetStateAsync( "#staging" );
+        s = await editor.GetStateAsync( TestHelper.Monitor, "#staging" );
         s.View.ShouldBe( "#Staging" );
         s.FilePath.ShouldEndWith( Path.Combine( "Deployment", "#Staging", "ckonf.jsonc" ) );
         string? Origin( string path ) => s.Nodes.Single( n => n.Path == path ).Origin;
@@ -104,11 +104,11 @@ public class ConfiguratorDeploymentTests
         // The inherited comment.
         s.Nodes.Single( n => n.Path == _local + ":HttpEndpoint" ).Comment.ShouldBe( "The endpoint." );
 
-        s = await editor.GetStateAsync( "#Production" );
+        s = await editor.GetStateAsync( TestHelper.Monitor, "#Production" );
         s.Nodes.Single( n => n.Path == _local + ":Demo" ).Origin.ShouldBe( "Removed" );
         s.Nodes.Single( n => n.Path == _local + ":HttpEndpoint:Urls" ).Value.ShouldBe( "\"https://*:443\"" );
         // An unknown view is the central one (a deployment may disappear on a reload).
-        (await editor.GetStateAsync( "#Unknown" )).View.ShouldBeNull();
+        (await editor.GetStateAsync( TestHelper.Monitor, "#Unknown" )).View.ShouldBeNull();
     }
 
     [Test]
@@ -125,10 +125,10 @@ public class ConfiguratorDeploymentTests
         await Should.ThrowAsync<CKException>( () => editor.SetValueAsync( TestHelper.Monitor, null, "AppContexts:App", "{ \"RootPath\": \"X\" }" ) );
         // A deployment can't remove it either (a null in its overlay).
         await Should.ThrowAsync<CKException>( () => editor.RemovePropertyAsync( TestHelper.Monitor, "#Production", "AppContexts:App:App" ) );
-        var s = await editor.GetStateAsync();
+        var s = await editor.GetStateAsync( TestHelper.Monitor );
         s.CanUndo.ShouldBeFalse();
         s.Nodes.ShouldContain( n => n.Path == "AppContexts:App:App" );
-        (await editor.GetStateAsync( "#Production" )).Nodes.Single( n => n.Path == "AppContexts:App:App" ).Origin.ShouldNotBe( "Removed" );
+        (await editor.GetStateAsync( TestHelper.Monitor, "#Production" )).Nodes.Single( n => n.Path == "AppContexts:App:App" ).Origin.ShouldNotBe( "Removed" );
 
         // The other edits of the AppContext are fine, and so is the removal of the AppContext itself.
         s = await editor.RemovePropertyAsync( TestHelper.Monitor, null, _local + ":Demo" );
@@ -155,7 +155,7 @@ public class ConfiguratorDeploymentTests
         s.Nodes.Single( n => n.Path == "AppContexts:App:App:Globalization:ActiveCultures" ).Origin.ShouldBe( "Deployment" );
         await Should.ThrowAsync<CKException>( () => editor.AddPropertyAsync( TestHelper.Monitor, "#Production", "", "Domain", "1" ) );
         // The central document is unchanged.
-        (await editor.GetStateAsync()).Nodes.Single( n => n.Path == "Domain" ).Value.ShouldBe( "\"CK\"" );
+        (await editor.GetStateAsync( TestHelper.Monitor )).Nodes.Single( n => n.Path == "Domain" ).Value.ShouldBe( "\"CK\"" );
 
         // "Remove here": a null for an inherited property, a removal for one that only the overlay writes.
         s = await editor.RemovePropertyAsync( TestHelper.Monitor, "#Production", _local + ":HttpEndpoint:Limit" );
@@ -223,16 +223,16 @@ public class ConfiguratorDeploymentTests
         await editor.OpenAsync( TestHelper.Monitor, CreateSolution( "undo", ("#Production", _production) ) );
         await editor.SetValueAsync( TestHelper.Monitor, null, "Domain", "\"Central\"" );
         await editor.SetValueAsync( TestHelper.Monitor, "#Production", "Domain", "\"Prod\"" );
-        var s = await editor.UndoAsync();
+        var s = await editor.UndoAsync( TestHelper.Monitor );
         s.View.ShouldBe( "#Production" );
         s.Nodes.Single( n => n.Path == "Domain" ).ShouldSatisfyAllConditions( n => n.Value.ShouldBe( "\"Central\"" ), n => n.Origin.ShouldBe( "Central" ) );
-        s = await editor.UndoAsync();
+        s = await editor.UndoAsync( TestHelper.Monitor );
         s.View.ShouldBeNull();
         s.Nodes.Single( n => n.Path == "Domain" ).Value.ShouldBe( "\"CK\"" );
         s.IsDirty.ShouldBeFalse();
-        s = await editor.RedoAsync();
+        s = await editor.RedoAsync( TestHelper.Monitor );
         s.View.ShouldBeNull();
-        s = await editor.RedoAsync();
+        s = await editor.RedoAsync( TestHelper.Monitor );
         s.View.ShouldBe( "#Production" );
         s.Documents.Single( d => d.Name == "#Production" ).IsDirty.ShouldBeTrue();
     }
@@ -255,10 +255,10 @@ public class ConfiguratorDeploymentTests
         s.Nodes.Single( n => n.Path == "Domain" ).Origin.ShouldBe( "Central" );
 
         // Undone, then redone.
-        s = await editor.UndoAsync();
+        s = await editor.UndoAsync( TestHelper.Monitor );
         s.Documents.Count.ShouldBe( 2 );
         s.View.ShouldBeNull();
-        s = await editor.RedoAsync();
+        s = await editor.RedoAsync( TestHelper.Monitor );
         s.View.ShouldBe( "Paris/#Staging" );
 
         // An edit in the new (empty) overlay, then the save writes its file.
@@ -286,15 +286,15 @@ public class ConfiguratorDeploymentTests
                                                                      ("#A", """{ "$BASE": "#B" }"""),
                                                                      ("#B", """{ "$BASE": "#A" }""") ) );
         // #Production writes the value per deployment of the central marker.
-        var s = await editor.GetStateAsync( "#Production" );
+        var s = await editor.GetStateAsync( TestHelper.Monitor, "#Production" );
         s.Problems.ShouldNotContain( p => p.Severity == "Error" );
         // #Staging inherits it from #Production: an error.
-        s = await editor.GetStateAsync( "#Staging" );
+        s = await editor.GetStateAsync( TestHelper.Monitor, "#Staging" );
         s.Problems.ShouldContain( p => p.Path == _local + ":HttpEndpoint:Urls" && p.Message.Contains( "inherits \"AppContexts:App:App:Local:HttpEndpoint:Urls\"" ) );
         s.Problems.ShouldContain( p => p.Path == "Domain" && p.Message.Contains( "can't be written in a deployment" ) );
         s.Problems.ShouldContain( p => p.Path == "Deployment:AppContexts" && p.Message.Contains( "Invalid AppContext 'Nope'" ) );
         s.Documents.Single( d => d.Name == "#Staging" ).Errors.ShouldBe( 3 );
-        s = await editor.GetStateAsync( "#A" );
+        s = await editor.GetStateAsync( TestHelper.Monitor, "#A" );
         s.Problems.ShouldContain( p => p.Path == "$BASE" && p.Message.Contains( "overlay each other" ) );
     }
 
@@ -333,7 +333,7 @@ public class ConfiguratorDeploymentTests
         // The rest is inherited.
         s.Nodes.Single( n => n.Path == _local + ":HttpEndpoint:Limit" ).Origin.ShouldBe( "Central" );
         // One edit: undone, the deployment disappears.
-        s = await editor.UndoAsync();
+        s = await editor.UndoAsync( TestHelper.Monitor );
         s.Documents.ShouldNotContain( d => d.Name == "#Staging" );
     }
 }

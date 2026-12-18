@@ -54,7 +54,7 @@ public class ConfiguratorEditorServiceTests
     public async Task opening_a_solution_gives_its_properties_comments_and_catalog_Async()
     {
         var editor = CreateEditor();
-        (await editor.GetStateAsync()).ShouldBe( EditorSnapshot.Closed );
+        (await editor.GetStateAsync( TestHelper.Monitor )).ShouldBe( EditorSnapshot.Closed );
         var s = await editor.OpenAsync( TestHelper.Monitor, CreateSolution( "open", _central ) );
         s.CatalogWorld.ShouldBe( "https://github.com/signature-opensource/CK-Stack" );
         s.CatalogVersion.ShouldBe( "2026.11.24-0.uc.0.ci.0" );
@@ -144,10 +144,10 @@ public class ConfiguratorEditorServiceTests
         s = await editor.RemovePropertyAsync( TestHelper.Monitor, null, _local + ":Nothing" );
         s.Nodes.ShouldNotContain( n => n.Name == "Nothing" );
 
-        s = await editor.UndoAsync();
+        s = await editor.UndoAsync( TestHelper.Monitor );
         s.Nodes.ShouldContain( n => n.Name == "Nothing" );
         s.CanRedo.ShouldBeTrue();
-        s = await editor.RedoAsync();
+        s = await editor.RedoAsync( TestHelper.Monitor );
         s.Nodes.ShouldNotContain( n => n.Name == "Nothing" );
         s.CanRedo.ShouldBeFalse();
 
@@ -162,9 +162,9 @@ public class ConfiguratorEditorServiceTests
         saved.ShouldNotContain( "Nothing" );
 
         // Undoing back to the saved text: not dirty.
-        s = await editor.UndoAsync();
+        s = await editor.UndoAsync( TestHelper.Monitor );
         s.IsDirty.ShouldBeTrue();
-        s = await editor.RedoAsync();
+        s = await editor.RedoAsync( TestHelper.Monitor );
         s.IsDirty.ShouldBeFalse();
     }
 
@@ -178,7 +178,7 @@ public class ConfiguratorEditorServiceTests
         await editor.SetValueAsync( TestHelper.Monitor, null, "Domain", "\"Mine\"" );
 
         File.WriteAllText( file, _central.Replace( "\"CK\"", "\"Theirs\"" ) );
-        (await editor.GetStateAsync()).ChangedOnDisk.ShouldBeTrue();
+        (await editor.GetStateAsync( TestHelper.Monitor )).ChangedOnDisk.ShouldBeTrue();
         var ex = await Should.ThrowAsync<CKException>( () => editor.SaveAsync( TestHelper.Monitor, null, overwrite: false ) );
         ex.Message.ShouldContain( "changed on disk since it was read" );
         File.ReadAllText( file ).ShouldContain( "\"Theirs\"" );
@@ -216,7 +216,7 @@ public class ConfiguratorEditorServiceTests
         // Empty removes it; one undo step brings it back.
         s = await editor.SetCommentAsync( TestHelper.Monitor, null, _local + ":HttpEndpoint", "" );
         s.Nodes.Single( n => n.Path == _local + ":HttpEndpoint" ).Comment.ShouldBeNull();
-        s = await editor.UndoAsync();
+        s = await editor.UndoAsync( TestHelper.Monitor );
         s.Nodes.Single( n => n.Path == _local + ":HttpEndpoint" ).Comment.ShouldBe( "The new endpoint." );
         (await Should.ThrowAsync<CKException>( () => editor.SetCommentAsync( TestHelper.Monitor, null, "Missing", "c" ) )).Message.ShouldContain( "doesn't exist" );
 
@@ -226,7 +226,7 @@ public class ConfiguratorEditorServiceTests
         var written = s.Nodes.Single( n => n.Path == _local + ":Implicit:Feature" );
         written.Kind.ShouldBe( "Object" );
         written.Comment.ShouldBe( "Written with its section." );
-        s = await editor.UndoAsync();
+        s = await editor.UndoAsync( TestHelper.Monitor );
         s.Nodes.ShouldNotContain( n => n.Path.StartsWith( _local + ":Implicit" ) );
         // An existing property is only commented.
         s = await editor.SetCommentAsync( TestHelper.Monitor, null, _local + ":HttpEndpoint", "Only commented.", createSection: true );
@@ -267,7 +267,7 @@ public class ConfiguratorEditorServiceTests
     public async Task errors_Async()
     {
         var editor = CreateEditor();
-        (await Should.ThrowAsync<CKException>( () => editor.UndoAsync() )).Message.ShouldBe( "No solution is opened." );
+        (await Should.ThrowAsync<CKException>( () => editor.UndoAsync( TestHelper.Monitor ) )).Message.ShouldBe( "No solution is opened." );
         var empty = Path.Combine( TestHelper.TestProjectFolder, "bin", "Editor", "empty" );
         Directory.CreateDirectory( empty );
         (await Should.ThrowAsync<CKException>( () => editor.OpenAsync( TestHelper.Monitor, empty ) )).Message.ShouldContain( "has no 'ckonf.jsonc'" );
@@ -282,9 +282,9 @@ public class ConfiguratorEditorServiceTests
         await Should.ThrowAsync<CKException>( () => editor.SetValueAsync( TestHelper.Monitor, null, "Missing", "1" ) );
         await Should.ThrowAsync<CKException>( () => editor.AddPropertyAsync( TestHelper.Monitor, null, "", "Domain", "1" ) );
         await Should.ThrowAsync<CKException>( () => editor.SetValueAsync( TestHelper.Monitor, null, "Domain", "{ oops" ) );
-        var s = await editor.GetStateAsync();
+        var s = await editor.GetStateAsync( TestHelper.Monitor );
         s.IsDirty.ShouldBeFalse();
         s.CanUndo.ShouldBeFalse();
-        (await editor.CloseAsync()).ShouldBe( EditorSnapshot.Closed );
+        (await editor.CloseAsync( TestHelper.Monitor )).ShouldBe( EditorSnapshot.Closed );
     }
 }

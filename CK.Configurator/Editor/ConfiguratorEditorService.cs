@@ -49,9 +49,8 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     readonly List<UndoEntry> _undo = new();
     readonly List<UndoEntry> _redo = new();
     readonly List<EditorProblemData> _folderProblems = new();
-    // The sets of the Apps, computed by the worker of the catalog (with their monitor: the commands are serialized).
+    // The sets of the Apps, computed by the worker of the catalog.
     readonly EditorAppSets _appSets = new();
-    readonly IActivityMonitor _appSetsMonitor = new ActivityMonitor();
     // The local code of the Apps, analyzed by the check of the builders: in the catalog of the solution.
     readonly EditorLocalCode _localCode = new();
     // The commands of the Apps, as their last build describes them (read on demand).
@@ -128,13 +127,13 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// <returns>The state of the central view.</returns>
     public Task<EditorSnapshot> OpenAsync( IActivityMonitor monitor, string folder )
     {
-        return RunAsync( null, () =>
+        return RunAsync( monitor, null, () =>
         {
             Throw.CheckNotNullOrWhiteSpaceArgument( folder );
             if( CheckSolutionFolder( folder ) is string error ) Throw.CKException( error );
             var full = Path.GetFullPath( folder );
             _profile = null;
-            Load( full );
+            Load( monitor, full );
             monitor.Info( $"Opened '{GetCentral().FilePath}' ({_documents.Count - 1} deployment(s))." );
             return null;
         } );
@@ -143,17 +142,18 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// <summary>
     /// Gets the state of a view.
     /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
     /// <param name="view">The deployment of the view, null for the central configuration.</param>
     /// <returns>The state.</returns>
-    public Task<EditorSnapshot> GetStateAsync( string? view = null ) => RunAsync( view, () => view );
+    public Task<EditorSnapshot> GetStateAsync( IActivityMonitor monitor, string? view = null ) => RunAsync( monitor, view, () => view );
 
     /// <summary>
     /// Closes the solution (its unsaved edits are lost).
     /// </summary>
     /// <returns>The (closed) state.</returns>
-    public Task<EditorSnapshot> CloseAsync()
+    public Task<EditorSnapshot> CloseAsync( IActivityMonitor monitor )
     {
-        return RunAsync( null, () =>
+        return RunAsync( monitor, null, () =>
         {
             _folder = null;
             _secrets = null;
@@ -308,10 +308,11 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// <see cref="CentralDeployment.GetGeneratedHostFolder"/>). The catalog of the solution, when it is opened, gives the
     /// summary and the package of each command.
     /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
     /// <param name="view">The deployment of the view, null for the central configuration.</param>
     /// <param name="appPath">The path of the App ("AppContexts:Front:App").</param>
     /// <returns>The commands.</returns>
-    public async Task<AppCommandsData> GetAppCommandsAsync( string? view, string appPath )
+    public async Task<AppCommandsData> GetAppCommandsAsync( IActivityMonitor monitor, string? view, string appPath )
     {
         await _lock.WaitAsync().ConfigureAwait( false );
         try
@@ -329,7 +330,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             // What its build read and that changed since: the saved configuration of the view, the App project.
             var sources = new[] { centralDocument.FilePath, d.FilePath, ProjectFile( app.AppProjectFolder ) };
             var changedSince = sources.Any( f => File.Exists( f ) && File.GetLastWriteTimeUtc( f ) > description.Date );
-            var catalog = GetCatalog( EditorTree.Parse( centralDocument.Text ) ).Catalog;
+            var catalog = GetCatalog( monitor, EditorTree.Parse( centralDocument.Text ) ).Catalog;
             var commands = description.Commands
                                       .Select( c =>
                                       {
@@ -492,7 +493,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// <returns>The state of the view of the new deployment.</returns>
     public Task<EditorSnapshot> CreateDeploymentAsync( IActivityMonitor monitor, string name, string? baseName, bool writeValuesPerDeployment = false )
     {
-        return RunAsync( null, () =>
+        return RunAsync( monitor, null, () =>
         {
             CheckOpened();
             Throw.CheckNotNullOrWhiteSpaceArgument( name );
@@ -551,13 +552,13 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// Undoes the last edit (nothing when there is none).
     /// </summary>
     /// <returns>The state of the view of the changed document.</returns>
-    public Task<EditorSnapshot> UndoAsync() => RunAsync( null, () => Swap( _undo, _redo ) );
+    public Task<EditorSnapshot> UndoAsync( IActivityMonitor monitor ) => RunAsync( monitor, null, () => Swap( _undo, _redo ) );
 
     /// <summary>
     /// Redoes the last undone edit (nothing when there is none).
     /// </summary>
     /// <returns>The state of the view of the changed document.</returns>
-    public Task<EditorSnapshot> RedoAsync() => RunAsync( null, () => Swap( _redo, _undo ) );
+    public Task<EditorSnapshot> RedoAsync( IActivityMonitor monitor ) => RunAsync( monitor, null, () => Swap( _redo, _undo ) );
 
     // Restores the texts of the last entry of "from" and pushes the current ones in "to". Returns the view to show.
     string? Swap( List<UndoEntry> from, List<UndoEntry> to )
@@ -602,7 +603,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// <returns>The state.</returns>
     public Task<EditorSnapshot> SaveAsync( IActivityMonitor monitor, string? view, bool overwrite )
     {
-        return RunAsync( view, () =>
+        return RunAsync( monitor, view, () =>
         {
             CheckOpened();
             var dirty = AllDocuments.Where( d => d.IsDirty ).ToList();
@@ -618,7 +619,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                 d.SavedText = d.Text;
                 monitor.Info( $"Saved '{d.FilePath}'." );
             }
-            StartCheck();
+            StartCheck( monitor );
             return view;
         } );
     }
@@ -626,19 +627,20 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// <summary>
     /// Checks the saved configuration again with the builders of the solution.
     /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
     /// <param name="view">The view of the returned state.</param>
     /// <returns>The state.</returns>
-    public Task<EditorSnapshot> CheckAsync( string? view )
+    public Task<EditorSnapshot> CheckAsync( IActivityMonitor monitor, string? view )
     {
-        return RunAsync( view, () =>
+        return RunAsync( monitor, view, () =>
         {
             CheckOpened();
-            StartCheck();
+            StartCheck( monitor );
             return view;
         } );
     }
 
-    void StartCheck()
+    void StartCheck( IActivityMonitor monitor )
     {
         var centralTree = EditorTree.Parse( GetCentral().Text );
         var builders = centralTree.Find( "AppContexts" )?.Children?
@@ -647,7 +649,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         _checkedTexts = SavedTexts();
         // After the build of each Builder, its App projects are fresh: the local code of its Apps is analyzed (with the
         // opened catalog of the solution: its feeds and its analyzer).
-        var (_, world, version) = GetCatalog( centralTree );
+        var (_, world, version) = GetCatalog( monitor, centralTree );
         var opened = world != null && version != null ? _catalogs.TryGetOpened( world, version ) : null;
         var folder = _folder!;
         var local = new Dictionary<string, (List<string> Projects, List<string> Assemblies)>( StringComparer.OrdinalIgnoreCase );
@@ -697,19 +699,19 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// <returns>The state.</returns>
     public Task<EditorSnapshot> ReloadAsync( IActivityMonitor monitor, string? view )
     {
-        return RunAsync( view, () =>
+        return RunAsync( monitor, view, () =>
         {
             CheckOpened();
             if( CheckSolutionFolder( _folder ) is string error ) Throw.CKException( error );
             // The profile is resolved again: the World may have published a profile that carries the versions.
             _profile = null;
-            Load( _folder! );
+            Load( monitor, _folder! );
             monitor.Info( $"Reloaded '{_folder}'." );
             return view;
         } );
     }
 
-    void Load( string folder )
+    void Load( IActivityMonitor monitor, string folder )
     {
         if( !CKonfFile.TryFind( folder, out var centralFile, out var centralError ) ) Throw.CKException( centralError );
         var central = new Document
@@ -762,7 +764,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         _redo.Clear();
         _check.Reset();
         _checkedTexts = null;
-        _localCode.Open( _appSetsMonitor, _catalogs.Cache.Root, folder );
+        _localCode.Open( monitor, _catalogs.Cache.Root, folder );
     }
 
     // Writes the bytes of a document. A configuration file of the former name ("ckonf.json") is moved: the "ckonf.jsonc" is
@@ -777,7 +779,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             if( FindSolutionFile() is string slnx )
             {
                 var text = File.ReadAllText( slnx );
-                var renamed = SolutionFiles.RenameSlnxFile( text, Path.GetRelativePath( _folder!, former ), Path.GetRelativePath( _folder!, d.FilePath ) );
+                var renamed = SolutionFiles.RenameSlnxFile( monitor, text, Path.GetRelativePath( _folder!, former ), Path.GetRelativePath( _folder!, d.FilePath ) );
                 if( renamed != text ) File.WriteAllText( slnx, renamed );
             }
         }
@@ -835,7 +837,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     Task<EditorSnapshot> EditAsync( IActivityMonitor monitor, string? view, Func<Document, SourceCodeEditor, bool> edit, string? resultView = null )
     {
         resultView ??= view;
-        return RunAsync( resultView, () =>
+        return RunAsync( monitor, resultView, () =>
         {
             var d = GetDocument( view );
             var analyzer = new JsonAnalyzer();
@@ -898,10 +900,10 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     }
 
     // The annotated properties of a view (its roles, locks, capabilities and secrets).
-    IReadOnlyList<EditorNodeData> GetViewNodes( Document d )
+    IReadOnlyList<EditorNodeData> GetViewNodes( IActivityMonitor monitor, Document d )
     {
         var centralTree = EditorTree.Parse( GetCentral().Text );
-        var (catalog, world, version) = GetCatalog( centralTree );
+        var (catalog, world, version) = GetCatalog( monitor, centralTree );
         return CreateView( d, centralTree, catalog, world, version ).Nodes;
     }
 
@@ -921,7 +923,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         return EditAsync( monitor, null, ( d, e ) =>
         {
             if( EditorAnnotations.Rank( level ) < 0 ) Throw.CKException( $"Invalid level '{level}': \"Compile\", \"Init\" or \"Run\" is expected." );
-            var nodes = GetViewNodes( d );
+            var nodes = GetViewNodes( monitor, d );
             var n = nodes.FirstOrDefault( x => x.Path.Equals( path, _comparison ) ) ?? Throw.CKException<EditorNodeData>( $"'{path}' doesn't exist." );
             // A lock lowers a level (L1, L2): "Run" restricts nothing, and neither does the level of the value or of its lock.
             if( level == "Run" ) Throw.CKException( "A lock lowers the level of a value: \"Run\" restricts nothing." );
@@ -960,8 +962,8 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         if( view != null ) Throw.CKException( "The locks are edited in the central configuration." );
         return EditAsync( monitor, null, ( d, e ) =>
         {
-            var n = GetViewNodes( d ).FirstOrDefault( x => x.Path.Equals( path, _comparison ) ) ?? Throw.CKException<EditorNodeData>( $"'{path}' doesn't exist." );
-            EditorAnnotations.Annotate( GetViewNodes( d ), null, null, out var locks );
+            var n = GetViewNodes( monitor, d ).FirstOrDefault( x => x.Path.Equals( path, _comparison ) ) ?? Throw.CKException<EditorNodeData>( $"'{path}' doesn't exist." );
+            EditorAnnotations.Annotate( GetViewNodes( monitor, d ), null, null, out var locks );
             if( !n.CanUnlock || !locks.TryGetValue( path, out var l ) || l.Container == null || l.Pattern == null )
             {
                 return Throw.CKException<bool>( n.LockSource != null ? $"'{path}' is locked by {n.LockSource}: it is not unlocked here." : $"'{path}' is not locked." );
@@ -1069,7 +1071,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
 
     Task<EditorSnapshot> EditDevSecretsAsync( IActivityMonitor monitor, string name, Func<SourceCodeEditor, bool> edit, string info )
     {
-        return RunAsync( null, () =>
+        return RunAsync( monitor, null, () =>
         {
             if( !ConfigurationSecret.IsValidName( name ) )
             {
@@ -1121,14 +1123,14 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// <returns>The state.</returns>
     public Task<EditorSnapshot> AddAppPackageAsync( IActivityMonitor monitor, string? view, string path, string packageId )
     {
-        return RunAsync( view, () =>
+        return RunAsync( monitor, view, () =>
         {
             if( FindDocument( view ) is { Name: not null } deployment )
             {
                 AddDeploymentPackage( monitor, deployment, path, packageId );
                 return view;
             }
-            var (set, package, catalog) = GetAppPackage( path, packageId );
+            var (set, package, catalog) = GetAppPackage( monitor, path, packageId );
             if( !AddPackages( monitor, set, catalog, [package] ) )
             {
                 monitor.Info( $"The App '{set.AppName}' already has the package '{package.PackageId}'." );
@@ -1150,13 +1152,13 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// <returns>The state.</returns>
     public Task<EditorSnapshot> AddAppPackagesAsync( IActivityMonitor monitor, string? view, string path, IReadOnlyList<string> packageIds )
     {
-        return RunAsync( view, () =>
+        return RunAsync( monitor, view, () =>
         {
             if( FindDocument( view ) is { Name: not null } )
             {
                 Throw.CKException( "Several packages are added in the central configuration only." );
             }
-            var (set, catalog) = GetAppSet( path );
+            var (set, catalog) = GetAppSet( monitor, path );
             var packages = FindPackages( catalog, packageIds );
             if( !AddPackages( monitor, set, catalog, packages ) )
             {
@@ -1209,10 +1211,10 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             projectText = project.Text;
             foreach( var h in newHeads )
             {
-                projectText = ProjectFileEditor.AddPackageReference( projectText, h.PackageId, h.Version );
+                projectText = ProjectFileEditor.AddPackageReference( monitor, projectText, h.PackageId, h.Version );
                 foreach( var brought in BroughtHeads( set, h, dependencies ) )
                 {
-                    projectText = ProjectFileEditor.RemovePackageReference( projectText, brought ) ?? projectText;
+                    projectText = ProjectFileEditor.RemovePackageReference( monitor, projectText, brought ) ?? projectText;
                 }
             }
         }
@@ -1226,7 +1228,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     // Adds a package to an App in a deployment ("Deployment:Apps:$Name:Packages"): nothing when its set has it already.
     void AddDeploymentPackage( IActivityMonitor monitor, Document deployment, string path, string packageId )
     {
-        var (set, package, catalog) = GetAppPackage( path, packageId, deployment.Name );
+        var (set, package, catalog) = GetAppPackage( monitor, path, packageId, deployment.Name );
         var cutBy = EditorAppSets.CutBy( set, catalog, package );
         if( cutBy.Count > 0 )
         {
@@ -1269,12 +1271,12 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// <returns>The state.</returns>
     public Task<EditorSnapshot> RemoveAppPackageAsync( IActivityMonitor monitor, string? view, string path, string packageId )
     {
-        return RunAsync( view, () =>
+        return RunAsync( monitor, view, () =>
         {
-            var (set, catalog) = GetAppSet( path );
+            var (set, catalog) = GetAppSet( monitor, path );
             var head = FindHead( set, packageId );
             var project = GetProjectDocument( set.ProjectFile! );
-            var projectText = ProjectFileEditor.RemovePackageReference( project.Text, head )
+            var projectText = ProjectFileEditor.RemovePackageReference( monitor, project.Text, head )
                               ?? Throw.CKException<string>( $"The project '{project.FilePath}' has no PackageReference '{head}'." );
             var (builder, builderText) = SyncBuilderEngines( monitor, set, catalog, RemainingReferences( set, head ) );
             // The exclusions of a removed head that nothing else brings match nothing anymore: they go with it.
@@ -1323,9 +1325,9 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// <returns>The state.</returns>
     public Task<EditorSnapshot> AddAppTypeAsync( IActivityMonitor monitor, string? view, string path, string typeName )
     {
-        return RunAsync( view, () =>
+        return RunAsync( monitor, view, () =>
         {
-            var (set, _) = GetAppSet( path );
+            var (set, _) = GetAppSet( monitor, path );
             var entry = CheckTypeEntry( typeName );
             var central = GetCentral();
             if( set.WrittenTypes.Contains( entry, StringComparer.Ordinal ) )
@@ -1366,8 +1368,8 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         await _lock.WaitAsync().ConfigureAwait( false );
         try
         {
-            var (set, _) = GetAppSet( path );
-            var (_, world, version) = GetCatalog( EditorTree.Parse( GetCentral().Text ) );
+            var (set, _) = GetAppSet( monitor, path );
+            var (_, world, version) = GetCatalog( monitor, EditorTree.Parse( GetCentral().Text ) );
             var opened = _catalogs.TryGetOpened( world!, version! ) ?? Throw.CKException<ConfiguratorCatalogService.OpenedCatalog>( "The catalog of the solution is not opened." );
             var server = await opened.GetServerAsync( monitor ).ConfigureAwait( false )
                          ?? Throw.CKException<Catalog.CatalogWorkerServer>( "The worker of the catalog can't be started (see the logs)." );
@@ -1392,9 +1394,9 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// <returns>The state.</returns>
     public Task<EditorSnapshot> RemoveAppTypeAsync( IActivityMonitor monitor, string? view, string path, string entry )
     {
-        return RunAsync( view, () =>
+        return RunAsync( monitor, view, () =>
         {
-            var (set, _) = GetAppSet( path );
+            var (set, _) = GetAppSet( monitor, path );
             var central = GetCentral();
             var centralText = Apply( monitor, central.Text, e =>
             {
@@ -1423,9 +1425,9 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// <returns>The state.</returns>
     public Task<EditorSnapshot> ExcludeAppPackageAsync( IActivityMonitor monitor, string? view, string path, string entry, IReadOnlyList<string>? requirers = null )
     {
-        return RunAsync( view, () =>
+        return RunAsync( monitor, view, () =>
         {
-            var (set, catalog) = GetAppSet( path );
+            var (set, catalog) = GetAppSet( monitor, path );
             // The entry, then the single types that require what it excludes (Q2: "Exclude with what requires it").
             var entries = new List<string>();
             foreach( var x in requirers == null ? [entry] : requirers.Prepend( entry ) )
@@ -1492,10 +1494,10 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         await _lock.WaitAsync().ConfigureAwait( false );
         try
         {
-            var (set, catalog) = GetAppSet( path );
+            var (set, catalog) = GetAppSet( monitor, path );
             var normalized = NormalizeExclusion( entry );
             CheckNotRootHead( set, catalog, normalized );
-            var (_, world, version) = GetCatalog( EditorTree.Parse( GetCentral().Text ) );
+            var (_, world, version) = GetCatalog( monitor, EditorTree.Parse( GetCentral().Text ) );
             var opened = _catalogs.TryGetOpened( world!, version! ) ?? Throw.CKException<ConfiguratorCatalogService.OpenedCatalog>( "The catalog of the solution is not opened." );
             if( IsExcluded( set, normalized ) ) return new EditorExclusionImpact( normalized, [], [], [$"'{normalized}' is already excluded."], [] );
             Catalog.AppSetRequest Request( IEnumerable<string> entries )
@@ -1553,9 +1555,9 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// <returns>The state.</returns>
     public Task<EditorSnapshot> IncludeAgainAsync( IActivityMonitor monitor, string? view, string path, string entry )
     {
-        return RunAsync( view, () =>
+        return RunAsync( monitor, view, () =>
         {
-            var (set, _) = GetAppSet( path );
+            var (set, _) = GetAppSet( monitor, path );
             var central = GetCentral();
             var centralText = Apply( monitor, central.Text, e =>
             {
@@ -1581,18 +1583,19 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// features, client features), once one of them is declared in the App (<see cref="EditorAppSets.ClosedPackages"/>).
     /// In a rank, the packages that the App references come first.
     /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
     /// <param name="path">The path of the App or of a property in it.</param>
     /// <returns>The ranked candidates.</returns>
-    public async Task<IReadOnlyList<EditorAppCandidate>> GetAppPackageCandidatesAsync( string path )
+    public async Task<IReadOnlyList<EditorAppCandidate>> GetAppPackageCandidatesAsync( IActivityMonitor monitor, string path )
     {
         await _lock.WaitAsync().ConfigureAwait( false );
         try
         {
-            var (set, catalog) = GetAppSet( path );
+            var (set, catalog) = GetAppSet( monitor, path );
             // Without the computed set: the Models of the references but the excluded packages.
             var kept = EditorAppSets.InSet( set, catalog );
             var byId = catalog.Packages.ToDictionary( p => p.PackageId, StringComparer.OrdinalIgnoreCase );
-            var closed = EditorAppSets.ClosedPackages( set.AppPath, catalog, kept, GetViewNodes( GetCentral() ), _comparison );
+            var closed = EditorAppSets.ClosedPackages( set.AppPath, catalog, kept, GetViewNodes( monitor, GetCentral() ), _comparison );
             var result = new List<EditorAppCandidate>();
             foreach( var p in catalog.Packages )
             {
@@ -1648,10 +1651,10 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         try
         {
             // A removal needs no package of the catalog: a head can be out of it.
-            var (set, catalog) = GetAppSet( path );
+            var (set, catalog) = GetAppSet( monitor, path );
             var package = removal ? FindPackage( catalog, packageId ) : GetAddablePackage( catalog, packageId );
             var id = package?.PackageId ?? packageId;
-            var (_, world, version) = GetCatalog( EditorTree.Parse( GetCentral().Text ) );
+            var (_, world, version) = GetCatalog( monitor, EditorTree.Parse( GetCentral().Text ) );
             var opened = _catalogs.TryGetOpened( world!, version! ) ?? Throw.CKException<ConfiguratorCatalogService.OpenedCatalog>( "The catalog of the solution is not opened." );
             if( !removal ) return await ComputeAddImpactAsync( monitor, set, catalog, opened, [package!] ).ConfigureAwait( false );
             var dependencies = EditorAppSets.CatalogDependencies( catalog );
@@ -1694,9 +1697,9 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         await _lock.WaitAsync().ConfigureAwait( false );
         try
         {
-            var (set, catalog) = GetAppSet( path );
+            var (set, catalog) = GetAppSet( monitor, path );
             var packages = FindPackages( catalog, packageIds );
-            var (_, world, version) = GetCatalog( EditorTree.Parse( GetCentral().Text ) );
+            var (_, world, version) = GetCatalog( monitor, EditorTree.Parse( GetCentral().Text ) );
             var opened = _catalogs.TryGetOpened( world!, version! ) ?? Throw.CKException<ConfiguratorCatalogService.OpenedCatalog>( "The catalog of the solution is not opened." );
             return await ComputeAddImpactAsync( monitor, set, catalog, opened, packages ).ConfigureAwait( false );
         }
@@ -1775,12 +1778,13 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// level inherits is found in its levels (<see cref="EditorLevels"/>: its "Defaults" above, the central
     /// "Defaults:App"), as the run time finds it.
     /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
     /// <param name="view">The view: null for the central configuration, or the name of a deployment (its merged configuration).</param>
     /// <param name="path">The path of the level (a party, a "Defaults", a client, a feature).</param>
     /// <param name="levelKind">"Features", "ClientFeatures", "Options" or "ClientOptions".</param>
     /// <param name="ownerTypeName">For the options of a feature, the full name of the type of the feature.</param>
     /// <returns>The items.</returns>
-    public async Task<IReadOnlyList<EditorLevelItem>> GetLevelItemsAsync( string? view, string path, string levelKind, string? ownerTypeName )
+    public async Task<IReadOnlyList<EditorLevelItem>> GetLevelItemsAsync( IActivityMonitor monitor, string? view, string path, string levelKind, string? ownerTypeName )
     {
         await _lock.WaitAsync().ConfigureAwait( false );
         try
@@ -1790,7 +1794,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                            ?? Throw.CKException<string>( $"Invalid level kind '{levelKind}': \"Features\", \"ClientFeatures\", \"Options\" or \"ClientOptions\" is expected." );
             var d = FindDocument( view ) ?? Throw.CKException<Document>( $"The deployment '{view}' doesn't exist." );
             var centralTree = EditorTree.Parse( GetCentral().Text );
-            var (opened, world, version) = GetCatalog( centralTree );
+            var (opened, world, version) = GetCatalog( monitor, centralTree );
             var catalog = opened ?? Throw.CKException<Catalog.Catalog>( "The catalog of the solution is not opened: the items of a level are its types." );
             var (nodes, _) = CreateView( d, centralTree, catalog, world, version );
             var set = _appSets.For( d.Name ).Where( s => path.Equals( s.AppPath, _comparison ) || path.StartsWith( s.AppPath + ":", _comparison ) )
@@ -1807,6 +1811,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// Gets what plugging or unplugging an item of a level changes (<see cref="EditorPlugImpact"/>): the edits (that
     /// <see cref="SetValuesAsync"/> applies in one undo step) and, when plugging, the requirements that remain to be chosen.
     /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
     /// <param name="view">The view: null for the central configuration, or the name of a deployment.</param>
     /// <param name="path">The path of the level of the item (a party, a client, a feature).</param>
     /// <param name="levelKind">"Features", "ClientFeatures", "Options" or "ClientOptions".</param>
@@ -1815,7 +1820,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// <param name="plug">True to plug the item, false to unplug it.</param>
     /// <param name="chosen">The full names of the items chosen for the requirements to choose.</param>
     /// <returns>The impact.</returns>
-    public async Task<EditorPlugImpactData> GetPlugImpactAsync( string? view,
+    public async Task<EditorPlugImpactData> GetPlugImpactAsync( IActivityMonitor monitor, string? view,
                                                                 string path,
                                                                 string levelKind,
                                                                 string? ownerTypeName,
@@ -1831,7 +1836,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                            ?? Throw.CKException<string>( $"Invalid level kind '{levelKind}': \"Features\", \"ClientFeatures\", \"Options\" or \"ClientOptions\" is expected." );
             var d = FindDocument( view ) ?? Throw.CKException<Document>( $"The deployment '{view}' doesn't exist." );
             var centralTree = EditorTree.Parse( GetCentral().Text );
-            var (opened, world, version) = GetCatalog( centralTree );
+            var (opened, world, version) = GetCatalog( monitor, centralTree );
             var catalog = opened ?? Throw.CKException<Catalog.Catalog>( "The catalog of the solution is not opened: the items of a level are its types." );
             var (nodes, _) = CreateView( d, centralTree, catalog, world, version );
             var set = _appSets.For( d.Name ).Where( s => path.Equals( s.AppPath, _comparison ) || path.StartsWith( s.AppPath + ":", _comparison ) )
@@ -1846,10 +1851,10 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
 
     // The set of the App of a path (the App or a property in it) and the catalog: the central one, or the one of a
     // deployment.
-    (EditorAppSet Set, Catalog.Catalog Catalog) GetAppSet( string path, string? deployment = null )
+    (EditorAppSet Set, Catalog.Catalog Catalog) GetAppSet( IActivityMonitor monitor, string path, string? deployment = null )
     {
         CheckOpened();
-        var catalog = GetCatalog( EditorTree.Parse( GetCentral().Text ) ).Catalog
+        var catalog = GetCatalog( monitor, EditorTree.Parse( GetCentral().Text ) ).Catalog
                       ?? Throw.CKException<Catalog.Catalog>( "The catalog of the solution is not opened: the packages of an App are edited with it." );
         var set = _appSets.For( deployment ).Where( s => path.Equals( s.AppPath, _comparison ) || path.StartsWith( s.AppPath + ":", _comparison ) )
                                   .MaxBy( s => s.AppPath.Length )
@@ -1857,9 +1862,9 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         return (set, catalog);
     }
 
-    (EditorAppSet Set, Catalog.PackageAnalysis Package, Catalog.Catalog Catalog) GetAppPackage( string path, string packageId, string? deployment = null )
+    (EditorAppSet Set, Catalog.PackageAnalysis Package, Catalog.Catalog Catalog) GetAppPackage( IActivityMonitor monitor, string path, string packageId, string? deployment = null )
     {
-        var (set, catalog) = GetAppSet( path, deployment );
+        var (set, catalog) = GetAppSet( monitor, path, deployment );
         return (set, GetAddablePackage( catalog, packageId ), catalog);
     }
 
@@ -1943,10 +1948,10 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// <returns>The state.</returns>
     public Task<EditorSnapshot> SyncBuilderEnginesAsync( IActivityMonitor monitor, string? view, string appContextName )
     {
-        return RunAsync( view, () =>
+        return RunAsync( monitor, view, () =>
         {
             CheckOpened();
-            var catalog = GetCatalog( EditorTree.Parse( GetCentral().Text ) ).Catalog
+            var catalog = GetCatalog( monitor, EditorTree.Parse( GetCentral().Text ) ).Catalog
                           ?? Throw.CKException<Catalog.Catalog>( "The catalog of the solution is not opened: the engines are the ones of its profile." );
             var appContext = ParseCentral( GetCentral().Text ).AppContexts.FirstOrDefault( c => c.Name.Equals( appContextName?.Trim(), _comparison ) )
                              ?? Throw.CKException<CentralAppContext>( $"The AppContext '{appContextName}' doesn't exist." );
@@ -2093,7 +2098,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     void WriteValuesPerDeployment( IActivityMonitor monitor, Document d )
     {
         var centralTree = EditorTree.Parse( GetCentral().Text );
-        var (catalog, world, version) = GetCatalog( centralTree );
+        var (catalog, world, version) = GetCatalog( monitor, centralTree );
         var (nodes, problems) = CreateView( d, centralTree, catalog, world, version );
         var values = problems.Where( p => p.Fix == EditorProblemData.WriteHereFix )
                              .Select( p => nodes.FirstOrDefault( n => n.Path.Equals( p.Path, _comparison ) ) )
@@ -2111,7 +2116,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
 
     // The catalog of the solution, when it is opened: the one of the World of its "$configurator" and of the version of its
     // profile (see ResolveProfileAsync), with the local code of its AppContexts.
-    (Catalog.Catalog? Catalog, string? World, string? Version) GetCatalog( EditorTree centralTree )
+    (Catalog.Catalog? Catalog, string? World, string? Version) GetCatalog( IActivityMonitor monitor, EditorTree centralTree )
     {
         var (world, stored) = ReadConfigurator( centralTree );
         var version = EffectiveVersion( world, stored );
@@ -2119,7 +2124,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         if( catalog != null )
         {
             var appContexts = centralTree.Find( "AppContexts" )?.Children?.Select( a => a.Name ) ?? [];
-            catalog = _localCode.Combine( _appSetsMonitor, catalog, appContexts );
+            catalog = _localCode.Combine( monitor, catalog, appContexts );
         }
         return (catalog, world, version);
     }
@@ -2279,15 +2284,15 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         return EditorTree.Merge( EditorTree.Parse( GetCentral().Text ), bases.Select( b => (b.Base.Name!, b.Tree) ), new EditorTree( [] ) );
     }
 
-    async Task<EditorSnapshot> RunAsync( string? view, Func<string?> action )
+    async Task<EditorSnapshot> RunAsync( IActivityMonitor monitor, string? view, Func<string?> action )
     {
         await _lock.WaitAsync().ConfigureAwait( false );
         try
         {
             view = action();
-            await ResolveProfileAsync().ConfigureAwait( false );
-            await UpdateAppSetsAsync().ConfigureAwait( false );
-            return CreateSnapshot( view );
+            await ResolveProfileAsync( monitor ).ConfigureAwait( false );
+            await UpdateAppSetsAsync( monitor ).ConfigureAwait( false );
+            return CreateSnapshot( monitor, view );
         }
         finally
         {
@@ -2296,11 +2301,11 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     }
 
     // The sets of the Apps: the worker of the catalog computes the ones that changed (the first one starts it).
-    Task UpdateAppSetsAsync()
+    Task UpdateAppSetsAsync( IActivityMonitor monitor )
     {
         if( _folder == null ) return Task.CompletedTask;
         var central = GetCentral();
-        var (catalog, world, version) = GetCatalog( EditorTree.Parse( central.Text ) );
+        var (catalog, world, version) = GetCatalog( monitor, EditorTree.Parse( central.Text ) );
         var opened = world != null && version != null ? _catalogs.TryGetOpened( world, version ) : null;
         // The layers of each deployment (a deployment whose "$BASE" chain is invalid has no sets: its checker says why).
         var deployments = new List<(string, IReadOnlyList<string>)>();
@@ -2309,7 +2314,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             if( d.Name == null || GetBases( d, null ) is not { } bases ) continue;
             deployments.Add( (d.Name, bases.Select( b => b.Base.Text ).Append( d.Text ).ToList()) );
         }
-        return _appSets.UpdateAsync( _appSetsMonitor, central.FilePath, central.Text, opened, catalog, ReadProjectText, deployments );
+        return _appSets.UpdateAsync( monitor, central.FilePath, central.Text, opened, catalog, ReadProjectText, deployments );
     }
 
     // A project file: the text of its document when a command loaded it, otherwise the file.
@@ -2343,12 +2348,12 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         }
     }
 
-    EditorSnapshot CreateSnapshot( string? view )
+    EditorSnapshot CreateSnapshot( IActivityMonitor monitor, string? view )
     {
         if( _folder == null ) return EditorSnapshot.Closed;
         var current = FindDocument( view ) ?? GetCentral();
         var centralTree = EditorTree.Parse( GetCentral().Text );
-        var (catalog, catalogWorld, catalogVersion) = GetCatalog( centralTree );
+        var (catalog, catalogWorld, catalogVersion) = GetCatalog( monitor, centralTree );
         var (checkStatus, checkResults) = _check.Get();
         var documents = new List<EditorDocumentData>();
         IReadOnlyList<EditorNodeData> nodes = [];

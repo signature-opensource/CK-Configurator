@@ -159,9 +159,9 @@ public class SolutionTests
     public void the_slnx_is_edited_as_text()
     {
         var text = SolutionFiles.Slnx().Replace( "\r\n", "\n" );
-        text = SolutionFiles.AddSlnxProjects( text, "/Front/", ["Front\\Front.Builder\\Front.Builder.csproj", "Front/Front.App/Front.App.csproj"] );
-        text = SolutionFiles.AddSlnxProjects( text, null, ["Tools/Tool.csproj"] );
-        text = SolutionFiles.AddSlnxProjects( text, "/Front/", ["Front/Front.Host/Front.Host.csproj", "Front/Front.App/Front.App.csproj"] );
+        text = SolutionFiles.AddSlnxProjects( TestHelper.Monitor, text, "/Front/", ["Front\\Front.Builder\\Front.Builder.csproj", "Front/Front.App/Front.App.csproj"] );
+        text = SolutionFiles.AddSlnxProjects( TestHelper.Monitor, text, null, ["Tools/Tool.csproj"] );
+        text = SolutionFiles.AddSlnxProjects( TestHelper.Monitor, text, "/Front/", ["Front/Front.Host/Front.Host.csproj", "Front/Front.App/Front.App.csproj"] );
         text.ShouldBe( """
             <Solution>
               <Folder Name="/Solution Items/">
@@ -183,10 +183,10 @@ public class SolutionTests
         SolutionFiles.FindSlnxFolder( text, "Front\\Front.Builder\\Front.Builder.csproj" ).ShouldBe( "/Front/" );
         SolutionFiles.FindSlnxFolder( text, "Tools/Tool.csproj" ).ShouldBeNull();
         // A folder that becomes empty is removed.
-        var removed = SolutionFiles.RemoveSlnxProjects( text, ["Front/Front.App/Front.App.csproj", "Front/Front.Host/Front.Host.csproj"] );
+        var removed = SolutionFiles.RemoveSlnxProjects( TestHelper.Monitor, text, ["Front/Front.App/Front.App.csproj", "Front/Front.Host/Front.Host.csproj"] );
         removed.ShouldNotContain( "Front.App" );
         removed.ShouldContain( "<Folder Name=\"/Front/\">" );
-        removed = SolutionFiles.RemoveSlnxProjects( removed, ["Front\\Front.Builder\\Front.Builder.csproj", "Tools/Tool.csproj"] );
+        removed = SolutionFiles.RemoveSlnxProjects( TestHelper.Monitor, removed, ["Front\\Front.Builder\\Front.Builder.csproj", "Tools/Tool.csproj"] );
         removed.ShouldBe( SolutionFiles.Slnx().Replace( "\r\n", "\n" ) );
     }
 
@@ -195,16 +195,16 @@ public class SolutionTests
     {
         var text = SolutionFiles.BuilderProject( "9.0.0", [("CK.Sample.Engine", "1.0.0")], ["..\\Front.App\\Front.App.csproj"] );
         ProjectFileEditor.GetPackageReferences( text ).ShouldBe( ["CK.AppBuilder", "CK.Sample.Engine"] );
-        text = ProjectFileEditor.AddProjectReference( text, "..\\Jobs.App\\Jobs.App.csproj" );
-        ProjectFileEditor.AddProjectReference( text, "../Jobs.App/Jobs.App.csproj" ).ShouldBe( text );
+        text = ProjectFileEditor.AddProjectReference( TestHelper.Monitor, text, "..\\Jobs.App\\Jobs.App.csproj" );
+        ProjectFileEditor.AddProjectReference( TestHelper.Monitor, text, "../Jobs.App/Jobs.App.csproj" ).ShouldBe( text );
         ProjectFileEditor.GetProjectReferences( text ).ShouldBe( ["..\\Front.App\\Front.App.csproj", "..\\Jobs.App\\Jobs.App.csproj"] );
-        text = ProjectFileEditor.RemoveProjectReference( text, "../Front.App/Front.App.csproj" ).ShouldNotBeNull();
-        text = ProjectFileEditor.RemoveProjectReference( text, "..\\Jobs.App\\Jobs.App.csproj" ).ShouldNotBeNull();
+        text = ProjectFileEditor.RemoveProjectReference( TestHelper.Monitor, text, "../Front.App/Front.App.csproj" ).ShouldNotBeNull();
+        text = ProjectFileEditor.RemoveProjectReference( TestHelper.Monitor, text, "..\\Jobs.App\\Jobs.App.csproj" ).ShouldNotBeNull();
         ProjectFileEditor.GetProjectReferences( text ).ShouldBeEmpty();
         text.ShouldNotContain( "The App projects" + Environment.NewLine + "  <ItemGroup>" + Environment.NewLine + "  </ItemGroup>" );
-        ProjectFileEditor.RemoveProjectReference( text, "..\\Jobs.App\\Jobs.App.csproj" ).ShouldBeNull();
+        ProjectFileEditor.RemoveProjectReference( TestHelper.Monitor, text, "..\\Jobs.App\\Jobs.App.csproj" ).ShouldBeNull();
         // A project without ProjectReference gets an ItemGroup.
-        ProjectFileEditor.AddProjectReference( text, "..\\A\\A.csproj" ).ShouldContain( "<ProjectReference Include=\"..\\A\\A.csproj\" />" );
+        ProjectFileEditor.AddProjectReference( TestHelper.Monitor, text, "..\\A\\A.csproj" ).ShouldContain( "<ProjectReference Include=\"..\\A\\A.csproj\" />" );
     }
 
     [Test]
@@ -305,15 +305,15 @@ public class SolutionTests
             // CK.Sample.Engine brings CK.AppIdentity.Engine: the smallest set.
             builderText.ShouldNotContain( "CK.AppIdentity.Engine" );
             // An engine that another engine brings is redundant: an information, not a warning.
-            File.WriteAllText( builder, ProjectFileEditor.AddPackageReference( builderText, "CK.AppIdentity.Engine", "1.0.0" ) );
-            s = await editor.GetStateAsync();
+            File.WriteAllText( builder, ProjectFileEditor.AddPackageReference( TestHelper.Monitor, builderText, "CK.AppIdentity.Engine", "1.0.0" ) );
+            s = await editor.GetStateAsync( TestHelper.Monitor );
             s.Problems.ShouldContain( p => p.Path == "AppContexts:Front" && p.Severity == "Info"
                                            && p.Fix == EditorProblemData.SyncEnginesFix
                                            && p.Message.Contains( "brought by another engine: 'CK.AppIdentity.Engine'" )
                                            && !p.Message.Contains( "not required" ) );
             File.WriteAllText( builder, builderText );
             // An App of "Apps" is a row of the editor (its panel): its "Types" is written in its entry.
-            s = await editor.GetStateAsync();
+            s = await editor.GetStateAsync( TestHelper.Monitor );
             s.Nodes.ShouldContain( n => n.Path == "AppContexts:Front:Apps:$Jobs" && n.Role == "App" );
             s.Apps.Select( a => a.AppPath ).ShouldBe( ["AppContexts:Front:Apps:$Front", "AppContexts:Front:Apps:$Jobs"], ignoreOrder: true );
             s = await editor.AddAppTypeAsync( TestHelper.Monitor, null, "AppContexts:Front:Apps:$Jobs", "Some.Type, Some.Assembly" );
@@ -390,8 +390,8 @@ public class SolutionTests
             s.Problems.ShouldNotContain( p => p.Fix == EditorProblemData.SyncEnginesFix );
 
             // A Builder edited by hand: a warning on the AppContext, and its fix.
-            File.WriteAllText( builder, ProjectFileEditor.AddPackageReference( File.ReadAllText( builder ), "CK.Other.Engine", "1.0.0" ) );
-            s = await editor.GetStateAsync();
+            File.WriteAllText( builder, ProjectFileEditor.AddPackageReference( TestHelper.Monitor, File.ReadAllText( builder ), "CK.Other.Engine", "1.0.0" ) );
+            s = await editor.GetStateAsync( TestHelper.Monitor );
             Log( s );
             s.Problems.ShouldContain( p => p.Path == "AppContexts:Front" && p.Severity == "Warning"
                                            && p.Fix == EditorProblemData.SyncEnginesFix && p.FixArgument == "Front"
@@ -502,7 +502,7 @@ public class SolutionTests
         }
         finally
         {
-            await editor.CloseAsync();
+            await editor.CloseAsync( TestHelper.Monitor );
         }
     }
 
@@ -526,9 +526,9 @@ public class SolutionTests
             var s = await editor.CreateSolutionAsync( TestHelper.Monitor, folder, "Acme/Shop", null, stack, _version );
             s = await editor.AddAppContextAsync( TestHelper.Monitor, "Front", ["CK.AppIdentity"] );
             var builder = Path.Combine( folder, "Front", "Front.Builder", "Front.Builder.csproj" );
-            File.WriteAllText( builder, ProjectFileEditor.AddPackageReference( File.ReadAllText( builder ), "CK.Other.Engine", "1.0.0" ) );
+            File.WriteAllText( builder, ProjectFileEditor.AddPackageReference( TestHelper.Monitor, File.ReadAllText( builder ), "CK.Other.Engine", "1.0.0" ) );
             var builderText = File.ReadAllText( builder );
-            s = await editor.GetStateAsync();
+            s = await editor.GetStateAsync( TestHelper.Monitor );
             Log( s );
             s.Problems.ShouldContain( p => p.Path == "AppContexts:Front:App" && p.Message.Contains( "The set of the App '$Front' is not computed" ) );
             // No warning on the engines, and no fix.
@@ -546,7 +546,7 @@ public class SolutionTests
         }
         finally
         {
-            await editor.CloseAsync();
+            await editor.CloseAsync( TestHelper.Monitor );
         }
     }
 
@@ -574,16 +574,16 @@ public class SolutionTests
                 .Message.ShouldContain( "tombstone" );
             (await Should.ThrowAsync<CKException>( () => editor.AddAppPackagesAsync( TestHelper.Monitor, null, "AppContexts:Front:App", ["CK.Sample.Model", "CK.Retired.Model"] ) ))
                 .Message.ShouldContain( "tombstone" );
-            (await editor.GetAppPackageCandidatesAsync( "AppContexts:Front:App" )).ShouldNotContain( c => c.PackageId == "CK.Retired.Model" );
+            (await editor.GetAppPackageCandidatesAsync( TestHelper.Monitor, "AppContexts:Front:App" )).ShouldNotContain( c => c.PackageId == "CK.Retired.Model" );
 
             // A project that references a retired package (the tombstone of the profile or a package retired before it)
             // is an error on its App, and its version is never aligned on the tombstone.
             const string app = "Front/Front.App/Front.App.csproj";
             var text = File.ReadAllText( Path.Combine( folder, app ) );
-            text = ProjectFileEditor.AddPackageReference( text, "CK.Retired.Model", "0.9.0" );
-            text = ProjectFileEditor.AddPackageReference( text, "CK.Gone.Model", "0.4.0" );
+            text = ProjectFileEditor.AddPackageReference( TestHelper.Monitor, text, "CK.Retired.Model", "0.9.0" );
+            text = ProjectFileEditor.AddPackageReference( TestHelper.Monitor, text, "CK.Gone.Model", "0.4.0" );
             File.WriteAllText( Path.Combine( folder, app ), text );
-            s = await editor.GetStateAsync();
+            s = await editor.GetStateAsync( TestHelper.Monitor );
             Log( s );
             var retired = s.Problems.Where( p => p.Severity == "Error" && p.Message.Contains( "retired" ) ).ToList();
             retired.Select( p => p.Path ).ShouldBe( ["AppContexts:Front:App", "AppContexts:Front:App"] );
@@ -603,7 +603,7 @@ public class SolutionTests
         }
         finally
         {
-            await editor.CloseAsync();
+            await editor.CloseAsync( TestHelper.Monitor );
         }
     }
 
@@ -634,11 +634,11 @@ public class SolutionTests
             // alignment of the project (one edit). A third-party package and a version that is not a version (an MSBuild
             // property) are not checked.
             File.WriteAllText( Path.Combine( folder, app ), Read( app ).Replace( "Include=\"CK.AppIdentity\" Version=\"1.0.0\"", "Include=\"CK.AppIdentity\" Version=\"0.9.0\"" ) );
-            var hostText = ProjectFileEditor.AddPackageReference( Read( host ), "Third.Party", "2.0.0" );
-            hostText = ProjectFileEditor.AddPackageReference( hostText, "CK.Sample.Model", "$(SampleVersion)" );
+            var hostText = ProjectFileEditor.AddPackageReference( TestHelper.Monitor, Read( host ), "Third.Party", "2.0.0" );
+            hostText = ProjectFileEditor.AddPackageReference( TestHelper.Monitor, hostText, "CK.Sample.Model", "$(SampleVersion)" );
             File.WriteAllText( Path.Combine( folder, host ), hostText );
             ProjectFileEditor.GetPackageVersions( hostText ).ShouldContain( ("Third.Party", "2.0.0") );
-            s = await editor.GetStateAsync();
+            s = await editor.GetStateAsync( TestHelper.Monitor );
             Log( s );
             var problem = s.Problems.Single( p => p.Fix == EditorProblemData.AlignVersionsFix );
             problem.Path.ShouldBe( "AppContexts:Front:App" );
@@ -648,9 +648,9 @@ public class SolutionTests
             s = await editor.AlignPackageVersionsAsync( TestHelper.Monitor, null, app );
             s.Problems.ShouldNotContain( p => p.Fix == EditorProblemData.AlignVersionsFix );
             s.Files.Single( f => f.Name == app ).IsDirty.ShouldBeTrue();
-            s = await editor.UndoAsync();
+            s = await editor.UndoAsync( TestHelper.Monitor );
             s.Problems.ShouldContain( p => p.Fix == EditorProblemData.AlignVersionsFix );
-            s = await editor.RedoAsync();
+            s = await editor.RedoAsync( TestHelper.Monitor );
             await Should.ThrowAsync<CKException>( () => editor.AlignPackageVersionsAsync( TestHelper.Monitor, null, "Not/A.csproj" ) );
             s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
             Read( app ).ShouldContain( "<PackageReference Include=\"CK.AppIdentity\" Version=\"1.0.0\" />" );
@@ -667,7 +667,7 @@ public class SolutionTests
                                       new EditorProfileChange( builder, "CK.AppIdentity.Engine", "1.0.0", "2.0.0" ),
                                       new EditorProfileChange( app, "CK.AppIdentity", "1.0.0", "2.0.0" ),
                                       new EditorProfileChange( host, "CK.AppHost", "1.0.0", null )], ignoreOrder: true );
-            s = await editor.GetStateAsync();
+            s = await editor.GetStateAsync( TestHelper.Monitor );
             s.CatalogVersion.ShouldBe( _version );
             s.IsDirty.ShouldBeFalse();
 
@@ -676,10 +676,10 @@ public class SolutionTests
             Log( s );
             s.CatalogVersion.ShouldBe( next );
             s.Files.Where( f => f.IsDirty ).Select( f => f.Name ).ShouldBe( [app, builder], ignoreOrder: true );
-            s = await editor.UndoAsync();
+            s = await editor.UndoAsync( TestHelper.Monitor );
             s.CatalogVersion.ShouldBe( _version );
             s.IsDirty.ShouldBeFalse();
-            s = await editor.RedoAsync();
+            s = await editor.RedoAsync( TestHelper.Monitor );
             s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
             s.Problems.ShouldNotContain( p => p.Fix == EditorProblemData.AlignVersionsFix );
             var configurator = ReadJson( folder ).GetProperty( "$configurator" );
@@ -703,7 +703,7 @@ public class SolutionTests
         }
         finally
         {
-            await editor.CloseAsync();
+            await editor.CloseAsync( TestHelper.Monitor );
         }
     }
 
@@ -770,7 +770,7 @@ public class SolutionTests
         }
         finally
         {
-            await editor.CloseAsync();
+            await editor.CloseAsync( TestHelper.Monitor );
         }
     }
 
@@ -830,9 +830,9 @@ public class SolutionTests
             s = await editor.SetCatalogSourceAsync( TestHelper.Monitor, null, stack, problem.FixArgument! );
             s.CatalogVersion.ShouldBe( "2026.12.8" );
             s.Problems.ShouldNotContain( p => p.Fix == EditorProblemData.UseProfileFix );
-            s = await editor.UndoAsync();
+            s = await editor.UndoAsync( TestHelper.Monitor );
             s.Problems.ShouldContain( p => p.Fix == EditorProblemData.UseProfileFix );
-            s = await editor.RedoAsync();
+            s = await editor.RedoAsync( TestHelper.Monitor );
             s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
             ReadJson( folder ).GetProperty( "$configurator" ).GetProperty( "Version" ).GetString().ShouldBe( "2026.12.8" );
 
@@ -851,7 +851,7 @@ public class SolutionTests
         }
         finally
         {
-            await editor.CloseAsync();
+            await editor.CloseAsync( TestHelper.Monitor );
         }
     }
 
@@ -910,7 +910,7 @@ public class SolutionTests
 
             // Another build: the local profile is read again at each action, even when the projects didn't change.
             File.WriteAllText( localProfile, ProfileText( feed, secondBuild, "2.0.0", "9.1.0", [] ) );
-            s = await editor.GetStateAsync();
+            s = await editor.GetStateAsync( TestHelper.Monitor );
             s.CatalogVersion.ShouldBe( secondBuild );
             s.CatalogIsLocal.ShouldBeTrue();
 
@@ -925,7 +925,7 @@ public class SolutionTests
         }
         finally
         {
-            await editor.CloseAsync();
+            await editor.CloseAsync( TestHelper.Monitor );
         }
     }
 

@@ -922,8 +922,8 @@ public class EditorAppSetsTests
         s.Problems.ShouldNotContain( p => p.FixArgument == "*, CK.AspNet" );
 
         // The set is cached by what it depends on: the same configuration doesn't ask the worker again.
-        (await editor.GetStateAsync()).Problems.Count.ShouldBe( s.Problems.Count );
-        await editor.CloseAsync();
+        (await editor.GetStateAsync( TestHelper.Monitor )).Problems.Count.ShouldBe( s.Problems.Count );
+        await editor.CloseAsync( TestHelper.Monitor );
     }
 
     [Test]
@@ -970,7 +970,7 @@ public class EditorAppSetsTests
         // Analyzed (by the check of the builders): "Demo" is the singleton of the local code, in the set of the App.
         var analysis = LocalCode( "Front.App", ("Front.DemoConfiguration", "ConfigurableSingleton", "Demo") );
         editor.LocalCode.Set( "Front", analysis );
-        s = await editor.GetStateAsync();
+        s = await editor.GetStateAsync( TestHelper.Monitor );
         foreach( var p in s.Problems ) TestHelper.Monitor.Info( $"{p.Severity} {p.Path}: {p.Message} [{p.Fix} {p.FixArgument}]" );
         s.Problems.ShouldNotContain( p => p.Path.StartsWith( "AppContexts:Front:App" ) );
         var demo = s.Nodes.Single( n => n.Path == "AppContexts:Front:App:Demo" );
@@ -1008,13 +1008,13 @@ public class EditorAppSetsTests
         File.Delete( outside );
 
         // The analysis is kept in the cache: the solution opened again has it.
-        await editor.CloseAsync();
+        await editor.CloseAsync( TestHelper.Monitor );
         var file = Path.Combine( EditorLocalCode.GetRoot( catalogs.Cache.Root, root ), $"Front.v{PackageAnalysis.Format}.json" );
         Directory.CreateDirectory( Path.GetDirectoryName( file )! );
         File.WriteAllBytes( file, CatalogJson.WriteLocal( analysis ) );
         s = await editor.OpenAsync( TestHelper.Monitor, root );
         s.Problems.ShouldNotContain( p => p.Path.StartsWith( "AppContexts:Front:App" ) );
-        await editor.CloseAsync();
+        await editor.CloseAsync( TestHelper.Monitor );
         File.Delete( file );
     }
 
@@ -1064,7 +1064,7 @@ public class EditorAppSetsTests
         const string path = "AppContexts:Front:App:Globalization";
         s.Apps.ShouldHaveSingleItem().References.ShouldNotContain( "CK.Globalization.Abstractions" );
 
-        s = await editor.GetStateAsync( "#Production" );
+        s = await editor.GetStateAsync( TestHelper.Monitor, "#Production" );
         foreach( var p in s.Problems ) TestHelper.Monitor.Info( $"#Production: {p.Severity} {p.Path}: {p.Message} [{p.Fix} {p.FixArgument}]" );
         var production = s.Apps.ShouldHaveSingleItem();
         production.DeploymentPackages.ShouldBe( ["CK.Globalization.Abstractions"] );
@@ -1072,7 +1072,7 @@ public class EditorAppSetsTests
         s.Problems.ShouldNotContain( p => p.Path == path );
 
         // In "#Test", the section is not in the set: the fix adds the package to the deployment, not to the App project.
-        s = await editor.GetStateAsync( "#Test" );
+        s = await editor.GetStateAsync( TestHelper.Monitor, "#Test" );
         foreach( var p in s.Problems ) TestHelper.Monitor.Info( $"#Test: {p.Severity} {p.Path}: {p.Message} [{p.Fix} {p.FixArgument}]" );
         var problem = s.Problems.Where( p => p.Path == path && p.Fix == EditorProblemData.AddPackageFix ).ShouldHaveSingleItem();
         problem.FixArgument.ShouldBe( "CK.Globalization.Abstractions" );
@@ -1085,9 +1085,9 @@ public class EditorAppSetsTests
         System.Text.Json.Nodes.JsonNode.Parse( File.ReadAllText( testFile ) )!["Deployment"]!["Apps"]!["$Front"]!["Packages"]!
               .AsArray().Select( n => (string?)n ).ShouldBe( ["CK.Globalization.Abstractions"] );
         // The central view is unchanged.
-        s = await editor.GetStateAsync( null );
+        s = await editor.GetStateAsync( TestHelper.Monitor, null );
         s.Apps.ShouldHaveSingleItem().References.ShouldNotContain( "CK.Globalization.Abstractions" );
-        await editor.CloseAsync();
+        await editor.CloseAsync( TestHelper.Monitor );
     }
 
     [Test]
@@ -1161,7 +1161,7 @@ public class EditorAppSetsTests
         File.ReadAllText( projectFile ).ShouldBe( projectText );
 
         // The candidates: the packages out of the set; the impact of one before adding it.
-        var candidates = await editor.GetAppPackageCandidatesAsync( app );
+        var candidates = await editor.GetAppPackageCandidatesAsync( TestHelper.Monitor, app );
         candidates.ShouldNotContain( c => c.PackageId == "CK.AppIdentity.TransportLayer" || c.PackageId == "CK.AppIdentity.HttpEndpoint" );
         // The fixture's packages reference their dependencies directly: an exclusion cuts nothing but itself here (CutBy is
         // tested with a fake catalog).
@@ -1203,10 +1203,10 @@ public class EditorAppSetsTests
         s.Apps.ShouldHaveSingleItem().Heads.ShouldBe( ["CK.AppIdentity.TransportLayer", "CK.AppIdentity.HttpEndpoint", "CK.AppIdentity.PartyClient"] );
 
         // Undone, redone.
-        s = await editor.UndoAsync();
+        s = await editor.UndoAsync( TestHelper.Monitor );
         s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
         File.ReadAllText( projectFile ).ShouldBe( projectText );
-        s = await editor.RedoAsync();
+        s = await editor.RedoAsync( TestHelper.Monitor );
         s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
         File.ReadAllText( projectFile ).ShouldBe( withClient );
 
@@ -1227,7 +1227,7 @@ public class EditorAppSetsTests
         s = await editor.ExcludeAppPackageAsync( TestHelper.Monitor, null, app, "*,CK.AspNet", ["Some.Type, Some.Assembly", "*, CK.AspNet"] );
         Value( s, "ExcludedTypes" ).ShouldBe( """[ "*, CK.AspNet", "Some.Type, Some.Assembly" ]""" );
         (await editor.GetExclusionImpactAsync( TestHelper.Monitor, app, "*, CK.AspNet" )).Problems.ShouldBe( ["'*, CK.AspNet' is already excluded."] );
-        s = await editor.UndoAsync();
+        s = await editor.UndoAsync( TestHelper.Monitor );
         Value( s, "ExcludedTypes" ).ShouldBe( "[]" );
 
         // Removing a head: the impact tells what leaves; a brought package is not a head.
@@ -1256,7 +1256,7 @@ public class EditorAppSetsTests
         Value( s, "Types" ).ShouldBe( $"""[ "{added}" ]""" );
         (await editor.GetAppTypeCandidatesAsync( TestHelper.Monitor, app )).ShouldNotContain( added );
         await Should.ThrowAsync<CKException>( () => editor.AddAppTypeAsync( TestHelper.Monitor, null, app, "*, CK.AppIdentity" ) );
-        s = await editor.UndoAsync();
+        s = await editor.UndoAsync( TestHelper.Monitor );
         Value( s, "Types" ).ShouldBe( "[]" );
 
         // A single type is excluded, and removed from the "Types".
@@ -1266,7 +1266,7 @@ public class EditorAppSetsTests
         s = await editor.SetValueAsync( TestHelper.Monitor, null, $"{app}:Types", """[ "Some.Type, Some.Assembly" ]""" );
         s = await editor.RemoveAppTypeAsync( TestHelper.Monitor, null, app, "Some.Type, Some.Assembly" );
         Value( s, "Types" ).ShouldBe( "[]" );
-        await editor.CloseAsync();
+        await editor.CloseAsync( TestHelper.Monitor );
     }
 
     [TestCase( "  " )]
@@ -1276,17 +1276,17 @@ public class EditorAppSetsTests
         var nl = "\r\n";
         var text = $"<Project Sdk=\"Microsoft.NET.Sdk\">{nl}{nl}{unit}<PropertyGroup>{nl}{unit}{unit}<TargetFramework>net10.0</TargetFramework>{nl}{unit}</PropertyGroup>{nl}{nl}</Project>{nl}";
         // No PackageReference: a new ItemGroup before </Project>.
-        var added = ProjectFileEditor.AddPackageReference( text, "CK.Mail", "1.0.0" );
+        var added = ProjectFileEditor.AddPackageReference( TestHelper.Monitor, text, "CK.Mail", "1.0.0" );
         added.ShouldBe( $"<Project Sdk=\"Microsoft.NET.Sdk\">{nl}{nl}{unit}<PropertyGroup>{nl}{unit}{unit}<TargetFramework>net10.0</TargetFramework>{nl}{unit}</PropertyGroup>{nl}{nl}"
                         + $"{unit}<ItemGroup>{nl}{unit}{unit}<PackageReference Include=\"CK.Mail\" Version=\"1.0.0\" />{nl}{unit}</ItemGroup>{nl}</Project>{nl}" );
         ProjectFileEditor.HasPackageReference( added, "ck.mail" ).ShouldBeTrue();
         // After the last one, with its indentation.
-        var twice = ProjectFileEditor.AddPackageReference( added, "CK.Audit", "2.0.0" );
+        var twice = ProjectFileEditor.AddPackageReference( TestHelper.Monitor, added, "CK.Audit", "2.0.0" );
         twice.ShouldContain( $"<PackageReference Include=\"CK.Mail\" Version=\"1.0.0\" />{nl}{unit}{unit}<PackageReference Include=\"CK.Audit\" Version=\"2.0.0\" />{nl}" );
         // Removed: its line, then the ItemGroup that becomes empty (and its blank line).
-        ProjectFileEditor.RemovePackageReference( twice, "CK.Audit" ).ShouldBe( added );
-        ProjectFileEditor.RemovePackageReference( added, "CK.Mail" ).ShouldBe( text.Replace( $"{nl}{nl}</Project>", $"{nl}</Project>" ) );
-        ProjectFileEditor.RemovePackageReference( text, "CK.Mail" ).ShouldBeNull();
+        ProjectFileEditor.RemovePackageReference( TestHelper.Monitor, twice, "CK.Audit" ).ShouldBe( added );
+        ProjectFileEditor.RemovePackageReference( TestHelper.Monitor, added, "CK.Mail" ).ShouldBe( text.Replace( $"{nl}{nl}</Project>", $"{nl}</Project>" ) );
+        ProjectFileEditor.RemovePackageReference( TestHelper.Monitor, text, "CK.Mail" ).ShouldBeNull();
     }
 
     [Test]
@@ -1303,15 +1303,15 @@ public class EditorAppSetsTests
             </Project>
             """.ReplaceLineEndings( "\n" );
         ProjectFileEditor.HasPackageReference( text, "CK.Mail" ).ShouldBeFalse();
-        ProjectFileEditor.RemovePackageReference( text, "CK.Mail" ).ShouldBeNull();
+        ProjectFileEditor.RemovePackageReference( TestHelper.Monitor, text, "CK.Mail" ).ShouldBeNull();
         // The comment keeps the ItemGroup (it follows the removed element: the comments right above an element go with it).
-        ProjectFileEditor.RemovePackageReference( text, "CK.Audit" ).ShouldBe( """
+        ProjectFileEditor.RemovePackageReference( TestHelper.Monitor, text, "CK.Audit" ).ShouldBe( """
             <Project>
               <ItemGroup>
                 <!-- <PackageReference Include="CK.Mail" Version="0.1.0" /> -->
               </ItemGroup>
             </Project>
             """.ReplaceLineEndings( "\n" ) );
-        ProjectFileEditor.AddPackageReference( text, "CK.Zone", "3.0.0" ).ShouldContain( "</PackageReference>\n    <PackageReference Include=\"CK.Zone\" Version=\"3.0.0\" />\n    <!--" );
+        ProjectFileEditor.AddPackageReference( TestHelper.Monitor, text, "CK.Zone", "3.0.0" ).ShouldContain( "</PackageReference>\n    <PackageReference Include=\"CK.Zone\" Version=\"3.0.0\" />\n    <!--" );
     }
 }

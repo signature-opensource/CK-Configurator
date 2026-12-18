@@ -115,7 +115,7 @@ public class ConfiguratorLocksAndSecretsTests
         s.Nodes.Single( n => n.Path == _local + ":HttpEndpoint:Limit" ).LockLevel.ShouldBe( "Compile" );
 
         // The view of a deployment shows the locks; they are edited in the central configuration.
-        var p = await editor.GetStateAsync( "#Production" );
+        var p = await editor.GetStateAsync( TestHelper.Monitor, "#Production" );
         p.Nodes.Single( n => n.Path == _local + ":HttpEndpoint:Urls" ).LockLevel.ShouldBe( "Compile" );
         await Should.ThrowAsync<CKException>( () => editor.LockPropertyAsync( TestHelper.Monitor, "#Production", _local + ":HttpEndpoint", "Init" ) );
         // Outside an App or a configurable real object.
@@ -226,10 +226,10 @@ public class ConfiguratorLocksAndSecretsTests
         s = await editor.RemoveDevSecretAsync( TestHelper.Monitor, auto );
         s.DevSecrets.ShouldBeEmpty();
         s.Nodes.Single( n => n.Path == _local + ":Oidc:ClientSecret" ).SecretStatus.ShouldBe( "Missing" );
-        s = await editor.UndoAsync();
+        s = await editor.UndoAsync( TestHelper.Monitor );
         s.DevSecrets.ShouldBe( [auto] );
         s.IsDirty.ShouldBeFalse();
-        s = await editor.RedoAsync();
+        s = await editor.RedoAsync( TestHelper.Monitor );
         s.DevSecrets.ShouldBeEmpty();
 
         // A secret that the file doesn't have is "Missing" (an optional handle, an error of the checker, is "MissingOptional").
@@ -255,8 +255,8 @@ public class ConfiguratorLocksAndSecretsTests
         (await Should.ThrowAsync<CKException>( () => editor.RenamePropertyAsync( TestHelper.Monitor, "#Production", _local + ":Oidc", "X" ) )).Message.ShouldContain( "is not written by the deployment" );
         s = await editor.RenamePropertyAsync( TestHelper.Monitor, "#Production", _local + ":Extra", "Other" );
         s.Nodes.ShouldContain( n => n.Path == _local + ":Other:A" && n.Origin == "Deployment" );
-        s = await editor.UndoAsync();
-        s = await editor.GetStateAsync( "#Production" );
+        s = await editor.UndoAsync( TestHelper.Monitor );
+        s = await editor.GetStateAsync( TestHelper.Monitor, "#Production" );
         s.Nodes.ShouldContain( n => n.Path == _local + ":Extra:A" );
     }
 
@@ -267,7 +267,7 @@ public class ConfiguratorLocksAndSecretsTests
         var editor = CreateEditor();
         await editor.OpenAsync( TestHelper.Monitor, folder );
         await editor.SetValueAsync( TestHelper.Monitor, null, _local + ":Oidc:ClientSecret", """{ "$SECRET": "(auto)", "$DEV_DEFAULT": "s3cr3t" }""" );
-        var s = await editor.GetStateAsync( "#Production" );
+        var s = await editor.GetStateAsync( TestHelper.Monitor, "#Production" );
         s.DevSecrets.ShouldBeEmpty( "The central view only." );
         s.Nodes.Single( n => n.Path == _local + ":Oidc:ClientSecret" ).ShouldSatisfyAllConditions( n => n.SecretName.ShouldBe( "Production:CK:App:App:Local:Oidc:ClientSecret" ),
                                                                                                  n => n.SecretStatus.ShouldBeNull(),
