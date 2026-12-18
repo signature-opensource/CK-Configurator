@@ -424,6 +424,11 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// <returns>The state.</returns>
     public Task<EditorSnapshot> SetCatalogSourceAsync( IActivityMonitor monitor, string? view, string world, string version )
     {
+        // A local profile is the World as CKli last built it on this machine: no one else has it.
+        if( _catalogs.IsLocalProfile( world, version ) )
+        {
+            Throw.CKException( $"The profile '{version}' is the local profile of the World (its last build on this machine): it is never named in the \"$configurator\"." );
+        }
         var value = CatalogSourceValue( world, version );
         return EditAsync( monitor, null, ( d, e ) => e.EnsureJsonValue( "$configurator", value, _comparison ), view );
     }
@@ -1487,8 +1492,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         {
             // A removal needs no package of the catalog: a head can be out of it.
             var (set, catalog) = GetAppSet( path );
-            var package = FindPackage( catalog, packageId );
-            if( package == null && !removal ) Throw.CKException( $"The package '{packageId}' is not in the catalog." );
+            var package = removal ? FindPackage( catalog, packageId ) : GetAddablePackage( catalog, packageId );
             var id = package?.PackageId ?? packageId;
             var (_, world, version) = GetCatalog( EditorTree.Parse( GetCentral().Text ) );
             var opened = _catalogs.TryGetOpened( world!, version! ) ?? Throw.CKException<ConfiguratorCatalogService.OpenedCatalog>( "The catalog of the solution is not opened." );
@@ -1601,7 +1605,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     // The packages of the catalog of identifiers (once each): an unknown one is an error.
     static List<Catalog.PackageAnalysis> FindPackages( Catalog.Catalog catalog, IReadOnlyList<string> packageIds )
     {
-        var packages = packageIds.Select( id => FindPackage( catalog, id ) ?? Throw.CKException<Catalog.PackageAnalysis>( $"The package '{id}' is not in the catalog." ) )
+        var packages = packageIds.Select( id => GetAddablePackage( catalog, id ) )
                                  .DistinctBy( p => p.PackageId, StringComparer.OrdinalIgnoreCase )
                                  .ToList();
         if( packages.Count == 0 ) Throw.CKException( "No package to add." );
@@ -1658,9 +1662,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     (EditorAppSet Set, Catalog.PackageAnalysis Package, Catalog.Catalog Catalog) GetAppPackage( string path, string packageId, string? deployment = null )
     {
         var (set, catalog) = GetAppSet( path, deployment );
-        var package = FindPackage( catalog, packageId )
-                      ?? Throw.CKException<Catalog.PackageAnalysis>( $"The package '{packageId}' is not in the catalog." );
-        return (set, package, catalog);
+        return (set, GetAddablePackage( catalog, packageId ), catalog);
     }
 
     // A package of the catalog by its identifier (S16: the name of one of its assemblies is not a package, never guessed).
@@ -1669,6 +1671,22 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         packageId = packageId.Trim();
         return catalog.Packages.FirstOrDefault( p => p.PackageId.Equals( packageId, StringComparison.OrdinalIgnoreCase ) );
     }
+
+    // A package of the catalog that can be added to an App: an unknown one is an error, and a tombstone of the profile
+    // (it fails the build of its consumers) is never added.
+    internal static Catalog.PackageAnalysis GetAddablePackage( Catalog.Catalog catalog, string packageId )
+    {
+        var package = FindPackage( catalog, packageId )
+                      ?? Throw.CKException<Catalog.PackageAnalysis>( $"The package '{packageId}' is not in the catalog." );
+        if( catalog.Source.Profile.IsTombstone( package.PackageId ) )
+        {
+            Throw.CKException( $"The package '{package.PackageId}' is a tombstone of the profile '{catalog.Source.Profile.Version}': it is retired{Because( package.Description )}." );
+        }
+        return package;
+    }
+
+    // The reason of a retirement: the description of the tombstone, when it is known.
+    static string Because( string? description ) => string.IsNullOrWhiteSpace( description ) ? "" : $" ({description.Trim().TrimEnd( '.' )})";
 
     // The heads of an App that a package brings (its closure in the catalog).
     static IReadOnlyList<string> BroughtHeads( EditorAppSet set, Catalog.PackageAnalysis package, IReadOnlyDictionary<string, IReadOnlyList<string>> dependencies )
@@ -2129,6 +2147,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                                    AllDocuments.Any( IsChangedOnDisk ),
                                    catalogWorld,
                                    catalogVersion,
+                                   IsLocalProfile( catalogWorld, catalogVersion ),
                                    checkStatus,
                                    checkStatus != "None" && _checkedTexts != null && (_checkedTexts != SavedTexts() || AllDocuments.Any( d => d.IsDirty )),
                                    documents,
@@ -2328,6 +2347,8 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
 /// <param name="CatalogWorld">The World of the "$configurator" root key.</param>
 /// <param name="CatalogVersion">The version of the profile of the solution: the Version of the "$configurator" root key, or the
 /// latest profile of its World that carries the versions of the projects when that one doesn't (the fix "UseProfile").</param>
+/// <param name="CatalogIsLocal">Whether the profile of the solution is the local profile of its World: no published profile
+/// carries the versions of the projects, the World as CKli last built it on this machine does.</param>
 /// <param name="CheckStatus">The check by the builders: "None", "Running", "Succeeded" or "Failed".</param>
 /// <param name="CheckIsStale">Whether the documents changed since the check.</param>
 /// <param name="Documents">The documents of the solution.</param>
@@ -2342,6 +2363,7 @@ public sealed record EditorSnapshot( string? Folder,
                                      bool ChangedOnDisk,
                                      string? CatalogWorld,
                                      string? CatalogVersion,
+                                     bool CatalogIsLocal,
                                      string CheckStatus,
                                      bool CheckIsStale,
                                      IReadOnlyList<EditorDocumentData> Documents,
@@ -2351,7 +2373,7 @@ public sealed record EditorSnapshot( string? Folder,
     /// <summary>
     /// The state when no solution is opened.
     /// </summary>
-    public static readonly EditorSnapshot Closed = new( null, null, null, false, false, false, false, null, null, "None", false, [], [], [] );
+    public static readonly EditorSnapshot Closed = new( null, null, null, false, false, false, false, null, null, false, "None", false, [], [], [] );
 
     /// <summary>
     /// Gets the catalog of the solution when it is opened: the one of its source with the local code of its Apps (its

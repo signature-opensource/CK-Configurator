@@ -1,6 +1,8 @@
 {
     "CK.Configurator.Catalog.Title": "Le catalogue",
     "CK.Configurator.Catalog.NoReadme": "Ce package n'a pas de readme.",
+    "CK.Configurator.Catalog.Tombstone": "Pierre tombale",
+    "CK.Configurator.Catalog.TombstoneTip": "Le profil publie ce package pour le retirer : un projet qui le référence ne compile plus. Il n'est jamais proposé à une App : son readme dit ce qui le remplace.",
     "CK.Configurator.Catalog.Info": "Profil {{version}} : {{packages}} packages, {{types}} types configurables, {{commands}} commandes.",
     "CK.Configurator.Catalog.Types": "Types configurables",
     "CK.Configurator.Catalog.Commands": "Commandes",

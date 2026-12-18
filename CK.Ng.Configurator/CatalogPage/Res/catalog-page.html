@@ -202,6 +202,7 @@
                                 <td><span nz-tooltip [nzTooltipTitle]="p.description" nzTooltipPlacement="right">{{ p.packageId }}</span></td>
                                 <td>{{ p.version }}</td>
                                 <td>
+                                    @if ( p.isTombstone ) { <nz-tag nzColor="error" nz-tooltip [nzTooltipTitle]="'CK.Configurator.Catalog.TombstoneTip' | translate">{{ 'CK.Configurator.Catalog.Tombstone' | translate }}</nz-tag> }
                                     @if ( p.configurableTypes.length > 0 ) { <nz-tag>{{ 'CK.Configurator.Catalog.TypeCount' | translate: { count: p.configurableTypes.length } }}</nz-tag> }
                                     @if ( p.commands.length > 0 ) { <nz-tag>{{ 'CK.Configurator.Catalog.CommandCount' | translate: { count: p.commands.length } }}</nz-tag> }
                                 </td>

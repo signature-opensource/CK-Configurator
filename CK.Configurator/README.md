@@ -202,6 +202,13 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
     command loaded. When the catalog is opened, a project that references a package of the profile with another
     version is a warning on its App (an App or a Host project), on its AppContext (its Builder) or on the document,
     with the fix "AlignVersions" (`ConfiguratorEditorService.AlignPackageVersionsAsync`: one edit of the project).
+  - **A tombstone is never added.** The profile says which packages it publishes to retire them
+    (`PublishedProfile.Tombstones`: a project that references one fails to build) and which packages were retired
+    before (`PublishedProfile.Retired`). A tombstone is never a package of a new App nor added to one, and the client
+    lists it as such (`ICatalogPackageInfo.IsTombstone`, a "Tombstone" tag in the catalog page). A project that
+    references a retired package is an error at the same place as the version warnings, with the reason (the
+    description of the tombstone); its version is never aligned on the tombstone (neither "AlignVersions" nor
+    `ChangeProfileAsync` moves it).
   - `ChangeProfileAsync` changes the profile of the solution: its `"$configurator"` and the versions of the packages
     that the new profile produces, in one edit (one undo; the documents must be saved).
     `GetProfileChangeImpactAsync` shows it first, without changing anything: the versions that move, and the
@@ -222,6 +229,13 @@ view, mapped to the `IEditorState` of every editor command by [`ConfiguratorEdit
     - **The latest wins** when several carry the versions: a package keeps its version until it changes, and a change
       changes the versions of its consumers (CKli builds them), so the same versions of the referenced packages mean
       the same packages in their closure.
+    - **The local build of the World** is the last candidate when the solution is in a clone of the Stack of its World
+      (nothing names it in `"$configurator"`: the same file works in the Stack and out of it). CKli writes it after each
+      successful build: between two publications, it carries the versions that no published profile carries. The
+      catalog opens on it (`CatalogIsLocal` of the state, a "Local build" tag), the warning on `"$configurator"` says so
+      without a fix: a local profile is never named (`SetCatalogSourceAsync` refuses it, "Change the profile" never
+      lists it). While it is the profile of the solution, its file is read again after each command: another build is
+      another version, a reload considers the publications again.
     - **The packages of the World** are the ones that the candidates produce: the third-party references are ignored. The
       check of the named profile only knows the packages that this profile produces: a reference to a package of a
       later profile, added by hand, is not detected.

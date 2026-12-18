@@ -28,6 +28,7 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
             state.ChangedOnDisk = s.ChangedOnDisk;
             state.CatalogWorld = s.CatalogWorld;
             state.CatalogVersion = s.CatalogVersion;
+            state.CatalogIsLocal = s.CatalogIsLocal;
             state.CheckStatus = s.CheckStatus;
             state.CheckIsStale = s.CheckIsStale;
             if( s.Catalog is { } catalog )

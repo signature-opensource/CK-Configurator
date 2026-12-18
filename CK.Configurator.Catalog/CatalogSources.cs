@@ -247,48 +247,39 @@ public sealed class CatalogSources : IDisposable
 
     /// <summary>
     /// Finds the profile of a World that carries the versions of a solution: the latest profile that produces every
-    /// referenced package of the World in its referenced version (see <see cref="Carries"/>).
+    /// referenced package of the World in its referenced version (see <see cref="PublishedProfile.Carries"/>).
     /// <para>
-    /// The candidates are the profiles of the groups that the versions name: their branch, and whether they are CI
-    /// builds (see <see cref="PublishedIndex.GetGroupName(string, bool)"/>). A profile also carries the packages that
-    /// were not built on its branch, in the versions of a parent branch: the versions can name several groups. The
-    /// packages of the World are the ones that these candidates produce; the other references (the third-party
-    /// packages) are ignored. The alive profiles come first, the latest first, then the deprecated ones.
+    /// The candidates are the ones of the index (see <see cref="PublishedIndex.GetCandidates"/>: the groups that the
+    /// versions name, the alive profiles first, the latest first), then the local profile when one is given (see
+    /// <see cref="ReadLocalProfileAsync"/>): a published profile is shareable and reproducible, the local one carries
+    /// what nothing published carries yet (the versions between two publications). The packages of the World are the
+    /// ones that these candidates produce; the other references (the third-party packages) are ignored.
     /// </para>
     /// <para>
-    /// The latest is the right one when several profiles carry the versions: a package keeps its version across the
-    /// publications until it changes, and a change of a package changes the versions of its consumers (CKli builds
-    /// them), so the same versions of the referenced packages mean the same packages in their closure.
+    /// When the index can't be read (an error is logged), the local profile is the only candidate.
     /// </para>
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
     /// <param name="world">The World.</param>
     /// <param name="references">The package references of the solution.</param>
+    /// <param name="localProfile">The local profile of the World, the last candidate.</param>
     /// <param name="cancel">Optional cancellation token.</param>
     /// <returns>
     /// The profile, or null when no profile carries the versions, when no reference is a package of the World, or when
-    /// the index can't be read (an error is logged).
+    /// the index can't be read and there is no local profile (an error is logged).
     /// </returns>
     public async Task<PublishedProfile?> FindProfileAsync( IActivityMonitor monitor,
                                                            CatalogWorld world,
                                                            IReadOnlyCollection<PackageInstance> references,
+                                                           PublishedProfile? localProfile = null,
                                                            CancellationToken cancel = default )
     {
         ArgumentNullException.ThrowIfNull( world );
         ArgumentNullException.ThrowIfNull( references );
         var index = await ReadIndexAsync( monitor, world, cancel ).ConfigureAwait( false );
-        if( index == null ) return null;
-        var groups = new HashSet<string>( StringComparer.Ordinal );
-        foreach( var r in references )
-        {
-            // A version that is not a CSemVer one (a third-party package) names no branch.
-            if( r.Version.BranchName is string branch ) groups.Add( PublishedIndex.GetGroupName( branch, r.Version.IsCI ) );
-        }
-        var versions = groups.SelectMany( g => index.GetAlive( g ) ).OrderDescending()
-                             .Concat( groups.SelectMany( g => index.GetDeprecated( g ) ).OrderDescending() );
         var candidates = new List<PublishedProfile>();
         var worldPackages = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
-        foreach( var v in versions )
+        foreach( var v in index?.GetCandidates( references ) ?? [] )
         {
             // A profile that can't be read (logged) is not a candidate.
             var profile = await ReadProfileAsync( monitor, world, v, cancel ).ConfigureAwait( false );
@@ -296,29 +287,65 @@ public sealed class CatalogSources : IDisposable
             candidates.Add( profile );
             worldPackages.UnionWith( profile.ProducedPackages.Keys );
         }
+        if( localProfile != null )
+        {
+            candidates.Add( localProfile );
+            worldPackages.UnionWith( localProfile.ProducedPackages.Keys );
+        }
         if( !references.Any( r => worldPackages.Contains( r.PackageId ) ) ) return null;
-        return candidates.FirstOrDefault( p => Carries( p, references, worldPackages ) );
+        return candidates.FirstOrDefault( p => p.Carries( references, worldPackages ) );
     }
 
     /// <summary>
-    /// Gets whether a profile carries the versions of a solution: every reference to a package of the World is produced
-    /// by the profile in its referenced version (the other references, the third-party packages, are ignored).
+    /// Gets the local profile file of a World for a folder (a solution): the profile of the World as it was last built
+    /// on this machine (see <see cref="StackLayout.GetLocalProfilePath"/>), when the folder is in a clone of the Stack
+    /// of the World. The Stack repository found from the folder (see <see cref="StackLayout.FindStackRepositoryFolder"/>)
+    /// must be the one of the World: the same folder for a local World, the same "origin" URL (see
+    /// <see cref="StackLayout.TryReadStackUrl"/>) for a GitHub one.
     /// </summary>
-    /// <param name="profile">The profile.</param>
-    /// <param name="references">The package references of the solution.</param>
-    /// <param name="worldPackages">The identifiers of the packages of the World.</param>
-    /// <returns>True when the profile carries the versions.</returns>
-    public static bool Carries( PublishedProfile profile, IEnumerable<PackageInstance> references, IReadOnlySet<string> worldPackages )
+    /// <param name="world">The World.</param>
+    /// <param name="folder">The folder (a solution folder).</param>
+    /// <returns>The path of the local profile file (that may not exist), or null when the folder is not in a clone of the Stack of the World.</returns>
+    public static string? GetLocalProfilePath( CatalogWorld world, string folder )
     {
-        ArgumentNullException.ThrowIfNull( profile );
-        ArgumentNullException.ThrowIfNull( references );
-        ArgumentNullException.ThrowIfNull( worldPackages );
-        foreach( var r in references )
+        ArgumentNullException.ThrowIfNull( world );
+        ArgumentException.ThrowIfNullOrWhiteSpace( folder );
+        var stackRepository = StackLayout.FindStackRepositoryFolder( Path.GetFullPath( folder ) );
+        if( stackRepository == null ) return null;
+        bool isTheStack = world.IsLocal
+                            ? Path.GetFullPath( world.Stack ).TrimEnd( Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar )
+                                  .Equals( stackRepository, StringComparison.OrdinalIgnoreCase )
+                            : StackLayout.TryReadStackUrl( stackRepository, out var url )
+                              && CatalogWorld.TryParse( url.ToString(), out var origin )
+                              && origin.Stack.Equals( world.Stack, StringComparison.OrdinalIgnoreCase );
+        return isTheStack ? StackLayout.GetLocalProfilePath( stackRepository, world.LTSName ) : null;
+    }
+
+    /// <summary>
+    /// Reads the local profile of a World for a folder (see <see cref="GetLocalProfilePath"/>): CKli writes it after
+    /// each successful build, so it is read each time, never kept.
+    /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
+    /// <param name="world">The World.</param>
+    /// <param name="folder">The folder (a solution folder).</param>
+    /// <param name="cancel">Optional cancellation token.</param>
+    /// <returns>
+    /// The local profile, or null when the folder is not in a clone of the Stack of the World, when the World has not
+    /// been built on this machine, or when the file can't be read (a warning is logged).
+    /// </returns>
+    public static async Task<PublishedProfile?> ReadLocalProfileAsync( IActivityMonitor monitor, CatalogWorld world, string folder, CancellationToken cancel = default )
+    {
+        var path = GetLocalProfilePath( world, folder );
+        if( path == null || !File.Exists( path ) ) return null;
+        try
         {
-            if( !worldPackages.Contains( r.PackageId ) ) continue;
-            if( !profile.ProducedPackages.TryGetValue( r.PackageId, out var p ) || !p.Version.Equals( r.Version ) ) return false;
+            return PublishedProfile.Parse( await File.ReadAllBytesAsync( path, cancel ).ConfigureAwait( false ) );
         }
-        return true;
+        catch( Exception ex ) when( ex is not OperationCanceledException )
+        {
+            monitor.Warn( $"Unable to read the local profile '{path}'.", ex );
+            return null;
+        }
     }
 
     /// <summary>

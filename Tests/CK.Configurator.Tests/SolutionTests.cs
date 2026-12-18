@@ -48,6 +48,14 @@ public class SolutionTests
         return CatalogModel.Create( TestHelper.Monitor, new CatalogSource( profile ), CatalogPackages() );
     }
 
+    // The catalog of a profile with tombstones (see ProfileText): the tombstone is analyzed, it has no assembly.
+    static CatalogModel CreateCatalogWithTombstones( string feed )
+    {
+        var profile = PublishedProfile.Parse( Encoding.UTF8.GetBytes( ProfileText( feed, _version, "1.0.0", "9.0.0", [], tombstones: true ) ) );
+        var tombstone = new PackageAnalysis { PackageId = "CK.Retired.Model", Version = "1.0.0", Description = "Deprecated: CK.Sample.Model replaces it." };
+        return CatalogModel.Create( TestHelper.Monitor, new CatalogSource( profile ), [.. CatalogPackages(), tombstone] );
+    }
+
     // The packages of the catalog.
     static PackageAnalysis[] CatalogPackages() =>
         [
@@ -67,12 +75,17 @@ public class SolutionTests
             Package( "CK.Setupable.Engine", AssemblyRole.Engine, null, "CK.Setupable.Runtime" )
         ];
 
-    // The profile of a catalog: its packages (but the ones without) at packageVersion, and CK.AppBuilder.
-    static string ProfileText( string feed, string version, string packageVersion, string appBuilderVersion, string[] without )
+    // The profile of a catalog: its packages (but the ones without) at packageVersion, and CK.AppBuilder. With tombstones:
+    // CK.Retired.Model is produced as a tombstone and CK.Gone.Model was retired by a previous profile (in 0.5.0).
+    static string ProfileText( string feed, string version, string packageVersion, string appBuilderVersion, string[] without, bool tombstones = false )
     {
         var produced = CatalogPackages().Where( p => !without.Contains( p.PackageId ) )
                                         .Select( p => $"\"{p.PackageId}@{packageVersion}\"" )
                                         .Append( $"\"CK.AppBuilder@{appBuilderVersion}\"" );
+        if( tombstones ) produced = produced.Append( $"\"CK.Retired.Model@{packageVersion}\"" );
+        var retired = tombstones
+                        ? $", \"Tombstones\": [ \"CK.Retired.Model\" ], \"Retired\": [ \"CK.Gone.Model@0.5.0\", \"CK.Retired.Model@{packageVersion}\" ]"
+                        : "";
         return $$"""
             {
               "StackUrl": "https://github.com/signature-opensource/CK-Stack",
@@ -82,7 +95,7 @@ public class SolutionTests
               "Repositories": [
                 { "Url": "https://github.com/signature-opensource/CK-AppIdentity", "Id": "19avtIQaSUE", "Packages": [ {{string.Join( ", ", produced )}} ] }
               ],
-              "Feeds": [ { "Name": "Local", "Url": {{JsonSerializer.Serialize( feed.Replace( '\\', '/' ) )}} } ]
+              "Feeds": [ { "Name": "Local", "Url": {{JsonSerializer.Serialize( feed.Replace( '\\', '/' ) )}} } ]{{retired}}
             }
             """;
     }
@@ -531,6 +544,54 @@ public class SolutionTests
     }
 
     [Test]
+    public async Task a_tombstone_is_never_added_and_a_retired_package_is_an_error_Async()
+    {
+        var root = Path.GetFullPath( Path.Combine( TestHelper.TestProjectFolder, "bin", "TombstoneSolution" ) );
+        if( Directory.Exists( root ) ) DeleteRepository( root );
+        var feed = Path.Combine( root, "Feed" );
+        Directory.CreateDirectory( feed );
+        var folder = Path.Combine( root, "Shop" );
+        var stack = ConfiguratorCommandsTests.CreateStack();
+        using var identity = GitIdentity();
+        await using var catalogs = new ConfiguratorCatalogService( new ConfiguratorConfiguration { CacheRoot = Path.Combine( TestHelper.TestProjectFolder, "bin", "Cache" ) } );
+        catalogs.AddOpened( stack, _version, CreateCatalogWithTombstones( feed ) );
+        var editor = new ConfiguratorEditorService( catalogs );
+        try
+        {
+            var s = await editor.CreateSolutionAsync( TestHelper.Monitor, folder, "Acme/Shop", null, stack, _version );
+            // A tombstone can't be the package of a new App, nor be added to one.
+            (await Should.ThrowAsync<CKException>( () => editor.AddAppContextAsync( TestHelper.Monitor, "Front", ["CK.Retired.Model"] ) ))
+                .Message.ShouldContain( "tombstone" );
+            s = await editor.AddAppContextAsync( TestHelper.Monitor, "Front", ["CK.AppIdentity"] );
+            (await Should.ThrowAsync<CKException>( () => editor.AddAppPackageAsync( TestHelper.Monitor, null, "AppContexts:Front:App", "CK.Retired.Model" ) ))
+                .Message.ShouldContain( "tombstone" );
+            (await Should.ThrowAsync<CKException>( () => editor.AddAppPackagesAsync( TestHelper.Monitor, null, "AppContexts:Front:App", ["CK.Sample.Model", "CK.Retired.Model"] ) ))
+                .Message.ShouldContain( "tombstone" );
+            (await editor.GetAppPackageCandidatesAsync( "AppContexts:Front:App" )).ShouldNotContain( c => c.PackageId == "CK.Retired.Model" );
+
+            // A project that references a retired package (the tombstone of the profile or a package retired before it)
+            // is an error on its App, and its version is never aligned on the tombstone.
+            const string app = "Front/Front.App/Front.App.csproj";
+            var text = File.ReadAllText( Path.Combine( folder, app ) );
+            text = ProjectFileEditor.AddPackageReference( text, "CK.Retired.Model", "0.9.0" );
+            text = ProjectFileEditor.AddPackageReference( text, "CK.Gone.Model", "0.4.0" );
+            File.WriteAllText( Path.Combine( folder, app ), text );
+            s = await editor.GetStateAsync();
+            Log( s );
+            var retired = s.Problems.Where( p => p.Severity == "Error" && p.Message.Contains( "retired" ) ).ToList();
+            retired.Select( p => p.Path ).ShouldBe( ["AppContexts:Front:App", "AppContexts:Front:App"] );
+            retired.ShouldContain( p => p.Message.Contains( "CK.Retired.Model" ) && p.Message.Contains( "CK.Sample.Model replaces it" ) );
+            retired.ShouldContain( p => p.Message.Contains( "CK.Gone.Model" ) && p.Message.Contains( "0.5.0" ) );
+            s.Problems.ShouldNotContain( p => p.Fix == EditorProblemData.AlignVersionsFix );
+            (await editor.GetProfileChangeImpactAsync( TestHelper.Monitor, stack, _version )).Changes.ShouldNotContain( c => c.PackageId == "CK.Retired.Model" );
+        }
+        finally
+        {
+            await editor.CloseAsync();
+        }
+    }
+
+    [Test]
     public async Task the_profile_of_a_solution_is_changed_and_its_versions_are_checked_Async()
     {
         var root = Path.GetFullPath( Path.Combine( TestHelper.TestProjectFolder, "bin", "ProfileSolution" ) );
@@ -704,6 +765,80 @@ public class SolutionTests
             s = await editor.SetCatalogSourceAsync( TestHelper.Monitor, null, stack, "2026.12.1" );
             s.CatalogVersion.ShouldBe( "2026.12.4" );
             s.Problems.Single( p => p.Fix == EditorProblemData.UseProfileFix ).FixArgument.ShouldBe( "2026.12.4" );
+        }
+        finally
+        {
+            await editor.CloseAsync();
+        }
+    }
+
+    [Test]
+    public async Task between_two_publications_the_profile_is_the_local_build_of_the_World_Async()
+    {
+        var root = Path.GetFullPath( Path.Combine( TestHelper.TestProjectFolder, "bin", "LocalProfileSolution" ) );
+        if( Directory.Exists( root ) ) DeleteRepository( root );
+        var feed = Path.Combine( root, "Feed" );
+        Directory.CreateDirectory( feed );
+        // A clone of a Stack (its World is the local folder of its Stack repository) and a solution in it.
+        var stack = Path.Combine( root, ".PublicStack" );
+        var folder = Path.Combine( root, "Shop" );
+        Directory.CreateDirectory( Path.Combine( stack, "Published" ) );
+        File.WriteAllText( Path.Combine( stack, "Published", "index.json" ), """{ "Alive": { "(stable)": [ "2026.12.4" ] } }""" );
+        File.WriteAllText( Path.Combine( stack, "Published", "v2026.12.4.json" ), ProfileText( feed, "2026.12.4", "1.0.0", "9.0.0", [] ) );
+        var localProfile = Path.Combine( stack, "$Local", "LocalProfile.json" );
+        Directory.CreateDirectory( Path.GetDirectoryName( localProfile )! );
+        const string firstBuild = "2026.12.11-0.local.0.ci.0";
+        const string secondBuild = "2026.12.11-0.local.0.ci.1";
+        using var identity = GitIdentity();
+        await using var catalogs = new ConfiguratorCatalogService( new ConfiguratorConfiguration { CacheRoot = Path.Combine( TestHelper.TestProjectFolder, "bin", "Cache" ) } );
+        catalogs.AddOpened( stack, "2026.12.4", CreateCatalog( feed, "2026.12.4" ) );
+        catalogs.AddOpened( stack, firstBuild, CreateCatalog( feed, firstBuild, "2.0.0", "9.1.0" ) );
+        catalogs.AddOpened( stack, secondBuild, CreateCatalog( feed, secondBuild, "2.0.0", "9.1.0" ) );
+        var editor = new ConfiguratorEditorService( catalogs );
+        try
+        {
+            var s = await editor.CreateSolutionAsync( TestHelper.Monitor, folder, "Acme/Shop", null, stack, "2026.12.4" );
+            s = await editor.AddAppContextAsync( TestHelper.Monitor, "Front", ["CK.AppIdentity"] );
+            s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
+            s.CatalogVersion.ShouldBe( "2026.12.4" );
+            s.CatalogIsLocal.ShouldBeFalse();
+            string[] projects = ["Front/Front.App/Front.App.csproj", "Front/Front.Builder/Front.Builder.csproj", "Front/Front.Host/Front.Host.csproj"];
+            foreach( var p in projects )
+            {
+                var file = Path.Combine( folder, p );
+                File.WriteAllText( file, File.ReadAllText( file ).Replace( "Version=\"1.0.0\"", "Version=\"2.0.0\"" ).Replace( "Version=\"9.0.0\"", "Version=\"9.1.0\"" ) );
+            }
+
+            // CKli built the World with new versions: no published profile carries them, the local build does. The
+            // catalog is the one of the local build, a warning says so without a fix: a local profile is never named.
+            File.WriteAllText( localProfile, ProfileText( feed, firstBuild, "2.0.0", "9.1.0", [] ) );
+            s = await editor.ReloadAsync( TestHelper.Monitor, null );
+            Log( s );
+            s.CatalogVersion.ShouldBe( firstBuild );
+            s.CatalogIsLocal.ShouldBeTrue();
+            s.Catalog.ShouldNotBeNull().Source.Profile.Version.ToString().ShouldBe( firstBuild );
+            var warning = s.Problems.Single( p => p.Path == "$configurator" );
+            warning.Severity.ShouldBe( "Warning" );
+            warning.Message.ShouldContain( "local build" );
+            warning.Fix.ShouldBeNull();
+            s.Problems.ShouldNotContain( p => p.Fix == EditorProblemData.AlignVersionsFix );
+            (await Should.ThrowAsync<CKException>( () => editor.SetCatalogSourceAsync( TestHelper.Monitor, null, stack, firstBuild ) ))
+                .Message.ShouldContain( "never named" );
+
+            // Another build: the local profile is read again at each action, even when the projects didn't change.
+            File.WriteAllText( localProfile, ProfileText( feed, secondBuild, "2.0.0", "9.1.0", [] ) );
+            s = await editor.GetStateAsync();
+            s.CatalogVersion.ShouldBe( secondBuild );
+            s.CatalogIsLocal.ShouldBeTrue();
+
+            // The World published a profile that carries them: it comes first (a reload resolves the profile again).
+            File.WriteAllText( Path.Combine( stack, "Published", "index.json" ), """{ "Alive": { "(stable)": [ "2026.12.12", "2026.12.4" ] } }""" );
+            File.WriteAllText( Path.Combine( stack, "Published", "v2026.12.12.json" ), ProfileText( feed, "2026.12.12", "2.0.0", "9.1.0", [] ) );
+            catalogs.AddOpened( stack, "2026.12.12", CreateCatalog( feed, "2026.12.12", "2.0.0", "9.1.0" ) );
+            s = await editor.ReloadAsync( TestHelper.Monitor, null );
+            s.CatalogVersion.ShouldBe( "2026.12.12" );
+            s.CatalogIsLocal.ShouldBeFalse();
+            s.Problems.Single( p => p.Path == "$configurator" ).Fix.ShouldBe( EditorProblemData.UseProfileFix );
         }
         finally
         {

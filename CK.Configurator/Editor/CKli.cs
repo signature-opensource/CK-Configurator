@@ -1,4 +1,5 @@
 using CK.Core;
+using CK.Packaging.Abstractions;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -221,7 +222,7 @@ static class CKli
     {
         if( data["stack"] is not JsonObject stack || stack["workingFolder"]?.ToString() is not string stackRepository ) return null;
         // The stack folder is the parent of its Stack repository (".PublicStack", ".PrivateStack").
-        var stackPath = Path.GetDirectoryName( Path.GetFullPath( stackRepository ) )!;
+        var stackPath = StackLayout.GetStackRoot( Path.GetFullPath( stackRepository ) );
         var repositories = (data["repos"] as JsonArray ?? [])
                             .OfType<JsonObject>()
                             .Select( r => r["name"]?.ToString()?.Replace( '\\', '/' ) )
@@ -284,14 +285,7 @@ static class CKli
     /// </summary>
     /// <param name="folder">The folder.</param>
     /// <returns>True when the folder is in a stack.</returns>
-    public static bool IsInStack( string folder )
-    {
-        for( var d = new DirectoryInfo( Path.GetFullPath( folder ) ); d != null; d = d.Parent )
-        {
-            if( Directory.Exists( Path.Combine( d.FullName, ".PublicStack" ) ) || Directory.Exists( Path.Combine( d.FullName, ".PrivateStack" ) ) ) return true;
-        }
-        return false;
-    }
+    public static bool IsInStack( string folder ) => StackLayout.FindStackRepositoryFolder( Path.GetFullPath( folder ) ) != null;
 
     /// <summary>
     /// Gets whether a commit can be made on a branch of a repository in a stack: only on a "dev/" branch (and a "fix/"
