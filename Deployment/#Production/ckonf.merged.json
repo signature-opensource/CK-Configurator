@@ -45,7 +45,8 @@
                 "Cris": {
                   "Frontier": [
                     "*, CK.IO.Configurator",
-                    "*, CK.IO.LocalFileSystem"
+                    "*, CK.IO.LocalFileSystem",
+                    "*, CK.IO.AppHost.Desktop"
                   ]
                 }
               }

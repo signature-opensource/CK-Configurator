@@ -31,8 +31,15 @@
           "Local": {
             // No port: the endpoint is in process (the "Urls" of the development are removed).
             "HttpEndpoint": { "Urls": null, "InProcess": true },
-            // The window shows the client application "App".
-            "PartyClient": { "App": { "NgApp": { "DesktopNgApp": { "Title": "CK Configurator" } } } }
+            // The window shows the client application "App". Its client sends the desktop commands of
+            // CK.Ng.AppHost.DesktopNgApp (the last log, the log folder, the desktop information): its frontier is the one
+            // of the central configuration with them (an array replaces).
+            "PartyClient": {
+              "App": {
+                "NgApp": { "DesktopNgApp": { "Title": "CK Configurator" } },
+                "Cris": { "Frontier": [ "*, CK.IO.Configurator", "*, CK.IO.LocalFileSystem", "*, CK.IO.AppHost.Desktop" ] }
+              }
+            }
           }
         },
         // The analyzer of the catalogs is a CK.Configurator.Catalog.Worker package (the one of the opened profile, or
