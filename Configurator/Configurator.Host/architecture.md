@@ -62,7 +62,7 @@ Package: `CK.Cris`, type: `CK.Cris.CrisConfiguration`
 
 | Key | Value |
 |---|---|
-| Frontiers | `{"Key":"Frontiers","Path":"ckonf:App:Cris:Frontiers","Value":null,"HasChildren":true}` |
+| Frontiers | `{"Editor":["*, CK.IO.Configurator","*, CK.IO.LocalFileSystem"]}` |
 
 ### Singleton `CrisExecutionHost`
 
@@ -134,7 +134,7 @@ Build time:
 
 | Key | Value |
 |---|---|
-| Frontier | `{"Key":"Frontier","Path":"ckonf:App:AppIdentity:Local:PartyClient:App:Cris:Frontier","Value":"Editor","HasChildren":false}` |
+| Frontier | `"Editor"` |
 
 ## The Cris commands
 
