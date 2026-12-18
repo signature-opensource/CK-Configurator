@@ -10,7 +10,7 @@ import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzCheckboxModule } from 'ng-zorro-antd/checkbox';
 import { NzContextMenuService, NzDropdownMenuComponent, NzDropdownModule } from 'ng-zorro-antd/dropdown';
 import { NzMenuModule } from 'ng-zorro-antd/menu';
-import { NzModalModule } from 'ng-zorro-antd/modal';
+import { NzModalModule, NzModalService } from 'ng-zorro-antd/modal';
 import { NzRadioModule } from 'ng-zorro-antd/radio';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzSelectModule } from 'ng-zorro-antd/select';
@@ -25,7 +25,7 @@ import {
     ActivityIndicator, Breadcrumb, BreadcrumbItem, CatalogSourcePicker, CheckSolutionCommand, CloseSolutionCommand, ConfigurableTypeInfo, CreateDeploymentCommand, EditorApp,
     EditorDocument, EditorNode, EditorParty, EditorProblem, EditorState, GetAppPackageCandidatesQCommand, GetLevelItemsQCommand, EditorLevelItem,
     GetAppPackageImpactQCommand, GetEditorStateQCommand, HttpCrisEndpoint, LockPropertyCommand,
-    MarkdownComponent, ModelForm, OpenSolutionCommand, FolderPicker, RedoCommand, ReloadCommand, RemoveAppPackageCommand,
+    MarkdownComponent, ModelForm, OpenSolutionCommand, pickFolderAsync, RedoCommand, ReloadCommand, RemoveAppPackageCommand,
     RemoveAppTypeCommand, RemoveLockEntryCommand, RemovePropertyCommand, RevertPropertyCommand, SaveCommand, SetCatalogSourceCommand, SetCommentCommand, SetValueCommand, SetValuesCommand, PropertyValue, GetPlugImpactQCommand, PlugImpact, PlugEdit, PlugChoice, PlugCandidate, UndoCommand,
     UnlockPropertyCommand, GetPackageQCommand, SetDevSecretCommand, RemoveDevSecretCommand, GetDevSecretQCommand,
     RenamePropertyCommand, ModelSchema, ModelProperty, JsonSchema,
@@ -487,7 +487,7 @@ function readPanes(): PanesState | undefined {
 export class EditorPage {
     readonly #cris = inject( HttpCrisEndpoint );
     readonly #contextMenu = inject( NzContextMenuService );
-    readonly #folderPicker = inject( FolderPicker );
+    readonly #modal = inject( NzModalService );
     readonly #translate = inject( TranslateService );
     readonly source = inject( CatalogSource );
 
@@ -2388,7 +2388,7 @@ export class EditorPage {
 
     /** Chooses the folder of a solution with the folder browser (the folders of a solution are marked), then opens it. */
     async pickFolderAsync(): Promise<void> {
-        const folder = await this.#folderPicker.pickFolderAsync( {
+        const folder = await pickFolderAsync( this.#modal, {
             title: this.#translate.instant( 'CK.Configurator.Editor.BrowseTitle' ),
             folder: this.folder().trim() || null,
             markerPatterns: solutionMarkers,
@@ -2404,7 +2404,7 @@ export class EditorPage {
 
     /** Chooses (or creates) the folder of a new solution with the folder browser. */
     async pickNewSolutionFolderAsync(): Promise<void> {
-        const folder = await this.#folderPicker.pickFolderAsync( {
+        const folder = await pickFolderAsync( this.#modal, {
             title: this.#translate.instant( 'CK.Configurator.Editor.Structure.SolutionFolder' ),
             folder: this.newSolution()?.folder.trim() || null,
             markerPatterns: solutionMarkers,

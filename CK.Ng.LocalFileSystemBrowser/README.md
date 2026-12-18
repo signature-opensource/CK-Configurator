@@ -9,11 +9,13 @@ doesn't exist in a regular browser: this browser asks the backend instead, the s
 
 ## The dialog
 
-`FolderPicker.pickFolderAsync` (an injectable service) opens the browser in a modal and resolves with the chosen
-folder (its full path), or null when the dialog is cancelled:
+`pickFolderAsync` opens the browser in a modal and resolves with the chosen folder (its full path), or null when the
+dialog is cancelled. It is a function, not a root service: its modal service is the `NzModalService` of the calling
+component, that `NzModalModule` provides to the component that imports it.
 
 ```ts
-const folder = await inject( FolderPicker ).pickFolderAsync( {
+// In a component that imports NzModalModule: readonly #modal = inject( NzModalService );
+const folder = await pickFolderAsync( this.#modal, {
     title: 'Choose the folder of a solution',
     folder: current,
     markerPatterns: ['ckonf.jsonc', '*.slnx'],

@@ -68,7 +68,7 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
 
 - **Opening:** without an opened solution, the page shows only the selector of its folder ("Open", "Browse",
   "New solution..."); it is hidden once a solution is opened. The folder of the solution is typed (the last one is remembered in the browser) or chosen with "Browse"
-  (`FolderPicker.pickFolderAsync`, the same dialog in a browser and in a desktop window): the folders that hold a
+  (`pickFolderAsync`, the same dialog in a browser and in a desktop window): the folders that hold a
   `ckonf.jsonc` or a `*.slnx` are marked, the hidden folders (and the names that start with a dot) are not shown unless
   "Show hidden folders" is checked, a folder can be created, and the chosen one is opened. A folder that is not a
   solution (it has no `ckonf.jsonc`) is refused with this message.

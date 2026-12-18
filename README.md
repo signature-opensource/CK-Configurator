@@ -11,7 +11,7 @@ The configurator: an application that edits the Unified Configuration of a CKomp
 | [CK.Ng.Configurator](CK.Ng.Configurator/README.md) | The Angular side: the opened catalog (`CatalogSource`), its picker and selector, the editor page (`ckomposable/editor`) and the catalog page (`ckomposable/catalog`). |
 | [CK.IO.LocalFileSystem](CK.IO.LocalFileSystem/README.md) | The commands that list and create the folders of the machine of the backend, for a local caller only. |
 | [CK.LocalFileSystem](CK.LocalFileSystem/README.md) | Their handlers and the rule of the local caller. |
-| [CK.Ng.LocalFileSystemBrowser](CK.Ng.LocalFileSystemBrowser/README.md) | The Angular folder browser (`ck-folder-browser`) and its dialog (`FolderPicker`). |
+| [CK.Ng.LocalFileSystemBrowser](CK.Ng.LocalFileSystemBrowser/README.md) | The Angular folder browser (`ck-folder-browser`) and its dialog (`pickFolderAsync`). |
 
 ## The configurator application
 
