@@ -155,7 +155,9 @@ ignores the ones without their assembly (out of the scope of the configurator) b
 description says what replaces them), and indexes them in memory: `Catalog.FindType` by full name, `Catalog.FindConfigurable` by configuration name (case
 insensitive), `Catalog.ConfigurableNames`. `Catalog.WithLocalCode` adds the local code of a solution: each local
 assembly is a pseudo package (its identifier is the assembly name, its version `PackageAnalysis.LocalVersion`:
-`PackageAnalysis.IsLocal`), after the packages of the source.
+`PackageAnalysis.IsLocal`), after the packages of the source. A local assembly replaces the package of the source that
+has its name: the solution builds that package (the configurator's own solution and the CK.Configurator package of its
+profile), its Apps use the local code.
 
 ### The commands
 

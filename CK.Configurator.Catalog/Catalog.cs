@@ -11,6 +11,8 @@ namespace CK.Configurator.Catalog;
 public sealed class Catalog
 {
     readonly IReadOnlyList<PackageAnalysis> _packages;
+    // The packages of the source, without the local code (a package replaced by the local code is back without it).
+    readonly IReadOnlyList<PackageAnalysis> _sourcePackages;
     readonly Dictionary<string, (PackageAnalysis Package, AssemblyAnalysis Assembly, TypeAnalysis Type)> _types;
     readonly Dictionary<string, List<(PackageAnalysis Package, TypeAnalysis Type)>> _configurables;
     readonly Dictionary<string, List<(PackageAnalysis Package, TypeAnalysis Type)>> _realObjects;
@@ -18,10 +20,11 @@ public sealed class Catalog
     readonly Dictionary<string, CommandFamily> _commandsByInterface;
     readonly Dictionary<string, CommandFamily> _commandsByName;
 
-    Catalog( IActivityMonitor monitor, CatalogSource source, IReadOnlyList<PackageAnalysis> packages )
+    Catalog( IActivityMonitor monitor, CatalogSource source, IReadOnlyList<PackageAnalysis> packages, IReadOnlyList<PackageAnalysis>? sourcePackages = null )
     {
         Source = source;
         _packages = packages;
+        _sourcePackages = sourcePackages ?? packages;
         _types = new Dictionary<string, (PackageAnalysis, AssemblyAnalysis, TypeAnalysis)>( StringComparer.Ordinal );
         _configurables = new Dictionary<string, List<(PackageAnalysis, TypeAnalysis)>>( StringComparer.OrdinalIgnoreCase );
         _realObjects = new Dictionary<string, List<(PackageAnalysis, TypeAnalysis)>>( StringComparer.OrdinalIgnoreCase );
@@ -103,8 +106,9 @@ public sealed class Catalog
     /// <summary>
     /// Creates the catalog of this source with the local code of a solution: its assemblies are pseudo packages
     /// (<see cref="PackageAnalysis.IsLocal"/>) after the packages of the source. An assembly analyzed more than once (a
-    /// local project that the Apps of two AppContexts reference) is the one of the latest analysis. The local
-    /// pseudo packages of this catalog are replaced.
+    /// local project that the Apps of two AppContexts reference) is the one of the latest analysis. A local assembly
+    /// replaces the package of the source that has its name (the solution builds that package: its Apps use the local
+    /// code). The local pseudo packages of this catalog are replaced.
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
     /// <param name="local">The analyses of the local code.</param>
@@ -116,11 +120,16 @@ public sealed class Catalog
         {
             foreach( var p in a.ToPackages() ) assemblies.TryAdd( p.PackageId, p );
         }
+        foreach( var p in _sourcePackages.Where( p => assemblies.ContainsKey( p.PackageId ) ) )
+        {
+            monitor.Trace( $"The local code '{p.PackageId}' replaces the package '{p.PackageId}/{p.Version}' of the source." );
+        }
         return new Catalog( monitor,
                             Source,
-                            _packages.Where( p => !p.IsLocal )
-                                     .Concat( assemblies.Values.OrderBy( p => p.PackageId, StringComparer.OrdinalIgnoreCase ) )
-                                     .ToList() );
+                            _sourcePackages.Where( p => !assemblies.ContainsKey( p.PackageId ) )
+                                           .Concat( assemblies.Values.OrderBy( p => p.PackageId, StringComparer.OrdinalIgnoreCase ) )
+                                           .ToList(),
+                            _sourcePackages );
     }
 
     /// <summary>

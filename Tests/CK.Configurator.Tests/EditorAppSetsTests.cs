@@ -790,6 +790,21 @@ public class EditorAppSetsTests
         };
 
     [Test]
+    public void the_local_code_replaces_the_package_of_the_same_name()
+    {
+        // The solution builds the package itself (the configurator's own solution: its App references CK.Configurator as
+        // a project, its profile has the package): the local code is what the App uses.
+        var catalog = _catalog.WithLocalCode( TestHelper.Monitor, [LocalCode( "CK.Mail", ("Sample.Mail", "PartyFeature", "Mail") )] );
+        catalog.Packages.Count.ShouldBe( _catalog.Packages.Count );
+        catalog.FindConfigurable( "Mail" ).ShouldHaveSingleItem().Package.IsLocal.ShouldBeTrue();
+        catalog.FindType( "Sample.Mail" ).ShouldNotBeNull().Package.IsLocal.ShouldBeTrue();
+        // Without the local code, the package is back.
+        var back = catalog.WithLocalCode( TestHelper.Monitor, [] );
+        back.Packages.Count.ShouldBe( _catalog.Packages.Count );
+        back.FindConfigurable( "Mail" ).ShouldHaveSingleItem().Package.IsLocal.ShouldBeFalse();
+    }
+
+    [Test]
     public void the_local_code_of_an_App_is_in_its_set_only()
     {
         // A.App declares the "Demo" singleton and the "Local" feature (excluded by the App); B.App is the local code of $B.
