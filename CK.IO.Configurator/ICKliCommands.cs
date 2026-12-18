@@ -8,14 +8,14 @@ namespace CK.IO.Configurator;
 /// Lists the local CKli stacks (CKli must be on the PATH, in version 0.62.0 at least): the stacks where a new solution can
 /// be created as a new repository (<see cref="ICreateCKliSolutionCommand"/>).
 /// </summary>
-public interface IGetCKliStacksQCommand : ICommand<ICKliStacks>
+public partial interface IGetCKliStacksQCommand : ICommand<ICKliStacks>
 {
 }
 
 /// <summary>
 /// The local CKli stacks.
 /// </summary>
-public interface ICKliStacks : IPoco
+public partial interface ICKliStacks : IPoco
 {
     /// <summary>
     /// Gets or sets why CKli can't be used (not on the PATH, too old, failed), null when it can.
@@ -36,7 +36,7 @@ public interface ICKliStacks : IPoco
 /// <summary>
 /// A local CKli stack.
 /// </summary>
-public interface ICKliStackInfo : IPoco
+public partial interface ICKliStackInfo : IPoco
 {
     /// <summary>
     /// Gets or sets the URL of its Stack repository.
@@ -57,7 +57,7 @@ public interface ICKliStackInfo : IPoco
 /// <summary>
 /// Gets the default World of a CKli stack: the folders that hold its repositories and the names that they take.
 /// </summary>
-public interface IGetCKliWorldQCommand : ICommand<ICKliWorld>
+public partial interface IGetCKliWorldQCommand : ICommand<ICKliWorld>
 {
     /// <summary>
     /// Gets or sets the folder of the stack.
@@ -68,7 +68,7 @@ public interface IGetCKliWorldQCommand : ICommand<ICKliWorld>
 /// <summary>
 /// The default World of a CKli stack.
 /// </summary>
-public interface ICKliWorld : IPoco
+public partial interface ICKliWorld : IPoco
 {
     /// <summary>
     /// Gets or sets why the World can't be read, null when it is read.
@@ -115,7 +115,7 @@ public interface ICKliWorld : IPoco
 /// "ckonf.jsonc" (in the ".slnx") and commits it on the "dev/" branch. When CKli fails, nothing is written. The catalog
 /// (<see cref="ICommandCatalogSource"/>) must be opened: the packages are written at the versions of its profile.
 /// </summary>
-public interface ICreateCKliSolutionCommand : ICommand<IEditorState>, ICommandCatalogSource
+public partial interface ICreateCKliSolutionCommand : ICommand<IEditorState>, ICommandCatalogSource
 {
     /// <summary>
     /// Gets or sets the folder of the stack.

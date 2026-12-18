@@ -10,7 +10,7 @@ namespace CK.IO.Configurator;
 /// name, "#Production"). The view of a deployment is its merged configuration, and its edits are written in its overlay
 /// ("Deployment/#Production/ckonf.jsonc"). The returned state is the one of this view.
 /// </summary>
-public interface ICommandEditorView : ICommandPart
+public partial interface ICommandEditorView : ICommandPart
 {
     /// <summary>
     /// Gets or sets the deployment of the view (its name: "#Production", "Paris/Shop/#Staging"), null for the central
@@ -23,7 +23,7 @@ public interface ICommandEditorView : ICommandPart
 /// Opens a solution: its central configuration ("ckonf.jsonc") and its deployments (the overlays of its "Deployment"
 /// folder), the documents of the editor. The backend holds one solution: an opened one (and its unsaved edits) is closed.
 /// </summary>
-public interface IOpenSolutionCommand : ICommand<IEditorState>
+public partial interface IOpenSolutionCommand : ICommand<IEditorState>
 {
     /// <summary>
     /// Gets or sets the folder of the solution: its "ckonf.jsonc" is opened.
@@ -34,14 +34,14 @@ public interface IOpenSolutionCommand : ICommand<IEditorState>
 /// <summary>
 /// Gets the state of a view (a closed state when no solution is opened).
 /// </summary>
-public interface IGetEditorStateQCommand : ICommand<IEditorState>, ICommandEditorView
+public partial interface IGetEditorStateQCommand : ICommand<IEditorState>, ICommandEditorView
 {
 }
 
 /// <summary>
 /// Closes the opened solution (its unsaved edits are lost).
 /// </summary>
-public interface ICloseSolutionCommand : ICommand<IEditorState>
+public partial interface ICloseSolutionCommand : ICommand<IEditorState>
 {
 }
 
@@ -49,7 +49,7 @@ public interface ICloseSolutionCommand : ICommand<IEditorState>
 /// Sets the value of a property. The comments around it are kept. In the view of a deployment, the value is written in
 /// its overlay (with the objects of its path that the overlay doesn't have yet).
 /// </summary>
-public interface ISetValueCommand : ICommand<IEditorState>, ICommandEditorView
+public partial interface ISetValueCommand : ICommand<IEditorState>, ICommandEditorView
 {
     /// <summary>
     /// Gets or sets the path of the property: its names separated by ':' ("AppContexts:Front:App:Local:HttpEndpoint").
@@ -138,7 +138,7 @@ public interface IPropertyValue : IPoco
 /// view of a deployment, it is the text that its overlay writes (a <see cref="ISetValueCommand"/> writes there). Null
 /// when the document doesn't write the property.
 /// </summary>
-public interface IGetValueTextQCommand : ICommand<string?>, ICommandEditorView
+public partial interface IGetValueTextQCommand : ICommand<string?>, ICommandEditorView
 {
     /// <summary>
     /// Gets or sets the path of the property.
@@ -151,7 +151,7 @@ public interface IGetValueTextQCommand : ICommand<string?>, ICommandEditorView
 /// the build after the engine run (the Cris engine says whether the App handles a command; the configurator never
 /// computes it). In the view of a deployment, the one of the host that the build of the deployment generates.
 /// </summary>
-public interface IGetAppCommandsQCommand : ICommand<IAppCommands>, ICommandEditorView
+public partial interface IGetAppCommandsQCommand : ICommand<IAppCommands>, ICommandEditorView
 {
     /// <summary>
     /// Gets or sets the path of the App ("AppContexts:Front:App").
@@ -162,7 +162,7 @@ public interface IGetAppCommandsQCommand : ICommand<IAppCommands>, ICommandEdito
 /// <summary>
 /// The commands of an App as its last build describes them (<see cref="IGetAppCommandsQCommand"/>).
 /// </summary>
-public interface IAppCommands : IPoco
+public partial interface IAppCommands : IPoco
 {
     /// <summary>
     /// Gets or sets the "architecture.json" read (or expected).
@@ -208,7 +208,7 @@ public interface IAppCommands : IPoco
 /// <summary>
 /// A command of an App (<see cref="IAppCommands.Commands"/>): what its build says, and what the catalog says of it.
 /// </summary>
-public interface IAppCommand : IPoco
+public partial interface IAppCommand : IPoco
 {
     /// <summary>
     /// Gets or sets the name of the command.
@@ -369,7 +369,7 @@ public interface IAppClient : IPoco
 /// <summary>
 /// An event of an App (<see cref="IAppCommands.Events"/>).
 /// </summary>
-public interface IAppEvent : IPoco
+public partial interface IAppEvent : IPoco
 {
     /// <summary>
     /// Gets or sets the name of the event.
@@ -397,7 +397,7 @@ public interface IAppEvent : IPoco
 /// option or a feature is adding its key (<c>true</c> or a section). In the view of a deployment, it is written in its
 /// overlay.
 /// </summary>
-public interface IAddPropertyCommand : ICommand<IEditorState>, ICommandEditorView
+public partial interface IAddPropertyCommand : ICommand<IEditorState>, ICommandEditorView
 {
     /// <summary>
     /// Gets or sets the path of the object (empty for the root object).
@@ -420,7 +420,7 @@ public interface IAddPropertyCommand : ICommand<IEditorState>, ICommandEditorVie
 /// a deployment, an inherited property is removed by a <c>null</c> in the overlay ("Remove here"); a property that only
 /// the overlay writes is removed from it.
 /// </summary>
-public interface IRemovePropertyCommand : ICommand<IEditorState>, ICommandEditorView
+public partial interface IRemovePropertyCommand : ICommand<IEditorState>, ICommandEditorView
 {
     /// <summary>
     /// Gets or sets the path of the property.
@@ -452,7 +452,7 @@ public interface IRenamePropertyCommand : ICommand<IEditorState>, ICommandEditor
 /// inherited"). The objects of its path that become empty are removed too when they have no comment and the deployment
 /// inherits an object there (an empty object would otherwise create it).
 /// </summary>
-public interface IRevertPropertyCommand : ICommand<IEditorState>, ICommandEditorView
+public partial interface IRevertPropertyCommand : ICommand<IEditorState>, ICommandEditorView
 {
     /// <summary>
     /// Gets or sets the path of the property.
@@ -466,7 +466,7 @@ public interface IRevertPropertyCommand : ICommand<IEditorState>, ICommandEditor
 /// the capability of the code (<see cref="IEditorNode.MaxLevel"/>, "Init" by default for a value), never "Run", below the
 /// level of a lock that the property can't change and not the level of its own entry.
 /// </summary>
-public interface ILockPropertyCommand : ICommand<IEditorState>, ICommandEditorView
+public partial interface ILockPropertyCommand : ICommand<IEditorState>, ICommandEditorView
 {
     /// <summary>
     /// Gets or sets the path of the property.
@@ -483,7 +483,7 @@ public interface ILockPropertyCommand : ICommand<IEditorState>, ICommandEditorVi
 /// Unlocks a property in the central configuration: removes the literal pattern of a <c>"$LOCK"</c> that names it
 /// (<see cref="IEditorNode.CanUnlock"/>).
 /// </summary>
-public interface IUnlockPropertyCommand : ICommand<IEditorState>, ICommandEditorView
+public partial interface IUnlockPropertyCommand : ICommand<IEditorState>, ICommandEditorView
 {
     /// <summary>
     /// Gets or sets the path of the property.
@@ -495,7 +495,7 @@ public interface IUnlockPropertyCommand : ICommand<IEditorState>, ICommandEditor
 /// Removes an entry of a <c>"$LOCK"</c> in the central configuration, even one that names no property (a literal pattern
 /// that matches no value burns its absence): the <c>"$LOCK"</c> is removed when it becomes empty.
 /// </summary>
-public interface IRemoveLockEntryCommand : ICommand<IEditorState>, ICommandEditorView
+public partial interface IRemoveLockEntryCommand : ICommand<IEditorState>, ICommandEditorView
 {
     /// <summary>
     /// Gets or sets the path of the object that holds the <c>"$LOCK"</c> (an App, a configurable real object...).
@@ -512,7 +512,7 @@ public interface IRemoveLockEntryCommand : ICommand<IEditorState>, ICommandEdito
 /// Sets a development secret: the value of a secret name in <c>#Dev/Secrets.json</c> (a document of the solution, saved
 /// with the others), for the build and the run of the development. The returned state is the central view.
 /// </summary>
-public interface ISetDevSecretCommand : ICommand<IEditorState>
+public partial interface ISetDevSecretCommand : ICommand<IEditorState>
 {
     /// <summary>
     /// Gets or sets the name of the secret: segments separated by ':' made of letters, digits, '_' and '-'.
@@ -552,7 +552,7 @@ public interface IGetDevSecretQCommand : ICommand<string?>, ICommandLocalCallerO
 /// Creates a deployment: its overlay ("Deployment/{Name}/ckonf.jsonc") is written at the next save. The returned state is
 /// the view of the new deployment.
 /// </summary>
-public interface ICreateDeploymentCommand : ICommand<IEditorState>
+public partial interface ICreateDeploymentCommand : ICommand<IEditorState>
 {
     /// <summary>
     /// Gets or sets the name of the deployment: its path in the "Deployment" folder, its environment ('#' and a name) after
@@ -578,7 +578,7 @@ public interface ICreateDeploymentCommand : ICommand<IEditorState>
 /// The App whose packages a command edits: the App, or a property in it (the path of a problem). The packages of an App are
 /// edited in the central configuration and in the App project, with the catalog of the solution.
 /// </summary>
-public interface ICommandAppPath : ICommandPart
+public partial interface ICommandAppPath : ICommandPart
 {
     /// <summary>
     /// Gets or sets the path of the App ("AppContexts:Front:App") or of a property in it ("AppContexts:Front:App:Types").
@@ -594,7 +594,7 @@ public interface ICommandAppPath : ICommandPart
 /// undo). In the view of a deployment, the package is added to the deployment instead (its
 /// <c>"Deployment:Apps:$Name:Packages"</c>), never to the App project.
 /// </summary>
-public interface IAddAppPackageCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
+public partial interface IAddAppPackageCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
 {
     /// <summary>
     /// Gets or sets the package identifier.
@@ -607,7 +607,7 @@ public interface IAddAppPackageCommand : ICommand<IEditorState>, ICommandEditorV
 /// <c>PackageReference</c>, <see cref="IGetAppPackagesImpactQCommand"/> tells them before), the others come with them. The
 /// central configuration only.
 /// </summary>
-public interface IAddAppPackagesCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
+public partial interface IAddAppPackagesCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
 {
     /// <summary>
     /// Gets the package identifiers.
@@ -619,7 +619,7 @@ public interface IAddAppPackagesCommand : ICommand<IEditorState>, ICommandEditor
 /// Removes a head of an App: the <c>PackageReference</c> of its App project. What only it brings leaves the set
 /// (<see cref="IGetAppPackageImpactQCommand"/> with <see cref="IGetAppPackageImpactQCommand.Removal"/> tells it before).
 /// </summary>
-public interface IRemoveAppPackageCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
+public partial interface IRemoveAppPackageCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
 {
     /// <summary>
     /// Gets or sets the package identifier: a <c>PackageReference</c> of the App project.
@@ -632,7 +632,7 @@ public interface IRemoveAppPackageCommand : ICommand<IEditorState>, ICommandEdit
 /// engines that their Models require (<c>[RequiredEngine]</c>), the missing ones added, the others removed. One edit of
 /// the Builder project. The fix "SyncEngines".
 /// </summary>
-public interface ISyncBuilderEnginesCommand : ICommand<IEditorState>, ICommandEditorView
+public partial interface ISyncBuilderEnginesCommand : ICommand<IEditorState>, ICommandEditorView
 {
     /// <summary>
     /// Gets or sets the name of the AppContext.
@@ -644,7 +644,7 @@ public interface ISyncBuilderEnginesCommand : ICommand<IEditorState>, ICommandEd
 /// Adds a single type to the <c>"Types"</c> of an App: its assembly qualified name only (a package is added with
 /// <see cref="IAddAppPackageCommand"/>; the kind of an external type is declared by an adapter package).
 /// </summary>
-public interface IAddAppTypeCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
+public partial interface IAddAppTypeCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
 {
     /// <summary>
     /// Gets or sets the assembly qualified name: <c>"Namespace.Type, Assembly"</c>.
@@ -656,14 +656,14 @@ public interface IAddAppTypeCommand : ICommand<IEditorState>, ICommandEditorView
 /// Gets the names that <see cref="IAddAppTypeCommand"/> suggests: the public types of the assemblies of the catalog
 /// packages that the App references, without the ones of its <c>"Types"</c>.
 /// </summary>
-public interface IGetAppTypeCandidatesQCommand : ICommand<IList<string>>, ICommandAppPath
+public partial interface IGetAppTypeCandidatesQCommand : ICommand<IList<string>>, ICommandAppPath
 {
 }
 
 /// <summary>
 /// Removes an entry of the <c>"Types"</c> of an App: a single type, or a package written there (an error).
 /// </summary>
-public interface IRemoveAppTypeCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
+public partial interface IRemoveAppTypeCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
 {
     /// <summary>
     /// Gets or sets the entry: a type name or <c>"*, Assembly"</c>.
@@ -674,7 +674,7 @@ public interface IRemoveAppTypeCommand : ICommand<IEditorState>, ICommandEditorV
 /// <summary>
 /// Excludes a package (<c>"*, Assembly"</c>) or a single type from an App: an entry of its <c>"ExcludedTypes"</c>.
 /// </summary>
-public interface IExcludeAppPackageCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
+public partial interface IExcludeAppPackageCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
 {
     /// <summary>
     /// Gets or sets the entry: <c>"*, Assembly"</c> or a type name.
@@ -692,7 +692,7 @@ public interface IExcludeAppPackageCommand : ICommand<IEditorState>, ICommandEdi
 /// Computes what an exclusion takes out of the set of an App before doing it: the set with the exclusion, by the worker of
 /// the catalog, and the single types that require what it excludes.
 /// </summary>
-public interface IGetExclusionImpactQCommand : ICommand<IExclusionImpact>, ICommandAppPath
+public partial interface IGetExclusionImpactQCommand : ICommand<IExclusionImpact>, ICommandAppPath
 {
     /// <summary>
     /// Gets or sets the entry: <c>"*, Assembly"</c> or a type name.
@@ -703,7 +703,7 @@ public interface IGetExclusionImpactQCommand : ICommand<IExclusionImpact>, IComm
 /// <summary>
 /// What an exclusion takes out of the set of an App.
 /// </summary>
-public interface IExclusionImpact : IPoco
+public partial interface IExclusionImpact : IPoco
 {
     /// <summary>
     /// Gets or sets the entry of the <c>"ExcludedTypes"</c>: <c>"*, Assembly"</c> or a type name.
@@ -742,7 +742,7 @@ public interface IExclusionImpact : IPoco
 /// Includes again an excluded package (<c>"*, Assembly"</c>) or single type: removes its entry from the
 /// <c>"ExcludedTypes"</c> of the App.
 /// </summary>
-public interface IIncludeAgainCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
+public partial interface IIncludeAgainCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
 {
     /// <summary>
     /// Gets or sets the entry: <c>"*, Assembly"</c> or a type name.
@@ -754,7 +754,7 @@ public interface IIncludeAgainCommand : ICommand<IEditorState>, ICommandEditorVi
 /// Sets the source of the catalog of the solution: the <c>"$configurator"</c> root key of its central configuration (an
 /// edit). The catalog types and checks the documents once it is opened (<see cref="IOpenCatalogCommand"/>).
 /// </summary>
-public interface ISetCatalogSourceCommand : ICommand<IEditorState>, ICommandCatalogSource, ICommandEditorView
+public partial interface ISetCatalogSourceCommand : ICommand<IEditorState>, ICommandCatalogSource, ICommandEditorView
 {
 }
 
@@ -764,7 +764,7 @@ public interface ISetCatalogSourceCommand : ICommand<IEditorState>, ICommandCata
 /// and the ones to the packages of the current profile that the new one doesn't produce (each one a problem). The other
 /// packages (third-party ones) are never touched.
 /// </summary>
-public interface IGetProfileChangeImpactQCommand : ICommand<IProfileImpact>, ICommandCatalogSource
+public partial interface IGetProfileChangeImpactQCommand : ICommand<IProfileImpact>, ICommandCatalogSource
 {
 }
 
@@ -774,7 +774,7 @@ public interface IGetProfileChangeImpactQCommand : ICommand<IProfileImpact>, ICo
 /// edit (one undo); the documents must be saved. The catalog of the new profile checks the solution once it is opened
 /// (<see cref="IOpenCatalogCommand"/>): the engines of the Builders are the fix "SyncEngines".
 /// </summary>
-public interface IChangeProfileCommand : ICommand<IEditorState>, ICommandCatalogSource, ICommandEditorView
+public partial interface IChangeProfileCommand : ICommand<IEditorState>, ICommandCatalogSource, ICommandEditorView
 {
 }
 
@@ -782,7 +782,7 @@ public interface IChangeProfileCommand : ICommand<IEditorState>, ICommandCatalog
 /// Aligns the versions of the <c>PackageReference</c>s of a project of the solution (or of all of them) to the packages
 /// that the profile of the opened catalog produces. One edit (one undo). The fix "AlignVersions".
 /// </summary>
-public interface IAlignPackageVersionsCommand : ICommand<IEditorState>, ICommandEditorView
+public partial interface IAlignPackageVersionsCommand : ICommand<IEditorState>, ICommandEditorView
 {
     /// <summary>
     /// Gets or sets the project (its path relative to the solution folder), null for all the projects of the solution.
@@ -793,7 +793,7 @@ public interface IAlignPackageVersionsCommand : ICommand<IEditorState>, ICommand
 /// <summary>
 /// What changing the profile of the solution changes (<see cref="IGetProfileChangeImpactQCommand"/>).
 /// </summary>
-public interface IProfileImpact : IPoco
+public partial interface IProfileImpact : IPoco
 {
     /// <summary>
     /// Gets or sets why the profile can't be changed (it can't be read), null when it can.
@@ -816,7 +816,7 @@ public interface IProfileImpact : IPoco
 /// A <c>PackageReference</c> that a change of profile changes, or that the new profile doesn't produce
 /// (<see cref="IProfileImpact.Changes"/>).
 /// </summary>
-public interface IProfileChange : IPoco
+public partial interface IProfileChange : IPoco
 {
     /// <summary>
     /// Gets or sets the project (its path relative to the solution folder).
@@ -869,14 +869,14 @@ public interface IGetSolutionProfilesQCommand : ICommand<IList<IProfileInfo>>
 /// <summary>
 /// Undoes the last edit, in any document: the returned state is the view of the document that it changed.
 /// </summary>
-public interface IUndoCommand : ICommand<IEditorState>
+public partial interface IUndoCommand : ICommand<IEditorState>
 {
 }
 
 /// <summary>
 /// Redoes the last undone edit: the returned state is the view of the document that it changed.
 /// </summary>
-public interface IRedoCommand : ICommand<IEditorState>
+public partial interface IRedoCommand : ICommand<IEditorState>
 {
 }
 
@@ -885,7 +885,7 @@ public interface IRedoCommand : ICommand<IEditorState>
 /// (<see cref="IEditorDocument.ChangedOnDisk"/>), the save is refused unless <see cref="Overwrite"/> is true. Once
 /// saved, the builders of the solution check the configuration (<see cref="IEditorState.CheckStatus"/>).
 /// </summary>
-public interface ISaveCommand : ICommand<IEditorState>, ICommandEditorView
+public partial interface ISaveCommand : ICommand<IEditorState>, ICommandEditorView
 {
     /// <summary>
     /// Gets or sets whether the files that changed on disk are overwritten.
@@ -896,14 +896,14 @@ public interface ISaveCommand : ICommand<IEditorState>, ICommandEditorView
 /// <summary>
 /// Reads the documents again (and finds the deployments again): the edits (and their undo history) are lost.
 /// </summary>
-public interface IReloadCommand : ICommand<IEditorState>, ICommandEditorView
+public partial interface IReloadCommand : ICommand<IEditorState>, ICommandEditorView
 {
 }
 
 /// <summary>
 /// Checks the saved configuration again with the builders of the solution (see <see cref="IEditorState.CheckStatus"/>).
 /// </summary>
-public interface ICheckSolutionCommand : ICommand<IEditorState>, ICommandEditorView
+public partial interface ICheckSolutionCommand : ICommand<IEditorState>, ICommandEditorView
 {
 }
 
@@ -913,7 +913,7 @@ public interface ICheckSolutionCommand : ICommand<IEditorState>, ICommandEditorV
 /// "Directory.Build.props" and ".gitignore"; then "git init" and a first commit. The catalog (<see cref="ICommandCatalogSource"/>)
 /// must be opened: the packages are written at the versions of its profile.
 /// </summary>
-public interface ICreateSolutionCommand : ICommand<IEditorState>, ICommandCatalogSource
+public partial interface ICreateSolutionCommand : ICommand<IEditorState>, ICommandCatalogSource
 {
     /// <summary>
     /// Gets or sets the folder of the solution: it doesn't exist or it is empty.
@@ -938,7 +938,7 @@ public interface ICreateSolutionCommand : ICommand<IEditorState>, ICommandCatalo
 /// PackageReferences) and its ".Host" project, in a folder of the ".slnx". The files are written at once (the solution must
 /// have no unsaved edit), then the Builder checks the configuration.
 /// </summary>
-public interface IAddAppContextCommand : ICommand<IEditorState>
+public partial interface IAddAppContextCommand : ICommand<IEditorState>
 {
     /// <summary>
     /// Gets or sets the name of the AppContext (letters, digits, '_' and '-').
@@ -957,7 +957,7 @@ public interface IAddAppContextCommand : ICommand<IEditorState>
 /// references the new App project and gets the engines that it lacks. The files are written at once (the solution must have
 /// no unsaved edit), then the Builder checks the configuration.
 /// </summary>
-public interface IAddAppCommand : ICommand<IEditorState>
+public partial interface IAddAppCommand : ICommand<IEditorState>
 {
     /// <summary>
     /// Gets or sets the name of the AppContext.
@@ -981,7 +981,7 @@ public interface IAddAppCommand : ICommand<IEditorState>
 /// App as a remote too (when it doesn't have it), the two sides of a connection in one edit (one undo). Each side is a remote
 /// of its own: a connection with one side is valid.
 /// </summary>
-public interface IAddRemoteCommand : ICommand<IEditorState>
+public partial interface IAddRemoteCommand : ICommand<IEditorState>
 {
     /// <summary>
     /// Gets or sets the path of the App ("AppContexts:Front:App").
@@ -1004,7 +1004,7 @@ public interface IAddRemoteCommand : ICommand<IEditorState>
 /// the reference of the Builder. The single App of an AppContext is removed with the AppContext. A commit point is made
 /// first when the repository is dirty: git is the undo.
 /// </summary>
-public interface IRemoveAppCommand : ICommand<IEditorState>
+public partial interface IRemoveAppCommand : ICommand<IEditorState>
 {
     /// <summary>
     /// Gets or sets the name of the App ("$Jobs").
@@ -1017,7 +1017,7 @@ public interface IRemoveAppCommand : ICommand<IEditorState>
 /// folders are deleted), their entries in the ".slnx". A commit point is made first when the repository is dirty: git is the
 /// undo.
 /// </summary>
-public interface IRemoveAppContextCommand : ICommand<IEditorState>
+public partial interface IRemoveAppContextCommand : ICommand<IEditorState>
 {
     /// <summary>
     /// Gets or sets the name of the AppContext.
@@ -1030,7 +1030,7 @@ public interface IRemoveAppContextCommand : ICommand<IEditorState>
 /// (a ".csproj" in the IDE, a "ckonf.jsonc" in the JSON editor, a source file). The backend resolves the path of the
 /// item: an arbitrary path is never opened (a program would run).
 /// </summary>
-public interface IOpenSolutionItemCommand : ICommand, ICommandLocalCallerOnly, ICommandEditorView
+public partial interface IOpenSolutionItemCommand : ICommand, ICommandLocalCallerOnly, ICommandEditorView
 {
     /// <summary>
     /// Gets or sets the item: "Folder" (the folder of the solution), "ViewFile" (the file of the view), "Builder" and
@@ -1051,7 +1051,7 @@ public interface IOpenSolutionItemCommand : ICommand, ICommandLocalCallerOnly, I
 /// Gets what renaming an AppContext or an App changes (<see cref="IRenameCommand"/>), without changing anything. Unsaved
 /// edits are fine: it is computed on the documents of the editor (the rename itself needs them saved).
 /// </summary>
-public interface IGetRenameImpactQCommand : ICommand<IRenameImpact>, ICommandRename
+public partial interface IGetRenameImpactQCommand : ICommand<IRenameImpact>, ICommandRename
 {
 }
 
@@ -1062,14 +1062,14 @@ public interface IGetRenameImpactQCommand : ICommand<IRenameImpact>, ICommandRen
 /// keyed by its party name: "Front"). The documents must be saved. A
 /// commit point is made first when the repository is dirty: git is the undo.
 /// </summary>
-public interface IRenameCommand : ICommand<IEditorState>, ICommandRename
+public partial interface IRenameCommand : ICommand<IEditorState>, ICommandRename
 {
 }
 
 /// <summary>
 /// What is renamed (<see cref="IGetRenameImpactQCommand"/>, <see cref="IRenameCommand"/>).
 /// </summary>
-public interface ICommandRename : ICommandPart
+public partial interface ICommandRename : ICommandPart
 {
     /// <summary>
     /// Gets or sets the path of the AppContext ("AppContexts:Front") or of the App ("AppContexts:Back:Apps:$Jobs").
@@ -1093,7 +1093,7 @@ public interface ICommandRename : ICommandPart
 /// Gets what renaming the domain of the solution changes (<see cref="IRenameDomainCommand"/>), without changing anything.
 /// Unsaved edits are fine: it is computed on the documents of the editor (the rename itself needs them saved).
 /// </summary>
-public interface IGetDomainRenameImpactQCommand : ICommand<IRenameImpact>, ICommandDomainRename
+public partial interface IGetDomainRenameImpactQCommand : ICommand<IRenameImpact>, ICommandDomainRename
 {
 }
 
@@ -1103,14 +1103,14 @@ public interface IGetDomainRenameImpactQCommand : ICommand<IRenameImpact>, IComm
 /// the projects of an App). The full name of every party changes with the domain. The documents must be saved. A commit
 /// point is made first when the repository is dirty: git is the undo.
 /// </summary>
-public interface IRenameDomainCommand : ICommand<IEditorState>, ICommandDomainRename
+public partial interface IRenameDomainCommand : ICommand<IEditorState>, ICommandDomainRename
 {
 }
 
 /// <summary>
 /// The new domain of the solution (<see cref="IGetDomainRenameImpactQCommand"/>, <see cref="IRenameDomainCommand"/>).
 /// </summary>
-public interface ICommandDomainRename : ICommandPart
+public partial interface ICommandDomainRename : ICommandPart
 {
     /// <summary>
     /// Gets or sets the new "Domain": '/' separated names (letters, digits, '_' and '-'), "Acme/Europe/Paris".
@@ -1127,7 +1127,7 @@ public interface ICommandDomainRename : ICommandPart
 /// <summary>
 /// What a rename changes (<see cref="IGetRenameImpactQCommand"/>, <see cref="IGetDomainRenameImpactQCommand"/>).
 /// </summary>
-public interface IRenameImpact : IPoco
+public partial interface IRenameImpact : IPoco
 {
     /// <summary>
     /// Gets or sets why the rename is impossible (an invalid or existing name, a folder that exists), null when it can be done.
@@ -1168,7 +1168,7 @@ public interface IRenameImpact : IPoco
 /// <summary>
 /// A change of a rename (<see cref="IRenameImpact.Changes"/>).
 /// </summary>
-public interface IRenameChange : IPoco
+public partial interface IRenameChange : IPoco
 {
     /// <summary>
     /// Gets or sets the kind: "Move" (a folder or a file, <see cref="From"/> to <see cref="To"/>), "Entry" (a key of a
@@ -1195,7 +1195,7 @@ public interface IRenameChange : IPoco
 /// the catalog...) changes nothing and is not <see cref="IStandardResultPart.Success"/>: its
 /// <see cref="IStandardResultPart.UserMessages"/> say why.
 /// </summary>
-public interface IEditorState : IStandardResultPart
+public partial interface IEditorState : IStandardResultPart
 {
     /// <summary>
     /// Gets or sets the folder of the opened solution (null when no solution is opened).
@@ -1335,7 +1335,7 @@ public interface IEditorState : IStandardResultPart
 /// An AppContext of the solution (<see cref="IEditorState.AppContexts"/>): its Builder is the folder
 /// "{RootPath}/{Name}.Builder" of the solution.
 /// </summary>
-public interface IEditorAppContext : IPoco
+public partial interface IEditorAppContext : IPoco
 {
     /// <summary>
     /// Gets or sets the path of the AppContext ("AppContexts:Front").
@@ -1361,7 +1361,7 @@ public interface IEditorAppContext : IPoco
 /// <summary>
 /// The projects of an App (<see cref="IEditorAppContext.Apps"/>): its ".App" and ".Host" project files.
 /// </summary>
-public interface IEditorAppProjects : IPoco
+public partial interface IEditorAppProjects : IPoco
 {
     /// <summary>
     /// Gets or sets the path of the App ("AppContexts:Front:App").
@@ -1394,7 +1394,7 @@ public interface IEditorAppProjects : IPoco
 /// computes from them. The packages of an App are the references of its App project: its heads and what they bring. The
 /// assemblies of the set are named as the packages of the <c>"ExcludedTypes"</c> (<c>"*, Assembly"</c>).
 /// </summary>
-public interface IEditorApp : IPoco
+public partial interface IEditorApp : IPoco
 {
     /// <summary>
     /// Gets or sets the path of the App ("AppContexts:Front:App").
@@ -1483,7 +1483,7 @@ public interface IEditorApp : IPoco
 /// the configurator, that the engine handles (real objects, auto services and their implementations, Poco interfaces,
 /// resource groups, configuration models).
 /// </summary>
-public interface IEditorLocalAssembly : IPoco
+public partial interface IEditorKeptAssembly : IPoco
 {
     /// <summary>
     /// Gets or sets the assembly name.
@@ -1525,7 +1525,7 @@ public interface IEditorKeptPackage : IPoco
 /// <summary>
 /// A catalog package that a head of an App brings.
 /// </summary>
-public interface IEditorBroughtPackage : IPoco
+public partial interface IEditorBroughtPackage : IPoco
 {
     /// <summary>
     /// Gets or sets the package identifier.
@@ -1541,7 +1541,7 @@ public interface IEditorBroughtPackage : IPoco
 /// <summary>
 /// A configurable type that the exclusions of an App take out of its set.
 /// </summary>
-public interface IEditorExcludedType : IPoco
+public partial interface IEditorExcludedType : IPoco
 {
     /// <summary>
     /// Gets or sets the full name of the type.
@@ -1561,7 +1561,7 @@ public interface IEditorExcludedType : IPoco
 /// from it, with their state there and where it comes from. What the level inherits is found as the run time finds it:
 /// its "Defaults" above, the central "Defaults:App". The items are by name, the excluded ones last.
 /// </summary>
-public interface IGetLevelItemsQCommand : ICommand<IList<IEditorLevelItem>>, ICommandEditorView
+public partial interface IGetLevelItemsQCommand : ICommand<IList<IEditorLevelItem>>, ICommandEditorView
 {
     /// <summary>
     /// Gets or sets the path of the level (a party, a "Defaults", a client, a feature).
@@ -1723,7 +1723,7 @@ public interface IPlugCandidate : IPoco
 /// <summary>
 /// An item of a level: a configurable type and its state there.
 /// </summary>
-public interface IEditorLevelItem : IPoco
+public partial interface IEditorLevelItem : IPoco
 {
     /// <summary>
     /// Gets or sets the full name of the type.
@@ -1778,14 +1778,14 @@ public interface IEditorLevelItem : IPoco
 /// real object, then the ones whose requirements (their dependencies that are Model packages of the catalog) are in the
 /// set, partly, the others. In a rank, the packages that the App references come first.
 /// </summary>
-public interface IGetAppPackageCandidatesQCommand : ICommand<IList<IAppPackageCandidate>>, ICommandAppPath
+public partial interface IGetAppPackageCandidatesQCommand : ICommand<IList<IAppPackageCandidate>>, ICommandAppPath
 {
 }
 
 /// <summary>
 /// A package that can be added to an App.
 /// </summary>
-public interface IAppPackageCandidate : IPoco
+public partial interface IAppPackageCandidate : IPoco
 {
     /// <summary>
     /// Gets or sets the package identifier.
@@ -1843,7 +1843,7 @@ public interface IAppPackageCandidate : IPoco
 /// <summary>
 /// A requirement of a candidate that is in the set of the App but doesn't open it (J1): none of its features is declared.
 /// </summary>
-public interface IAppPackageClosedRequirement : IPoco
+public partial interface IAppPackageClosedRequirement : IPoco
 {
     /// <summary>
     /// Gets or sets the package of the requirement.
@@ -1859,7 +1859,7 @@ public interface IAppPackageClosedRequirement : IPoco
 /// <summary>
 /// Computes what adding several packages to an App brings (J5, <see cref="IAddAppPackagesCommand"/>), before doing it.
 /// </summary>
-public interface IGetAppPackagesImpactQCommand : ICommand<IAppPackageImpact>, ICommandAppPath
+public partial interface IGetAppPackagesImpactQCommand : ICommand<IAppPackageImpact>, ICommandAppPath
 {
     /// <summary>
     /// Gets the package identifiers.
@@ -1870,7 +1870,7 @@ public interface IGetAppPackagesImpactQCommand : ICommand<IAppPackageImpact>, IC
 /// <summary>
 /// Computes what adding a package to an App brings (C6), or what removing a head takes away, before doing it.
 /// </summary>
-public interface IGetAppPackageImpactQCommand : ICommand<IAppPackageImpact>, ICommandAppPath
+public partial interface IGetAppPackageImpactQCommand : ICommand<IAppPackageImpact>, ICommandAppPath
 {
     /// <summary>
     /// Gets or sets the package identifier (a removed head can be out of the catalog).
@@ -1886,7 +1886,7 @@ public interface IGetAppPackageImpactQCommand : ICommand<IAppPackageImpact>, ICo
 /// <summary>
 /// What adding a package to an App brings, or what removing a head takes away.
 /// </summary>
-public interface IAppPackageImpact : IPoco
+public partial interface IAppPackageImpact : IPoco
 {
     /// <summary>
     /// Gets or sets the package identifier.
@@ -1945,7 +1945,7 @@ public interface IAppPackageImpact : IPoco
 /// <summary>
 /// A document of the solution: the central configuration or the overlay of a deployment.
 /// </summary>
-public interface IEditorDocument : IPoco
+public partial interface IEditorDocument : IPoco
 {
     /// <summary>
     /// Gets or sets the name of the deployment, null for the central configuration.
@@ -1992,7 +1992,7 @@ public interface IEditorDocument : IPoco
 /// A file that the commands edit besides the views (<see cref="IEditorState.Files"/>): a project or the development
 /// secrets.
 /// </summary>
-public interface IEditorFile : IPoco
+public partial interface IEditorFile : IPoco
 {
     /// <summary>
     /// Gets or sets the path of the file relative to the folder of the solution ("Front.App/Front.App.csproj").
@@ -2023,7 +2023,7 @@ public interface IEditorFile : IPoco
 /// <summary>
 /// A property of a view.
 /// </summary>
-public interface IEditorNode : IPoco
+public partial interface IEditorNode : IPoco
 {
     /// <summary>
     /// Gets or sets the path of the property (its names separated by ':').
@@ -2148,7 +2148,7 @@ public interface IEditorNode : IPoco
 /// <summary>
 /// The party of an App in the view (<see cref="IEditorState.Parties"/>).
 /// </summary>
-public interface IEditorParty : IPoco
+public partial interface IEditorParty : IPoco
 {
     /// <summary>
     /// Gets or sets the path of the App ("AppContexts:Front:App").
@@ -2204,7 +2204,7 @@ public interface IEditorParty : IPoco
 /// <summary>
 /// The value that an absent key of a modeled section takes from another level (a <c>"Defaults"</c>).
 /// </summary>
-public interface IEditorDefaultedValue : IPoco
+public partial interface IEditorDefaultedValue : IPoco
 {
     /// <summary>
     /// Gets or sets the path of the absent key.
@@ -2225,7 +2225,7 @@ public interface IEditorDefaultedValue : IPoco
 /// <summary>
 /// A problem of a view.
 /// </summary>
-public interface IEditorProblem : IPoco
+public partial interface IEditorProblem : IPoco
 {
     /// <summary>
     /// Gets or sets the path of the property that has the problem (empty for the document).

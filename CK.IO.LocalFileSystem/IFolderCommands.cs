@@ -9,7 +9,7 @@ namespace CK.IO.LocalFileSystem;
 /// <see cref="IgnoreHiddenFolders"/> is true), its parent and the roots of the file system. The folders whose files match <see cref="MarkerPatterns"/> carry the matched
 /// names: a client marks them (the folders of a solution, for instance).
 /// </summary>
-public interface IGetFoldersQCommand : ICommand<IFolderListing>, ICommandLocalCallerOnly
+public partial interface IGetFoldersQCommand : ICommand<IFolderListing>, ICommandLocalCallerOnly
 {
     /// <summary>
     /// Gets or sets the folder to list. Null or empty for the home folder of the user of the backend.
@@ -37,7 +37,7 @@ public interface IGetFoldersQCommand : ICommand<IFolderListing>, ICommandLocalCa
 /// <summary>
 /// A folder of a <see cref="IFolderListing"/>.
 /// </summary>
-public interface ILocalFolder : IPoco
+public partial interface ILocalFolder : IPoco
 {
     /// <summary>
     /// Gets or sets the name of the folder (the path of a root).
@@ -63,7 +63,7 @@ public interface ILocalFolder : IPoco
 /// <summary>
 /// The result of a <see cref="IGetFoldersQCommand"/>.
 /// </summary>
-public interface IFolderListing : IPoco
+public partial interface IFolderListing : IPoco
 {
     /// <summary>
     /// Gets or sets the listed folder (its full path).
@@ -99,7 +99,7 @@ public interface IFolderListing : IPoco
 /// <summary>
 /// Creates a folder in an existing folder of the machine of the backend. Returns the full path of the new folder.
 /// </summary>
-public interface ICreateFolderCommand : ICommand<string>, ICommandLocalCallerOnly
+public partial interface ICreateFolderCommand : ICommand<string>, ICommandLocalCallerOnly
 {
     /// <summary>
     /// Gets or sets the folder in which the new one is created.

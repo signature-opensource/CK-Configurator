@@ -9,14 +9,14 @@ namespace CK.IO.Configurator;
 /// App, analyzing the local code), the oldest first: the client shows them while it waits for a command. It is answered
 /// while the other commands run.
 /// </summary>
-public interface IGetActivitiesQCommand : ICommand<IList<IConfiguratorActivity>>
+public partial interface IGetActivitiesQCommand : ICommand<IList<IConfiguratorActivity>>
 {
 }
 
 /// <summary>
 /// A long activity of the backend.
 /// </summary>
-public interface IConfiguratorActivity : IPoco
+public partial interface IConfiguratorActivity : IPoco
 {
     /// <summary>
     /// Gets or sets the locale key of the activity ("CK.Configurator.Activity.ComputeSet").

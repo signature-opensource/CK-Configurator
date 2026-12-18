@@ -383,6 +383,22 @@ public class CatalogTests
                                                                  ("Local", Path.GetFullPath( Path.Combine( root, "Feed" ) ))] );
     }
 
+    [Test]
+    public void the_closure_of_a_project_follows_references_written_with_backslashes()
+    {
+        // Visual Studio writes ..\B\B.csproj: on Linux the referenced project was missed, so the local code worker built it in
+        // Debug over the outputs of the repository's build (NU5026 at the pack of CK-Configurator).
+        var root = Path.Combine( TestHelper.TestProjectFolder, "bin", "ProjectClosure" );
+        if( Directory.Exists( root ) ) Directory.Delete( root, recursive: true );
+        Directory.CreateDirectory( Path.Combine( root, "A" ) );
+        Directory.CreateDirectory( Path.Combine( root, "B" ) );
+        var a = Path.Combine( root, "A", "A.csproj" );
+        var b = Path.Combine( root, "B", "B.csproj" );
+        File.WriteAllText( a, """<Project><ItemGroup><ProjectReference Include="..\B\B.csproj" /></ItemGroup></Project>""" );
+        File.WriteAllText( b, "<Project />" );
+        CatalogWorker.GetProjectClosure( a ).ShouldBe( [a, b] );
+    }
+
     /// <summary>
     /// The local code of an AppContext: a solution with an App project that references a local project, analyzed by the
     /// worker of its local code (built with the analyzer project).
