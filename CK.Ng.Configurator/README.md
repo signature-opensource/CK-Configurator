@@ -232,7 +232,9 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   `ModelSchema` (`config-schema.ts`, shared with the catalog page's table of the keys, `schemaKeys`).
 - **The types** of the page are the ones of the opened catalog and the ones of the local code of the Apps
   (`IEditorState.LocalTypes`, once the check by the builders analyzed it): a type of the local code shows "local code
-  (Assembly)" where a package type shows its package.
+  (Assembly)" where a package type shows its package, followed by its source file and the one of its configuration
+  model when it is another file (the name of the file, its path as tooltip), that the operating system opens
+  (`IOpenSolutionItemCommand` "TypeSource" and "ModelSource").
 - **The form of a real object or of a singleton** has the keys of the type that declares it; its documentation lists the keys of its specializations in the catalog, each with its
   package (a key of a specialization is valid only if the AppContext holds it: a warning).
 - **The problems** of the document (right): a click selects the property.

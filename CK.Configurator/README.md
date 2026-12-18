@@ -297,7 +297,9 @@ into the standard result of the command (`IEditorState` is an `IStandardResultPa
     the new one is an error. `GetDomainRenameImpactAsync` computes the plan without doing it.
   - `OpenItemAsync` opens an item of the solution with the operating system (the shell on Windows, `open` or
     `xdg-open` elsewhere): only the items that it resolves itself (the folder of the solution, the file of the view,
-    the folders and the project files of the Builders, Apps and Hosts), never a path sent by the client.
+    the folders and the project files of the Builders, Apps and Hosts, the source file of a type of the local code or
+    of its configuration model: the one of its analysis, a file of the folder of the solution only), never a path sent
+    by the client.
 - **The secrets** are handles that the configuration writes (`{ "$SECRET": "<name>" }`, `"(auto)"` for the automatic
   name). The annotations of a handle (`EditorAnnotations`) give the name that the builders resolve (`SecretName`; for
   `"(auto)"`, `SecretIsAuto` and the environment, the domain and the path: `EditorAnnotations.SecretScope`, "Dev" and the
@@ -364,5 +366,8 @@ into the standard result of the command (`IEditorState` is an `IStandardResultPa
   deployment, its documentation; its commands). A type of the local code is in the set of its App only: written in
   another App, it is a warning (no package can bring it); an entry of `"ExcludedTypes"` excludes it. An App whose local
   code is not analyzed yet (or whose last analysis failed) has an Info (a warning when it has no analysis at all). The
-  configurable types of the local code are in the state (`EditorSnapshot.Catalog`, `IEditorState.LocalTypes`).
+  configurable types of the local code are in the state (`EditorSnapshot.Catalog`, `IEditorState.LocalTypes`), with
+  their local source files (`TypeAnalysis.SourcePath`), that `OpenItemAsync` opens. A local assembly replaces the
+  package of the source that has its name (the configurator's own solution builds the CK.Configurator package of its
+  profile).
 - The commands are serialized.

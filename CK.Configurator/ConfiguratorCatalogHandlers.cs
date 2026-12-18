@@ -192,6 +192,8 @@ public sealed class ConfiguratorCatalogHandlers : ISingletonAutoService
             i.ConfigurationSchema = type.ConfigurationSchema?.ToJsonString( _indented );
             i.SourceUrl = GetPageUrl( package, type, type.SourceUrl );
             i.ConfigurationModelSourceUrl = GetPageUrl( package, type, type.ConfigurationModelSourceUrl );
+            i.SourcePath = type.SourcePath;
+            i.ConfigurationModelSourcePath = type.ConfigurationModelSourcePath;
         } );
     }
 

@@ -264,6 +264,19 @@ public interface IConfigurableTypeInfo : IPoco
     string? ConfigurationModelSourceUrl { get; set; }
 
     /// <summary>
+    /// Gets or sets the local path of the source file of a type of the local code (see <see cref="IsLocal"/>): the editor
+    /// opens it (the item "TypeSource" of <see cref="IOpenSolutionItemCommand"/>). Null for a type of a package or when it
+    /// is unknown (a deterministic build of its assembly).
+    /// </summary>
+    string? SourcePath { get; set; }
+
+    /// <summary>
+    /// Gets or sets the local path of the source file of the <see cref="ConfigurationModel"/> when it is a type of the
+    /// local code (the item "ModelSource" of <see cref="IOpenSolutionItemCommand"/>). Null otherwise.
+    /// </summary>
+    string? ConfigurationModelSourcePath { get; set; }
+
+    /// <summary>
     /// Gets or sets the JSON Schema of the configuration model (indented JSON text). Null when the type has no model.
     /// </summary>
     string? ConfigurationSchema { get; set; }

@@ -16,14 +16,17 @@ public sealed partial class ConfiguratorEditorService
 {
     /// <summary>
     /// Opens an item of the solution with the operating system: a folder in its file manager, a file with its application.
-    /// The path of the item is resolved here: an arbitrary path is never opened (a program would run).
+    /// The path of the item is resolved here: an arbitrary path is never opened (a program would run). The source file
+    /// of a type of the local code is the one that its analysis has (the PDB of its assembly), a file of the folder of the
+    /// solution only.
     /// </summary>
     /// <param name="monitor">The monitor.</param>
     /// <param name="view">The view (its file is the "ViewFile").</param>
     /// <param name="item">
-    /// "Folder", "ViewFile", "Builder", "BuilderProject", "App", "AppProject", "Host" or "HostProject".
+    /// "Folder", "ViewFile", "Builder", "BuilderProject", "App", "AppProject", "Host", "HostProject", "TypeSource" (the
+    /// source file of a type of the local code) or "ModelSource" (the source file of its configuration model).
     /// </param>
-    /// <param name="path">The path of the AppContext or of the App of the item.</param>
+    /// <param name="path">The path of the AppContext or of the App of the item, the full name of the type of the local code.</param>
     /// <returns>The awaitable.</returns>
     public async Task OpenItemAsync( IActivityMonitor monitor, string? view, string item, string? path )
     {
@@ -40,6 +43,16 @@ public sealed partial class ConfiguratorEditorService
         }
         if( !Directory.Exists( target ) && !File.Exists( target ) ) Throw.CKException( $"'{target}' doesn't exist." );
         monitor.Info( $"Opening '{target}'." );
+        SystemOpen( target );
+    }
+
+    /// <summary>
+    /// Gets or sets what opens an item with the operating system (the tests replace it: nothing is opened).
+    /// </summary>
+    internal Action<string> SystemOpen { get; set; } = OpenWithSystem;
+
+    static void OpenWithSystem( string target )
+    {
         // Windows: the shell opens a folder in the explorer, a file with the application of its extension.
         var info = OperatingSystem.IsWindows()
                     ? new ProcessStartInfo( target ) { UseShellExecute = true }
@@ -53,6 +66,7 @@ public sealed partial class ConfiguratorEditorService
         {
             case "Folder": return _folder!;
             case "ViewFile": return (FindDocument( view ) ?? GetCentral()).FilePath;
+            case "TypeSource" or "ModelSource": return ResolveLocalSource( item, path );
         }
         var central = ParseCentral( GetCentral().Text );
         if( item is "Builder" or "BuilderProject" )
@@ -69,8 +83,24 @@ public sealed partial class ConfiguratorEditorService
             "AppProject" => ProjectFile( app.AppProjectFolder ),
             "Host" => Full( app.HostProjectFolder ),
             "HostProject" => ProjectFile( app.HostProjectFolder ),
-            _ => Throw.CKException<string>( $"Unknown item '{item}': \"Folder\", \"ViewFile\", \"Builder\", \"BuilderProject\", \"App\", \"AppProject\", \"Host\" or \"HostProject\" are expected." )
+            _ => Throw.CKException<string>( $"Unknown item '{item}': \"Folder\", \"ViewFile\", \"Builder\", \"BuilderProject\", \"App\", \"AppProject\", \"Host\", \"HostProject\", \"TypeSource\" or \"ModelSource\" are expected." )
         };
+    }
+
+    // The source file of a type of the local code (or of its configuration model): the path that its analysis has, a
+    // file of the folder of the solution only.
+    string ResolveLocalSource( string item, string? typeName )
+    {
+        var catalog = GetCatalog( EditorTree.Parse( GetCentral().Text ) ).Catalog
+                      ?? Throw.CKException<Catalog.Catalog>( "The catalog of the solution is not opened." );
+        var type = catalog.Packages.Where( p => p.IsLocal ).SelectMany( p => p.Types ).FirstOrDefault( t => t.FullName == typeName )
+                   ?? Throw.CKException<Catalog.TypeAnalysis>( $"'{typeName}' is not a type of the local code." );
+        var path = (item == "TypeSource" ? type.SourcePath : type.ConfigurationModelSourcePath)
+                   ?? Throw.CKException<string>( item == "TypeSource"
+                                                    ? $"'{typeName}' has no local source file (a deterministic build of its assembly)."
+                                                    : $"The configuration model of '{typeName}' has no local source file (it is not a type of the local code)." );
+        if( !IsInFolder( path, _folder! ) ) Throw.CKException( $"'{path}' is not in the folder of the solution: it is not opened." );
+        return path;
     }
 
     // A NormalizedPath ('/' separated) as a full path of the system.

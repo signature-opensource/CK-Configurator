@@ -62,7 +62,8 @@ the `Fix` that the editor offers: "WriteHere" for an inherited value per deploym
 "OptimizeOut", "RemoveReference", "RemoveTypesEntry", "RemoveExclusion", "Exclude", applied by the App package commands below with the `Path` of the
 problem as their `AppPath`) and
 the status of that check (`CheckStatus`, `CheckIsStale`), the configurable types of the local code of the Apps that
-the check analyzed (`LocalTypes`: `IConfigurableTypeInfo` with `IsLocal`, the assembly name as `PackageId`), its
+the check analyzed (`LocalTypes`: `IConfigurableTypeInfo` with `IsLocal`, the assembly name as `PackageId`, the local
+source files as `SourcePath` and `ConfigurationModelSourcePath`), its
 analyzed assemblies with the short C# names of their CKomposable Types (`LocalAssemblies`: `IEditorLocalAssembly`), the values that the absent keys of the modeled sections take
 from a `Defaults` level (`IEditorDefaultedValue`: path, value, the property that gives it), the parties of the Apps
 (`IEditorParty`: the App, its party name, its domain, its environment, its full name, whether it is derived, whether
@@ -122,7 +123,7 @@ configuration: without the catalog).
 | `IRenameCommand` (`Path`, `NewName`, `RenameFolder`) | Renames an AppContext or an App: the folders and the files of its projects, their references (`.slnx`, `ProjectReference`s, the launch profile of a host), its entries in the documents and, when a party is renamed, its keys and values (`"$Front"`). The single App of an AppContext, named after it, is renamed with it. The documents must be saved; a commit first when the solution has changes. |
 | `IGetDomainRenameImpactQCommand` (`Domain`, `GlobalDomainPrefix`) | What renaming the domain of the solution changes, without changing anything, unsaved edits included (`IRenameImpact`, with `FullNameChanges`: the number of parties whose full name changes). |
 | `IRenameDomainCommand` (`Domain`, `GlobalDomainPrefix`) | Renames the domain of the solution: its `"Domain"` and `"GlobalDomainPrefix"` (removed when null) in the central configuration and, when the prefix of the projects of the Apps changes, their projects and references (as `IRenameCommand` moves them). A deployment folder that would spell the new domain is an error. The documents must be saved; a commit first when the solution has changes. |
-| `IOpenSolutionItemCommand` (`Item`, `Path`) | Opens an item of the solution with the operating system: the folder of the solution, the file of the view, the folder or the project file of a Builder, of an App or of a Host. The backend resolves the path (an arbitrary path is never opened); `ICommandLocalCallerOnly`. |
+| `IOpenSolutionItemCommand` (`Item`, `Path`) | Opens an item of the solution with the operating system: the folder of the solution, the file of the view, the folder or the project file of a Builder, of an App or of a Host, the source file of a type of the local code or of its configuration model (`Path` is the full name of the type). The backend resolves the path (an arbitrary path is never opened); `ICommandLocalCallerOnly`. |
 | `IGetSolutionProfilesQCommand` | `IList<IProfileInfo>`: the published profiles of a branch of the World of the solution (`Branch`, null for the branch of its profile), the latest first (not the deprecated ones nor the ones without feeds): the choices of "Upgrade the profile". Empty for a solution without profile or on the local profile of its World. |
 | `ISetCatalogSourceCommand` (`World`, `Version`) | Writes the `"$configurator"` root key: the catalog that types and checks the documents once it is opened (`IOpenCatalogCommand`). Fix "UseProfile". |
 | `IUndoCommand`, `IRedoCommand` | Undo and redo the edits, in any document: the state is the view of the changed one. |

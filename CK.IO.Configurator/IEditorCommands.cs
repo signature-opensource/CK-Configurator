@@ -1027,20 +1027,22 @@ public interface IRemoveAppContextCommand : ICommand<IEditorState>
 
 /// <summary>
 /// Opens an item of the solution with the operating system: a folder in its file manager, a file with its application
-/// (a ".csproj" in the IDE, a "ckonf.jsonc" in the JSON editor). The backend resolves the path of the item: an arbitrary
-/// path is never opened (a program would run).
+/// (a ".csproj" in the IDE, a "ckonf.jsonc" in the JSON editor, a source file). The backend resolves the path of the
+/// item: an arbitrary path is never opened (a program would run).
 /// </summary>
 public interface IOpenSolutionItemCommand : ICommand, ICommandLocalCallerOnly, ICommandEditorView
 {
     /// <summary>
     /// Gets or sets the item: "Folder" (the folder of the solution), "ViewFile" (the file of the view), "Builder" and
     /// "BuilderProject" (of an AppContext), "App", "AppProject", "Host" and "HostProject" (of an App): a folder or its
-    /// project file.
+    /// project file; "TypeSource" and "ModelSource": the source file of a type of the local code or of its configuration
+    /// model (<see cref="IConfigurableTypeInfo.SourcePath"/>), a file of the folder of the solution only.
     /// </summary>
     string Item { get; set; }
 
     /// <summary>
-    /// Gets or sets the path of the AppContext ("AppContexts:Front") or of the App ("AppContexts:Front:App") of the item.
+    /// Gets or sets the path of the AppContext ("AppContexts:Front") or of the App ("AppContexts:Front:App") of the item,
+    /// the full name of the type of the local code for "TypeSource" and "ModelSource".
     /// </summary>
     string? Path { get; set; }
 }

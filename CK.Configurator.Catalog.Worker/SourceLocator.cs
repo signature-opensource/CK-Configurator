@@ -12,10 +12,10 @@ using System.Text.Json;
 namespace CK.Configurator.Catalog.Worker;
 
 /// <summary>
-/// Finds the raw URL of the source file of a type: the documents of the type in the PDB of its assembly (embedded, or
-/// the ".pdb" file next to it) mapped by its SourceLink. The source file of a type is the document of its methods, of
-/// its <c>TypeDefinitionDocuments</c> for a type without method bodies (an interface): the one named after the type
-/// when it has several (a partial type).
+/// Finds the source file of a type: the documents of the type in the PDB of its assembly (embedded, or the ".pdb" file
+/// next to it), its raw URL mapped by its SourceLink and, for a type of a local assembly (the local code of a solution),
+/// its local path. The source file of a type is the document of its methods, of its <c>TypeDefinitionDocuments</c> for
+/// a type without method bodies (an interface): the one named after the type when it has several (a partial type).
 /// </summary>
 sealed class SourceLocator
 {
@@ -23,27 +23,39 @@ sealed class SourceLocator
     static readonly Guid _typeDocuments = new( "932E74BC-DBA9-4478-8D46-0F32A7BAB3D3" );
 
     readonly IActivityMonitor _monitor;
-    // The raw URL by type metadata token, per assembly (null when the assembly has no PDB or no SourceLink).
-    readonly Dictionary<Assembly, Dictionary<int, string>?> _assemblies = new();
-
-    public SourceLocator( IActivityMonitor monitor ) => _monitor = monitor;
+    readonly IReadOnlySet<string> _localAssemblies;
+    // The source file by type metadata token, per assembly (null when the assembly has no PDB, or no SourceLink and is
+    // not local).
+    readonly Dictionary<Assembly, Dictionary<int, (string? Path, string? Url)>?> _assemblies = new();
 
     /// <summary>
-    /// Gets the raw URL of the source file of a type.
+    /// Initializes a new locator.
     /// </summary>
-    /// <param name="type">The type.</param>
-    /// <returns>The raw URL or null when it is unknown.</returns>
-    public string? GetSourceUrl( Type type )
+    /// <param name="monitor">The monitor.</param>
+    /// <param name="localAssemblies">The names of the local assemblies: their types have their local path.</param>
+    public SourceLocator( IActivityMonitor monitor, IReadOnlySet<string>? localAssemblies = null )
     {
-        if( type.IsConstructedGenericType ) type = type.GetGenericTypeDefinition();
-        if( !_assemblies.TryGetValue( type.Assembly, out var urls ) )
-        {
-            _assemblies.Add( type.Assembly, urls = Read( type.Assembly ) );
-        }
-        return urls != null && urls.TryGetValue( type.MetadataToken, out var url ) ? url : null;
+        _monitor = monitor;
+        _localAssemblies = localAssemblies ?? new HashSet<string>();
     }
 
-    Dictionary<int, string>? Read( Assembly assembly )
+    /// <summary>
+    /// Gets the source file of a type: its local path (a type of a local assembly, when its PDB names a full path: a
+    /// deterministic build names "/_/...") and its raw URL (from the SourceLink of the PDB).
+    /// </summary>
+    /// <param name="type">The type.</param>
+    /// <returns>The local path and the raw URL, each null when it is unknown.</returns>
+    public (string? Path, string? Url) GetSource( Type type )
+    {
+        if( type.IsConstructedGenericType ) type = type.GetGenericTypeDefinition();
+        if( !_assemblies.TryGetValue( type.Assembly, out var sources ) )
+        {
+            _assemblies.Add( type.Assembly, sources = Read( type.Assembly ) );
+        }
+        return sources != null && sources.TryGetValue( type.MetadataToken, out var source ) ? source : default;
+    }
+
+    Dictionary<int, (string? Path, string? Url)>? Read( Assembly assembly )
     {
         if( string.IsNullOrEmpty( assembly.Location ) ) return null;
         try
@@ -53,7 +65,8 @@ sealed class SourceLocator
             if( provider == null ) return null;
             var pdb = provider.GetMetadataReader();
             var map = ReadSourceLink( pdb );
-            if( map.Count == 0 ) return null;
+            bool isLocal = _localAssemblies.Contains( assembly.GetName().Name ?? "" );
+            if( map.Count == 0 && !isLocal ) return null;
             var md = pe.GetMetadataReader();
             // The documents of each type: its methods, then its TypeDefinitionDocuments.
             var documents = new Dictionary<TypeDefinitionHandle, HashSet<DocumentHandle>>();
@@ -82,12 +95,14 @@ sealed class SourceLocator
                     Add( documents, (TypeDefinitionHandle)cdi.Parent, MetadataTokens.DocumentHandle( blob.ReadCompressedInteger() ) );
                 }
             }
-            var result = new Dictionary<int, string>();
+            var result = new Dictionary<int, (string? Path, string? Url)>();
             foreach( var (th, docs) in documents )
             {
                 var path = Choose( md, th, docs.Select( d => pdb.GetString( pdb.GetDocument( d ).Name ) ) );
-                var url = path != null ? Map( map, path ) : null;
-                if( url != null ) result.Add( MetadataTokens.GetToken( th ), url );
+                if( path == null ) continue;
+                var url = Map( map, path );
+                var local = isLocal && Path.IsPathFullyQualified( path ) ? path : null;
+                if( url != null || local != null ) result.Add( MetadataTokens.GetToken( th ), (local, url) );
             }
             return result;
         }

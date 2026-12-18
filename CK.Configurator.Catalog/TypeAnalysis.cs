@@ -99,9 +99,22 @@ public sealed class TypeAnalysis
     public string? SourceUrl { get; init; }
 
     /// <summary>
+    /// Gets the local path of the source file of a type of the local code (see <see cref="LocalCodeAnalysis"/>): the
+    /// document that the PDB of its assembly names (a deterministic build names "/_/...": it has none). Null for a type
+    /// of a package.
+    /// </summary>
+    public string? SourcePath { get; init; }
+
+    /// <summary>
     /// Gets the raw URL of the source file of the <see cref="ConfigurationModel"/> (see <see cref="SourceUrl"/>).
     /// </summary>
     public string? ConfigurationModelSourceUrl { get; init; }
+
+    /// <summary>
+    /// Gets the local path of the source file of the <see cref="ConfigurationModel"/> when it is a type of the local code
+    /// (see <see cref="SourcePath"/>).
+    /// </summary>
+    public string? ConfigurationModelSourcePath { get; init; }
 
     /// <summary>
     /// Gets the topology relations of the type, as declared.

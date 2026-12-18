@@ -24,7 +24,9 @@ The source file of a type and of its configuration model comes from the PDB of i
 file next to it): `SourceLocator` reads the documents of the type (those of its methods, the `TypeDefinitionDocuments`
 of a type without method bodies; the one named after the type for a partial type) and maps them with the SourceLink
 of the PDB. The analysis keeps this raw URL; `SourceFileUrl` (CK.Configurator.Catalog) derives the page of the file on
-GitHub, GitLab or Gitea, at the tag of the package version (`v{Version}`) or at the commit.
+GitHub, GitLab or Gitea, at the tag of the package version (`v{Version}`) or at the commit. A type of the local code
+also keeps the local path of the document when the PDB names a full path (a deterministic build names `/_/...`): the
+editor opens it.
 
 The packages of the analyzer (`CatalogWorker.IsAnalyzerPackage`: CK.Configurator.Catalog, its worker and the reader of
 the configuration models, CK.ConfigurationReader) are never referenced at the version of the profile: the worker runs its

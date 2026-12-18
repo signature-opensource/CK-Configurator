@@ -58,12 +58,18 @@ sealed class TypeAnalyzer
     readonly SourceLocator _sources;
     bool _success;
 
-    public TypeAnalyzer( IActivityMonitor monitor, GlobalTypeCache typeCache )
+    /// <summary>
+    /// Initializes a new analyzer.
+    /// </summary>
+    /// <param name="monitor">The monitor.</param>
+    /// <param name="typeCache">The type cache.</param>
+    /// <param name="localAssemblies">The names of the local assemblies (the local code): their types have their local source path.</param>
+    public TypeAnalyzer( IActivityMonitor monitor, GlobalTypeCache typeCache, IReadOnlySet<string>? localAssemblies = null )
     {
         _monitor = monitor;
         _typeCache = typeCache;
         _documentationCache = new Dictionary<object, object?>();
-        _sources = new SourceLocator( monitor );
+        _sources = new SourceLocator( monitor, localAssemblies );
         _success = true;
     }
 
@@ -297,6 +303,8 @@ sealed class TypeAnalyzer
             foreach( var s in description.GetSecrets() ) (secrets ??= []).Add( new SecretDeclaration( $"{anchorKind}:{s.Path}", s.IsOptional, s.DevDefault ) );
             foreach( var p in description.GetPerDeploymentPaths() ) (perDeployment ??= []).Add( $"{anchorKind}:{p}" );
         }
+        var source = _sources.GetSource( type );
+        var modelSource = modelType != null ? _sources.GetSource( modelType ) : default;
         return new TypeAnalysis
         {
             FullName = type.FullName,
@@ -318,8 +326,10 @@ sealed class TypeAnalyzer
             Command = command,
             ConfigurationModel = modelType?.FullName,
             ConfigurationSchema = schema,
-            SourceUrl = _sources.GetSourceUrl( type ),
-            ConfigurationModelSourceUrl = modelType != null ? _sources.GetSourceUrl( modelType ) : null,
+            SourceUrl = source.Url,
+            SourcePath = source.Path,
+            ConfigurationModelSourceUrl = modelSource.Url,
+            ConfigurationModelSourcePath = modelSource.Path,
             Summary = ToMarkdown( documentation?.Element( "summary" ) ),
             Remarks = ToMarkdown( documentation?.Element( "remarks" ) )
         };

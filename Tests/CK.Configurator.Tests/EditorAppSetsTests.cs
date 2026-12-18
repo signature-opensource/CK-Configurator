@@ -768,7 +768,10 @@ public class EditorAppSetsTests
     }
 
     // The local code of an App: an assembly that declares configurable types.
-    static LocalCodeAnalysis LocalCode( string assembly, params (string FullName, string Kind, string Name)[] types )
+    static LocalCodeAnalysis LocalCode( string assembly, params (string FullName, string Kind, string Name)[] types ) => LocalCode( assembly, null, types );
+
+    // With the source files of its types (each one is its own configuration model).
+    static LocalCodeAnalysis LocalCode( string assembly, Func<string, string?>? sourcePath, params (string FullName, string Kind, string Name)[] types )
         => new()
         {
             Date = new DateTime( 2026, 12, 8, 10, 0, 0, DateTimeKind.Utc ),
@@ -783,7 +786,9 @@ public class EditorAppSetsTests
                         FullName = t.FullName,
                         CSharpName = t.FullName,
                         Configurable = new CK.Configurator.Catalog.ConfigurableType( t.Kind, t.Name, false ),
-                        Singleton = t.Kind == "ConfigurableSingleton" ? t.Name : null
+                        Singleton = t.Kind == "ConfigurableSingleton" ? t.Name : null,
+                        SourcePath = sourcePath?.Invoke( t.FullName ),
+                        ConfigurationModelSourcePath = sourcePath?.Invoke( t.FullName )
                     } ).ToList()
                 } )
             ]
@@ -973,6 +978,34 @@ public class EditorAppSetsTests
         demo.TypeName.ShouldBe( "Demo" );
         s.Apps.ShouldHaveSingleItem().ConfigurableTypes.ShouldContain( "Front.DemoConfiguration" );
         s.Catalog.ShouldNotBeNull().Packages.Where( p => p.IsLocal ).Select( p => p.PackageId ).ShouldBe( ["Front.App"] );
+
+        // A type of the local code opens its source file (and the one of its configuration model): only an existing file
+        // of the folder of the solution. Nothing is opened by the tests.
+        var opened = new List<string>();
+        editor.SystemOpen = opened.Add;
+        var source = Path.Combine( folder, "DemoConfiguration.cs" );
+        File.WriteAllText( source, "// The source." );
+        var outside = Path.Combine( TestHelper.TestProjectFolder, "bin", "AppSets", "Outside.cs" );
+        File.WriteAllText( outside, "// Outside." );
+        editor.LocalCode.Set( "Front", LocalCode( "Front.App",
+                                                  n => n switch { "Front.DemoConfiguration" => source, "Front.Outside" => outside, _ => null },
+                                                  ("Front.DemoConfiguration", "ConfigurableSingleton", "Demo"),
+                                                  ("Front.Outside", "ConfigurableSingleton", "Outside"),
+                                                  ("Front.NoSource", "ConfigurableSingleton", "NoSource") ) );
+        await editor.OpenItemAsync( TestHelper.Monitor, null, "TypeSource", "Front.DemoConfiguration" );
+        await editor.OpenItemAsync( TestHelper.Monitor, null, "ModelSource", "Front.DemoConfiguration" );
+        opened.ShouldBe( [source, source] );
+        (await Should.ThrowAsync<CKException>( () => editor.OpenItemAsync( TestHelper.Monitor, null, "TypeSource", "Front.Outside" ) ))
+            .Message.ShouldContain( "is not in the folder of the solution" );
+        (await Should.ThrowAsync<CKException>( () => editor.OpenItemAsync( TestHelper.Monitor, null, "TypeSource", "Front.NoSource" ) ))
+            .Message.ShouldContain( "has no local source file" );
+        (await Should.ThrowAsync<CKException>( () => editor.OpenItemAsync( TestHelper.Monitor, null, "TypeSource", "CK.Core.Unknown" ) ))
+            .Message.ShouldContain( "is not a type of the local code" );
+        File.Delete( source );
+        (await Should.ThrowAsync<CKException>( () => editor.OpenItemAsync( TestHelper.Monitor, null, "TypeSource", "Front.DemoConfiguration" ) ))
+            .Message.ShouldContain( "doesn't exist" );
+        opened.Count.ShouldBe( 2 );
+        File.Delete( outside );
 
         // The analysis is kept in the cache: the solution opened again has it.
         await editor.CloseAsync();

@@ -254,7 +254,7 @@ public static class WorkerProgram
     {
         var result = LoadTypes( monitor );
         if( result == null ) return false;
-        var analyzer = new TypeAnalyzer( monitor, result.TypeCache );
+        var analyzer = new TypeAnalyzer( monitor, result.TypeCache, names.ToHashSet( StringComparer.OrdinalIgnoreCase ) );
         var assemblies = new List<LocalAssembly>();
         bool success = true;
         foreach( var name in names )

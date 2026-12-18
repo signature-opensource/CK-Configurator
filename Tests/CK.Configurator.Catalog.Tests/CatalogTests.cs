@@ -477,6 +477,10 @@ public class CatalogTests
         lib.Package.PackageId.ShouldBe( "LocalLib" );
         lib.Type.Summary.ShouldNotBeNull().ShouldContain( "The settings of the library." );
         lib.Type.ConfigurationSchema.ShouldNotBeNull()["properties"]!["Level"].ShouldNotBeNull();
+        // A local type has its local source file (the PDB of a Debug build names it), its configuration model too (itself).
+        lib.Type.SourcePath.ShouldBe( Path.GetFullPath( Path.Combine( solution, "LocalLib", "LibConfiguration.cs" ) ) );
+        lib.Type.ConfigurationModelSourcePath.ShouldBe( lib.Type.SourcePath );
+        demo.Type.SourcePath.ShouldBe( Path.GetFullPath( Path.Combine( solution, "LocalApp", "DemoConfiguration.cs" ) ) );
 
         // Nothing changed: the worker is not run, the analysis is the previous one.
         (await CatalogWorker.AnalyzeLocalAsync( TestHelper.Monitor, source, solution, apps, local, worker, analyzer, previous: back ))
