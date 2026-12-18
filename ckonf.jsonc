@@ -22,6 +22,9 @@
     "Configurator": {
       "RootPath": "Configurator",
       "App": {
+        // The named frontiers of the App (the "Cris" singleton): "Editor" is what its client application sends to "/.cris",
+        // the commands of the editor and of the folder browser. A deployment that adds commands names it (see "#Production").
+        "Cris": { "Frontiers": { "Editor": [ "*, CK.IO.Configurator", "*, CK.IO.LocalFileSystem" ] } },
         // The party of the App (its name is the one of the App).
         "AppIdentity": {
           "Local": {
@@ -33,8 +36,8 @@
               "App": {
                 "TypeScript": true, "NgApp": { "RequestPath": "/", "DevServerPort": 4500 },
                 "Hosting": true,
-                // The commands that it sends to "/.cris": the ones of the editor and of the folder browser.
-                "Cris": { "Frontier": [ "*, CK.IO.Configurator", "*, CK.IO.LocalFileSystem" ] }
+                // The commands that it sends to "/.cris": the named frontier "Editor".
+                "Cris": { "Frontier": "Editor" }
               }
             }
           }

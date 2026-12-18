@@ -1305,7 +1305,7 @@
     "Clients": [
       {
         "Name": "App",
-        "Frontier": "[\"*, CK.IO.Configurator\", \"*, CK.IO.LocalFileSystem\"]",
+        "Frontier": "\"Editor\"",
         "Filter": "Client:App",
         "Commands": [
           "CK.Cris.AmbientValues.IAmbientValuesCollectCommand",

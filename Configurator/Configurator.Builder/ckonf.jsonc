@@ -1,6 +1,14 @@
 // Generated from ../../ckonf.jsonc: do not edit.
 {
   "App": {
+    "Cris": {
+      "Frontiers": {
+        "Editor": [
+          "*, CK.IO.Configurator",
+          "*, CK.IO.LocalFileSystem"
+        ]
+      }
+    },
     "AppIdentity": {
       "FullName": "CK/$Configurator/#Dev",
       "Local": {
@@ -16,10 +24,7 @@
             },
             "Hosting": true,
             "Cris": {
-              "Frontier": [
-                "*, CK.IO.Configurator",
-                "*, CK.IO.LocalFileSystem"
-              ]
+              "Frontier": "Editor"
             }
           }
         }

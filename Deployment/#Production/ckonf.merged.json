@@ -26,6 +26,14 @@
     "Configurator": {
       "RootPath": "Configurator",
       "App": {
+        "Cris": {
+          "Frontiers": {
+            "Editor": [
+              "*, CK.IO.Configurator",
+              "*, CK.IO.LocalFileSystem"
+            ]
+          }
+        },
         "AppIdentity": {
           "Local": {
             "HttpEndpoint": {
@@ -44,8 +52,7 @@
                 "Hosting": true,
                 "Cris": {
                   "Frontier": [
-                    "*, CK.IO.Configurator",
-                    "*, CK.IO.LocalFileSystem",
+                    "Editor",
                     "*, CK.IO.AppHost.Desktop"
                   ]
                 }
