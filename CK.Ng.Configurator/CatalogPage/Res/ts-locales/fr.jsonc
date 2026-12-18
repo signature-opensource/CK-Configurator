@@ -4,6 +4,8 @@
     "CK.Configurator.Catalog.Tombstone": "Pierre tombale",
     "CK.Configurator.Catalog.TombstoneTip": "Le profil publie ce package pour le retirer : un projet qui le référence ne compile plus. Il n'est jamais proposé à une App : son readme dit ce qui le remplace.",
     "CK.Configurator.Catalog.Info": "Profil {{version}} : {{packages}} packages, {{types}} types configurables, {{commands}} commandes.",
+    "CK.Configurator.Catalog.Upstreams": "Sur {{upstreams}} : les packages de ces profils amont sont dans le catalogue.",
+    "CK.Configurator.Catalog.UpstreamTip": "Un package du World amont {{world}}, dans la version du profil sur lequel le World du catalogue est aligné.",
     "CK.Configurator.Catalog.Types": "Types configurables",
     "CK.Configurator.Catalog.Commands": "Commandes",
     "CK.Configurator.Catalog.Level.ConfigurableRealObject": "Objets réels configurables",

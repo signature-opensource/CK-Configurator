@@ -153,6 +153,12 @@ public partial interface ICatalogInfo : IPoco
     /// Gets or sets the number of commands.
     /// </summary>
     int CommandCount { get; set; }
+
+    /// <summary>
+    /// Gets the upstream profiles of the profile, the closest first ("CK/v2026.12.18"): the profiles of the upstream
+    /// Worlds it was aligned on, whose packages are in the catalog. Empty when the profile records no upstream.
+    /// </summary>
+    IList<string> Upstreams { get; }
 }
 
 /// <summary>
@@ -444,6 +450,12 @@ public partial interface ICatalogPackageInfo : IPoco
     /// to build, its description says what replaces it). It is never offered to an App.
     /// </summary>
     bool IsTombstone { get; set; }
+
+    /// <summary>
+    /// Gets or sets the upstream World that produces it ("CK", see <see cref="ICatalogInfo.Upstreams"/>). Null for a
+    /// package of the World of the profile.
+    /// </summary>
+    string? World { get; set; }
 
     /// <summary>
     /// Gets its direct dependencies, ordered by identifier.

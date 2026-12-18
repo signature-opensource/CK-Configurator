@@ -12,6 +12,9 @@
     }
     @if ( source.info(); as i ) {
         <span class="sub ck-catalog-info">{{ 'CK.Configurator.Catalog.Info' | translate: { version: source.openedVersion(), packages: i.packageCount, types: i.configurableTypeCount, commands: i.commandCount } }}</span>
+        @if ( i.upstreams.length > 0 ) {
+            <span class="sub ck-catalog-upstreams">{{ 'CK.Configurator.Catalog.Upstreams' | translate: { upstreams: i.upstreams.join( ', ' ) } }}</span>
+        }
         <nz-tabs [nzSelectedIndex]="tab()" (nzSelectedIndexChange)="tab.set( $event )">
             <nz-tab [nzTitle]="'CK.Configurator.Catalog.Types' | translate">
                 <div class="ck-catalog-types">
@@ -202,6 +205,7 @@
                                 <td><span nz-tooltip [nzTooltipTitle]="p.description" nzTooltipPlacement="right">{{ p.packageId }}</span></td>
                                 <td>{{ p.version }}</td>
                                 <td>
+                                    @if ( p.world ) { <nz-tag nzColor="blue" nz-tooltip [nzTooltipTitle]="'CK.Configurator.Catalog.UpstreamTip' | translate: { world: p.world }">{{ p.world }}</nz-tag> }
                                     @if ( p.isTombstone ) { <nz-tag nzColor="error" nz-tooltip [nzTooltipTitle]="'CK.Configurator.Catalog.TombstoneTip' | translate">{{ 'CK.Configurator.Catalog.Tombstone' | translate }}</nz-tag> }
                                     @if ( p.configurableTypes.length > 0 ) { <nz-tag>{{ 'CK.Configurator.Catalog.TypeCount' | translate: { count: p.configurableTypes.length } }}</nz-tag> }
                                     @if ( p.commands.length > 0 ) { <nz-tag>{{ 'CK.Configurator.Catalog.CommandCount' | translate: { count: p.commands.length } }}</nz-tag> }

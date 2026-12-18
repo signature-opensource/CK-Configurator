@@ -130,6 +130,7 @@ public sealed class ConfiguratorCatalogHandlers : ISingletonAutoService
             r.PackageCount = c.Packages.Count;
             r.ConfigurableTypeCount = c.ConfigurableNames.Sum( n => c.FindConfigurable( n ).Count );
             r.CommandCount = c.Commands.Count;
+            r.Upstreams.AddRange( c.Source.Chain.Upstreams.Select( p => p.ToString() ) );
         } );
     }
 
@@ -311,7 +312,8 @@ public sealed class ConfiguratorCatalogHandlers : ISingletonAutoService
                              i.Version = p.Version;
                              i.Description = p.Description;
                              i.HasReadme = p.Readme != null;
-                             i.IsTombstone = c.Source.Profile.IsTombstone( p.PackageId );
+                             i.IsTombstone = c.Source.Chain.IsTombstone( p.PackageId );
+                             i.World = c.Source.Chain.IsUpstreamPackage( p.PackageId ) ? c.Source.Chain.GetProducer( p.PackageId )!.World.FullName : null;
                              i.Dependencies.AddRange( p.Dependencies.Select( d => pocos.Create<IPackageDependencyInfo>( x =>
                              {
                                  x.PackageId = d.PackageId;

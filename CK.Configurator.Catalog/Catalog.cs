@@ -73,7 +73,7 @@ public sealed class Catalog
     /// <summary>
     /// Loads the catalog of a source from the cache. Every package of the source must have been analyzed
     /// (see <see cref="CatalogWorker.AnalyzeAsync"/>). A package without its assembly (<see cref="PackageAnalysis.Assembly"/>)
-    /// is out of the scope of the configurator: it is ignored, except a tombstone of the profile of the source.
+    /// is out of the scope of the configurator: it is ignored, except a tombstone (see <see cref="ProfileChain.IsTombstone"/>).
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
     /// <param name="source">The source.</param>
@@ -91,7 +91,7 @@ public sealed class Catalog
                 monitor.Error( $"Package '{p}' has not been analyzed." );
                 success = false;
             }
-            else if( a.Assembly != null || source.Profile.IsTombstone( a.PackageId ) )
+            else if( a.Assembly != null || source.Chain.IsTombstone( a.PackageId ) )
             {
                 packages.Add( a );
             }

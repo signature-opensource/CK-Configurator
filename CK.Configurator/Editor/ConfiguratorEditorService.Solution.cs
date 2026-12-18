@@ -475,22 +475,23 @@ public sealed partial class ConfiguratorEditorService
     static string EnginesLeftAsTheyAre( EditorAppSet notComputed )
         => $"The engines of the Builder are left as they are: the set of the App '{notComputed.AppName}' is not computed ({notComputed.Error}).";
 
-    // The version of a package of the profile (CK.AppBuilder is not a package of the catalog).
+    // The version of a package of the profile or of an upstream profile (CK.AppBuilder is not a package of the catalog).
     static string ProfileVersion( Catalog.Catalog catalog, string packageId )
     {
-        return catalog.Source.Profile.ProducedPackages.TryGetValue( packageId, out var p )
+        return catalog.Source.Chain.ProducedPackages.TryGetValue( packageId, out var p )
                 ? p.Version.ToString()
-                : Throw.CKException<string>( $"The profile '{catalog.Source.Profile}' has no package '{packageId}'." );
+                : Throw.CKException<string>( $"The profile '{catalog.Source.Chain}' has no package '{packageId}'." );
     }
 
-    // The versions of engines (an engine that is not a package of the profile is skipped: an upstream World).
+    // The versions of engines, from the profile or an upstream profile (an engine that no profile produces is skipped: a
+    // World that records no upstream).
     static IReadOnlyList<(string Id, string Version)> Versions( IActivityMonitor monitor, Catalog.Catalog catalog, IReadOnlyList<string> engines )
     {
         var result = new List<(string, string)>();
         foreach( var e in engines )
         {
-            if( catalog.Source.Profile.ProducedPackages.TryGetValue( e, out var p ) ) result.Add( (p.PackageId, p.Version.ToString()) );
-            else monitor.Warn( $"The engine '{e}' is not a package of the profile '{catalog.Source.Profile}': it is not added to the Builder." );
+            if( catalog.Source.Chain.ProducedPackages.TryGetValue( e, out var p ) ) result.Add( (p.PackageId, p.Version.ToString()) );
+            else monitor.Warn( $"The engine '{e}' is not a package of the profile '{catalog.Source.Chain}': it is not added to the Builder." );
         }
         return result;
     }

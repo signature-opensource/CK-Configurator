@@ -305,6 +305,145 @@ public class CatalogSourcesTests
         else profile.ShouldNotBeNull().Version.ToString().ShouldBe( expected );
     }
 
+    // A profile of a chain: its Stack, World, version, produced packages ("Id@Version"), feeds, upstreams and retired packages.
+    static string ChainProfile( string stackUrl, string world, string version, string[] packages, string feeds, string upstreams = "", string retired = "" ) => $$"""
+        {
+          "StackUrl": "{{stackUrl}}",
+          "World": "{{world}}",
+          "Version": "{{version}}",
+          "IsDeprecated": false,
+          "Repositories": [
+            { "Url": "{{stackUrl}}-Repository", "Id": "19avtIQaSUE",
+              "Packages": [ {{string.Join( ", ", packages.Select( p => $"\"{p}\"" ) )}} ] }
+          ],
+          "Feeds": [ {{feeds}} ]{{(upstreams.Length > 0 ? $",\n  \"Upstreams\": [ {upstreams} ]" : "")}}{{(retired.Length > 0 ? $",\n  \"Retired\": [ \"{retired}\" ]" : "")}}
+        }
+        """;
+
+    const string _ckFeeds = """
+        { "Name": "NuGet", "Url": "https://api.nuget.org/v3/index.json" },
+        { "Name": "GitHub", "Url": "https://nuget.pkg.github.com/signature-opensource/index.json" }
+        """;
+
+    // The local Stacks of three Worlds:
+    // - CK: 2026.12.17 has been deprecated by a fix (CK.Engine 1.1.0 -> 1.1.1) that published 2026.12.17.2; 2026.12.17.1 is
+    //   another publication of the same day (A moved to 1.1.0): it doesn't supersede 2026.12.17.
+    // - Auth, aligned on CK: 2026.12.1 on CK 2026.12.10, 2026.12.2 on CK 2026.12.18.
+    // - Logistics, aligned on CK (2026.12.20 on 2026.12.18, 2026.12.21 on the deprecated 2026.12.17), on CK and Auth
+    //   (2026.12.22: the same CK profile, 2026.12.23: Auth is on another one), and 2026.12.24 produces B, a package of CK.
+    static (CatalogWorld CK, CatalogWorld Logistics) CreateChainStacks()
+    {
+        var root = Path.Combine( TestHelper.TestProjectFolder, "bin", "ChainStacks" );
+        if( Directory.Exists( root ) ) Directory.Delete( root, recursive: true );
+        var ck = Path.Combine( root, "CK" );
+        var auth = Path.Combine( root, "Auth" );
+        var logistics = Path.Combine( root, "Logistics" );
+        const string ckUrl = "https://github.com/signature-opensource/CK-Stack";
+        const string authUrl = "https://github.com/acme/Auth-Stack";
+        const string logisticsUrl = "https://github.com/acme/Logistics-Stack";
+        Write( ck, "index.json", """{ "Alive": { "(stable)": [ "2026.12.18", "2026.12.17.2", "2026.12.17.1", "2026.12.10" ] }, "Deprecated": { "(stable)": [ "2026.12.17" ] } }""" );
+        WriteCK( "2026.12.10", "A@1.0.0", "CK.Engine@1.0.0", "CK.Configurator.Catalog.Worker@1.0.0" );
+        WriteCK( "2026.12.17", "A@1.0.0", "CK.Engine@1.1.0", "CK.Configurator.Catalog.Worker@1.0.0" );
+        WriteCK( "2026.12.17.1", "A@1.1.0", "CK.Engine@1.1.0", "CK.Configurator.Catalog.Worker@1.0.0" );
+        WriteCK( "2026.12.17.2", "A@1.0.0", "CK.Engine@1.1.1", "CK.Configurator.Catalog.Worker@1.0.0" );
+        Write( ck, "v2026.12.18.json", ChainProfile( ckUrl, "CK", "2026.12.18", ["A@1.2.0", "B@1.0.0", "CK.Engine@1.2.0", "CK.Configurator.Catalog.Worker@1.1.0"], _ckFeeds, retired: "CK.Old@1.0.0" ) );
+
+        const string authFeeds = """{ "Name": "NuGet", "Url": "https://api.nuget.org/v3/index.json" }""";
+        Write( auth, "index.json", """{ "Alive": { "(stable)": [ "2026.12.2", "2026.12.1" ] } }""" );
+        Write( auth, "v2026.12.1.json", ChainProfile( authUrl, "Auth", "2026.12.1", ["Z@1.0.0"], authFeeds, Upstream( ck, "CK", "2026.12.10" ) ) );
+        Write( auth, "v2026.12.2.json", ChainProfile( authUrl, "Auth", "2026.12.2", ["Z@1.1.0"], authFeeds, Upstream( ck, "CK", "2026.12.18" ) ) );
+
+        // Its GitHub feed has the name of the one of CK.
+        const string logisticsFeeds = """
+            { "Name": "NuGet", "Url": "https://api.nuget.org/v3/index.json" },
+            { "Name": "GitHub", "Url": "https://nuget.pkg.github.com/acme/index.json" }
+            """;
+        Write( logistics, "index.json", """{ "Alive": { "(stable)": [ "2026.12.24", "2026.12.23", "2026.12.22", "2026.12.21", "2026.12.20" ] } }""" );
+        Write( logistics, "v2026.12.20.json", ChainProfile( logisticsUrl, "Logistics", "2026.12.20", ["L@1.0.0"], logisticsFeeds, Upstream( ck, "CK", "2026.12.18" ) ) );
+        Write( logistics, "v2026.12.21.json", ChainProfile( logisticsUrl, "Logistics", "2026.12.21", ["L@1.0.1"], logisticsFeeds, Upstream( ck, "CK", "2026.12.17" ) ) );
+        Write( logistics, "v2026.12.22.json", ChainProfile( logisticsUrl, "Logistics", "2026.12.22", ["L@1.0.2"], logisticsFeeds,
+                                                            Upstream( ck, "CK", "2026.12.18" ) + ", " + Upstream( auth, "Auth", "2026.12.2" ) ) );
+        Write( logistics, "v2026.12.23.json", ChainProfile( logisticsUrl, "Logistics", "2026.12.23", ["L@1.0.3"], logisticsFeeds,
+                                                            Upstream( ck, "CK", "2026.12.18" ) + ", " + Upstream( auth, "Auth", "2026.12.1" ) ) );
+        Write( logistics, "v2026.12.24.json", ChainProfile( logisticsUrl, "Logistics", "2026.12.24", ["L@1.0.4", "B@2.0.0"], logisticsFeeds, Upstream( ck, "CK", "2026.12.18" ) ) );
+        return (CatalogWorld.Parse( ck ), CatalogWorld.Parse( logistics ));
+
+        void WriteCK( string version, params string[] packages ) => Write( ck, $"v{version}.json", ChainProfile( ckUrl, "CK", version, packages, _ckFeeds ) );
+
+        // A local Stack is a "file:" URL.
+        static string Upstream( string stack, string world, string version ) => $$"""{ "StackUrl": "{{new Uri( stack ).AbsoluteUri}}", "World": "{{world}}", "Version": "{{version}}" }""";
+
+        static void Write( string stack, string path, string content )
+        {
+            var file = Path.Combine( stack, "Published", path );
+            Directory.CreateDirectory( Path.GetDirectoryName( file )! );
+            File.WriteAllText( file, content );
+        }
+    }
+
+    [Test]
+    public async Task the_source_of_a_downstream_World_has_the_packages_of_its_upstream_profiles_Async()
+    {
+        var (ck, logistics) = CreateChainStacks();
+        using var sources = new CatalogSources();
+
+        var s = (await sources.ResolveAsync( TestHelper.Monitor, logistics, TimeVersion.Parse( "2026.12.20" ) )).ShouldNotBeNull();
+        s.Chain.Upstreams.Select( p => p.ToString() ).ShouldBe( ["CK/v2026.12.18"] );
+        s.Chain.ToString().ShouldBe( "Logistics/v2026.12.20 on CK/v2026.12.18" );
+        // Every package of the upstream profile is in the catalog (not only the ones Logistics consumes), the worker is the
+        // one of CK.
+        s.CatalogPackages.Select( p => $"{p.PackageId}@{p.Version}" ).ShouldBe( ["A@1.2.0", "B@1.0.0", "CK.Engine@1.2.0", "L@1.0.0"] );
+        s.Worker.ShouldNotBeNull().Version.ToString().ShouldBe( "1.1.0" );
+        s.Chain.IsUpstreamPackage( "a" ).ShouldBeTrue();
+        s.Chain.IsUpstreamPackage( "L" ).ShouldBeFalse();
+        s.Chain.GetProducer( "CK.Engine" ).ShouldNotBeNull().World.FullName.ShouldBe( "CK" );
+        s.Chain.TryGetRetired( "CK.Old", out var tombstone ).ShouldBeTrue();
+        tombstone.Version.ToString().ShouldBe( "1.0.0" );
+        // The feeds of Logistics, then the ones of CK that are not there: its GitHub feed is renamed.
+        s.Feeds.Select( f => $"{f.Name} {f.Url}" ).ShouldBe( ["NuGet https://api.nuget.org/v3/index.json",
+                                                             "GitHub https://nuget.pkg.github.com/acme/index.json",
+                                                             "CK-GitHub https://nuget.pkg.github.com/signature-opensource/index.json"] );
+        // The versions of a solution are checked against the upstream packages too.
+        s.Chain.Carries( [new PackageInstance( "L", SVersion.Parse( "1.0.0" ) ), new PackageInstance( "A", SVersion.Parse( "1.2.0" ) ), new PackageInstance( "Newtonsoft.Json", SVersion.Parse( "13.0.3" ) )] ).ShouldBeTrue();
+        s.Chain.Carries( [new PackageInstance( "L", SVersion.Parse( "1.0.0" ) ), new PackageInstance( "A", SVersion.Parse( "1.0.0" ) )] ).ShouldBeFalse();
+
+        // A deprecated upstream profile is followed to the one that superseded it (not to the other publication of its day).
+        var chain = (await sources.ResolveAsync( TestHelper.Monitor, logistics, TimeVersion.Parse( "2026.12.21" ) )).ShouldNotBeNull().Chain;
+        chain.Upstreams.Select( p => p.ToString() ).ShouldBe( ["CK/v2026.12.17.2"] );
+        chain.ProducedPackages["CK.Engine"].Version.ToString().ShouldBe( "1.1.1" );
+
+        // Two upstream Worlds aligned on the same CK profile: CK is there once, the closest first.
+        chain = (await sources.ResolveAsync( TestHelper.Monitor, logistics, TimeVersion.Parse( "2026.12.22" ) )).ShouldNotBeNull().Chain;
+        chain.Upstreams.Select( p => p.ToString() ).ShouldBe( ["CK/v2026.12.18", "Auth/v2026.12.2"] );
+
+        // A diamond (Auth is on another CK profile) and a package produced twice are errors: no winner is picked.
+        using( TestHelper.Monitor.CollectEntries( out var errors, LogLevelFilter.Error ) )
+        {
+            (await sources.ResolveAsync( TestHelper.Monitor, logistics, TimeVersion.Parse( "2026.12.23" ) )).ShouldBeNull();
+            errors.ShouldContain( e => e.Text.Contains( "already have 'CK/v2026.12.18'" ) );
+            (await sources.ResolveAsync( TestHelper.Monitor, logistics, TimeVersion.Parse( "2026.12.24" ) )).ShouldBeNull();
+            errors.ShouldContain( e => e.Text.Contains( "The package 'B' is produced by 'Logistics/v2026.12.24' (2.0.0) and by 'CK/v2026.12.18' (1.0.0)" ) );
+        }
+
+        // The profile that carries the versions of a solution: its upstream profiles must carry the upstream references.
+        var found = await sources.FindProfileAsync( TestHelper.Monitor, logistics, [new PackageInstance( "L", SVersion.Parse( "1.0.0" ) ), new PackageInstance( "A", SVersion.Parse( "1.2.0" ) )] );
+        found.ShouldNotBeNull().Version.ToString().ShouldBe( "2026.12.20" );
+        (await sources.FindProfileAsync( TestHelper.Monitor, logistics, [new PackageInstance( "L", SVersion.Parse( "1.0.0" ) ), new PackageInstance( "A", SVersion.Parse( "1.0.0" ) )] )).ShouldBeNull();
+        found = await sources.FindProfileAsync( TestHelper.Monitor, logistics, [new PackageInstance( "L", SVersion.Parse( "1.0.1" ) ), new PackageInstance( "CK.Engine", SVersion.Parse( "1.1.1" ) )] );
+        found.ShouldNotBeNull().Version.ToString().ShouldBe( "2026.12.21" );
+
+        // Offline (the index of CK can't be read): the recorded upstream profile is used, with a warning.
+        File.Delete( ck.GetLocation( "index.json" ) );
+        using( TestHelper.Monitor.CollectEntries( out var warnings, LogLevelFilter.Warn ) )
+        using( TestHelper.Monitor.CollectEntries( out var errors, LogLevelFilter.Error ) )
+        {
+            chain = (await sources.ResolveAsync( TestHelper.Monitor, logistics, TimeVersion.Parse( "2026.12.21" ) )).ShouldNotBeNull().Chain;
+            chain.Upstreams.Select( p => p.ToString() ).ShouldBe( ["CK/v2026.12.17"] );
+            warnings.ShouldContain( e => e.Text.Contains( "is used as recorded" ) );
+            errors.ShouldBeEmpty();
+        }
+    }
+
     sealed class FakeGitHub : HttpMessageHandler
     {
         public readonly List<string> Requests = new();

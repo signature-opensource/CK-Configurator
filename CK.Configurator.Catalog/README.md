@@ -7,8 +7,9 @@ Unified Configuration: the catalog tells it which configurable types exist, what
 ## The source
 
 A `CatalogSource` is a `PublishedProfile` (CK.Packaging.Abstractions: one version of each package produced by a
-World) and the `PublishedFeed`s from which its packages are restored: the feeds of the profile, unless others are
-given (a profile that predates them has none). The secrets of a feed are never in the source: NuGet finds them where it
+World) with the profiles of its upstream Worlds (a `ProfileChain`, see [The upstream profiles](#the-upstream-profiles)),
+and the `PublishedFeed`s from which their packages are restored: the feeds of the profiles (`ProfileChain.Feeds`),
+unless others are given (a profile that predates them has none). The secrets of a feed are never in the source: NuGet finds them where it
 always does (the user's NuGet configuration, the environment); the public read credentials (not secrets) are written in
 the nuget.config of the worker.
 
@@ -61,8 +62,36 @@ them, or that can't be read) is listed: a catalog can't be opened on it unless f
 `CatalogSources.ResolveAsync` obtains the source of a profile of a World, given its version (the branch and the CI build
 are in the version).
 
-`CatalogSource.CatalogPackages` are the produced packages that the catalog considers. `CatalogSource.IsCatalogPackage`
-excludes the test packages (`CK.Testing.*`, `*.Tests`) and `CK.AppBuilder`.
+`CatalogSource.CatalogPackages` are the packages produced by the profiles of the source that the catalog considers.
+`CatalogSource.IsCatalogPackage` excludes the test packages (`CK.Testing.*`, `*.Tests`), `CK.AppBuilder` and
+`CK.Configurator.Catalog.Worker`.
+
+### The upstream profiles
+
+A World that consumes the packages of another one (a downstream World on CK) records, in each profile, the profile of
+each upstream World it was aligned on (`PublishedProfile.Upstreams`). The packages of a solution on the downstream
+World are the ones of its profile and the ones of these upstream profiles: `CatalogSources.ResolveChainAsync` follows
+them (the upstream profiles, then theirs, the closest first) into a `ProfileChain`:
+
+- an upstream World is read from its `UpstreamProfile.StackUrl` (a GitHub Stack, or a local folder for a `file:` URL)
+  and its `UpstreamProfile.World`;
+- the recorded version is used. A profile that a fix deprecated since is replaced by the alive profile that superseded
+  it: the same date and branch, a greater clash number, the same packages, the fixed ones in a greater version of the
+  same Major.Minor. When the index of the upstream World can't be read (offline), the recorded version is used, with a
+  warning;
+- a World reached at two versions (two upstream Worlds aligned on different profiles of a third one) or a package
+  produced by two profiles is an error: no winner is picked;
+- a profile without upstreams (it predates them, or its World has no reference) is a chain of one profile: nothing is
+  inferred.
+
+The chain answers what a profile answers: `ProfileChain.ProducedPackages` (all the profiles), `ProfileChain.IsTombstone`
+and `ProfileChain.TryGetRetired` (the profile that produces the package, otherwise the first one that retired it),
+`ProfileChain.Carries` (the versions of a solution). `ProfileChain.GetProducer` gives the profile of a package.
+
+The catalog of a downstream World therefore has every package of its upstream Worlds (not only the ones it consumes),
+in the versions of the profiles it was aligned on, and is analyzed by the worker of the upstream World that produces
+it (`CatalogSource.Worker`: CK's). `CatalogSources.FindProfileAsync` keeps a candidate only when its chain carries the
+versions of the references to the upstream packages too.
 
 ## The analysis of a package
 
@@ -103,7 +132,7 @@ runs the code of the engines), so it runs in a process whose folder holds exactl
   `project.assets.json` of the build (it maps a package to its assemblies), the root of the cache and the packages to
   analyze.
 - The analyzer is the [CK.Configurator.Catalog.Worker](../CK.Configurator.Catalog.Worker/README.md) package
-  (`AnalyzerReference.FromPackage`: the one of the profile, `CatalogSource.Worker`, or the one of the configurator) or
+  (`AnalyzerReference.FromPackage`: the one of the profiles of the source, `CatalogSource.Worker`, or the one of the configurator) or
   its project (`AnalyzerReference.FromProject`: a development build, the tests). An analyzer writes the analyses of
   its own `PackageAnalysis.Format`: `CatalogCache.HasOtherFormat` detects the ones of another analyzer, and
   `CatalogCache.SetIncompatibleWorker` remembers a worker version that writes another format.

@@ -149,7 +149,7 @@ public sealed partial class ConfiguratorEditorService
             CheckOpened();
             var catalog = GetCatalog( monitor, EditorTree.Parse( GetCentral().Text ) ).Catalog
                           ?? Throw.CKException<Catalog.Catalog>( "The catalog of the solution is not opened: the versions are the ones of its profile." );
-            var profile = catalog.Source.Profile;
+            var profile = catalog.Source.Chain;
             var changes = PlanVersions( profile, profile, project );
             if( project != null && !SolutionProjects().Any( p => ProjectName( p ).Equals( project.Trim(), _comparison ) ) )
             {
@@ -214,12 +214,10 @@ public sealed partial class ConfiguratorEditorService
         }
         var effective = stored;
         var isLocal = false;
-        var profile = _catalogs.TryGetOpened( world, stored )?.Catalog.Source.Profile
-                      ?? await _catalogs.ReadProfileAsync( monitor, world, stored ).ConfigureAwait( false );
-        // The packages of the World are, here, the ones of the stored profile: a reference to a package that it doesn't
-        // produce is ignored (a package of a later profile added by hand is not detected).
-        if( profile == null
-            || !profile.Carries( references, profile.ProducedPackages.Keys.ToHashSet( StringComparer.OrdinalIgnoreCase ) ) )
+        var profile = await _catalogs.ReadChainAsync( monitor, world, stored ).ConfigureAwait( false );
+        // The packages of the World are, here, the ones of the stored profile and of its upstream profiles: a reference to
+        // a package that they don't produce is ignored (a package of a later profile added by hand is not detected).
+        if( profile == null || !profile.Carries( references ) )
         {
             var found = await _catalogs.FindProfileAsync( monitor, world, references, _folder ).ConfigureAwait( false );
             if( found != null )
@@ -291,7 +289,7 @@ public sealed partial class ConfiguratorEditorService
 
     // The version of the current profile of the solution (its "$configurator"), the current profile (null when the solution
     // has none or when it can't be read: a warning) and the new one (null with an error).
-    async Task<(string? CurrentVersion, PublishedProfile? Current, PublishedProfile? Target, string? Error)> ReadProfilesAsync( IActivityMonitor monitor, string world, string version )
+    async Task<(string? CurrentVersion, ProfileChain? Current, ProfileChain? Target, string? Error)> ReadProfilesAsync( IActivityMonitor monitor, string world, string version )
     {
         Throw.CheckNotNullOrWhiteSpaceArgument( world );
         Throw.CheckNotNullOrWhiteSpaceArgument( version );
@@ -306,18 +304,16 @@ public sealed partial class ConfiguratorEditorService
         {
             _lock.Release();
         }
-        PublishedProfile? current = null;
+        ProfileChain? current = null;
         if( currentWorld != null && currentVersion != null )
         {
-            current = _catalogs.TryGetOpened( currentWorld, currentVersion )?.Catalog.Source.Profile
-                      ?? await _catalogs.ReadProfileAsync( monitor, currentWorld, currentVersion ).ConfigureAwait( false );
+            current = await _catalogs.ReadChainAsync( monitor, currentWorld, currentVersion ).ConfigureAwait( false );
             if( current == null )
             {
                 monitor.Warn( $"The current profile '{currentVersion}' of the solution can't be read: the packages that the new one doesn't produce are not listed." );
             }
         }
-        var target = _catalogs.TryGetOpened( world, version )?.Catalog.Source.Profile
-                     ?? await _catalogs.ReadProfileAsync( monitor, world, version ).ConfigureAwait( false );
+        var target = await _catalogs.ReadChainAsync( monitor, world, version ).ConfigureAwait( false );
         return target == null
                 ? (currentVersion, current, null, $"The profile '{version}' of '{world}' can't be read (see the logs).")
                 : (currentVersion, current, target, null);
@@ -345,12 +341,13 @@ public sealed partial class ConfiguratorEditorService
     // The name of a project: its path relative to the solution folder ('/' separated).
     string ProjectName( string projectFile ) => Path.GetRelativePath( _folder!, projectFile ).Replace( '\\', '/' );
 
-    // The PackageReferences of the projects whose version is not the one of the target profile (NewVersion), and the ones
-    // to a package of the current profile that the target doesn't produce (NewVersion is null). A version that is not a
-    // version (an MSBuild property, a range) is skipped, like a missing or an unreadable project. A package that the
-    // target retired is skipped: a reference is never moved to its tombstone (the problems say it, see CheckPackageVersions);
-    // with includeRetired, it is a change without NewVersion whose RetiredSince is the version of its tombstone (U5).
-    List<EditorProfileChange> PlanVersions( PublishedProfile target, PublishedProfile? current, string? project, bool includeRetired = false )
+    // The PackageReferences of the projects whose version is not the one of the target profiles (the profile and its
+    // upstream profiles: NewVersion), and the ones to a package of the current profiles that the target ones don't produce
+    // (NewVersion is null). A version that is not a version (an MSBuild property, a range) is skipped, like a missing or an
+    // unreadable project. A package that the target retired is skipped: a reference is never moved to its tombstone (the
+    // problems say it, see CheckPackageVersions); with includeRetired, it is a change without NewVersion whose RetiredSince
+    // is the version of its tombstone (U5).
+    List<EditorProfileChange> PlanVersions( ProfileChain target, ProfileChain? current, string? project, bool includeRetired = false )
     {
         var changes = new List<EditorProfileChange>();
         foreach( var file in SolutionProjects() )
@@ -422,7 +419,7 @@ public sealed partial class ConfiguratorEditorService
     // error at the same place: its build fails, or will fail with the tombstone.
     void CheckPackageVersions( Catalog.Catalog catalog, IReadOnlyList<EditorNodeData> nodes, List<EditorProblemData> problems )
     {
-        var profile = catalog.Source.Profile;
+        var profile = catalog.Source.Chain;
         var central = TryParseCentral( GetCentral().Text, out _ );
         foreach( var g in PlanVersions( profile, profile, null ).GroupBy( c => c.Project, StringComparer.OrdinalIgnoreCase ) )
         {
@@ -431,7 +428,7 @@ public sealed partial class ConfiguratorEditorService
                                                  $"The project '{g.Key}' doesn't reference the versions of the profile '{profile.Version}': {versions}. Align them on the profile.",
                                                  Fix: EditorProblemData.AlignVersionsFix, FixArgument: g.Key ) );
         }
-        if( profile.Retired.Length == 0 ) return;
+        if( !profile.HasRetired ) return;
         foreach( var file in SolutionProjects() )
         {
             var text = ReadProjectText( file );

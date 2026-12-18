@@ -56,6 +56,31 @@ public class SolutionTests
         return CatalogModel.Create( TestHelper.Monitor, new CatalogSource( profile ), [.. CatalogPackages(), tombstone] );
     }
 
+    // The catalog of a downstream World (Shop) aligned on CK: Shop produces CK.Sample.Model and CK.Sample.Engine (2.0.0), its
+    // upstream CK profile produces the other packages (1.0.0) and CK.AppBuilder (9.0.0).
+    static CatalogModel CreateDownstreamCatalog( string feed )
+    {
+        var ck = PublishedProfile.Parse( Encoding.UTF8.GetBytes( ProfileText( feed, "2026.12.18", "1.0.0", "9.0.0", ["CK.Sample.Model", "CK.Sample.Engine"] ) ) );
+        var shop = PublishedProfile.Parse( Encoding.UTF8.GetBytes( $$"""
+            {
+              "StackUrl": "https://github.com/acme/Shop-Stack",
+              "World": "Shop",
+              "Version": "{{_version}}",
+              "IsDeprecated": false,
+              "Repositories": [
+                { "Url": "https://github.com/acme/Shop-Sample", "Id": "19avtIQaSUE", "Packages": [ "CK.Sample.Model@2.0.0", "CK.Sample.Engine@2.0.0" ] }
+              ],
+              "Feeds": [ { "Name": "Local", "Url": {{JsonSerializer.Serialize( feed.Replace( '\\', '/' ) )}} } ],
+              "Upstreams": [ { "StackUrl": "https://github.com/signature-opensource/CK-Stack", "World": "CK", "Version": "2026.12.18" } ]
+            }
+            """ ) );
+        // The analyses of the packages of Shop are the ones of their version.
+        var packages = CatalogPackages().Select( p => p.PackageId.StartsWith( "CK.Sample.", StringComparison.Ordinal )
+                                                        ? new PackageAnalysis { PackageId = p.PackageId, Version = "2.0.0", Dependencies = p.Dependencies, Assembly = p.Assembly }
+                                                        : p );
+        return CatalogModel.Create( TestHelper.Monitor, new CatalogSource( new ProfileChain( shop, [ck] ) ), packages.ToList() );
+    }
+
     // The packages of the catalog.
     static PackageAnalysis[] CatalogPackages() =>
         [
@@ -922,6 +947,58 @@ public class SolutionTests
             s.CatalogVersion.ShouldBe( "2026.12.12" );
             s.CatalogIsLocal.ShouldBeFalse();
             s.Problems.Single( p => p.Path == "$configurator" ).Fix.ShouldBe( EditorProblemData.UseProfileFix );
+        }
+        finally
+        {
+            await editor.CloseAsync( TestHelper.Monitor );
+        }
+    }
+
+    [Test]
+    public async Task the_packages_of_an_upstream_World_have_the_versions_of_its_profile_Async()
+    {
+        var root = Path.GetFullPath( Path.Combine( TestHelper.TestProjectFolder, "bin", "DownstreamSolution" ) );
+        if( Directory.Exists( root ) ) DeleteRepository( root );
+        var feed = Path.Combine( root, "Feed" );
+        Directory.CreateDirectory( feed );
+        var folder = Path.Combine( root, "Shop" );
+        var stack = ConfiguratorCommandsTests.CreateStack();
+        using var identity = GitIdentity();
+        await using var catalogs = new ConfiguratorCatalogService( new ConfiguratorConfiguration { CacheRoot = Path.Combine( TestHelper.TestProjectFolder, "bin", "Cache" ) } );
+        catalogs.AddOpened( stack, _version, CreateDownstreamCatalog( feed ) );
+        var editor = new ConfiguratorEditorService( catalogs );
+        try
+        {
+            var s = await editor.CreateSolutionAsync( TestHelper.Monitor, folder, "Acme/Shop", null, stack, _version );
+            // The packages of CK (the App, the engine, CK.AppBuilder, CK.AppHost) have the versions of the upstream profile.
+            s = await editor.AddAppContextAsync( TestHelper.Monitor, "Front", ["CK.AppIdentity"] );
+            Log( s );
+            var builder = Path.Combine( folder, "Front", "Front.Builder", "Front.Builder.csproj" );
+            var app = Path.Combine( folder, "Front", "Front.App", "Front.App.csproj" );
+            var builderText = File.ReadAllText( builder );
+            builderText.ShouldContain( "<PackageReference Include=\"CK.AppBuilder\" Version=\"9.0.0\" />" );
+            builderText.ShouldContain( "<PackageReference Include=\"CK.AppIdentity.Engine\" Version=\"1.0.0\" />" );
+            File.ReadAllText( app ).ShouldContain( "<PackageReference Include=\"CK.AppIdentity\" Version=\"1.0.0\" />" );
+            var host = Path.Combine( folder, "Front", "Front.Host", "Front.Host.csproj" );
+            File.ReadAllText( host ).ShouldContain( "<PackageReference Include=\"CK.AppHost\" Version=\"1.0.0\" />" );
+
+            // A package of Shop and its engine have the versions of its profile.
+            s = await editor.AddAppPackageAsync( TestHelper.Monitor, null, "AppContexts:Front:App", "CK.Sample.Model" );
+            s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
+            Log( s );
+            File.ReadAllText( app ).ShouldContain( "<PackageReference Include=\"CK.Sample.Model\" Version=\"2.0.0\" />" );
+            File.ReadAllText( builder ).ShouldContain( "<PackageReference Include=\"CK.Sample.Engine\" Version=\"2.0.0\" />" );
+            s.Problems.ShouldNotContain( p => p.Severity == "Error" || p.Severity == "Warning" );
+
+            // A reference to a package of CK in another version is checked against the upstream profile.
+            File.WriteAllText( host, ProjectFileEditor.SetPackageVersion( TestHelper.Monitor, File.ReadAllText( host ), "CK.AppHost", "0.9.0" ).ShouldNotBeNull() );
+            s = await editor.ReloadAsync( TestHelper.Monitor, null );
+            Log( s );
+            s.Problems.ShouldContain( p => p.Severity == "Warning" && p.Fix == EditorProblemData.AlignVersionsFix
+                                           && p.Message.Contains( "CK.AppHost 0.9.0 (profile: 1.0.0)" ) );
+            s = await editor.AlignPackageVersionsAsync( TestHelper.Monitor, null, null );
+            s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
+            File.ReadAllText( host ).ShouldContain( "<PackageReference Include=\"CK.AppHost\" Version=\"1.0.0\" />" );
         }
         finally
         {

@@ -1882,9 +1882,9 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     {
         var package = FindPackage( catalog, packageId )
                       ?? Throw.CKException<Catalog.PackageAnalysis>( $"The package '{packageId}' is not in the catalog." );
-        if( catalog.Source.Profile.IsTombstone( package.PackageId ) )
+        if( catalog.Source.Chain.IsTombstone( package.PackageId ) )
         {
-            Throw.CKException( $"The package '{package.PackageId}' is a tombstone of the profile '{catalog.Source.Profile.Version}': it is retired{Because( package.Description )}." );
+            Throw.CKException( $"The package '{package.PackageId}' is a tombstone of the profile '{catalog.Source.Chain.GetProducer( package.PackageId )!.Version}': it is retired{Because( package.Description )}." );
         }
         if( EditorAppSets.IsHostOnly( package.PackageId ) )
         {
@@ -1987,8 +1987,8 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             var appPackages = AppContextReferences( c.Name ).ToList();
             var builderReferences = ProjectFileEditor.GetPackageReferences( builderText );
             var (added, removed) = SolutionFiles.EngineChanges( catalog, builderReferences, appPackages );
-            // An engine that is not a package of the profile can't be added (an upstream World).
-            added = added.Where( e => catalog.Source.Profile.ProducedPackages.ContainsKey( e ) ).ToList();
+            // An engine that no profile produces can't be added (a World that records no upstream).
+            added = added.Where( e => catalog.Source.Chain.ProducedPackages.ContainsKey( e ) ).ToList();
             if( added.Count == 0 && removed.Count == 0 ) continue;
             // A removed engine that another reference brings (or that the Apps require: a missing engine brings it) is
             // redundant: it can be optimized out, like a redundant head. Only a missing or an unrequired engine is a warning.

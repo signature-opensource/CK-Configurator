@@ -3,6 +3,7 @@ using CK.Packaging.Abstractions;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
@@ -64,10 +65,16 @@ public sealed class CatalogSources : IDisposable
     /// <param name="world">The World.</param>
     /// <param name="cancel">Optional cancellation token.</param>
     /// <returns>The index or null on error.</returns>
-    public async Task<PublishedIndex?> ReadIndexAsync( IActivityMonitor monitor, CatalogWorld world, CancellationToken cancel = default )
+    public Task<PublishedIndex?> ReadIndexAsync( IActivityMonitor monitor, CatalogWorld world, CancellationToken cancel = default )
+    {
+        return ReadIndexAsync( monitor, world, warn: false, cancel );
+    }
+
+    // Reads the index of a World: a failure is a warning instead of an error when warn is true.
+    async Task<PublishedIndex?> ReadIndexAsync( IActivityMonitor monitor, CatalogWorld world, bool warn, CancellationToken cancel )
     {
         ArgumentNullException.ThrowIfNull( world );
-        var bytes = await ReadAsync( monitor, world, PublishedIndex.IndexFileName, cancel ).ConfigureAwait( false );
+        var bytes = await ReadAsync( monitor, world, PublishedIndex.IndexFileName, cancel, warn: warn ).ConfigureAwait( false );
         if( bytes == null ) return null;
         try
         {
@@ -75,7 +82,7 @@ public sealed class CatalogSources : IDisposable
         }
         catch( Exception ex )
         {
-            monitor.Error( $"Unable to read the index of '{world}'.", ex );
+            Report( monitor, warn, $"Unable to read the index of '{world}'.", ex );
             return null;
         }
     }
@@ -258,6 +265,10 @@ public sealed class CatalogSources : IDisposable
     /// <para>
     /// When the index can't be read (an error is logged), the local profile is the only candidate.
     /// </para>
+    /// <para>
+    /// A candidate that records upstream profiles (see <see cref="ResolveChainAsync"/>) must also carry the versions of
+    /// the references to their packages (see <see cref="ProfileChain.Carries"/>).
+    /// </para>
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
     /// <param name="world">The World.</param>
@@ -293,7 +304,14 @@ public sealed class CatalogSources : IDisposable
             worldPackages.UnionWith( localProfile.ProducedPackages.Keys );
         }
         if( !references.Any( r => worldPackages.Contains( r.PackageId ) ) ) return null;
-        return candidates.FirstOrDefault( p => p.Carries( references, worldPackages ) );
+        foreach( var p in candidates.Where( p => p.Carries( references, worldPackages ) ) )
+        {
+            if( p.Upstreams.Length == 0 ) return p;
+            // A chain that can't be resolved (logged) is not a candidate.
+            var chain = await ResolveChainAsync( monitor, p, cancel ).ConfigureAwait( false );
+            if( chain != null && chain.Carries( references ) ) return p;
+        }
+        return null;
     }
 
     /// <summary>
@@ -349,7 +367,8 @@ public sealed class CatalogSources : IDisposable
     }
 
     /// <summary>
-    /// Gets the source of a profile of a World: the profile and its feeds (or the given ones).
+    /// Gets the source of a profile of a World: the profile, its upstream profiles (see <see cref="ResolveChainAsync"/>)
+    /// and their feeds (or the given ones).
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
     /// <param name="world">The World.</param>
@@ -365,12 +384,162 @@ public sealed class CatalogSources : IDisposable
     {
         var profile = await ReadProfileAsync( monitor, world, version, cancel ).ConfigureAwait( false );
         if( profile == null ) return null;
-        if( feeds == null && profile.Feeds.Length == 0 )
+        var chain = await ResolveChainAsync( monitor, profile, cancel ).ConfigureAwait( false );
+        if( chain == null ) return null;
+        if( feeds == null && chain.Profiles.FirstOrDefault( p => p.Feeds.Length == 0 ) is { } noFeeds )
         {
-            monitor.Error( $"The profile '{profile}' of '{world}' has no feeds (it predates them): the feeds must be given." );
+            monitor.Error( $"The profile '{noFeeds}'{(noFeeds == profile ? $" of '{world}'" : $" (an upstream of '{profile}')")} has no feeds (it predates them): the feeds must be given." );
             return null;
         }
-        return new CatalogSource( profile, feeds );
+        return new CatalogSource( chain, feeds );
+    }
+
+    /// <summary>
+    /// Resolves the upstream profiles of a profile (see <see cref="PublishedProfile.Upstreams"/>): the profiles of the
+    /// upstream Worlds it was aligned on, then theirs, the closest first.
+    /// <list type="bullet">
+    ///   <item>
+    ///   An upstream World is read from the <see cref="UpstreamProfile.StackUrl"/> (a GitHub Stack, or a local folder for a
+    ///   <c>file:</c> URL) and its <see cref="UpstreamProfile.World"/>.
+    ///   </item>
+    ///   <item>
+    ///   The recorded version is used: a profile that a fix deprecated since is replaced by the alive profile that
+    ///   superseded it (an info). When the index of the upstream World can't be read (offline), the recorded version is
+    ///   used (a warning).
+    ///   </item>
+    ///   <item>
+    ///   A World that is reached at two versions (two upstream Worlds aligned on different profiles of a third one) or a
+    ///   package that two profiles produce is an error: no winner is picked.
+    ///   </item>
+    /// </list>
+    /// A profile without upstreams (it predates them or its World has no reference) is a chain of one profile: nothing is
+    /// inferred.
+    /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
+    /// <param name="profile">The profile.</param>
+    /// <param name="cancel">Optional cancellation token.</param>
+    /// <returns>The chain or null on error.</returns>
+    public async Task<ProfileChain?> ResolveChainAsync( IActivityMonitor monitor, PublishedProfile profile, CancellationToken cancel = default )
+    {
+        ArgumentNullException.ThrowIfNull( profile );
+        if( profile.Upstreams.Length == 0 ) return new ProfileChain( profile );
+        var upstreams = new List<PublishedProfile>();
+        var indexes = new Dictionary<CatalogWorld, PublishedIndex?>();
+        var downstreams = new Queue<PublishedProfile>();
+        downstreams.Enqueue( profile );
+        while( downstreams.TryDequeue( out var downstream ) )
+        {
+            foreach( var u in downstream.Upstreams )
+            {
+                var upstream = await ReadUpstreamAsync( monitor, downstream, u, indexes, cancel ).ConfigureAwait( false );
+                if( upstream == null ) return null;
+                var known = upstreams.Prepend( profile ).FirstOrDefault( p => ProfileChain.IsSameWorld( p, upstream ) );
+                if( known != null )
+                {
+                    if( known.Version.Equals( upstream.Version ) ) continue;
+                    monitor.Error( $"'{downstream}' is aligned on '{upstream}' but the profiles of '{profile}' already have '{known}': a World can't be there at two versions." );
+                    return null;
+                }
+                upstreams.Add( upstream );
+                downstreams.Enqueue( upstream );
+            }
+        }
+        try
+        {
+            return new ProfileChain( profile, upstreams );
+        }
+        catch( ArgumentException ex )
+        {
+            monitor.Error( ex.Message );
+            return null;
+        }
+    }
+
+    // The profile of an upstream World: the recorded version, or the alive profile that superseded it when a fix
+    // deprecated it.
+    async Task<PublishedProfile?> ReadUpstreamAsync( IActivityMonitor monitor,
+                                                     PublishedProfile downstream,
+                                                     UpstreamProfile upstream,
+                                                     Dictionary<CatalogWorld, PublishedIndex?> indexes,
+                                                     CancellationToken cancel )
+    {
+        if( !TryGetWorld( upstream, out var world ) )
+        {
+            monitor.Error( $"The upstream profile '{upstream}' of '{downstream}' is in '{upstream.StackUrl}': only a GitHub Stack or an existing local folder can be read." );
+            return null;
+        }
+        if( !indexes.TryGetValue( world, out var index ) )
+        {
+            index = await ReadIndexAsync( monitor, world, warn: true, cancel ).ConfigureAwait( false );
+            indexes.Add( world, index );
+        }
+        var version = upstream.Version;
+        if( index == null )
+        {
+            monitor.Warn( $"The index of '{world}' can't be read: the upstream profile '{upstream}' of '{downstream}' is used as recorded (a fix may have deprecated it since)." );
+        }
+        else if( index.GetDeprecated( PublishedIndex.GetGroupName( version ) ).Contains( version ) )
+        {
+            var superseding = await FindSupersedingAsync( monitor, world, index, version, cancel ).ConfigureAwait( false );
+            if( superseding == null )
+            {
+                monitor.Error( $"The upstream profile '{upstream}' of '{downstream}' is deprecated and no alive profile of '{world}' supersedes it." );
+                return null;
+            }
+            monitor.Info( $"The upstream profile '{upstream}' of '{downstream}' is deprecated: '{superseding}' supersedes it." );
+            return superseding;
+        }
+        var profile = await ReadProfileAsync( monitor, world, version, cancel ).ConfigureAwait( false );
+        if( profile == null ) return null;
+        if( !profile.World.Equals( upstream.World ) )
+        {
+            monitor.Error( $"The profile '{version}' of '{world}' is a profile of '{profile.World}', not of '{upstream.World}' (the upstream of '{downstream}')." );
+            return null;
+        }
+        return profile;
+    }
+
+    // A fix deprecates the profiles that carry a fixed package and publishes, for each of them, a profile with the same
+    // date and branch, a greater clash number and the same packages, the fixed ones in a greater version of the same
+    // Major.Minor. The first alive profile that matches supersedes it (a successor deprecated by a later fix is itself
+    // superseded: its successor matches the origin too).
+    async Task<PublishedProfile?> FindSupersedingAsync( IActivityMonitor monitor, CatalogWorld world, PublishedIndex index, TimeVersion version, CancellationToken cancel )
+    {
+        var origin = await ReadProfileAsync( monitor, world, version, cancel ).ConfigureAwait( false );
+        if( origin == null ) return null;
+        foreach( var v in index.GetAlive( PublishedIndex.GetGroupName( version ) )
+                               .Where( v => v.Date == version.Date && v.ClashNumber > version.ClashNumber )
+                               .OrderBy( v => v.ClashNumber ) )
+        {
+            var candidate = await ReadProfileAsync( monitor, world, v, cancel ).ConfigureAwait( false );
+            if( candidate != null && IsSuccessor( origin, candidate ) ) return candidate;
+        }
+        return null;
+
+        static bool IsSuccessor( PublishedProfile origin, PublishedProfile candidate )
+        {
+            if( candidate.ProducedPackages.Count != origin.ProducedPackages.Count ) return false;
+            foreach( var (id, o) in origin.ProducedPackages )
+            {
+                if( !candidate.ProducedPackages.TryGetValue( id, out var c )
+                    || c.Version < o.Version
+                    || c.Version.Major != o.Version.Major
+                    || c.Version.Minor != o.Version.Minor )
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
+
+    // The World of an upstream profile: its Stack (a GitHub URL, or a local folder for a "file:" URL) and its LTS name.
+    static bool TryGetWorld( UpstreamProfile upstream, [NotNullWhen( true )] out CatalogWorld? world )
+    {
+        var url = upstream.StackUrl;
+        if( !CatalogWorld.TryParse( url.IsFile ? url.LocalPath : url.AbsoluteUri, out world ) ) return false;
+        world = world.GetWorld( upstream.World.LTSName );
+        return true;
     }
 
     /// <summary>
@@ -397,9 +566,9 @@ public sealed class CatalogSources : IDisposable
         return new CatalogProfileEntry( version, isDeprecated, profile != null && profile.Feeds.Length > 0 );
     }
 
-    // Reads a file of the Published folder of a World ('/' separated path). A missing file returns null, logged as an
-    // error only when missingIsError is true.
-    async Task<byte[]?> ReadAsync( IActivityMonitor monitor, CatalogWorld world, string path, CancellationToken cancel, bool missingIsError = true )
+    // Reads a file of the Published folder of a World ('/' separated path). A missing file returns null, logged only when
+    // missingIsError is true. A failure is an error, a warning when warn is true.
+    async Task<byte[]?> ReadAsync( IActivityMonitor monitor, CatalogWorld world, string path, CancellationToken cancel, bool missingIsError = true, bool warn = false )
     {
         var location = world.GetLocation( path );
         try
@@ -408,7 +577,7 @@ public sealed class CatalogSources : IDisposable
             {
                 if( !File.Exists( location ) )
                 {
-                    if( missingIsError ) monitor.Error( $"Missing file '{location}'." );
+                    if( missingIsError ) Report( monitor, warn, $"Missing file '{location}'." );
                     return null;
                 }
                 return await File.ReadAllBytesAsync( location, cancel ).ConfigureAwait( false );
@@ -417,16 +586,22 @@ public sealed class CatalogSources : IDisposable
             if( !response.IsSuccessStatusCode )
             {
                 if( response.StatusCode == System.Net.HttpStatusCode.NotFound && !missingIsError ) return null;
-                monitor.Error( $"GET '{location}': {(int)response.StatusCode} {response.ReasonPhrase}." );
+                Report( monitor, warn, $"GET '{location}': {(int)response.StatusCode} {response.ReasonPhrase}." );
                 return null;
             }
             return await response.Content.ReadAsByteArrayAsync( cancel ).ConfigureAwait( false );
         }
         catch( Exception ex ) when( ex is not OperationCanceledException )
         {
-            monitor.Error( $"Unable to read '{location}'.", ex );
+            Report( monitor, warn, $"Unable to read '{location}'.", ex );
             return null;
         }
+    }
+
+    static void Report( IActivityMonitor monitor, bool warn, string text, Exception? ex = null )
+    {
+        if( warn ) monitor.Warn( text, ex );
+        else monitor.Error( text, ex );
     }
 
     /// <summary>

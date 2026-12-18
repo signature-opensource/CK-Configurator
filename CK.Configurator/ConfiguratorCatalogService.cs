@@ -159,6 +159,30 @@ public sealed class ConfiguratorCatalogService : ISingletonAutoService, IAsyncDi
     }
 
     /// <summary>
+    /// Reads a profile of a World and its upstream profiles (see <see cref="CatalogSources.ResolveChainAsync"/>) without
+    /// opening its catalog: the <see cref="CatalogSource.Chain"/> of its opened catalog, otherwise the local profile of
+    /// the World when it has this version (see <see cref="ReadLocalProfileAsync"/>), otherwise the published one.
+    /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
+    /// <param name="world">The World (see <see cref="CatalogWorld.TryParse(string?, out CatalogWorld?)"/>).</param>
+    /// <param name="version">The version of the profile.</param>
+    /// <param name="cancel">Optional cancellation token.</param>
+    /// <returns>The chain or null on error (errors are logged).</returns>
+    public async Task<ProfileChain?> ReadChainAsync( IActivityMonitor monitor, string world, string version, CancellationToken cancel = default )
+    {
+        if( TryGetOpened( world, version ) is { } opened ) return opened.Catalog.Source.Chain;
+        var w = ParseWorld( monitor, world );
+        if( w == null ) return null;
+        if( !TimeVersion.TryParse( version, out var v ) )
+        {
+            monitor.Error( $"Invalid profile version '{version}'." );
+            return null;
+        }
+        var profile = TryGetLocalProfile( w, v ) ?? await _sources.ReadProfileAsync( monitor, w, v, cancel ).ConfigureAwait( false );
+        return profile != null ? await _sources.ResolveChainAsync( monitor, profile, cancel ).ConfigureAwait( false ) : null;
+    }
+
+    /// <summary>
     /// Finds the profile of a World that carries the versions of a solution: a published one, or the local profile of
     /// the World when the solution is in a clone of its Stack and nothing published carries them (see
     /// <see cref="ReadLocalProfileAsync"/> and <see cref="IsLocalProfile(PublishedProfile)"/>).
@@ -394,12 +418,14 @@ public sealed class ConfiguratorCatalogService : ISingletonAutoService, IAsyncDi
             CatalogSource? source;
             if( TryGetLocalProfile( w, v ) is { } local )
             {
-                if( local.Feeds.Length == 0 )
+                var chain = await _sources.ResolveChainAsync( monitor, local, cancel ).ConfigureAwait( false );
+                if( chain == null ) return null;
+                if( chain.Profiles.FirstOrDefault( p => p.Feeds.Length == 0 ) is { } noFeeds )
                 {
-                    monitor.Error( $"The local profile '{v}' of '{w}' has no feeds." );
+                    monitor.Error( noFeeds == local ? $"The local profile '{v}' of '{w}' has no feeds." : $"The profile '{noFeeds}' (an upstream of the local profile '{v}' of '{w}') has no feeds." );
                     return null;
                 }
-                source = new CatalogSource( local );
+                source = new CatalogSource( chain );
             }
             else
             {
