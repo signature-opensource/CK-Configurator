@@ -26,6 +26,8 @@
     "CK.Configurator.Editor.CatalogMismatch": "Le catalogue ouvert n'est pas celui de ce document (le profil {{version}}).",
     "CK.Configurator.Editor.OpenItsCatalog": "Ouvrir son catalogue",
     "CK.Configurator.Editor.LocalCode": "code local ({{assembly}})",
+    "CK.Configurator.Editor.SourcePage": "Le fichier source de {{type}}",
+    "CK.Configurator.Editor.LocalSourcePage": "Le fichier source de {{type}} au commit de sa build (une fois poussé)",
     "CK.Configurator.Editor.Profile.Change": "Passer la solution au profil {{version}}...",
     "CK.Configurator.Editor.Profile.Title": "Passer la solution au profil {{version}}",
     "CK.Configurator.Editor.Profile.From": "Le profil actuel est {{version}}. Seuls les packages qu'un profil produit changent : les autres (packages tiers) ne sont pas touchés.",

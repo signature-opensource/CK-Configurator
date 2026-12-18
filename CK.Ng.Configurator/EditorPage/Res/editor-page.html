@@ -155,28 +155,39 @@
                         @if ( selected(); as n ) {
                             <!-- No header: the path above the panes names the property (the tree gives its role, the
                                  documentation its type). The page starts with its comment, then an App with its App project. -->
-                            <!-- The top of the page (C1-C3): the type of the page and its package (whose tooltip is its
-                                 description, whose name opens its readme; for the local code, its source file and the one
-                                 of its configuration model, opened by the operating system), then the comment above the property or the
+                            <!-- The top of the page (C1-C3): the type of the page (its name opens the page of its source
+                                 file, S1) and its package (whose tooltip is its description, whose name opens its readme),
+                                 the page of the source file of its configuration model when it is another file (S2), for the
+                                 local code its source files opened by the operating system (S3: the page of a local type is
+                                 the one of the commit of its build, it exists once pushed), then the comment above the property or the
                                  default one (dimmed, never written: the comment of the type, the number of AppContexts),
                                  edited in place (one undo step) with the default one below. -->
                             @if ( selectedType(); as t ) {
                                 <div class="ck-editor-page-type">
-                                    <span class="ck-editor-doc-title">{{ t.name }}</span>
+                                    @if ( t.sourceUrl ) {
+                                        <a class="ck-editor-doc-title" [href]="t.sourceUrl" target="_blank" rel="noopener"
+                                           nz-tooltip [nzTooltipTitle]="sourcePageTip( t, t.typeName )">{{ t.name }}</a>
+                                    } @else {
+                                        <span class="ck-editor-doc-title">{{ t.name }}</span>
+                                    }
                                     @if ( t.isLocal ) {
                                         <span class="sub">({{ 'CK.Configurator.Editor.LocalCode' | translate: { assembly: t.packageId } }})</span>
-                                        @if ( t.sourcePath; as p ) {
-                                            <a class="sub" (click)="openItemAsync( 'TypeSource', t.typeName )" nz-tooltip [nzTooltipTitle]="p">{{ nameOf( p ) }}</a>
-                                        }
-                                        @if ( t.configurationModelSourcePath; as p ) {
-                                            @if ( p !== t.sourcePath ) {
-                                                <a class="sub" (click)="openItemAsync( 'ModelSource', t.typeName )" nz-tooltip [nzTooltipTitle]="p">{{ nameOf( p ) }}</a>
-                                            }
-                                        }
                                     } @else if ( hasPackageReadme( t ) ) {
                                         <span class="sub">(<a (click)="openPackageReadme( t )" nz-tooltip [nzTooltipTitle]="packageTip( t )">{{ t.packageId }}</a>)</span>
                                     } @else {
                                         <span class="sub">(<span nz-tooltip [nzTooltipTitle]="packageTip( t )">{{ t.packageId }}</span>)</span>
+                                    }
+                                    @if ( t.configurationModel && t.configurationModelSourceUrl && t.configurationModelSourceUrl !== t.sourceUrl ) {
+                                        <a class="sub" [href]="t.configurationModelSourceUrl" target="_blank" rel="noopener"
+                                           nz-tooltip [nzTooltipTitle]="sourcePageTip( t, t.configurationModel )">{{ shortName( t.configurationModel ) }}</a>
+                                    }
+                                    @if ( t.sourcePath; as p ) {
+                                        <a class="sub" (click)="openItemAsync( 'TypeSource', t.typeName )" nz-tooltip [nzTooltipTitle]="p">{{ nameOf( p ) }}</a>
+                                    }
+                                    @if ( t.configurationModelSourcePath; as p ) {
+                                        @if ( p !== t.sourcePath ) {
+                                            <a class="sub" (click)="openItemAsync( 'ModelSource', t.typeName )" nz-tooltip [nzTooltipTitle]="p">{{ nameOf( p ) }}</a>
+                                        }
                                     }
                                 </div>
                             }

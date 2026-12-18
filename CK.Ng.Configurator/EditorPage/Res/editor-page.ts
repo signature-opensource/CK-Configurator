@@ -1593,6 +1593,14 @@ export class EditorPage {
         }
     }
 
+    /**
+     * The tooltip of the page of the source file of a type (or of its configuration model): the page of a type of the
+     * local code is the one of the commit of its build, it exists once that commit is pushed.
+     */
+    sourcePageTip( t: ConfigurableTypeInfo, typeName: string ): string {
+        return this.#translate.instant( t.isLocal ? 'CK.Configurator.Editor.LocalSourcePage' : 'CK.Configurator.Editor.SourcePage', { type: typeName } );
+    }
+
     /** The short name of a command (its namespace is in its tooltip). */
     shortName( name: string ): string {
         return name.substring( name.lastIndexOf( '.' ) + 1 );
