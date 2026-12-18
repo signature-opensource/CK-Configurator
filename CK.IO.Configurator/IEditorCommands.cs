@@ -1483,7 +1483,7 @@ public partial interface IEditorApp : IPoco
 /// the configurator, that the engine handles (real objects, auto services and their implementations, Poco interfaces,
 /// resource groups, configuration models).
 /// </summary>
-public partial interface IEditorKeptAssembly : IPoco
+public partial interface IEditorLocalAssembly : IPoco
 {
     /// <summary>
     /// Gets or sets the assembly name.
