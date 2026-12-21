@@ -229,7 +229,24 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   form in a section fills silently the required secrets that it lacks (unless a "Defaults" gives them), in the same
   edit (`ISetValuesCommand`, one undo step); a document that is not edited shows a missing required secret as an error
   whose fix ("Configure X (automatic name)", `ConfigureSecret`) writes its handle (opening never writes). The form is driven by
-  `ModelSchema` (`config-schema.ts`, shared with the catalog page's table of the keys, `schemaKeys`).
+  `ModelSchema` (`config-schema.ts`, shared with the catalog page's table of the keys, `schemaKeys`). A list of type
+  names (`[ConfigurationTypeNames]`: its strings are `x-ck-format: "typeName"`, as the `"Types"` of a client) never
+  splits its string on its comma: it is one entry.
+- **The frontier editor** (`ck-frontier-editor`, `FrontierEditorComponent`, FE1): the form shows it for every property,
+  and every entry of a dictionary, whose model is `CK.Cris.CrisFrontierConfiguration` (recognized by its model, never by
+  the name of a key): the `"Frontier"` of a remote's `"CrisChannel"` (and of its "Defaults"), of a client's `"Cris"`,
+  and the named frontiers of an App (its `"Cris": { "Frontiers" }`, a dictionary of frontier editors with "Add an
+  entry"). Its `"Types"` and its `"ExcludedTypes"` are rows: a name ("AllExchangeable", "None", a named frontier of
+  the App: an unknown one is shown in red), the glob of an assembly (`"*, Assembly"`, with the counts of its public and
+  internal commands) or a type (its command and an "internal" tag: a client application never sends it). "Add..." and
+  "Exclude..." take a typed entry or an option of the candidates of the App (`IGetFrontierCandidatesQCommand`, FE3,
+  loaded by the page for the App of a page whose model has a frontier: its named frontiers, the assemblies and the
+  commands of the packages of its set, never a private command). A frontier is written whole (an object, its
+  `"ExcludedTypes"` only when it has some); removing its last entry removes it. A frontier that is not written shows
+  the one of a "Defaults" level and "Write it here"; adding an entry writes it here. "Edit as JSON" is the fallback,
+  and the only editor of a value that is not an object (a string or a list: an error, a frontier is an object). The
+  checker adds an "Info" on a frontier written identically in two places of an App (its clients, its remotes): "make
+  it a named frontier of the App" (FE5).
 - **The types** of the page are the ones of the opened catalog and the ones of the local code of the Apps
   (`IEditorState.LocalTypes`, once the check by the builders analyzed it): a type of the local code shows "local code
   (Assembly)" where a package type shows its package. At the top of a page, the name of the type opens the page of its

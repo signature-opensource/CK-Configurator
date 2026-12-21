@@ -56,6 +56,16 @@ export interface ModelProperty {
     readonly enumValues?: ReadonlyArray<string>;
     /** The nested model ("model") or the model of an entry ("dictionary" of models). */
     readonly model?: JsonSchema;
+    /**
+     * The name of the {@link model} (its key in the "$defs" of the schema: the full name of its .NET type, as
+     * "CK.Cris.CrisFrontierConfiguration"): an editor recognizes a model by it, never by the name of a key.
+     */
+    readonly modelName?: string;
+    /**
+     * Whether a "stringList" holds type names ([ConfigurationTypeNames]: its strings are "typeName"): a single string is
+     * one entry, never split on its commas ("Namespace.Type, Assembly", "*, Assembly").
+     */
+    readonly typeNames: boolean;
     /** The kind of an entry of a dictionary of values (no {@link model}). */
     readonly entryKind?: ModelPropertyKind;
     /** The values of an "enum" entry of a dictionary of values. */
@@ -75,6 +85,9 @@ export interface ModelProperty {
     /** Whether it is the "Defaults" of a model or of a dictionary (the defaults of the sections below it). */
     readonly defaults: boolean;
 }
+
+/** The model of a Cris frontier (CK.Cris): its "Types" and "ExcludedTypes" have the frontier editor. */
+export const crisFrontierModel = 'CK.Cris.CrisFrontierConfiguration';
 
 /** The kinds of a leaf: a value, an enum, a duration, a secret (a string) or a list of strings. */
 const leafKinds: ReadonlySet<ModelPropertyKind> = new Set( ['boolean', 'integer', 'number', 'string', 'enum', 'timespan', 'uuid', 'uri', 'stringList'] );
@@ -97,13 +110,15 @@ export class ModelSchema {
         }
     }
 
-    #kindOf( p: JsonSchema ): { kind: ModelPropertyKind, nested?: JsonSchema, schemaUri?: string } {
+    #kindOf( p: JsonSchema ): { kind: ModelPropertyKind, nested?: JsonSchema, modelName?: string, schemaUri?: string, typeNames?: boolean } {
         const nested = this.resolve( p );
-        if( nested ) return { kind: 'model', nested };
+        if( nested ) return { kind: 'model', nested, modelName: ModelSchema.#defName( p ) };
         if( p['$ref'] ) return { kind: 'opaque', schemaUri: p['$ref'] };
-        if( p['anyOf'] ) return { kind: 'stringList' };
+        if( p['anyOf'] ) return { kind: 'stringList', typeNames: ( p['anyOf'] as JsonSchema[] ).some( a => a['x-ck-format'] === 'typeName' ) };
         if( p['type'] === 'array' ) return { kind: p['items']?.['type'] === 'string' && !p['items']?.['enum'] ? 'stringList' : 'list' };
-        if( p['type'] === 'object' && p['additionalProperties'] ) return { kind: 'dictionary', nested: this.resolve( p['additionalProperties'] ) };
+        if( p['type'] === 'object' && p['additionalProperties'] ) {
+            return { kind: 'dictionary', nested: this.resolve( p['additionalProperties'] ), modelName: ModelSchema.#defName( p['additionalProperties'] ) };
+        }
         if( Array.isArray( p['enum'] ) ) return { kind: 'enum' };
         if( p['x-ck-format'] === 'timespan' ) return { kind: 'timespan' };
         if( p['format'] === 'uuid' || p['format'] === 'uri' ) return { kind: p['format'] };
@@ -145,6 +160,12 @@ export class ModelSchema {
         return !open && this.properties( model ).every( q => q.reserved || leafKinds.has( q.kind ) );
     }
 
+    /** The name of a "#/$defs/..." reference (undefined for anything else). */
+    static #defName( s: JsonSchema | undefined ): string | undefined {
+        const ref: string | undefined = s?.['$ref'];
+        return ref?.startsWith( '#/$defs/' ) ? ref.substring( 8 ) : undefined;
+    }
+
     /** Resolves a "#/$defs/..." reference (undefined for anything else). */
     resolve( s: JsonSchema | undefined ): JsonSchema | undefined {
         const ref: string | undefined = s?.['$ref'];
@@ -157,7 +178,7 @@ export class ModelSchema {
         const required: ReadonlyArray<string> = model['required'] ?? [];
         return Object.keys( properties ).map( name => {
             const p: JsonSchema = properties[name];
-            const { kind, nested, schemaUri } = this.#kindOf( p );
+            const { kind, nested, modelName, schemaUri, typeNames } = this.#kindOf( p );
             // A dictionary of values: the kind of its entries.
             const entry: JsonSchema | undefined = kind === 'dictionary' && !nested ? p['additionalProperties'] : undefined;
             return {
@@ -174,6 +195,8 @@ export class ModelSchema {
                 perDeployment: !!p['x-ck-perDeployment'],
                 enumValues: p['enum'],
                 model: nested,
+                modelName: nested ? modelName : undefined,
+                typeNames: !!typeNames,
                 schemaUri,
                 sealedSection: !!p['x-ck-sealedSection'],
                 reserved: !!p['x-ck-sealedSection'] || !!p['x-ck-defaults'],
@@ -238,7 +261,9 @@ export function schemaKeys( schemaText: string ): ReadonlyArray<SchemaKey> {
                 }
             } else if( p['anyOf'] ) {
                 const array: JsonSchema | undefined = ( p['anyOf'] as JsonSchema[] ).find( a => a['type'] === 'array' );
-                type = 'list of ' + ( array ? valueType( array['items'] ?? {} ) : 'values' ) + ' (or a comma separated string)';
+                type = array?.['items']?.['x-ck-format'] === 'typeName'
+                        ? 'list of type names (or one type name)'
+                        : 'list of ' + ( array ? valueType( array['items'] ?? {} ) : 'values' ) + ' (or a comma separated string)';
             } else if( p['type'] === 'object' && p['additionalProperties'] ) {
                 const entry = resolve( p['additionalProperties'] );
                 type = 'sections by name';

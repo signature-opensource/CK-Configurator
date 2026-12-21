@@ -351,7 +351,7 @@ public partial interface IAppClient : IPoco
     string Name { get; set; }
 
     /// <summary>
-    /// Gets or sets its frontier, as it could be written (<c>"*, Acme.Front"</c>, with its quotes).
+    /// Gets or sets its frontier, as it could be written (<c>{ "Types": [ "*, Acme.Front" ] }</c>).
     /// </summary>
     string Frontier { get; set; }
 
@@ -658,6 +658,60 @@ public partial interface IAddAppTypeCommand : ICommand<IEditorState>, ICommandEd
 /// </summary>
 public partial interface IGetAppTypeCandidatesQCommand : ICommand<IList<string>>, ICommandAppPath
 {
+}
+
+/// <summary>
+/// Gets what the frontier editor offers in "Add..." for the Cris frontiers of an App (the <c>"Types"</c> and
+/// <c>"ExcludedTypes"</c> of a <c>CK.Cris.CrisFrontierConfiguration</c>): the named frontiers of the App and the commands
+/// of the catalog packages of its set (an excluded package or type leaves), with their exposure and their assembly (an
+/// assembly is offered as its glob, <c>"*, Assembly"</c>). The build stays the reference: it compiles the closure.
+/// </summary>
+public partial interface IGetFrontierCandidatesQCommand : ICommand<IFrontierCandidates>, ICommandAppPath
+{
+}
+
+/// <summary>
+/// The candidates of the frontiers of an App (<see cref="IGetFrontierCandidatesQCommand"/>).
+/// </summary>
+public partial interface IFrontierCandidates : IPoco
+{
+    /// <summary>
+    /// Gets the names of the named frontiers of the App (its <c>"Cris": { "Frontiers": { ... } }</c>), ordered.
+    /// </summary>
+    IList<string> NamedFrontiers { get; }
+
+    /// <summary>
+    /// Gets the commands of the packages of the set of the App, ordered by name.
+    /// </summary>
+    IList<IFrontierCommand> Commands { get; }
+}
+
+/// <summary>
+/// A command that a frontier can name (<see cref="IFrontierCandidates.Commands"/>).
+/// </summary>
+public partial interface IFrontierCommand : IPoco
+{
+    /// <summary>
+    /// Gets or sets the name of the command (its <c>[ExternalName]</c> or its C# name).
+    /// </summary>
+    string Name { get; set; }
+
+    /// <summary>
+    /// Gets or sets the entry that names it: the assembly qualified name of its primary interface
+    /// (<c>"Acme.ICreateOrderCommand, Acme"</c>).
+    /// </summary>
+    string TypeName { get; set; }
+
+    /// <summary>
+    /// Gets or sets the assembly of its primary interface: <c>"*, Assembly"</c> brings it.
+    /// </summary>
+    string Assembly { get; set; }
+
+    /// <summary>
+    /// Gets or sets its exposure: "Public", "Internal" or "Private" (a private command is never in a frontier, an internal
+    /// one is never sent by a client application).
+    /// </summary>
+    string Exposure { get; set; }
 }
 
 /// <summary>

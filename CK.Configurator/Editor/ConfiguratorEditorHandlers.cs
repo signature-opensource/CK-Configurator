@@ -760,6 +760,26 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
         => (await editor.GetAppTypeCandidatesAsync( monitor, command.AppPath ).ConfigureAwait( false )).ToList();
 
     /// <summary>
+    /// Gets what the frontier editor offers in "Add...".
+    /// </summary>
+    [CommandHandler]
+    public async Task<IFrontierCandidates> HandleAsync( IActivityMonitor monitor, IGetFrontierCandidatesQCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+    {
+        var (named, commands) = await editor.GetFrontierCandidatesAsync( monitor, command.AppPath ).ConfigureAwait( false );
+        return pocos.Create<IFrontierCandidates>( r =>
+        {
+            r.NamedFrontiers.AddRange( named );
+            r.Commands.AddRange( commands.Select( x => pocos.Create<IFrontierCommand>( c =>
+            {
+                c.Name = x.Name;
+                c.TypeName = x.TypeName;
+                c.Assembly = x.Assembly;
+                c.Exposure = x.Exposure;
+            } ) ) );
+        } );
+    }
+
+    /// <summary>
     /// Removes an entry of the "Types" of an App.
     /// </summary>
     [CommandHandler]

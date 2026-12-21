@@ -1385,6 +1385,50 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     }
 
     /// <summary>
+    /// Gets what the frontier editor offers for the frontiers of an App: its named frontiers (its own <c>"Cris":
+    /// { "Frontiers" }</c>, as the build reads them) and the commands of the catalog packages of its set, without the
+    /// excluded packages and types.
+    /// </summary>
+    /// <param name="monitor">The monitor.</param>
+    /// <param name="path">The path of the App or of a property in it.</param>
+    /// <returns>The named frontiers (ordered) and the commands (ordered by name).</returns>
+    public async Task<(IReadOnlyList<string> NamedFrontiers, IReadOnlyList<EditorFrontierCommand> Commands)> GetFrontierCandidatesAsync( IActivityMonitor monitor, string path )
+    {
+        await _lock.WaitAsync().ConfigureAwait( false );
+        try
+        {
+            var (set, catalog) = GetAppSet( monitor, path );
+            var tree = EditorTree.Parse( GetCentral().Text );
+            var named = tree.Find( $"{set.AppPath}:Cris:Frontiers" )?.Children?.Select( c => c.Name )
+                                                                                   .Order( StringComparer.OrdinalIgnoreCase )
+                                                                                   .ToList()
+                        ?? [];
+            return (named, GetFrontierCommands( set, catalog ));
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    // The commands of the catalog packages of the set of an App (an excluded package, "*, Assembly", or type leaves).
+    internal static IReadOnlyList<EditorFrontierCommand> GetFrontierCommands( EditorAppSet set, Catalog.Catalog catalog )
+    {
+        var references = new HashSet<string>( set.References, StringComparer.OrdinalIgnoreCase );
+        var excluded = new HashSet<string>( set.ExcludedPackages.Concat( set.ExcludedTypes ).Select( e => e.Replace( " ", "" ) ), StringComparer.Ordinal );
+        return catalog.Commands.Values
+                      .Where( c => references.Contains( c.Primary.Package.PackageId ) && c.Primary.Package.Assembly != null )
+                      .Select( c =>
+                      {
+                          var assembly = c.Primary.Package.Assembly!.Name;
+                          return new EditorFrontierCommand( c.Name, $"{c.Primary.Type.FullName}, {assembly}", assembly, c.Exposure );
+                      } )
+                      .Where( c => !excluded.Contains( $"*,{c.Assembly}" ) && !excluded.Contains( c.TypeName.Replace( " ", "" ) ) )
+                      .OrderBy( c => c.Name, StringComparer.Ordinal )
+                      .ToList();
+    }
+
+    /// <summary>
     /// Removes an entry of the <c>"Types"</c> of an App: a single type, or a package written there (an error).
     /// </summary>
     /// <param name="monitor">The monitor.</param>
@@ -2924,6 +2968,15 @@ public sealed record EditorNodeData( string Path,
     /// </summary>
     public string? SecretCodeDevDefault { get; init; }
 }
+
+/// <summary>
+/// A command that a Cris frontier of an App can name (<see cref="ConfiguratorEditorService.GetFrontierCandidatesAsync"/>).
+/// </summary>
+/// <param name="Name">The name of the command.</param>
+/// <param name="TypeName">The assembly qualified name of its primary interface.</param>
+/// <param name="Assembly">The assembly of its primary interface.</param>
+/// <param name="Exposure">"Public", "Internal" or "Private".</param>
+public sealed record EditorFrontierCommand( string Name, string TypeName, string Assembly, string Exposure );
 
 /// <summary>
 /// A problem of a view.

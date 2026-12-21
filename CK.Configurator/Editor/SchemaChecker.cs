@@ -279,8 +279,15 @@ sealed class SchemaChecker
         }
         // An opaque property: its own (external) schema.
         if( p["$ref"] != null ) return;
-        if( p["anyOf"] is JsonArray )
+        if( p["anyOf"] is JsonArray anyOf )
         {
+            if( IsTypeNames( anyOf ) )
+            {
+                // A list of type names ([ConfigurationTypeNames]): an array of strings or one type name (never split).
+                if( n.Kind != "String" && !IsArrayOf( n, "string" ) ) _error( n.Path, $"'{n.Name}' is a list of type names (or one type name)." );
+                else CheckTypeNames( n );
+                return;
+            }
             // A string list: an array of strings or a comma separated string.
             if( n.Kind != "String" && !IsArrayOf( n, "string" ) ) _error( n.Path, $"'{n.Name}' is a list of strings (or a comma separated string)." );
             return;
@@ -352,6 +359,52 @@ sealed class SchemaChecker
         {
             if( !Uri.TryCreate( value, UriKind.RelativeOrAbsolute, out _ ) ) _error( n.Path, $"'{n.Name}' is an uri." );
         }
+    }
+
+    // The schema of a [ConfigurationTypeNames] list: its string is a "typeName".
+    static bool IsTypeNames( JsonArray anyOf )
+        => anyOf.OfType<JsonObject>().Any( a => a["x-ck-format"]?.GetValue<string>() == "typeName" );
+
+    // Each entry of a list of type names: a name (no comma), an assembly qualified name or "*, Assembly".
+    void CheckTypeNames( EditorNodeData n )
+    {
+        IEnumerable<string> entries;
+        try
+        {
+            using var d = JsonDocument.Parse( n.Value!, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true } );
+            entries = d.RootElement.ValueKind == JsonValueKind.Array
+                        ? d.RootElement.EnumerateArray().Select( e => e.GetString() ?? "" ).ToList()
+                        : [d.RootElement.GetString() ?? ""];
+        }
+        catch( JsonException )
+        {
+            return;
+        }
+        foreach( var e in entries )
+        {
+            if( TypeNameError( e ) is string error ) _error( n.Path, $"'{n.Name}': {error}" );
+        }
+    }
+
+    /// <summary>
+    /// Checks the syntax of an entry of a list of type names: a name (no comma: "AllExchangeable", a named frontier...), an
+    /// assembly qualified name (<c>"Namespace.Type, Assembly"</c>) or the glob of an assembly (<c>"*, Assembly"</c>).
+    /// </summary>
+    /// <param name="entry">The entry.</param>
+    /// <returns>The error, null when the syntax is valid.</returns>
+    internal static string? TypeNameError( string entry )
+    {
+        var e = entry.Trim();
+        if( e.Length == 0 ) return "an entry is empty.";
+        var comma = e.IndexOf( ',' );
+        if( comma < 0 ) return null;
+        var type = e[..comma].Trim();
+        var assembly = e[(comma + 1)..].Trim();
+        if( type.Length == 0 || assembly.Length == 0 )
+        {
+            return $"'{e}' is not a type name: an entry is a name, \"Namespace.Type, Assembly\" or \"*, Assembly\".";
+        }
+        return null;
     }
 
     static bool IsArrayOf( EditorNodeData n, string itemType )

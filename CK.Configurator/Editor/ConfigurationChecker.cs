@@ -225,6 +225,62 @@ public static class ConfigurationChecker
             CheckSyntax();
             CheckSealedSections();
             CheckRequirements();
+            if( !_isDeployment ) CheckSharedFrontiers();
+        }
+
+        // FE5: the same Cris frontier written in two places of an App (its clients' "Cris", its remotes' "CrisChannel") is
+        // a named frontier to be: written once, named where it is used. A frontier that is one name is already shared.
+        void CheckSharedFrontiers()
+        {
+            foreach( var app in Roles.Where( r => r.Value.Role == "App" && r.Key.StartsWith( "AppContexts:", StringComparison.OrdinalIgnoreCase ) ).Select( r => r.Key ) )
+            {
+                var prefix = app + ":";
+                var written = _byPath.Values.Where( n => n.Kind == "Object"
+                                                         && n.Path.StartsWith( prefix, StringComparison.OrdinalIgnoreCase )
+                                                         && n.Name.Equals( "Frontier", StringComparison.OrdinalIgnoreCase )
+                                                         && !IsInDefaults( n.Path[prefix.Length..] )
+                                                         && (ParentPath( n.Path ).EndsWith( ":Cris", StringComparison.OrdinalIgnoreCase )
+                                                             || ParentPath( n.Path ).EndsWith( ":CrisChannel", StringComparison.OrdinalIgnoreCase )) )
+                                            .Select( n => (Node: n, Key: FrontierKey( n )) )
+                                            .Where( f => f.Key != null )
+                                            .GroupBy( f => f.Key, StringComparer.Ordinal )
+                                            .Where( g => g.Count() > 1 );
+                foreach( var g in written )
+                {
+                    foreach( var (n, _) in g )
+                    {
+                        var others = g.Where( o => o.Node != n ).Select( o => $"'{o.Node.Path[prefix.Length..]}'" );
+                        Problems.Add( new EditorProblemData( n.Path, "Info",
+                            $"This frontier is also the one of {string.Join( ", ", others )}: make it a named frontier of the App (its \"Cris\": {{ \"Frontiers\": {{ ... }} }}) and name it here, it is written once." ) );
+                    }
+                }
+            }
+        }
+
+        // The content of a frontier, its entries ordered (null for one name and no exclusion: a frontier already shared).
+        string? FrontierKey( EditorNodeData frontier )
+        {
+            var types = Entries( _byPath.GetValueOrDefault( frontier.Path + ":Types" ) );
+            var excluded = Entries( _byPath.GetValueOrDefault( frontier.Path + ":ExcludedTypes" ) );
+            if( types.Count == 0 || (types.Count == 1 && !types[0].Contains( ',' ) && excluded.Count == 0) ) return null;
+            return string.Join( "|", types ) + "||" + string.Join( "|", excluded );
+
+            static List<string> Entries( EditorNodeData? n )
+            {
+                if( n?.Value == null ) return [];
+                try
+                {
+                    using var d = JsonDocument.Parse( n.Value, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true } );
+                    var all = d.RootElement.ValueKind == JsonValueKind.Array
+                                ? d.RootElement.EnumerateArray().Select( e => e.ValueKind == JsonValueKind.String ? e.GetString()! : e.GetRawText() )
+                                : [d.RootElement.ValueKind == JsonValueKind.String ? d.RootElement.GetString()! : d.RootElement.GetRawText()];
+                    return all.Select( e => e.Replace( " ", "" ) ).Distinct().Order( StringComparer.Ordinal ).ToList();
+                }
+                catch( JsonException )
+                {
+                    return [];
+                }
+            }
         }
 
         void CheckConfigurator( EditorNodeData n )

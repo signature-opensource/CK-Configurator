@@ -29,7 +29,8 @@ import {
     RemoveAppTypeCommand, RemoveLockEntryCommand, RemovePropertyCommand, RevertPropertyCommand, SaveCommand, SetCatalogSourceCommand, SetCommentCommand, SetValueCommand, SetValuesCommand, PropertyValue, GetPlugImpactQCommand, PlugImpact, PlugEdit, PlugChoice, PlugCandidate, UndoCommand,
     UnlockPropertyCommand, GetPackageQCommand, SetDevSecretCommand, RemoveDevSecretCommand, GetDevSecretQCommand,
     RenamePropertyCommand, ModelSchema, ModelProperty, JsonSchema,
-    GetSolutionProfilesQCommand, ProfileInfo, GetBranchesQCommand, BranchInfo
+    GetSolutionProfilesQCommand, ProfileInfo, GetBranchesQCommand, BranchInfo,
+    crisFrontierModel, FrontierCandidates, GetFrontierCandidatesQCommand
 } from '@local/ck-gen';
 
 /**
@@ -1918,6 +1919,15 @@ export class EditorPage {
     constructor() {
         // The state of the backend (a document may be opened).
         void this.runAsync( new GetEditorStateQCommand() );
+        // FE3: the candidates of the frontier editors, for the App of the selected page when its model has a Cris frontier,
+        // again at each state (an edit may change the set of the App or its named frontiers).
+        effect( () => {
+            const f = this.selectedForm();
+            const n = this.selected();
+            this.state();
+            const app = f && n && f.schema.includes( crisFrontierModel ) ? this.appOf( n.path )?.appPath : undefined;
+            untracked( () => void this.#loadFrontierCandidatesAsync( app ) );
+        } );
         // The catalog of the document is opened (S3): it types and checks the document. Only when the catalog of the
         // document changes (U4): a catalog opened by the user (another profile, to compare it or to change to it) stays.
         let documentCatalog: string | undefined;
@@ -2171,6 +2181,28 @@ export class EditorPage {
     /** The sizes of the panes in percent (the default ones until they are resized). */
     #currentPanes(): number[] {
         return this.paneSizes()?.map( v => parseFloat( v ) ) ?? [30, 45, 25];
+    }
+
+    /** What the frontier editors offer in "Add..." (FE3): the candidates of the App of the selected page. */
+    readonly frontierCandidates = signal<FrontierCandidates | undefined>( undefined );
+    #frontierQuery = 0;
+
+    // Not busy: the form stays usable while they load.
+    async #loadFrontierCandidatesAsync( appPath: string | undefined ): Promise<void> {
+        const query = ++this.#frontierQuery;
+        if( !appPath ) {
+            this.frontierCandidates.set( undefined );
+            return;
+        }
+        const c = new GetFrontierCandidatesQCommand();
+        c.appPath = appPath;
+        try {
+            const r = await this.#cris.sendOrThrowAsync( c ) as FrontierCandidates;
+            if( query === this.#frontierQuery ) this.frontierCandidates.set( r );
+        } catch {
+            // Without the catalog (or the set of the App), "Add..." offers nothing: the entries are typed.
+            if( query === this.#frontierQuery ) this.frontierCandidates.set( undefined );
+        }
     }
 
     async #sendAsync<T>( command: any ): Promise<T | undefined> {

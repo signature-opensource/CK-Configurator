@@ -101,7 +101,7 @@ public sealed class EditorAppCommands
     /// There is no verdict: a command that the App doesn't handle may be relayed by its host (to an AuthCenter).
     /// </summary>
     /// <param name="Name">Its name ("App").</param>
-    /// <param name="Frontier">Its frontier, as it could be written (<c>"*, Acme.Front"</c>, with its quotes).</param>
+    /// <param name="Frontier">Its frontier, as it could be written (<c>{ "Types": [ "*, Acme.Front" ] }</c>).</param>
     /// <param name="Filter">The name of its run time filter ("Client:App").</param>
     /// <param name="Commands">The commands it can send, ordered.</param>
     public sealed record Client( string Name, string Frontier, string Filter, IReadOnlyList<string> Commands );

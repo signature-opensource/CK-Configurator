@@ -1,0 +1,78 @@
+<div class="ck-frontier-editor">
+    @if ( asJson() ) {
+        <!-- The fallback, and the only editor of a value that is not an object (an old form: a string or a list). -->
+        @if ( value().invalid !== undefined ) {
+            <span class="ck-frontier-editor-error">{{ 'CK.Configurator.Frontier.NotAnObject' | translate }}</span>
+        }
+        <textarea nz-input rows="4" #t [ngModel]="jsonText()" [placeholder]="'{ &quot;Types&quot;: [ ] }'"></textarea>
+        <span>
+            <button nz-button nzSize="small" (click)="applyJson( t.value )" [disabled]="disabled()">{{ 'CK.Configurator.Editor.Apply' | translate }}</button>
+            @if ( value().invalid === undefined ) {
+                <a (click)="showJson( false )">{{ 'CK.Configurator.Frontier.AsRows' | translate }}</a>
+            }
+        </span>
+    } @else {
+        @if ( !value().written && value().inherited ) {
+            <!-- Not written here: the frontier of a "Defaults" level applies. Adding an entry writes it here. -->
+            <div class="ck-frontier-editor-inherited">
+                <span class="ck-explanation">{{ 'CK.Configurator.Frontier.Inherited' | translate: { from: value().inherited!.from } }}</span>
+                @for ( e of inheritedEntries( 'Types' ); track e.entry ) {
+                    <nz-tag [nzColor]="tagColor( e )">{{ e.entry }}</nz-tag>
+                }
+                @for ( e of inheritedEntries( 'ExcludedTypes' ); track e.entry ) {
+                    <nz-tag>{{ 'CK.Configurator.Frontier.Excluded' | translate }} {{ e.entry }}</nz-tag>
+                }
+                <button nz-button nzSize="small" (click)="writeHere()" [disabled]="disabled()">{{ 'CK.Configurator.Frontier.WriteHere' | translate }}</button>
+            </div>
+        }
+        <ng-container *ngTemplateOutlet="listTpl; context: { list: 'Types' }" />
+        <ng-container *ngTemplateOutlet="listTpl; context: { list: 'ExcludedTypes' }" />
+        <a class="ck-frontier-editor-json" (click)="showJson( true )">{{ 'CK.Configurator.Frontier.AsJson' | translate }}</a>
+    }
+</div>
+
+<!-- A list of the frontier: its rows and "Add...". -->
+<ng-template #listTpl let-list="list">
+    <div class="ck-frontier-editor-list">
+        <span class="ck-frontier-editor-label">{{ ('CK.Configurator.Frontier.' + list) | translate }}</span>
+        @for ( e of entries( list ); track e.entry ) {
+            <div class="ck-frontier-editor-row">
+                <nz-tag [nzColor]="tagColor( e )" nz-tooltip [nzTooltipTitle]="('CK.Configurator.Frontier.KindInfo.' + e.kind) | translate">
+                    {{ ('CK.Configurator.Frontier.Kind.' + e.kind) | translate }}
+                </nz-tag>
+                <span class="ck-frontier-editor-entry">{{ e.entry }}</span>
+                @if ( e.unknown ) {
+                    <span class="ck-frontier-editor-error">{{ 'CK.Configurator.Frontier.UnknownName' | translate }}</span>
+                } @else if ( e.detail ) {
+                    <span class="ck-explanation">{{ e.detail }}</span>
+                }
+                @if ( e.exposure === 'Internal' ) {
+                    <nz-tag nzColor="orange" nz-tooltip [nzTooltipTitle]="'CK.Configurator.Frontier.InternalInfo' | translate">{{ 'CK.Configurator.Frontier.Internal' | translate }}</nz-tag>
+                }
+                @if ( !disabled() ) {
+                    <a class="ck-frontier-editor-remove" (click)="remove( list, e.entry )" [title]="'CK.Configurator.Frontier.Remove' | translate">&#10005;</a>
+                }
+            </div>
+        }
+        @if ( !disabled() ) {
+            <div class="ck-frontier-editor-add">
+                <input nz-input #typedInput [nzAutocomplete]="auto" [ngModel]="typed()[list] ?? ''" (ngModelChange)="setTyped( list, $event )"
+                       (keyup.enter)="add( list, typedInput.value )"
+                       [placeholder]="('CK.Configurator.Frontier.Add.' + list) | translate" />
+                <nz-autocomplete #auto [nzDefaultActiveFirstOption]="false" (selectionChange)="add( list, $event.nzValue )">
+                    @for ( g of options( list ); track g.group ) {
+                        <nz-auto-optgroup [nzLabel]="('CK.Configurator.Frontier.Group.' + g.group) | translate">
+                            @for ( o of g.options; track o.entry ) {
+                                <nz-auto-option [nzValue]="o.entry" [nzLabel]="o.entry">
+                                    {{ o.label }}
+                                    @if ( o.detail ) { <span class="ck-explanation">{{ o.detail }}</span> }
+                                    @if ( o.exposure === 'Internal' ) { <nz-tag nzColor="orange">{{ 'CK.Configurator.Frontier.Internal' | translate }}</nz-tag> }
+                                </nz-auto-option>
+                            }
+                        </nz-auto-optgroup>
+                    }
+                </nz-autocomplete>
+            </div>
+        }
+    </div>
+</ng-template>

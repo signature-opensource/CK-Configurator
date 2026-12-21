@@ -1,0 +1,23 @@
+// The editor of a Cris frontier (FE1): two lists of rows, "Add...", the JSON fallback.
+.ck-frontier-editor {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex: 1;
+    > textarea { width: 100%; }
+    .ck-frontier-editor-list { display: flex; flex-direction: column; gap: 2px; }
+    .ck-frontier-editor-label { font-size: 12px; font-weight: 600; opacity: 0.8; }
+    .ck-frontier-editor-row {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        flex-wrap: wrap;
+        padding: 1px 0;
+        .ck-frontier-editor-entry { font-family: monospace; overflow-wrap: anywhere; }
+    }
+    .ck-frontier-editor-remove { margin-left: auto; cursor: pointer; opacity: 0.6; &:hover { opacity: 1; } }
+    .ck-frontier-editor-add { max-width: 480px; > input { width: 100%; } }
+    .ck-frontier-editor-inherited { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .ck-frontier-editor-error { color: #cf1322; }
+    .ck-frontier-editor-json { font-size: 12px; cursor: pointer; align-self: flex-start; }
+}

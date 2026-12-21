@@ -9,7 +9,7 @@ import { NzSelectModule } from 'ng-zorro-antd/select';
 import { NzSwitchModule } from 'ng-zorro-antd/switch';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
-import { EditorDefaultedValue, EditorNode, JsonSchema, ModelProperty, ModelSchema } from '@local/ck-gen';
+import { crisFrontierModel, EditorDefaultedValue, EditorNode, FrontierCandidates, FrontierEditor, FrontierValue, JsonSchema, ModelProperty, ModelSchema } from '@local/ck-gen';
 
 /** A value written by the form: the path of the key and its JSON text (missing objects of the path are created). */
 export interface ModelFormWrite {
@@ -31,6 +31,7 @@ export interface ModelFormWrite {
     selector: 'ck-model-form',
     imports: [
         FormsModule,
+        FrontierEditor,
         NgTemplateOutlet,
         TranslatePipe,
         NzButtonModule,
@@ -62,6 +63,8 @@ export class ModelForm {
     /** Whether the view is a deployment (an edit is written in its overlay; "Reset" reverts to the inherited value). */
     readonly deploymentView = input( false );
     readonly disabled = input( false );
+    /** What the frontier editors offer in "Add..." (the candidates of the App of the section), when it has frontiers. */
+    readonly frontierCandidates = input<FrontierCandidates | undefined>();
 
     /** A value to write. */
     readonly write = output<ModelFormWrite>();
@@ -251,22 +254,79 @@ export class ModelForm {
     }
 
     /**
-     * The list of strings of a key (an array, or a comma separated string). The same array is returned while the value of
-     * the key doesn't change: it is the model of a select, a new array at each change detection would never stabilize.
+     * The list of strings of a key (an array, or a comma separated string; a list of type names never splits its string:
+     * it is one entry). The same array is returned while the value of the key doesn't change: it is the model of a select,
+     * a new array at each change detection would never stabilize.
      */
-    stringList( path: string ): string[] {
+    stringList( path: string, typeNames = false ): string[] {
         const text = this.node( path )?.value ?? '';
         const cached = this.#stringLists.get( path );
         if( cached && cached.text === text ) return cached.list;
-        const v = this.value( path );
-        const list = Array.isArray( v ) ? v.map( String )
-                   : typeof v === 'string' ? v.split( ',' ).map( s => s.trim() ).filter( s => s.length > 0 )
-                   : [];
+        const list = ModelForm.#strings( this.value( path ), typeNames );
         this.#stringLists.set( path, { text, list } );
         return list;
     }
 
     readonly #stringLists = new Map<string, { text: string, list: string[] }>();
+
+    static #strings( v: unknown, typeNames: boolean ): string[] {
+        return Array.isArray( v ) ? v.map( String )
+             : typeof v === 'string' ? (typeNames ? [v.trim()] : v.split( ',' )).map( s => s.trim() ).filter( s => s.length > 0 )
+             : [];
+    }
+
+    static #parse( text: string | null | undefined ): unknown {
+        if( text == null ) return undefined;
+        try { return JSON.parse( text ); } catch { return text; }
+    }
+
+    /** Whether a property (or the entries of a dictionary) is a Cris frontier: the frontier editor edits it (FE1). */
+    isFrontier( p: ModelProperty ): boolean {
+        return p.modelName === crisFrontierModel;
+    }
+
+    /**
+     * The frontier at a path, for its editor: its written lists (a section of type names), or the text of a value that is
+     * not an object, and the frontier of a "Defaults" level that applies when it is not written. The same object is
+     * returned while its texts don't change (it is an input of the editor).
+     */
+    frontier( path: string ): FrontierValue {
+        const n = this.node( path );
+        const types = this.node( path + ':Types' )?.value;
+        const excluded = this.node( path + ':ExcludedTypes' )?.value;
+        const dTypes = this.defaultedValue( path + ':Types' );
+        const dExcluded = this.defaultedValue( path + ':ExcludedTypes' );
+        const key = [n?.kind, n?.value, types, excluded, dTypes?.value, dTypes?.from, dExcluded?.value].join( '\u0001' );
+        const cached = this.#frontiers.get( path );
+        if( cached && cached.key === key ) return cached.value;
+        const value: FrontierValue = {
+            written: !!n,
+            invalid: n && n.kind !== 'Object' ? n.value ?? '' : undefined,
+            types: ModelForm.#strings( ModelForm.#parse( types ), true ),
+            excluded: ModelForm.#strings( ModelForm.#parse( excluded ), true ),
+            inherited: dTypes || dExcluded
+                        ? {
+                            types: ModelForm.#strings( ModelForm.#parse( dTypes?.value ), true ),
+                            excluded: ModelForm.#strings( ModelForm.#parse( dExcluded?.value ), true ),
+                            from: dTypes?.from ?? dExcluded!.from
+                          }
+                        : undefined
+        };
+        this.#frontiers.set( path, { key, value } );
+        return value;
+    }
+
+    readonly #frontiers = new Map<string, { key: string, value: FrontierValue }>();
+
+    /** Writes a frontier (its whole object), or removes it (null). */
+    writeFrontier( path: string, json: string | null ): void {
+        if( json !== null ) {
+            this.emitWrite( path, json );
+            return;
+        }
+        const n = this.node( path );
+        if( n ) this.reset.emit( n );
+    }
 
     /** The JSON text of a key, for the JSON editor of a list or an opaque section. */
     jsonText( path: string ): string {

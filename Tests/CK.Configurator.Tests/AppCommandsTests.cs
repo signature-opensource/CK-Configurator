@@ -52,8 +52,8 @@ public class AppCommandsTests
           },
           "CrisClients": {
             "Clients": [
-              { "Name": "MiniApp", "Frontier": "[\"Sample.IWhoAmIQCommand, Sample\", \"*, Sample.Front\"]", "Filter": "Client:MiniApp", "Commands": [ "Sample.IWhoAmIQCommand" ] },
-              { "Name": "App", "Frontier": "\"AllExchangeable\"", "Filter": "Client:App", "Commands": [ "Sample.IWhoAmIQCommand", "Auth.IRelayedCommand" ] }
+              { "Name": "MiniApp", "Frontier": "{ \"Types\": [ \"Sample.IWhoAmIQCommand, Sample\", \"*, Sample.Front\" ] }", "Filter": "Client:MiniApp", "Commands": [ "Sample.IWhoAmIQCommand" ] },
+              { "Name": "App", "Frontier": "{ \"Types\": [ \"AllExchangeable\" ] }", "Filter": "Client:App", "Commands": [ "Sample.IWhoAmIQCommand", "Auth.IRelayedCommand" ] }
             ]
           },
           "Other": { "Ignored": true }
@@ -139,10 +139,10 @@ public class AppCommandsTests
         // The client applications, ordered by name, with their commands (ordered): no verdict, a command that the App
         // doesn't describe may be relayed by its host. Each command knows the clients that can send it.
         r.Clients.Select( x => x.Name ).ShouldBe( ["App", "MiniApp"] );
-        r.Clients[0].ShouldSatisfyAllConditions( c => c.Frontier.ShouldBe( "\"AllExchangeable\"" ),
+        r.Clients[0].ShouldSatisfyAllConditions( c => c.Frontier.ShouldBe( "{ \"Types\": [ \"AllExchangeable\" ] }" ),
                                                  c => c.Filter.ShouldBe( "Client:App" ),
                                                  c => c.Commands.ShouldBe( ["Auth.IRelayedCommand", "Sample.IWhoAmIQCommand"] ) );
-        r.Clients[1].Frontier.ShouldBe( "[\"Sample.IWhoAmIQCommand, Sample\", \"*, Sample.Front\"]" );
+        r.Clients[1].Frontier.ShouldBe( "{ \"Types\": [ \"Sample.IWhoAmIQCommand, Sample\", \"*, Sample.Front\" ] }" );
         whoAmI.Clients.ShouldBe( ["App", "MiniApp"] );
         add.Clients.ShouldBeEmpty();
 

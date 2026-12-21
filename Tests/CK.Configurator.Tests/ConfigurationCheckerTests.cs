@@ -138,6 +138,93 @@ public class ConfigurationCheckerTests
     const string _app = "AppContexts:App:App";
 
     [Test]
+    public void the_same_frontier_written_twice_in_an_App_is_a_named_frontier_to_be()
+    {
+        var (_, problems) = Check( """
+            {
+              "AppContexts": { "App": { "App": { "AppIdentity": {
+                "Local": { "PartyClient": {
+                  "App": { "Cris": { "Frontier": { "Types": [ "*, Acme", "Acme.IOne, Acme" ] } } },
+                  "Admin": { "Cris": { "Frontier": { "Types": [ "Acme.IOne,Acme", "*, Acme" ] } } },
+                  "Mini": { "Cris": { "Frontier": { "Types": [ "*, Acme" ] } } },
+                  "Other": { "Cris": { "Frontier": { "Types": [ "*, Acme" ], "ExcludedTypes": [ "Acme.IOne, Acme" ] } } },
+                  "Named": { "Cris": { "Frontier": { "Types": "Editor" } } },
+                  "Named2": { "Cris": { "Frontier": { "Types": [ "Editor" ] } } }
+                } },
+                "Remotes": { "Worker": { "CrisChannel": { "Frontier": { "Types": "*, Acme" } } } }
+              } } } }
+            }
+            """ );
+        // Each one says where the same frontier is written: a frontier that is one name is already shared.
+        var hints = problems.Where( p => p.Severity == "Info" && p.Message.Contains( "named frontier" ) ).ToArray();
+        hints.Select( p => p.Path[(_app.Length + 1)..] ).Order().ShouldBe( [
+            "AppIdentity:Local:PartyClient:Admin:Cris:Frontier",
+            "AppIdentity:Local:PartyClient:App:Cris:Frontier",
+            "AppIdentity:Local:PartyClient:Mini:Cris:Frontier",
+            "AppIdentity:Remotes:Worker:CrisChannel:Frontier"] );
+        hints.Single( p => p.Path.EndsWith( ":Mini:Cris:Frontier" ) ).Message
+             .ShouldStartWith( "This frontier is also the one of 'AppIdentity:Remotes:Worker:CrisChannel:Frontier': make it a named frontier" );
+    }
+
+    [Test]
+    public void the_frontier_candidates_are_the_commands_of_the_set_of_the_App()
+    {
+        static PackageAnalysis Commands( string id, params (string Name, string Exposure)[] commands )
+            => new()
+            {
+                PackageId = id,
+                Version = "1.0.0",
+                Assembly = new AssemblyAnalysis
+                {
+                    Name = id,
+                    Types = commands.Select( c => new TypeAnalysis
+                    {
+                        FullName = $"{id}.{c.Name}",
+                        CSharpName = c.Name,
+                        Command = new CommandDeclaration( false, [], c.Exposure, null )
+                    } ).ToList()
+                }
+            };
+        var catalog = CatalogModel.Create( TestHelper.Monitor, null!,
+        [
+            Commands( "Acme", ("IOne", "Public"), ("ITwo", "Internal"), ("IThree", "Private") ),
+            Commands( "Acme.Reports", ("IReport", "Public") ),
+            Commands( "Acme.Gone", ("IGone", "Public") ),
+            Commands( "Other", ("IOther", "Public") )
+        ] ).ShouldNotBeNull();
+        // The App references Acme, Acme.Reports and Acme.Gone (Other is not in its set), excludes Acme.Gone and ITwo.
+        var set = new EditorAppSet( "AppContexts:A:App", "$A", "A.App.csproj", [], ["Acme", "Acme.Reports", "Acme.Gone"], [],
+                                    ["Acme", "Acme.Reports", "Acme.Gone"],
+                                    new System.Collections.Generic.Dictionary<string, System.Collections.Generic.IReadOnlyList<string>>(),
+                                    [], ["*, Acme.Gone"], ["Acme.ITwo,Acme"] );
+        ConfiguratorEditorService.GetFrontierCommands( set, catalog ).ShouldBe( [
+            new EditorFrontierCommand( "IOne", "Acme.IOne, Acme", "Acme", "Public" ),
+            new EditorFrontierCommand( "IReport", "Acme.Reports.IReport, Acme.Reports", "Acme.Reports", "Public" ),
+            new EditorFrontierCommand( "IThree", "Acme.IThree, Acme", "Acme", "Private" )] );
+    }
+
+    [TestCase( "AllExchangeable", null )]
+    [TestCase( "*, Acme", null )]
+    [TestCase( "Acme.IOne, Acme, Version=1.0.0.0", null )]
+    [TestCase( " ", "an entry is empty." )]
+    [TestCase( ", Acme", "', Acme' is not a type name" )]
+    [TestCase( "Acme.IOne,", "'Acme.IOne,' is not a type name" )]
+    public void the_entries_of_a_list_of_type_names_are_checked( string entry, string? error )
+    {
+        var e = SchemaChecker.TypeNameError( entry );
+        if( error == null ) e.ShouldBeNull();
+        else e.ShouldNotBeNull().ShouldStartWith( error );
+
+        // In a client's "Types" ([ConfigurationTypeNames]): a string is one entry, never split on its comma.
+        var (_, problems) = Check( $$"""
+            { "AppContexts": { "App": { "App": { "AppIdentity": { "Local": { "PartyClient": { "App": { "Types": {{System.Text.Json.JsonSerializer.Serialize( entry )}} } } } } } } } }
+            """ );
+        var p = problems.Where( p => p.Message.StartsWith( "'Types':" ) ).ToArray();
+        if( error == null ) p.ShouldBeEmpty();
+        else p.Single().Message.ShouldBe( $"'Types': {e}" );
+    }
+
+    [Test]
     public void a_valid_document_is_typed_by_the_catalog()
     {
         var (nodes, problems) = Check( """

@@ -50,7 +50,7 @@ static class TestAppIdentity
           "additionalProperties": { "$ref": "#/$defs/Client" },
           "x-ck-entries": true,
           "$defs": {
-            "Client": { "type": "object", "properties": { "Types": { "type": "array", "items": { "type": "string" } } }, "additionalProperties": { "type": [ "boolean", "object" ] }, "x-ck-slots": [ "Client" ] }
+            "Client": { "type": "object", "properties": { "Types": { "anyOf": [ { "type": "array", "items": { "type": "string", "x-ck-format": "typeName" } }, { "type": "string", "x-ck-format": "typeName" } ] }, "ExcludedTypes": { "anyOf": [ { "type": "array", "items": { "type": "string", "x-ck-format": "typeName" } }, { "type": "string", "x-ck-format": "typeName" } ] } }, "additionalProperties": { "type": [ "boolean", "object" ] }, "x-ck-slots": [ "Client" ] }
           }
         }
         """;

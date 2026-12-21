@@ -118,10 +118,15 @@
                                 </nz-select>
                             }
                             @case ( 'stringList' ) {
-                                <nz-select class="ck-model-form-select" nzMode="tags" [ngModel]="stringList( keyPath )" (ngModelChange)="writeChoice( keyPath, $event )"
+                                <nz-select class="ck-model-form-select" nzMode="tags" [ngModel]="stringList( keyPath, p.typeNames )" (ngModelChange)="writeChoice( keyPath, $event )"
                                            [nzDisabled]="disabled()" [nzPlaceHolder]="effective( keyPath, p )?.text ?? ''" />
                             }
-                            @case ( 'model' ) { }
+                            @case ( 'model' ) {
+                                @if ( isFrontier( p ) ) {
+                                    <ck-frontier-editor [value]="frontier( keyPath )" [candidates]="frontierCandidates()" [disabled]="disabled()"
+                                                        (write)="writeFrontier( keyPath, $event )" />
+                                }
+                            }
                             @case ( 'dictionary' ) { }
                             @case ( 'list' ) {
                                 <textarea nz-input rows="2" #t [ngModel]="jsonText( keyPath )" [placeholder]="effective( keyPath, p )?.text ?? '[ ]'"></textarea>
@@ -144,7 +149,7 @@
                     }
                 </div>
 
-                @if ( !n && effective( keyPath, p ); as e ) {
+                @if ( !n && !isFrontier( p ) && effective( keyPath, p ); as e ) {
                     <div class="ck-model-form-effective">
                         @if ( e.from ) {
                             {{ 'CK.Configurator.ModelForm.FromDefaults' | translate: { value: e.text, from: e.from } }}
@@ -157,7 +162,7 @@
                 }
             </div>
 
-            @if ( p.kind === 'model' && p.model && !isPage ) {
+            @if ( p.kind === 'model' && p.model && !isPage && !isFrontier( p ) ) {
                 <fieldset class="ck-model-form-nested">
                     <legend>{{ p.name }}</legend>
                     <ng-container *ngTemplateOutlet="modelTpl; context: { schema: p.model, path: keyPath }" />
@@ -179,7 +184,13 @@
                                            [title]="'CK.Configurator.ModelForm.Actions' | translate">&#8943;</a>
                                     }
                                 </legend>
-                                <ng-container *ngTemplateOutlet="modelTpl; context: { schema: p.model, path: keyPath + ':' + e }" />
+                                @if ( isFrontier( p ) ) {
+                                    <!-- FE5: a named frontier, in its frontier editor. -->
+                                    <ck-frontier-editor [value]="frontier( keyPath + ':' + e )" [candidates]="frontierCandidates()" [disabled]="disabled()"
+                                                        (write)="writeFrontier( keyPath + ':' + e, $event )" />
+                                } @else {
+                                    <ng-container *ngTemplateOutlet="modelTpl; context: { schema: p.model, path: keyPath + ':' + e }" />
+                                }
                             </fieldset>
                         } @else {
                             <!-- An entry of a dictionary of values: its name, its value and its "..." menu (its removal, U2). -->
