@@ -11,6 +11,19 @@ import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
 import { crisFrontierModel, EditorDefaultedValue, EditorNode, FrontierCandidates, FrontierEditor, FrontierValue, JsonSchema, ModelProperty, ModelSchema } from '@local/ck-gen';
 
+/** The strings of a list: an array, or a string (one entry for a list of type names, comma separated otherwise). */
+function toStrings( v: unknown, typeNames: boolean ): string[] {
+    return Array.isArray( v ) ? v.map( String )
+         : typeof v === 'string' ? (typeNames ? [v.trim()] : v.split( ',' )).map( s => s.trim() ).filter( s => s.length > 0 )
+         : [];
+}
+
+/** A JSON value from its text (the text itself when it is not JSON), undefined for no text. */
+function parseJson( text: string | null | undefined ): unknown {
+    if( text == null ) return undefined;
+    try { return JSON.parse( text ); } catch { return text; }
+}
+
 /** A value written by the form: the path of the key and its JSON text (missing objects of the path are created). */
 export interface ModelFormWrite {
     readonly path: string;
@@ -262,23 +275,12 @@ export class ModelForm {
         const text = this.node( path )?.value ?? '';
         const cached = this.#stringLists.get( path );
         if( cached && cached.text === text ) return cached.list;
-        const list = ModelForm.#strings( this.value( path ), typeNames );
+        const list = toStrings( this.value( path ), typeNames );
         this.#stringLists.set( path, { text, list } );
         return list;
     }
 
     readonly #stringLists = new Map<string, { text: string, list: string[] }>();
-
-    static #strings( v: unknown, typeNames: boolean ): string[] {
-        return Array.isArray( v ) ? v.map( String )
-             : typeof v === 'string' ? (typeNames ? [v.trim()] : v.split( ',' )).map( s => s.trim() ).filter( s => s.length > 0 )
-             : [];
-    }
-
-    static #parse( text: string | null | undefined ): unknown {
-        if( text == null ) return undefined;
-        try { return JSON.parse( text ); } catch { return text; }
-    }
 
     /** Whether a property (or the entries of a dictionary) is a Cris frontier: the frontier editor edits it (FE1). */
     isFrontier( p: ModelProperty ): boolean {
@@ -302,12 +304,12 @@ export class ModelForm {
         const value: FrontierValue = {
             written: !!n,
             invalid: n && n.kind !== 'Object' ? n.value ?? '' : undefined,
-            types: ModelForm.#strings( ModelForm.#parse( types ), true ),
-            excluded: ModelForm.#strings( ModelForm.#parse( excluded ), true ),
+            types: toStrings( parseJson( types ), true ),
+            excluded: toStrings( parseJson( excluded ), true ),
             inherited: dTypes || dExcluded
                         ? {
-                            types: ModelForm.#strings( ModelForm.#parse( dTypes?.value ), true ),
-                            excluded: ModelForm.#strings( ModelForm.#parse( dExcluded?.value ), true ),
+                            types: toStrings( parseJson( dTypes?.value ), true ),
+                            excluded: toStrings( parseJson( dExcluded?.value ), true ),
                             from: dTypes?.from ?? dExcluded!.from
                           }
                         : undefined

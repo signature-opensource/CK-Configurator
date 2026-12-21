@@ -47,6 +47,16 @@ const builtInNames: ReadonlyArray<string> = ['AllExchangeable', 'None'];
 /** The most options of a group that "Add..." shows (typing filters them). */
 const maxOptions = 40;
 
+/** The counts of the commands of an assembly. */
+function countsText( a: { publics: number, internals: number } ): string {
+    return a.internals > 0 ? `${a.publics} public, ${a.internals} internal` : `${a.publics} public`;
+}
+
+/** An entry compared to another one: its spaces removed. */
+function keyOf( typeName: string ): string {
+    return typeName.replace( /\s/g, '' );
+}
+
 /**
  * The editor of a Cris frontier (FE1): its "Types" and its "ExcludedTypes" as rows, "Add..." fed by the candidates of
  * the App (FE3), "Edit as JSON" as a fallback. A frontier is always an object, written whole: every edit emits its new
@@ -94,7 +104,7 @@ export class FrontierEditor {
     /** What the candidates say of each command, by its entry (its assembly qualified name, spaces removed). */
     readonly #commands = computed( () => {
         const m = new Map<string, { name: string, exposure: string }>();
-        for( const c of this.candidates()?.commands ?? [] ) m.set( FrontierEditor.#key( c.typeName ), { name: c.name, exposure: c.exposure } );
+        for( const c of this.candidates()?.commands ?? [] ) m.set( keyOf( c.typeName ), { name: c.name, exposure: c.exposure } );
         return m;
     } );
 
@@ -141,29 +151,21 @@ export class FrontierEditor {
             case 'Assembly': {
                 const assembly = entry.substring( entry.indexOf( ',' ) + 1 ).trim();
                 const a = this.#assemblies().get( assembly );
-                return { entry, kind, detail: a ? FrontierEditor.#counts( a ) : undefined, unknown: false };
+                return { entry, kind, detail: a ? countsText( a ) : undefined, unknown: false };
             }
             default: {
-                const c = this.#commands().get( FrontierEditor.#key( entry ) );
+                const c = this.#commands().get( keyOf( entry ) );
                 return { entry, kind, detail: c?.name, exposure: c?.exposure, unknown: false };
             }
         }
     }
 
-    static #counts( a: { publics: number, internals: number } ): string {
-        return a.internals > 0 ? `${a.publics} public, ${a.internals} internal` : `${a.publics} public`;
-    }
-
-    static #key( typeName: string ): string {
-        return typeName.replace( /\s/g, '' );
-    }
-
     /** The options of "Add..." for a list, filtered by what is typed and without the entries already there. */
     options( list: FrontierList ): ReadonlyArray<FrontierOptionGroup> {
         const v = this.value();
-        const present = new Set( [...v.types, ...v.excluded].map( e => FrontierEditor.#key( e ).toLowerCase() ) );
+        const present = new Set( [...v.types, ...v.excluded].map( e => keyOf( e ).toLowerCase() ) );
         const filter = (this.typed()[list] ?? '').trim().toLowerCase();
-        const matches = ( o: FrontierOption ) => !present.has( FrontierEditor.#key( o.entry ).toLowerCase() )
+        const matches = ( o: FrontierOption ) => !present.has( keyOf( o.entry ).toLowerCase() )
                                                  && (filter === '' || o.entry.toLowerCase().includes( filter ) || o.label.toLowerCase().includes( filter ));
         const groups: FrontierOptionGroup[] = [];
         // A name excludes nothing: "ExcludedTypes" has types and assemblies only.
@@ -172,7 +174,7 @@ export class FrontierEditor {
             if( names.length > 0 ) groups.push( { group: 'Names', options: names } );
         }
         const assemblies = [...this.#assemblies()].sort( ( a, b ) => a[0].localeCompare( b[0] ) )
-                                                  .map( ( [name, counts] ) => ( { entry: `*, ${name}`, label: name, detail: FrontierEditor.#counts( counts ) } ) )
+                                                  .map( ( [name, counts] ) => ( { entry: `*, ${name}`, label: name, detail: countsText( counts ) } ) )
                                                   .filter( matches );
         if( assemblies.length > 0 ) groups.push( { group: 'Assemblies', options: assemblies.slice( 0, maxOptions ) } );
         const commands = (this.candidates()?.commands ?? []).filter( c => c.exposure !== 'Private' )
@@ -199,7 +201,7 @@ export class FrontierEditor {
         setTimeout( () => this.#justAdded = undefined, 300 );
         const v = this.#base();
         const target = list === 'Types' ? v.types : v.excluded;
-        if( target.some( e => FrontierEditor.#key( e ).toLowerCase() === FrontierEditor.#key( entry ).toLowerCase() ) ) return;
+        if( target.some( e => keyOf( e ).toLowerCase() === keyOf( entry ).toLowerCase() ) ) return;
         this.#emit( list === 'Types' ? [...v.types, entry] : v.types, list === 'ExcludedTypes' ? [...v.excluded, entry] : v.excluded );
     }
 
