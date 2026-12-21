@@ -129,7 +129,10 @@
         }
         .ck-editor-home-actions { display: flex; gap: 8px; margin-top: 8px; }
         .ck-editor-comment {
+            // The lines of a comment of the file (its list items) are kept; a default comment is Markdown: its line
+            // breaks are the layout of its source, they are not shown.
             white-space: pre-line;
+            .ck-markdown { white-space: normal; }
             p { margin: 0 0 4px 0; }
             p:last-child { margin-bottom: 0; }
             font-size: 12px;
