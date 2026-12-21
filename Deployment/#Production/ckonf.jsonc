@@ -37,7 +37,7 @@
             "PartyClient": {
               "App": {
                 "NgApp": { "DesktopNgApp": { "Title": "CK Configurator" } },
-                "Cris": { "Frontier": [ "Editor", "*, CK.IO.AppHost.Desktop" ] }
+                "Cris": { "Frontier": { "Types": [ "Editor", "*, CK.IO.AppHost.Desktop" ] } }
               }
             }
           }
