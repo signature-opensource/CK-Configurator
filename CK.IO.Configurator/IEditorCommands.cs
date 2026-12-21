@@ -82,7 +82,7 @@ public partial interface ISetValueCommand : ICommand<IEditorState>, ICommandEdit
 /// comment removes them. One undo step. In the view of a deployment, only a property that its overlay writes has its
 /// comment there (the comment of an inherited property is the one of the document that writes it).
 /// </summary>
-public interface ISetCommentCommand : ICommand<IEditorState>, ICommandEditorView
+public partial interface ISetCommentCommand : ICommand<IEditorState>, ICommandEditorView
 {
     /// <summary>
     /// Gets or sets the path of the property: its names separated by ':' ("AppContexts:Front:App").
@@ -108,7 +108,7 @@ public interface ISetCommentCommand : ICommand<IEditorState>, ICommandEditorView
 /// value removes the property (in a deployment, as <see cref="IRemovePropertyCommand"/>: it reverts what its overlay
 /// writes, or writes null to remove what it inherits). It applies the edits of an <see cref="IPlugImpact"/>.
 /// </summary>
-public interface ISetValuesCommand : ICommand<IEditorState>, ICommandEditorView
+public partial interface ISetValuesCommand : ICommand<IEditorState>, ICommandEditorView
 {
     /// <summary>
     /// Gets the values to set, in order.
@@ -119,7 +119,7 @@ public interface ISetValuesCommand : ICommand<IEditorState>, ICommandEditorView
 /// <summary>
 /// A value of an <see cref="ISetValuesCommand"/>.
 /// </summary>
-public interface IPropertyValue : IPoco
+public partial interface IPropertyValue : IPoco
 {
     /// <summary>
     /// Gets or sets the path of the property: its names separated by ':'.
@@ -305,7 +305,7 @@ public partial interface IAppCommand : IPoco
 /// A remote of a party of an App that has the Cris channel (<see cref="IAppCommands.Remotes"/>): what its frontier lets
 /// it make the App execute.
 /// </summary>
-public interface IAppRemote : IPoco
+public partial interface IAppRemote : IPoco
 {
     /// <summary>
     /// Gets or sets its path in the App ("AppIdentity:Remotes:Worker").
@@ -343,7 +343,7 @@ public interface IAppRemote : IPoco
 /// A client application of an App that sends Cris commands to its "/.cris" endpoint (<see cref="IAppCommands.Clients"/>):
 /// what its frontier lets it send. There is no verdict: a command that the App doesn't handle may be relayed by its host.
 /// </summary>
-public interface IAppClient : IPoco
+public partial interface IAppClient : IPoco
 {
     /// <summary>
     /// Gets or sets its name ("App").
@@ -433,7 +433,7 @@ public partial interface IRemovePropertyCommand : ICommand<IEditorState>, IComma
 /// property that its overlay writes and that it doesn't inherit can be renamed (an inherited one is renamed where it is
 /// written).
 /// </summary>
-public interface IRenamePropertyCommand : ICommand<IEditorState>, ICommandEditorView
+public partial interface IRenamePropertyCommand : ICommand<IEditorState>, ICommandEditorView
 {
     /// <summary>
     /// Gets or sets the path of the property.
@@ -528,7 +528,7 @@ public partial interface ISetDevSecretCommand : ICommand<IEditorState>
 /// <summary>
 /// Removes a development secret from <c>#Dev/Secrets.json</c>. The returned state is the central view.
 /// </summary>
-public interface IRemoveDevSecretCommand : ICommand<IEditorState>
+public partial interface IRemoveDevSecretCommand : ICommand<IEditorState>
 {
     /// <summary>
     /// Gets or sets the name of the secret.
@@ -540,7 +540,7 @@ public interface IRemoveDevSecretCommand : ICommand<IEditorState>
 /// Gets the value of a development secret (<c>#Dev/Secrets.json</c>), null when it has none: the editor shows it when it
 /// is asked to. Local callers only.
 /// </summary>
-public interface IGetDevSecretQCommand : ICommand<string?>, ICommandLocalCallerOnly
+public partial interface IGetDevSecretQCommand : ICommand<string?>, ICommandLocalCallerOnly
 {
     /// <summary>
     /// Gets or sets the name of the secret.
@@ -857,7 +857,7 @@ public partial interface IProfileChange : IPoco
 /// latest first (the deprecated ones and the ones without feeds are not listed): the choices of "Upgrade the profile".
 /// Empty when the solution has no profile or uses the local profile of its World.
 /// </summary>
-public interface IGetSolutionProfilesQCommand : ICommand<IList<IProfileInfo>>
+public partial interface IGetSolutionProfilesQCommand : ICommand<IList<IProfileInfo>>
 {
     /// <summary>
     /// Gets or sets the branch whose profiles are listed: "stable", "alpha" to "zulu", "explo/{name}" (the branches of
@@ -1499,7 +1499,7 @@ public partial interface IEditorLocalAssembly : IPoco
 /// <summary>
 /// A Model package of the set of an App, with why it is in it: the local code, a head, or the heads that bring it.
 /// </summary>
-public interface IEditorKeptPackage : IPoco
+public partial interface IEditorKeptPackage : IPoco
 {
     /// <summary>
     /// Gets or sets the package identifier (the assembly name of a local project).
@@ -1586,7 +1586,7 @@ public partial interface IGetLevelItemsQCommand : ICommand<IList<IEditorLevelIte
 /// satisfies, or the one chosen in <see cref="Chosen"/> (the others are in <see cref="IPlugImpact.Choices"/>). A local
 /// party and its clients are one scope: a client feature can require a party feature of its party.
 /// </summary>
-public interface IGetPlugImpactQCommand : ICommand<IPlugImpact>, ICommandEditorView
+public partial interface IGetPlugImpactQCommand : ICommand<IPlugImpact>, ICommandEditorView
 {
     /// <summary>
     /// Gets or sets the path of the level of the item (a party, a client, a feature).
@@ -1623,7 +1623,7 @@ public interface IGetPlugImpactQCommand : ICommand<IPlugImpact>, ICommandEditorV
 /// <summary>
 /// The impact of plugging or unplugging an item (<see cref="IGetPlugImpactQCommand"/>).
 /// </summary>
-public interface IPlugImpact : IPoco
+public partial interface IPlugImpact : IPoco
 {
     /// <summary>
     /// Gets the edits: the item first, then the ones that are plugged or unplugged with it (an <see cref="ISetValuesCommand"/>
@@ -1640,7 +1640,7 @@ public interface IPlugImpact : IPoco
 /// <summary>
 /// An item that is plugged or unplugged, and what it writes.
 /// </summary>
-public interface IPlugEdit : IPoco
+public partial interface IPlugEdit : IPoco
 {
     /// <summary>
     /// Gets or sets the path of its level (a party, a client, a feature).
@@ -1671,7 +1671,7 @@ public interface IPlugEdit : IPoco
 /// <summary>
 /// A requirement to choose when an item is plugged.
 /// </summary>
-public interface IPlugChoice : IPoco
+public partial interface IPlugChoice : IPoco
 {
     /// <summary>
     /// Gets or sets the path of the level of the item that requires it.
@@ -1692,7 +1692,7 @@ public interface IPlugChoice : IPoco
 /// <summary>
 /// A candidate of a requirement to choose.
 /// </summary>
-public interface IPlugCandidate : IPoco
+public partial interface IPlugCandidate : IPoco
 {
     /// <summary>
     /// Gets or sets the path of its level.
