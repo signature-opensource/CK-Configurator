@@ -7,22 +7,7 @@ import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
-import { FrontierCandidates } from '@local/ck-gen';
-
-/**
- * A frontier as the configuration writes it at a path (the model form computes it from its nodes): its entries, or the
- * text of a value that is not an object (an error: a frontier is always an object).
- */
-export interface FrontierValue {
-    /** Whether the frontier is written at this path. */
-    readonly written: boolean;
-    /** The JSON text of a written value that is not an object. */
-    readonly invalid?: string;
-    readonly types: ReadonlyArray<string>;
-    readonly excluded: ReadonlyArray<string>;
-    /** The frontier that applies when it is not written here: the one of a "Defaults" level. */
-    readonly inherited?: { readonly types: ReadonlyArray<string>, readonly excluded: ReadonlyArray<string>, readonly from: string };
-}
+import { FrontierCandidates, FrontierValue } from '@local/ck-gen';
 
 /** The two lists of a frontier. */
 export type FrontierList = 'Types' | 'ExcludedTypes';

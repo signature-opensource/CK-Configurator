@@ -20,7 +20,7 @@ namespace CK.Ng.Configurator;
 [Requires<NgLocalFileSystemBrowserPackage>]
 [Requires<BreadcrumbComponent>]
 [TypeScriptFile( "catalog-source.ts", "CatalogSource" )]
-[TypeScriptFile( "config-schema.ts", "JsonSchema", "SchemaKey", "ModelPropertyKind", "ModelProperty", "ModelSchema", "schemaKeys" )]
+[TypeScriptFile( "config-schema.ts", "JsonSchema", "SchemaKey", "ModelPropertyKind", "ModelProperty", "ModelSchema", "schemaKeys", "crisFrontierModel", "FrontierValue" )]
 [RegisterTypeScriptType( typeof( IGetWorldsQCommand ) )]
 [RegisterTypeScriptType( typeof( IGetBranchesQCommand ) )]
 [RegisterTypeScriptType( typeof( IGetProfilesQCommand ) )]

@@ -583,6 +583,24 @@
         "Route": "/.cris"
       },
       {
+        "Name": "CK.IO.Configurator.IGetFrontierCandidatesQCommand",
+        "Kind": "CommandWithResult",
+        "Exposure": "Public",
+        "Result": "CK.IO.Configurator.IFrontierCandidates",
+        "Sensitive": false,
+        "AmbientValues": [],
+        "Handler": {
+          "Type": "CK.Configurator.ConfiguratorEditorHandlers",
+          "Method": "HandleAsync"
+        },
+        "IncomingValidators": [],
+        "HandlingValidators": [],
+        "Configurators": [],
+        "Restorers": [],
+        "PostHandlers": [],
+        "Route": "/.cris"
+      },
+      {
         "Name": "CK.IO.Configurator.IGetLevelItemsQCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
@@ -1305,7 +1323,7 @@
     "Clients": [
       {
         "Name": "App",
-        "Frontier": "\"Editor\"",
+        "Frontier": "{ \"Types\": [ \"Editor\" ] }",
         "Filter": "Client:App",
         "Commands": [
           "CK.Cris.AmbientValues.IAmbientValuesCollectCommand",
@@ -1340,6 +1358,7 @@
           "CK.IO.Configurator.IGetDomainRenameImpactQCommand",
           "CK.IO.Configurator.IGetEditorStateQCommand",
           "CK.IO.Configurator.IGetExclusionImpactQCommand",
+          "CK.IO.Configurator.IGetFrontierCandidatesQCommand",
           "CK.IO.Configurator.IGetLevelItemsQCommand",
           "CK.IO.Configurator.IGetPackageQCommand",
           "CK.IO.Configurator.IGetPackagesQCommand",

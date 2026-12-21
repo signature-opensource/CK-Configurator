@@ -3,10 +3,12 @@
   "App": {
     "Cris": {
       "Frontiers": {
-        "Editor": [
-          "*, CK.IO.Configurator",
-          "*, CK.IO.LocalFileSystem"
-        ]
+        "Editor": {
+          "Types": [
+            "*, CK.IO.Configurator",
+            "*, CK.IO.LocalFileSystem"
+          ]
+        }
       }
     },
     "AppIdentity": {
@@ -24,7 +26,11 @@
             },
             "Hosting": true,
             "Cris": {
-              "Frontier": "Editor"
+              "Frontier": {
+                "Types": [
+                  "Editor"
+                ]
+              }
             }
           }
         }

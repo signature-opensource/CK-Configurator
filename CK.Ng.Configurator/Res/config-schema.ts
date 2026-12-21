@@ -89,6 +89,21 @@ export interface ModelProperty {
 /** The model of a Cris frontier (CK.Cris): its "Types" and "ExcludedTypes" have the frontier editor. */
 export const crisFrontierModel = 'CK.Cris.CrisFrontierConfiguration';
 
+/**
+ * A Cris frontier as the configuration writes it at a path (the model form computes it from its nodes, the frontier
+ * editor edits it): its entries, or the text of a value that is not an object (an error: a frontier is always an object).
+ */
+export interface FrontierValue {
+    /** Whether the frontier is written at this path. */
+    readonly written: boolean;
+    /** The JSON text of a written value that is not an object. */
+    readonly invalid?: string;
+    readonly types: ReadonlyArray<string>;
+    readonly excluded: ReadonlyArray<string>;
+    /** The frontier that applies when it is not written here: the one of a "Defaults" level. */
+    readonly inherited?: { readonly types: ReadonlyArray<string>, readonly excluded: ReadonlyArray<string>, readonly from: string };
+}
+
 /** The kinds of a leaf: a value, an enum, a duration, a secret (a string) or a list of strings. */
 const leafKinds: ReadonlySet<ModelPropertyKind> = new Set( ['boolean', 'integer', 'number', 'string', 'enum', 'timespan', 'uuid', 'uri', 'stringList'] );
 
