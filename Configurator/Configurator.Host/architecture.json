@@ -5,7 +5,7 @@
         "Name": "CK.Cris.AmbientValues.IAmbientValuesCollectCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.Cris.AmbientValues.IAmbientValues?",
+        "Result": "CK.Cris.AmbientValues.IAmbientValues",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -25,7 +25,7 @@
         "Name": "CK.IO.Configurator.IAddAppCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -43,7 +43,7 @@
         "Name": "CK.IO.Configurator.IAddAppContextCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -61,7 +61,7 @@
         "Name": "CK.IO.Configurator.IAddAppPackageCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -79,7 +79,7 @@
         "Name": "CK.IO.Configurator.IAddAppPackagesCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -97,7 +97,7 @@
         "Name": "CK.IO.Configurator.IAddAppTypeCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -115,7 +115,7 @@
         "Name": "CK.IO.Configurator.IAddPropertyCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -133,7 +133,7 @@
         "Name": "CK.IO.Configurator.IAddRemoteCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -151,7 +151,7 @@
         "Name": "CK.IO.Configurator.IAlignPackageVersionsCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -169,7 +169,7 @@
         "Name": "CK.IO.Configurator.IChangeProfileCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -187,7 +187,7 @@
         "Name": "CK.IO.Configurator.ICheckSolutionCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -205,7 +205,7 @@
         "Name": "CK.IO.Configurator.ICloseSolutionCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -223,7 +223,7 @@
         "Name": "CK.IO.Configurator.ICreateCKliSolutionCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -241,7 +241,7 @@
         "Name": "CK.IO.Configurator.ICreateDeploymentCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -259,7 +259,7 @@
         "Name": "CK.IO.Configurator.ICreateSolutionCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -277,7 +277,7 @@
         "Name": "CK.IO.Configurator.IExcludeAppPackageCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -295,7 +295,7 @@
         "Name": "CK.IO.Configurator.IGetActivitiesQCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "IList<CK.IO.Configurator.IConfiguratorActivity>?",
+        "Result": "IList<CK.IO.Configurator.IConfiguratorActivity>",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -313,7 +313,7 @@
         "Name": "CK.IO.Configurator.IGetAppCommandsQCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IAppCommands?",
+        "Result": "CK.IO.Configurator.IAppCommands",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -331,7 +331,7 @@
         "Name": "CK.IO.Configurator.IGetAppPackageCandidatesQCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "IList<CK.IO.Configurator.IAppPackageCandidate>?",
+        "Result": "IList<CK.IO.Configurator.IAppPackageCandidate>",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -349,7 +349,7 @@
         "Name": "CK.IO.Configurator.IGetAppPackageImpactQCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IAppPackageImpact?",
+        "Result": "CK.IO.Configurator.IAppPackageImpact",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -367,7 +367,7 @@
         "Name": "CK.IO.Configurator.IGetAppPackagesImpactQCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IAppPackageImpact?",
+        "Result": "CK.IO.Configurator.IAppPackageImpact",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -385,7 +385,7 @@
         "Name": "CK.IO.Configurator.IGetAppTypeCandidatesQCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "IList<string>?",
+        "Result": "IList<string>",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -403,7 +403,7 @@
         "Name": "CK.IO.Configurator.IGetBranchesQCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "IList<CK.IO.Configurator.IBranchInfo>?",
+        "Result": "IList<CK.IO.Configurator.IBranchInfo>",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -421,7 +421,7 @@
         "Name": "CK.IO.Configurator.IGetCKliStacksQCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.ICKliStacks?",
+        "Result": "CK.IO.Configurator.ICKliStacks",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -439,7 +439,7 @@
         "Name": "CK.IO.Configurator.IGetCKliWorldQCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.ICKliWorld?",
+        "Result": "CK.IO.Configurator.ICKliWorld",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -457,7 +457,7 @@
         "Name": "CK.IO.Configurator.IGetClosureQCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "IList<string>?",
+        "Result": "IList<string>",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -475,7 +475,7 @@
         "Name": "CK.IO.Configurator.IGetCommandsQCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "IList<CK.IO.Configurator.ICommandInfo>?",
+        "Result": "IList<CK.IO.Configurator.ICommandInfo>",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -493,7 +493,7 @@
         "Name": "CK.IO.Configurator.IGetConfigurableTypesQCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "IList<CK.IO.Configurator.IConfigurableTypeInfo>?",
+        "Result": "IList<CK.IO.Configurator.IConfigurableTypeInfo>",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -532,7 +532,7 @@
         "Name": "CK.IO.Configurator.IGetDomainRenameImpactQCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IRenameImpact?",
+        "Result": "CK.IO.Configurator.IRenameImpact",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -550,7 +550,7 @@
         "Name": "CK.IO.Configurator.IGetEditorStateQCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -568,7 +568,7 @@
         "Name": "CK.IO.Configurator.IGetExclusionImpactQCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IExclusionImpact?",
+        "Result": "CK.IO.Configurator.IExclusionImpact",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -586,7 +586,7 @@
         "Name": "CK.IO.Configurator.IGetLevelItemsQCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "IList<CK.IO.Configurator.IEditorLevelItem>?",
+        "Result": "IList<CK.IO.Configurator.IEditorLevelItem>",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -604,7 +604,7 @@
         "Name": "CK.IO.Configurator.IGetPackageQCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IPackageInfo?",
+        "Result": "CK.IO.Configurator.IPackageInfo",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -622,7 +622,7 @@
         "Name": "CK.IO.Configurator.IGetPackagesQCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "IList<CK.IO.Configurator.ICatalogPackageInfo>?",
+        "Result": "IList<CK.IO.Configurator.ICatalogPackageInfo>",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -640,7 +640,7 @@
         "Name": "CK.IO.Configurator.IGetPlugImpactQCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IPlugImpact?",
+        "Result": "CK.IO.Configurator.IPlugImpact",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -658,7 +658,7 @@
         "Name": "CK.IO.Configurator.IGetProfileChangeImpactQCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IProfileImpact?",
+        "Result": "CK.IO.Configurator.IProfileImpact",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -676,7 +676,7 @@
         "Name": "CK.IO.Configurator.IGetProfilesQCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "IList<CK.IO.Configurator.IProfileInfo>?",
+        "Result": "IList<CK.IO.Configurator.IProfileInfo>",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -694,7 +694,7 @@
         "Name": "CK.IO.Configurator.IGetRenameImpactQCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IRenameImpact?",
+        "Result": "CK.IO.Configurator.IRenameImpact",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -712,7 +712,7 @@
         "Name": "CK.IO.Configurator.IGetSolutionProfilesQCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "IList<CK.IO.Configurator.IProfileInfo>?",
+        "Result": "IList<CK.IO.Configurator.IProfileInfo>",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -748,7 +748,7 @@
         "Name": "CK.IO.Configurator.IGetWorldsQCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "IList<string>?",
+        "Result": "IList<string>",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -766,7 +766,7 @@
         "Name": "CK.IO.Configurator.IIncludeAgainCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -784,7 +784,7 @@
         "Name": "CK.IO.Configurator.ILockPropertyCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -802,7 +802,7 @@
         "Name": "CK.IO.Configurator.IOpenCatalogCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.ICatalogInfo?",
+        "Result": "CK.IO.Configurator.ICatalogInfo",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -820,7 +820,7 @@
         "Name": "CK.IO.Configurator.IOpenSolutionCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -860,7 +860,7 @@
         "Name": "CK.IO.Configurator.IRedoCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -878,7 +878,7 @@
         "Name": "CK.IO.Configurator.IReloadCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -896,7 +896,7 @@
         "Name": "CK.IO.Configurator.IRemoveAppCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -914,7 +914,7 @@
         "Name": "CK.IO.Configurator.IRemoveAppContextCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -932,7 +932,7 @@
         "Name": "CK.IO.Configurator.IRemoveAppPackageCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -950,7 +950,7 @@
         "Name": "CK.IO.Configurator.IRemoveAppTypeCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -968,7 +968,7 @@
         "Name": "CK.IO.Configurator.IRemoveDevSecretCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -986,7 +986,7 @@
         "Name": "CK.IO.Configurator.IRemoveLockEntryCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -1004,7 +1004,7 @@
         "Name": "CK.IO.Configurator.IRemovePropertyCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -1022,7 +1022,7 @@
         "Name": "CK.IO.Configurator.IRenameCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -1040,7 +1040,7 @@
         "Name": "CK.IO.Configurator.IRenameDomainCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -1058,7 +1058,7 @@
         "Name": "CK.IO.Configurator.IRenamePropertyCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -1076,7 +1076,7 @@
         "Name": "CK.IO.Configurator.IRevertPropertyCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -1094,7 +1094,7 @@
         "Name": "CK.IO.Configurator.ISaveCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -1112,7 +1112,7 @@
         "Name": "CK.IO.Configurator.ISetCatalogSourceCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -1130,7 +1130,7 @@
         "Name": "CK.IO.Configurator.ISetCommentCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -1148,7 +1148,7 @@
         "Name": "CK.IO.Configurator.ISetDevSecretCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -1166,7 +1166,7 @@
         "Name": "CK.IO.Configurator.ISetValueCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -1184,7 +1184,7 @@
         "Name": "CK.IO.Configurator.ISetValuesCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -1202,7 +1202,7 @@
         "Name": "CK.IO.Configurator.ISyncBuilderEnginesCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -1220,7 +1220,7 @@
         "Name": "CK.IO.Configurator.IUndoCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -1238,7 +1238,7 @@
         "Name": "CK.IO.Configurator.IUnlockPropertyCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
-        "Result": "CK.IO.Configurator.IEditorState?",
+        "Result": "CK.IO.Configurator.IEditorState",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -1257,7 +1257,7 @@
         "Kind": "CommandWithResult",
         "Exposure": "Public",
         "Target": "EndpointOnly",
-        "Result": "string?",
+        "Result": "string",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
@@ -1280,7 +1280,7 @@
         "Kind": "CommandWithResult",
         "Exposure": "Public",
         "Target": "EndpointOnly",
-        "Result": "CK.IO.LocalFileSystem.IFolderListing?",
+        "Result": "CK.IO.LocalFileSystem.IFolderListing",
         "Sensitive": false,
         "AmbientValues": [],
         "Handler": {
