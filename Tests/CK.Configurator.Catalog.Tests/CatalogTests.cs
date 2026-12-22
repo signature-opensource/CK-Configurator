@@ -396,7 +396,8 @@ public class CatalogTests
         var b = Path.Combine( root, "B", "B.csproj" );
         File.WriteAllText( a, """<Project><ItemGroup><ProjectReference Include="..\B\B.csproj" /></ItemGroup></Project>""" );
         File.WriteAllText( b, "<Project />" );
-        CatalogWorker.GetProjectClosure( a ).ShouldBe( [a, b] );
+        // The closure holds full paths (compared with MSBuild's %(FullPath)): on Windows, '\' only.
+        CatalogWorker.GetProjectClosure( a ).ShouldBe( [Path.GetFullPath( a ), Path.GetFullPath( b )] );
     }
 
     /// <summary>

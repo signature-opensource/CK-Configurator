@@ -4,7 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- ScopedHttpContext: the incoming validator of the local caller reads the HTTP request. -->
-    <PackageReference Include="CK.AspNet" Version="25.0.1-0.configurator.3.ci.18" />
+    <PackageReference Include="CK.AspNet" Version="25.0.1" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\CK.IO.LocalFileSystem\CK.IO.LocalFileSystem.csproj" />
