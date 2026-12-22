@@ -322,6 +322,7 @@ public sealed class ConfiguratorCatalogHandlers : ISingletonAutoService
                              i.ConfigurableTypes.AddRange( types[p.PackageId].Order( System.StringComparer.Ordinal ) );
                              i.CKomposableTypeCount = p.Types.Count( t => t.Kinds != Catalog.CKomposableKinds.None );
                              i.Commands.AddRange( commands[p.PackageId].Order( System.StringComparer.Ordinal ) );
+                             i.Spaces.AddRange( p.Types.Select( c.GetCoveringFeatures ).Where( f => f.Count > 0 ).Select( f => f[0] ).Distinct().Order( System.StringComparer.Ordinal ) );
                          } ) )
                          .ToList();
     }

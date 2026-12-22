@@ -1434,12 +1434,6 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     // leaves) that a client feature covers (all their spaces are in its space), with these features: the least first.
     internal static IReadOnlyList<EditorClientType> GetClientTypes( EditorAppSet set, Catalog.Catalog catalog )
     {
-        var features = catalog.Packages.SelectMany( p => p.Types )
-                              .Where( t => t.Configurable is { Kind: "PartyClientFeature", Space: not null } )
-                              .Select( t => (t.Configurable!.Name, Space: t.Configurable.Space!) )
-                              .OrderBy( f => f.Space.Count )
-                              .ThenBy( f => f.Name, StringComparer.Ordinal )
-                              .ToList();
         var references = new HashSet<string>( set.References, StringComparer.OrdinalIgnoreCase );
         var excluded = new HashSet<string>( set.ExcludedPackages.Concat( set.ExcludedTypes ).Select( e => e.Replace( " ", "" ) ), StringComparer.Ordinal );
         var result = new List<EditorClientType>();
@@ -1451,11 +1445,13 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                 if( t.Spaces.Count == 0 ) continue;
                 var typeName = $"{t.FullName}, {a.Name}";
                 if( excluded.Contains( typeName.Replace( " ", "" ) ) ) continue;
-                var covering = features.Where( f => t.Spaces.All( f.Space.Contains ) ).Select( f => f.Name ).ToList();
+                var covering = catalog.GetCoveringFeatures( t );
                 if( covering.Count > 0 ) result.Add( new EditorClientType( t.CSharpName, typeName, covering ) );
             }
         }
-        return result.OrderBy( t => features.FindIndex( f => f.Name == t.Features[0] ) )
+        // By their least feature (the features of a smaller space first), then by name.
+        var order = catalog.SpaceFeatures.Select( f => f.Name ).ToList();
+        return result.OrderBy( t => order.IndexOf( t.Features[0] ) )
                      .ThenBy( t => t.Name, StringComparer.Ordinal )
                      .ToList();
     }

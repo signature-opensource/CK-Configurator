@@ -570,6 +570,9 @@
                                                         @if ( r.configurableTypes.length > 0 ) {
                                                             <span class="sub">{{ r.configurableTypes.join( ', ' ) }}</span>
                                                         }
+                                                        @for ( s of r.spaces; track s ) {
+                                                            <nz-tag nzColor="geekblue" nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.Package.SpaceTip' | translate: { feature: s }">{{ s }}</nz-tag>
+                                                        }
                                                         @if ( r.state === 'excluded' ) {
                                                             <nz-tag>{{ 'CK.Configurator.Editor.AppContext.Excluded' | translate }}</nz-tag>
                                                         }

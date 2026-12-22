@@ -161,6 +161,32 @@ public sealed class Catalog
     public CommandFamily? FindCommandByInterface( string interfaceFullName ) => _commandsByInterface.GetValueOrDefault( interfaceFullName );
 
     /// <summary>
+    /// Gets the client features whose space covers a type (DS2: all its spaces are in their space), the least first (the
+    /// smallest space: "TypeScript" before "NgApp" for a TypeScript package); a space is named by its least feature. Empty
+    /// for a type in no space, or in spaces that no feature covers.
+    /// </summary>
+    /// <param name="type">The type.</param>
+    /// <returns>The names of the client features.</returns>
+    public IReadOnlyList<string> GetCoveringFeatures( TypeAnalysis type )
+    {
+        if( type.Spaces.Count == 0 ) return [];
+        return SpaceFeatures.Where( f => type.Spaces.All( f.Space.Contains ) ).Select( f => f.Name ).ToList();
+    }
+
+    /// <summary>
+    /// Gets the client features that declare a space (<see cref="ConfigurableType.Space"/>), the least first (the smallest
+    /// space, then by name).
+    /// </summary>
+    public IReadOnlyList<(string Name, IReadOnlyList<string> Space)> SpaceFeatures
+        => _spaceFeatures ??= _types.Values.Select( t => t.Type.Configurable )
+                                           .Where( c => c is { Kind: "PartyClientFeature", Space: not null } )
+                                           .Select( c => (c!.Name, Space: c.Space!) )
+                                           .OrderBy( f => f.Space.Count )
+                                           .ThenBy( f => f.Name, StringComparer.Ordinal )
+                                           .ToList();
+    List<(string Name, IReadOnlyList<string> Space)>? _spaceFeatures;
+
+    /// <summary>
     /// Finds a type by its full name.
     /// </summary>
     /// <param name="fullName">The full name of the type.</param>

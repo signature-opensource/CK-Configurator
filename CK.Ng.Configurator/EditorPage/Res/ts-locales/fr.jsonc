@@ -204,6 +204,7 @@
     "CK.Configurator.Editor.Package.TypesOne": "(1 type CKomposable)",
     "CK.Configurator.Editor.Package.TypesCount": "({{count}} types CKomposable)",
     "CK.Configurator.Editor.Package.Transitive": "Transitif",
+    "CK.Configurator.Editor.Package.SpaceTip": "Il a des types pour les clients qui déclarent {{feature}}.",
     "CK.Configurator.Editor.Package.TransitiveBy": "Transitif (apporté par {{by}})",
     "CK.Configurator.Editor.AppContext.BuilderFolder": "Dossier du Builder",
     "CK.Configurator.Editor.AppContext.BuilderNotFound": "introuvable",

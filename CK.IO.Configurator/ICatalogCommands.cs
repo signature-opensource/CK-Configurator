@@ -477,6 +477,12 @@ public partial interface ICatalogPackageInfo : IPoco
     /// Gets the names of the commands that have an interface in it (see <see cref="ICommandInfo.Name"/>).
     /// </summary>
     IList<string> Commands { get; }
+
+    /// <summary>
+    /// Gets the spaces of its types (DS4), each one named by the least client feature that covers it ("TypeScript",
+    /// "NgApp"), ordered: the features that a client needs to name them.
+    /// </summary>
+    IList<string> Spaces { get; }
 }
 
 /// <summary>

@@ -168,6 +168,8 @@ export interface AddPackageRow {
     readonly state: AddPackageRowState;
     /** The names of its configurable types. */
     readonly configurableTypes: ReadonlyArray<string>;
+    /** The spaces of its types, named by their least client feature ("TypeScript", "NgApp"): DS4's tags. */
+    readonly spaces: ReadonlyArray<string>;
     /** The exclusions that cut it (state 'cut'). */
     readonly cutBy: ReadonlyArray<string>;
     /** The identifier around the match of the filter (highlighted), all in before when there is no filter. */
@@ -1885,6 +1887,7 @@ export class EditorPage {
                 packageId: k.packageId,
                 state: k.isHead ? 'head' : 'brought',
                 configurableTypes: info?.configurableTypes.map( t => t.substring( Math.max( t.lastIndexOf( '.' ), t.lastIndexOf( '+' ) ) + 1 ) ) ?? [],
+                spaces: info?.spaces ?? [],
                 cutBy: []
             } );
         }
@@ -1896,7 +1899,7 @@ export class EditorPage {
                                               : excluded.has( id ) ? 'excluded'
                                               : c.cutBy.length > 0 ? 'cut'
                                               : 'free';
-            rows.set( id, { packageId: c.packageId, state, configurableTypes: c.configurableTypes, cutBy: c.cutBy } );
+            rows.set( id, { packageId: c.packageId, state, configurableTypes: c.configurableTypes, spaces: this.#packagesById().get( id )?.spaces ?? [], cutBy: c.cutBy } );
         }
         const result: AddPackageRow[] = [];
         for( const r of rows.values() ) {
