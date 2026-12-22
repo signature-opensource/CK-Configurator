@@ -15,8 +15,8 @@ namespace CK.Ng.LocalFileSystemBrowser;
 [Requires<CrisAspNetPackage, ZorroPackage>]
 [TypeScriptFile( "folder-mark.ts", "MarkedFolderInfo", "FolderMarkPredicate", "markedWhenMatched" )]
 [TypeScriptFile( "folder-picker.ts", "pickFolderAsync", "FolderPickerOptions" )]
-[RegisterTypeScriptType( typeof( IGetFoldersQCommand ) )]
-[RegisterTypeScriptType( typeof( ICreateFolderCommand ) )]
+[RegisterTypeScriptType<IGetFoldersQCommand>]
+[RegisterTypeScriptType<ICreateFolderCommand>]
 public class NgLocalFileSystemBrowserPackage : TypeScriptPackage
 {
 }
