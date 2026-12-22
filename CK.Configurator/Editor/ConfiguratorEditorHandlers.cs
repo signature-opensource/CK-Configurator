@@ -795,6 +795,13 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     }
 
     /// <summary>
+    /// Removes an entry of a list of type names (a client's "Types" or "ExcludedTypes").
+    /// </summary>
+    [CommandHandler]
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IRemoveEntryCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.RemoveEntryAsync( monitor, command.Deployment, command.Path, command.Entry ) );
+
+    /// <summary>
     /// Removes an entry of the "Types" of an App.
     /// </summary>
     [CommandHandler]

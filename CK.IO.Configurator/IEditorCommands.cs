@@ -717,9 +717,10 @@ public partial interface IFrontierCommand : IPoco
 
 /// <summary>
 /// Gets what the <c>"Types"</c> of a client offers in "Add..." (DS4): the types of the catalog packages of the set of the
-/// App that are in a space (an excluded package or type leaves), with the client features whose space covers them. The
-/// editor offers the ones that a feature of the client covers, grouped by the least feature ("TypeScript" packages,
-/// "NgApp" packages).
+/// App that are in a space (an excluded package or type leaves), with the client features whose space covers them, and
+/// their assemblies (<c>"*, Assembly"</c>: the types of the assembly in the spaces of the client's features). The editor
+/// offers the ones that a feature of the client covers, grouped by the least feature ("TypeScript" packages, "NgApp"
+/// packages). A client's features are not offered: their keys declare them.
 /// </summary>
 public partial interface IGetClientTypeCandidatesQCommand : ICommand<IList<IClientTypeCandidate>>, ICommandAppPath
 {
@@ -731,12 +732,13 @@ public partial interface IGetClientTypeCandidatesQCommand : ICommand<IList<IClie
 public partial interface IClientTypeCandidate : IPoco
 {
     /// <summary>
-    /// Gets or sets the C# name of the type.
+    /// Gets or sets the C# name of the type (or <c>"*, Acme"</c> for an assembly).
     /// </summary>
     string Name { get; set; }
 
     /// <summary>
-    /// Gets or sets the entry that names it: its assembly qualified name (<c>"Acme.AcmePackage, Acme"</c>).
+    /// Gets or sets the entry that names it: its assembly qualified name (<c>"Acme.AcmePackage, Acme"</c>) or
+    /// <c>"*, Acme"</c>.
     /// </summary>
     string TypeName { get; set; }
 
@@ -752,6 +754,23 @@ public partial interface IClientTypeCandidate : IPoco
 /// </summary>
 public partial interface IRemoveAppTypeCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath
 {
+    /// <summary>
+    /// Gets or sets the entry: a type name or <c>"*, Assembly"</c>.
+    /// </summary>
+    string Entry { get; set; }
+}
+
+/// <summary>
+/// Removes an entry of a list of type names in the central configuration (the <c>"Types"</c> or <c>"ExcludedTypes"</c>
+/// of a client): the fix "RemoveEntry".
+/// </summary>
+public partial interface IRemoveEntryCommand : ICommand<IEditorState>, ICommandEditorView
+{
+    /// <summary>
+    /// Gets or sets the path of the list.
+    /// </summary>
+    string Path { get; set; }
+
     /// <summary>
     /// Gets or sets the entry: a type name or <c>"*, Assembly"</c>.
     /// </summary>
@@ -2349,7 +2368,8 @@ public partial interface IEditorProblem : IPoco
     /// project references are aligned on it (<see cref="IAlignPackageVersionsCommand"/>, the argument is the project).
     /// "UseProfile" (on <c>"$configurator"</c>): the projects reference the versions of another profile than the one it
     /// names, the catalog is the one of that profile; it is named (<see cref="ISetCatalogSourceCommand"/> with the World
-    /// of the solution, the argument is the version).
+    /// of the solution, the argument is the version). "RemoveEntry": the entry (the argument) is removed from the list of
+    /// type names at the <see cref="Path"/>, the "Types" or "ExcludedTypes" of a client (<see cref="IRemoveEntryCommand"/>).
     /// </summary>
     string? Fix { get; set; }
 

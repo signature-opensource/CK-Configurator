@@ -603,7 +603,10 @@ public class ConfigurationCheckerTests
                     },
                     new TypeAnalysis { FullName = "Sample.TsPackage", CSharpName = "Sample.TsPackage", Spaces = ["Sample.ITSSpaceKindAttribute"] },
                     new TypeAnalysis { FullName = "Sample.NgPackage", CSharpName = "Sample.NgPackage", Spaces = ["Sample.INgSpaceKindAttribute", "Sample.ITSSpaceKindAttribute"] },
-                    new TypeAnalysis { FullName = "Sample.Free", CSharpName = "Sample.Free" }
+                    new TypeAnalysis { FullName = "Sample.Free", CSharpName = "Sample.Free" },
+                    new TypeAnalysis { FullName = "Sample.IThing", CSharpName = "Sample.IThing", Kinds = CKomposableKinds.Poco },
+                    new TypeAnalysis { FullName = "Sample.Service", CSharpName = "Sample.Service", Kinds = CKomposableKinds.AutoService },
+                    new TypeAnalysis { FullName = "Sample.Plain", CSharpName = "Sample.Plain", Kinds = CKomposableKinds.ResourceGroup, ResourceGroup = ResourceGroupKind.Group }
                 ]
             }
         }
@@ -623,8 +626,6 @@ public class ConfigurationCheckerTests
     public void a_type_of_a_client_must_be_in_the_spaces_of_its_features()
     {
         const string admin = "AppContexts:B:App:AppIdentity:Local:PartyClient:Admin";
-        // A type in no space is free (DS7 is pass 3).
-        CheckSpaces( """{ "Types": ["Sample.Free, Sample"] }""" ).ShouldBeEmpty();
         // The least feature that covers it is the fix.
         var p = CheckSpaces( """{ "Types": ["Sample.TsPackage, Sample"] }""" ).ShouldHaveSingleItem();
         p.Path.ShouldBe( $"{admin}:Types" );
@@ -641,6 +642,43 @@ public class ConfigurationCheckerTests
         p.FixArgument.ShouldBe( $"{admin}:NgApp" );
         CheckSpaces( """{ "Types": ["Sample.NgPackage, Sample"], "NgApp": false } """ ).ShouldHaveSingleItem().FixArgument.ShouldBe( $"{admin}:NgApp" );
         CheckSpaces( """{ "Types": ["Sample.NgPackage, Sample"], "NgApp": true }""" ).ShouldBeEmpty();
+        // A "*, Assembly" brings the types of the spaces: it is not checked here.
+        CheckSpaces( """{ "Types": ["*, Sample"] }""" ).ShouldBeEmpty();
+    }
+
+    [Test]
+    public void a_client_names_the_types_of_its_spaces_and_the_Poco_types_only()
+    {
+        const string admin = "AppContexts:B:App:AppIdentity:Local:PartyClient:Admin";
+        // A client feature is a root by its key: naming it is redundant.
+        var p = CheckSpaces( """{ "Types": ["Sample.NgApp, Sample"], "NgApp": true }""" ).ShouldHaveSingleItem();
+        p.Severity.ShouldBe( "Warning" );
+        p.Message.ShouldBe( "'Sample.NgApp, Sample' is the client feature \"NgApp\": its key declares it in the client 'Admin': remove it." );
+        p.Fix.ShouldBe( EditorProblemData.RemoveEntryFix );
+        p.FixArgument.ShouldBe( "Sample.NgApp, Sample" );
+        CheckSpaces( """{ "Types": ["Sample.NgApp, Sample"] }""" ).ShouldHaveSingleItem()
+            .Message.ShouldBe( "'Sample.NgApp, Sample' is the client feature \"NgApp\": declare \"NgApp\" in the client 'Admin' and remove it." );
+        // A Poco type is accepted (it travels by the frontier).
+        CheckSpaces( """{ "Types": ["Sample.IThing, Sample"] }""" ).ShouldBeEmpty();
+        // A service, a package in no space, any other type: a client uses the services of its App.
+        var problems = CheckSpaces( """{ "Types": ["Sample.Service, Sample", "Sample.Plain, Sample", "Sample.Free, Sample"] }""" );
+        problems.Select( p => p.Message ).ShouldBe(
+        [
+            "'Sample.Service, Sample' is in no space of a client feature (a service): a client uses the services of its App, its types are the types of the spaces of its features: remove it.",
+            "'Sample.Plain, Sample' is in no space of a client feature (a package): a client uses the services of its App, its types are the types of the spaces of its features: remove it.",
+            "'Sample.Free, Sample' is in no space of a client feature (a type): a client uses the services of its App, its types are the types of the spaces of its features: remove it."
+        ] );
+        problems.ShouldAllBe( p => p.Severity == "Error" && p.Path == $"{admin}:Types" && p.Fix == EditorProblemData.RemoveEntryFix );
+
+        // The ExcludedTypes: a package is fine; a service is its App's; a Poco travels by the frontier.
+        CheckSpaces( """{ "ExcludedTypes": ["Sample.Plain, Sample"] }""" ).ShouldBeEmpty();
+        problems = CheckSpaces( """{ "ExcludedTypes": ["Sample.Service, Sample", "Sample.IThing, Sample"] }""" );
+        problems.Select( p => p.Message ).ShouldBe(
+        [
+            "'Sample.Service, Sample' is not a type of the client 'Admin' (a service): a client uses the services of its App: remove it.",
+            "'Sample.IThing, Sample' is a Poco type: it travels by the frontier of the client 'Admin', exclude it from its frontier."
+        ] );
+        problems.ShouldAllBe( p => p.Severity == "Error" && p.Path == $"{admin}:ExcludedTypes" && p.Fix == EditorProblemData.RemoveEntryFix );
     }
 
     [Test]
@@ -650,14 +688,17 @@ public class ConfigurationCheckerTests
             => new( "AppContexts:B:App", "$B", "B.App.csproj", [], ["Sample"], [], ["Sample"],
                     new System.Collections.Generic.Dictionary<string, System.Collections.Generic.IReadOnlyList<string>>(),
                     [], [], excludedTypes );
-        // A type in no space is not offered; the least feature first (TypeScript covers the TypeScript package, NgApp too).
+        // A type in no space is not offered; the least feature first (TypeScript covers the TypeScript package, NgApp too);
+        // the assembly is offered (its types in the spaces of the client's features), with the features of its types.
         ConfiguratorEditorService.GetClientTypes( Set(), _spaces ).Select( t => $"{t.TypeName}: {string.Join( ", ", t.Features )}" ).ShouldBe(
         [
+            "*, Sample: TypeScript, NgApp",
             "Sample.TsPackage, Sample: TypeScript, NgApp",
             "Sample.NgPackage, Sample: NgApp"
         ] );
         // An excluded type leaves.
-        ConfiguratorEditorService.GetClientTypes( Set( "Sample.TsPackage,Sample" ), _spaces ).Select( t => t.TypeName ).ShouldBe( ["Sample.NgPackage, Sample"] );
+        ConfiguratorEditorService.GetClientTypes( Set( "Sample.TsPackage,Sample" ), _spaces ).Select( t => $"{t.TypeName}: {string.Join( ", ", t.Features )}" )
+            .ShouldBe( ["*, Sample: NgApp", "Sample.NgPackage, Sample: NgApp"] );
     }
 
     // The party features of the parties: Audit requires Mail; Probe requires Http, a feature of the local parties only;

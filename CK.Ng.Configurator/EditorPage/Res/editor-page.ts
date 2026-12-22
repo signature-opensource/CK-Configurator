@@ -26,7 +26,7 @@ import {
     EditorDocument, EditorNode, EditorParty, EditorProblem, EditorState, GetAppPackageCandidatesQCommand, GetLevelItemsQCommand, EditorLevelItem,
     GetAppPackageImpactQCommand, GetEditorStateQCommand, HttpCrisEndpoint, LockPropertyCommand,
     MarkdownComponent, ModelForm, OpenSolutionCommand, pickFolderAsync, RedoCommand, ReloadCommand, RemoveAppPackageCommand,
-    RemoveAppTypeCommand, RemoveLockEntryCommand, RemovePropertyCommand, RevertPropertyCommand, SaveCommand, SetCatalogSourceCommand, SetCommentCommand, SetValueCommand, SetValuesCommand, PropertyValue, GetPlugImpactQCommand, PlugImpact, PlugEdit, PlugChoice, PlugCandidate, UndoCommand,
+    RemoveAppTypeCommand, RemoveEntryCommand, RemoveLockEntryCommand, RemovePropertyCommand, RevertPropertyCommand, SaveCommand, SetCatalogSourceCommand, SetCommentCommand, SetValueCommand, SetValuesCommand, PropertyValue, GetPlugImpactQCommand, PlugImpact, PlugEdit, PlugChoice, PlugCandidate, UndoCommand,
     UnlockPropertyCommand, GetPackageQCommand, SetDevSecretCommand, RemoveDevSecretCommand, GetDevSecretQCommand,
     RenamePropertyCommand, ModelSchema, ModelProperty, JsonSchema,
     GetSolutionProfilesQCommand, ProfileInfo, GetBranchesQCommand, BranchInfo,
@@ -2765,6 +2765,14 @@ export class EditorPage {
     removeAsync( path: string ): Promise<void> {
         const c = new RemovePropertyCommand();
         c.path = path;
+        return this.runAsync( c );
+    }
+
+    /** The fix "RemoveEntry": removes an entry (a type name or "*, Assembly") of the list of type names at a path. */
+    removeEntryAsync( path: string, entry: string ): Promise<void> {
+        const c = new RemoveEntryCommand();
+        c.path = path;
+        c.entry = entry;
         return this.runAsync( c );
     }
 

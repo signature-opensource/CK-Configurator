@@ -877,11 +877,13 @@ public static class ConfigurationChecker
             }
         }
 
-        // DS5, as the build checks it (CK.AppIdentity's PartyClientEngineAttributeImpl.CheckSpaces): a type of the "Types"
-        // of a client that is in a space (TypeAnalysis.Spaces) must be in the spaces of the client features of the client
-        // (ConfigurableType.Space: a space kind and the ones that it extends). An uncovered one is an error, with the fix
-        // that declares the feature whose space covers it (the least one: "TypeScript" rather than "NgApp" for a
-        // TypeScript package). A type in no space is not checked (DS7: a client feature is still listed in its "Types").
+        // P4 and DS5, as the build checks them (CK.AppIdentity's PartyClientEngineAttributeImpl.CheckTypes): an entry of the
+        // "Types" of a client that is in a space (TypeAnalysis.Spaces) must be in the spaces of the client features of the
+        // client (ConfigurableType.Space: a space kind and the ones that it extends). An uncovered one is an error, with the
+        // fix that declares the feature whose space covers it (the least one: "TypeScript" rather than "NgApp" for a
+        // TypeScript package). A client feature is redundant (its key declares it, DS7): a warning. A Poco type is accepted
+        // (it travels by the frontier). Anything else (a service, a real object, a party feature, a package in no space) is
+        // an error: a client uses the services of its App. A "*, Assembly" brings the types of its spaces.
         void CheckClientSpaces( Scope client, string clientName )
         {
             List<TypeAnalysis>? features = null;
@@ -893,8 +895,33 @@ public static class ConfigurationChecker
                 {
                     int comma = e.IndexOf( ',' );
                     if( comma < 0 ) continue;
-                    var t = _catalog.FindType( e[..comma].Trim() )?.Type;
-                    if( t == null || t.Spaces.Count == 0 ) continue;
+                    var name = e[..comma].Trim();
+                    if( name == "*" ) continue;
+                    var t = _catalog.FindType( name )?.Type;
+                    if( t == null ) continue;
+                    if( t.Configurable is { Kind: "PartyClientFeature" } cf )
+                    {
+                        var key = cf.SectionKey ?? cf.Name;
+                        var declared = Lookup( client, key ) is { } d && !IsOff( d );
+                        Problems.Add( new EditorProblemData( types!.Path,
+                                                             "Warning",
+                                                             declared
+                                                                ? $"'{e}' is the client feature \"{cf.Name}\": its key declares it in the client '{clientName}': remove it."
+                                                                : $"'{e}' is the client feature \"{cf.Name}\": declare \"{cf.Name}\" in the client '{clientName}' and remove it.",
+                                                             Fix: EditorProblemData.RemoveEntryFix,
+                                                             FixArgument: e ) );
+                        continue;
+                    }
+                    if( t.Spaces.Count == 0 )
+                    {
+                        if( t.Kinds.HasFlag( CKomposableKinds.Poco ) ) continue;
+                        Problems.Add( new EditorProblemData( types!.Path,
+                                                             "Error",
+                                                             $"'{e}' is in no space of a client feature ({Describe( t )}): a client uses the services of its App, its types are the types of the spaces of its features: remove it.",
+                                                             Fix: EditorProblemData.RemoveEntryFix,
+                                                             FixArgument: e ) );
+                        continue;
+                    }
                     if( features == null )
                     {
                         features = AllTypes.Where( f => f.Configurable is { Kind: "PartyClientFeature", Space: not null } ).ToList();
@@ -914,10 +941,35 @@ public static class ConfigurationChecker
                                                          feature != null
                                                             ? $"'{e}' is in the space of {kinds} that the features of the client '{clientName}' don't cover: declare \"{feature.Configurable!.Name}\" or remove it."
                                                             : $"'{e}' is in the space of {kinds} that no client feature of the catalog covers: remove it.",
-                                                         Fix: fix != null ? EditorProblemData.DeclareFix : null,
-                                                         FixArgument: fix ) );
+                                                         Fix: fix != null ? EditorProblemData.DeclareFix : EditorProblemData.RemoveEntryFix,
+                                                         FixArgument: fix ?? e ) );
+                }
+                // P5: the "ExcludedTypes" of a client are its packages (its features, their options): a service or a real
+                // object is its App's, a Poco type travels by the frontier.
+                var excluded = _byPath.GetValueOrDefault( level + ":ExcludedTypes" );
+                foreach( var e in ReadEntries( excluded ) )
+                {
+                    int comma = e.IndexOf( ',' );
+                    if( comma < 0 ) continue;
+                    var t = _catalog.FindType( e[..comma].Trim() )?.Type;
+                    if( t == null || t.Kinds.HasFlag( CKomposableKinds.ResourceGroup ) ) continue;
+                    string? message = t.Kinds.HasFlag( CKomposableKinds.Poco )
+                                        ? $"'{e}' is a Poco type: it travels by the frontier of the client '{clientName}', exclude it from its frontier."
+                                        : t.Kinds.HasFlag( CKomposableKinds.RealObject ) || t.Kinds.HasFlag( CKomposableKinds.AutoService )
+                                            ? $"'{e}' is not a type of the client '{clientName}' ({Describe( t )}): a client uses the services of its App: remove it."
+                                            : null;
+                    if( message != null )
+                    {
+                        Problems.Add( new EditorProblemData( excluded!.Path, "Error", message, Fix: EditorProblemData.RemoveEntryFix, FixArgument: e ) );
+                    }
                 }
             }
+
+            static string Describe( TypeAnalysis t ) => t.Kinds.HasFlag( CKomposableKinds.ResourceGroup )
+                                                            ? (t.Configurable?.Kind == "PartyFeature" ? "a party feature" : "a package")
+                                                            : t.Kinds.HasFlag( CKomposableKinds.RealObject )
+                                                                ? "a real object"
+                                                                : t.Kinds.HasFlag( CKomposableKinds.AutoService ) ? "a service" : "a type";
         }
 
         // The owners of a kind declared in a scope (and not disabled): their requirements and their options.

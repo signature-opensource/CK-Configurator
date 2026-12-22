@@ -190,6 +190,7 @@
     "CK.Configurator.Editor.Fix.RemoveExclusion": "Retirer l'exclusion {{arg}}",
     "CK.Configurator.Editor.Fix.Exclude": "Exclure aussi {{arg}}",
     "CK.Configurator.Editor.Fix.Remove": "Le retirer",
+    "CK.Configurator.Editor.Fix.RemoveEntry": "Retirer {{arg}}",
     "CK.Configurator.Editor.Fix.Declare": "Brancher {{arg}}",
     "CK.Configurator.Editor.Fix.ConfigureSecret": "Configurer {{arg}} (nom automatique)",
     "CK.Configurator.Editor.App.NoPackageLeft": "L'App n'a plus aucun package.",

@@ -59,6 +59,7 @@ namespace CK.Ng.Configurator;
 [RegisterTypeScriptType<IAddRemoteCommand>]
 [RegisterTypeScriptType<IRemoveAppPackageCommand>]
 [RegisterTypeScriptType<IRemoveAppTypeCommand>]
+[RegisterTypeScriptType<IRemoveEntryCommand>]
 [RegisterTypeScriptType<IAddAppTypeCommand>]
 [RegisterTypeScriptType<ISyncBuilderEnginesCommand>]
 [RegisterTypeScriptType<IGetAppTypeCandidatesQCommand>]

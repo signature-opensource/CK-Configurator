@@ -1432,26 +1432,38 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
 
     // The types in a space of the catalog packages of the set of an App (an excluded package, "*, Assembly", or type
     // leaves) that a client feature covers (all their spaces are in its space), with these features: the least first.
+    // An assembly that has such types is offered as "*, Assembly" (P6: the types of the assembly in the spaces of the
+    // client's features), with the features that cover one of them.
     internal static IReadOnlyList<EditorClientType> GetClientTypes( EditorAppSet set, Catalog.Catalog catalog )
     {
         var references = new HashSet<string>( set.References, StringComparer.OrdinalIgnoreCase );
         var excluded = new HashSet<string>( set.ExcludedPackages.Concat( set.ExcludedTypes ).Select( e => e.Replace( " ", "" ) ), StringComparer.Ordinal );
+        var order = catalog.SpaceFeatures.Select( f => f.Name ).ToList();
         var result = new List<EditorClientType>();
         foreach( var p in catalog.Packages )
         {
             if( p.Assembly is not { } a || !references.Contains( p.PackageId ) || excluded.Contains( $"*,{a.Name}" ) ) continue;
+            var features = new HashSet<string>( StringComparer.Ordinal );
             foreach( var t in a.Types )
             {
-                if( t.Spaces.Count == 0 ) continue;
+                // A client feature is declared by its key (DS7).
+                if( t.Spaces.Count == 0 || t.Configurable?.Kind == "PartyClientFeature" ) continue;
                 var typeName = $"{t.FullName}, {a.Name}";
                 if( excluded.Contains( typeName.Replace( " ", "" ) ) ) continue;
                 var covering = catalog.GetCoveringFeatures( t );
-                if( covering.Count > 0 ) result.Add( new EditorClientType( t.CSharpName, typeName, covering ) );
+                if( covering.Count == 0 ) continue;
+                result.Add( new EditorClientType( t.CSharpName, typeName, covering ) );
+                features.UnionWith( covering );
+            }
+            if( features.Count > 0 )
+            {
+                var glob = $"*, {a.Name}";
+                result.Add( new EditorClientType( glob, glob, features.OrderBy( order.IndexOf ).ToList() ) );
             }
         }
-        // By their least feature (the features of a smaller space first), then by name.
-        var order = catalog.SpaceFeatures.Select( f => f.Name ).ToList();
+        // By their least feature (the features of a smaller space first), the assemblies first, then by name.
         return result.OrderBy( t => order.IndexOf( t.Features[0] ) )
+                     .ThenBy( t => t.Name.StartsWith( '*' ) ? 0 : 1 )
                      .ThenBy( t => t.Name, StringComparer.Ordinal )
                      .ToList();
     }
@@ -1492,6 +1504,35 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                 if( RemoveAppEntries( monitor, e, set.AppPath, "Types", entry ) == 0 )
                 {
                     Throw.CKException( $"'{entry}' is not in the \"Types\" of the App '{set.AppName}'." );
+                }
+                return true;
+            } );
+            Commit( central, centralText, null, null );
+            return view;
+        } );
+    }
+
+    /// <summary>
+    /// Removes an entry of a list of type names in the central configuration (the <c>"Types"</c> or
+    /// <c>"ExcludedTypes"</c> of a client): the fix <see cref="EditorProblemData.RemoveEntryFix"/>.
+    /// </summary>
+    /// <param name="monitor">The monitor.</param>
+    /// <param name="view">The view of the returned state.</param>
+    /// <param name="path">The path of the list.</param>
+    /// <param name="entry">The entry: a type name or <c>"*, Assembly"</c>.</param>
+    /// <returns>The state.</returns>
+    public Task<EditorSnapshot> RemoveEntryAsync( IActivityMonitor monitor, string? view, string path, string entry )
+    {
+        return RunAsync( monitor, view, () =>
+        {
+            int sep = path.LastIndexOf( ':' );
+            if( sep <= 0 ) Throw.CKException( $"'{path}' is not the path of a list of types." );
+            var central = GetCentral();
+            var centralText = Apply( monitor, central.Text, e =>
+            {
+                if( RemoveAppEntries( monitor, e, path[..sep], path[(sep + 1)..], entry ) == 0 )
+                {
+                    Throw.CKException( $"'{entry}' is not in \"{path}\"." );
                 }
                 return true;
             } );
@@ -3120,6 +3161,13 @@ public sealed record EditorProblemData( string Path, string Severity, string Mes
     /// <see cref="EditorProblemData.Path"/>) is removed (<see cref="ConfiguratorEditorService.RemovePropertyAsync"/>).
     /// </summary>
     public const string RemoveFix = "Remove";
+
+    /// <summary>
+    /// The fix of an entry of a list of type names (the <c>"Types"</c> or <c>"ExcludedTypes"</c> of a client, the
+    /// <see cref="EditorProblemData.Path"/>): the entry (the <see cref="FixArgument"/>) is removed
+    /// (<see cref="ConfiguratorEditorService.RemoveEntryAsync"/>).
+    /// </summary>
+    public const string RemoveEntryFix = "RemoveEntry";
 
     /// <summary>
     /// The fix of a feature that requires another one that its scope doesn't have (R2): the <see cref="FixArgument"/> is

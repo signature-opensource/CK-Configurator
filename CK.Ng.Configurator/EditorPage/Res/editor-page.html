@@ -421,6 +421,8 @@
                                     <div><button nz-button nzSize="small" (click)="applyFixAsync( p )" [disabled]="busy()">{{ ('CK.Configurator.Editor.Fix.' + p.fix) | translate: { arg: p.fixArgument } }}</button></div>
                                 } @else if ( p.fix === 'Remove' ) {
                                     <div><button nz-button nzSize="small" (click)="removeAsync( p.path )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Fix.Remove' | translate }}</button></div>
+                                } @else if ( p.fix === 'RemoveEntry' && p.fixArgument ) {
+                                    <div><button nz-button nzSize="small" (click)="removeEntryAsync( p.path, p.fixArgument )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Fix.RemoveEntry' | translate: { arg: p.fixArgument } }}</button></div>
                                 } @else if ( p.fix === 'Declare' ) {
                                     <div><button nz-button nzSize="small" (click)="declareAsync( p )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Fix.Declare' | translate: { arg: declaredName( p ) } }}</button></div>
                                 } @else if ( p.fix === 'ConfigureSecret' ) {
@@ -988,6 +990,8 @@
                                     <a (click)="writeHereAsync( p.path ); $event.stopPropagation()">{{ 'CK.Configurator.Editor.WriteHere' | translate }}</a>
                                 } @else if ( p.fix === 'Remove' ) {
                                     <a (click)="removeAsync( p.path ); $event.stopPropagation()">{{ 'CK.Configurator.Editor.Fix.Remove' | translate }}</a>
+                                } @else if ( p.fix === 'RemoveEntry' && p.fixArgument ) {
+                                    <a (click)="removeEntryAsync( p.path, p.fixArgument ); $event.stopPropagation()">{{ 'CK.Configurator.Editor.Fix.RemoveEntry' | translate: { arg: p.fixArgument } }}</a>
                                 } @else if ( p.fix === 'Declare' ) {
                                     <a (click)="declareAsync( p ); $event.stopPropagation()">{{ 'CK.Configurator.Editor.Fix.Declare' | translate: { arg: declaredName( p ) } }}</a>
                                 } @else if ( p.fix === 'ConfigureSecret' ) {
