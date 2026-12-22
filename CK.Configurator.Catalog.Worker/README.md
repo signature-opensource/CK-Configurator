@@ -31,7 +31,9 @@ editor opens it.
 The packages of the analyzer (`CatalogWorker.IsAnalyzerPackage`: CK.Configurator.Catalog, its worker and the reader of
 the configuration models, CK.ConfigurationReader) are never referenced at the version of the profile: the worker runs its
 own code, and analyzes its own assemblies for them. The reader runs on the CK.Abstractions of the profile: it reads by
-name what an older one doesn't have (`[ConfigurationDevDefault]`).
+name what an older one doesn't have (`[ConfigurationDevDefault]`). So do the spaces: a space kind is an interface that
+extends `CK.Core.ISpaceKindAttribute` and only space kinds (found by name), and the `Space` of a client feature is read
+by reflection (`PartyClientFeatureAttribute.Space`).
 
 The secrets of a model (`TypeAnalysis.Secrets`) come from `ConfigurationModelDescription.GetSecrets`: their path, whether
 the code lets them be missing (a nullable property) and the template of their development default.

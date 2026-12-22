@@ -232,6 +232,13 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   `ModelSchema` (`config-schema.ts`, shared with the catalog page's table of the keys, `schemaKeys`). A list of type
   names (`[ConfigurationTypeNames]`: its strings are `x-ck-format: "typeName"`, as the `"Types"` of a client) never
   splits its string on its comma: it is one entry.
+- **The `"Types"` of a client** (DS4, the unified type set's declared spaces): its select offers the types of the
+  packages of the set of the App that are in a space and that an active client feature of the client covers (written
+  and not off, or active without being written), grouped by the least feature that covers them ("TypeScript types",
+  "NgApp types"), shown by their C# name (`IGetClientTypeCandidatesQCommand`, loaded by the page for the App of a selected
+  client). A client without such a feature has nothing to choose: the form says which features to declare. An entry
+  is still typed freely; the checker reports an entry outside the spaces of the client's features as the build does
+  (an error, fixed by declaring the feature).
 - **The frontier editor** (`ck-frontier-editor`, `FrontierEditorComponent`, FE1): the form shows it for every property,
   and every entry of a dictionary, whose model is `CK.Cris.CrisFrontierConfiguration` (recognized by its model, never by
   the name of a key): the `"Frontier"` of a remote's `"CrisChannel"` (and of its "Defaults"), of a client's `"Cris"`,
@@ -271,7 +278,7 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   "+ Add Package" opens a panel in the page, in place of its button: a filter (a search field: no autofill) and the Model packages of the catalog
   (but CK.AppHost, the package of a Host), alphabetically. Each typed character filters them (their identifier contains the text, its match
   highlighted). The Model packages of the set are grayed, with their head or transitive icon; an excluded one
-  ("excluded": adding it would include it again) or a cut one ("cut by") can't be selected; the tooltip of a package is the package tooltip (below), the names of its configurable types follow it. A
+  ("excluded": adding it would include it again) or a cut one ("cut by") can't be selected; the tooltip of a package is the package tooltip (below), the names of its configurable types follow it, then its spaces as tags, named by the least client feature that covers them ("TypeScript", "NgApp": `ICatalogPackageInfo.Spaces`). A
   click selects a package (the head icon) or unselects it; the impact of the selection
   (`IGetAppPackagesImpactQCommand`) grays at once the packages that it brings (the transitive icon) and says the heads
   optimized out, the opt-out configurable types that come on and the new problems. "Add N packages" (the selected ones
