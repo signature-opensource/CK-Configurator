@@ -643,6 +643,23 @@ public class ConfigurationCheckerTests
         CheckSpaces( """{ "Types": ["Sample.NgPackage, Sample"], "NgApp": true }""" ).ShouldBeEmpty();
     }
 
+    [Test]
+    public void the_types_that_a_client_can_name_are_the_types_in_a_space_of_the_set()
+    {
+        static EditorAppSet Set( params string[] excludedTypes )
+            => new( "AppContexts:B:App", "$B", "B.App.csproj", [], ["Sample"], [], ["Sample"],
+                    new System.Collections.Generic.Dictionary<string, System.Collections.Generic.IReadOnlyList<string>>(),
+                    [], [], excludedTypes );
+        // A type in no space is not offered; the least feature first (TypeScript covers the TypeScript package, NgApp too).
+        ConfiguratorEditorService.GetClientTypes( Set(), _spaces ).Select( t => $"{t.TypeName}: {string.Join( ", ", t.Features )}" ).ShouldBe(
+        [
+            "Sample.TsPackage, Sample: TypeScript, NgApp",
+            "Sample.NgPackage, Sample: NgApp"
+        ] );
+        // An excluded type leaves.
+        ConfiguratorEditorService.GetClientTypes( Set( "Sample.TsPackage,Sample" ), _spaces ).Select( t => t.TypeName ).ShouldBe( ["Sample.NgPackage, Sample"] );
+    }
+
     // The party features of the parties: Audit requires Mail; Probe requires Http, a feature of the local parties only;
     // Center is asymmetric (its Local side requires Mail, its Remote side is "CenterRemote"); Sender has the option Notify
     // that requires Mail.

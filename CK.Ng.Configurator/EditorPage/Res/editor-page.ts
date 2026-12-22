@@ -30,7 +30,7 @@ import {
     UnlockPropertyCommand, GetPackageQCommand, SetDevSecretCommand, RemoveDevSecretCommand, GetDevSecretQCommand,
     RenamePropertyCommand, ModelSchema, ModelProperty, JsonSchema,
     GetSolutionProfilesQCommand, ProfileInfo, GetBranchesQCommand, BranchInfo,
-    crisFrontierModel, FrontierCandidates, GetFrontierCandidatesQCommand
+    crisFrontierModel, FrontierCandidates, GetFrontierCandidatesQCommand, ClientTypeCandidate, GetClientTypeCandidatesQCommand, ClientTypeOffer
 } from '@local/ck-gen';
 
 /**
@@ -1936,6 +1936,14 @@ export class EditorPage {
             const app = f && n && f.schema.includes( crisFrontierModel ) ? this.appOf( n.path )?.appPath : undefined;
             untracked( () => void this.#loadFrontierCandidatesAsync( app ) );
         } );
+        // DS4: the types that the "Types" of the selected client can name, again at each state (an edit may change the set
+        // of its App).
+        effect( () => {
+            const n = this.selected();
+            this.state();
+            const app = n?.role === 'Client' ? this.appOf( n.path )?.appPath : undefined;
+            untracked( () => void this.#loadClientTypeCandidatesAsync( app ) );
+        } );
         // The catalog of the document is opened (S3): it types and checks the document. Only when the catalog of the
         // document changes (U4): a catalog opened by the user (another profile, to compare it or to change to it) stays.
         let documentCatalog: string | undefined;
@@ -2212,6 +2220,55 @@ export class EditorPage {
             if( query === this.#frontierQuery ) this.frontierCandidates.set( undefined );
         }
     }
+
+    /** The types in a space of the App of the selected client (DS4), with the client features that cover them. */
+    readonly clientTypeCandidates = signal<ReadonlyArray<ClientTypeCandidate> | undefined>( undefined );
+    #clientTypeQuery = 0;
+
+    // Not busy: the form stays usable while they load.
+    async #loadClientTypeCandidatesAsync( appPath: string | undefined ): Promise<void> {
+        const query = ++this.#clientTypeQuery;
+        if( !appPath ) {
+            this.clientTypeCandidates.set( undefined );
+            return;
+        }
+        const c = new GetClientTypeCandidatesQCommand();
+        c.appPath = appPath;
+        try {
+            const r = await this.#cris.sendOrThrowAsync( c ) as ClientTypeCandidate[];
+            if( query === this.#clientTypeQuery ) this.clientTypeCandidates.set( r );
+        } catch {
+            // Without the catalog (or the set of the App), "Add..." offers nothing: the entries are typed.
+            if( query === this.#clientTypeQuery ) this.clientTypeCandidates.set( undefined );
+        }
+    }
+
+    /**
+     * What the "Types" of the selected client offers (DS4): the candidates that one of its active client features covers
+     * (written and not off, or active without being written), grouped by their least feature.
+     */
+    readonly selectedClientTypes = computed<ClientTypeOffer | undefined>( () => {
+        const n = this.selected();
+        const candidates = this.clientTypeCandidates();
+        if( n?.role !== 'Client' || !candidates ) return undefined;
+        const prefix = n.path.toLowerCase() + ':';
+        const active = new Set<string>();
+        for( const c of this.state()?.nodes ?? [] ) {
+            const p = c.path.toLowerCase();
+            if( !p.startsWith( prefix ) || p.indexOf( ':', prefix.length ) >= 0 || c.origin === 'Removed' ) continue;
+            if( c.kind !== 'Absent' && c.kind !== 'Null' && !(c.kind === 'Boolean' && c.value === 'false') ) active.add( c.name.toLowerCase() );
+        }
+        const groups = new Map<string, { name: string, typeName: string }[]>();
+        for( const c of candidates ) {
+            // The select shows the written ones as selected (by their name).
+            if( !c.features.some( f => active.has( f.toLowerCase() ) ) ) continue;
+            const g = groups.get( c.features[0] ) ?? [];
+            g.push( { name: c.name, typeName: c.typeName } );
+            groups.set( c.features[0], g );
+        }
+        const missing = groups.size === 0 ? [...new Set( candidates.flatMap( c => c.features ) )] : [];
+        return { groups: [...groups].map( ( [feature, types] ) => ( { feature, types } ) ), missing };
+    } );
 
     async #sendAsync<T>( command: any ): Promise<T | undefined> {
         this.busy.set( true );

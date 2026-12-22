@@ -1409,6 +1409,57 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         }
     }
 
+    /// <summary>
+    /// Gets what the <c>"Types"</c> of a client offers in "Add..." (DS4): the types of the catalog packages of the set of
+    /// an App that are in a space, without the excluded packages and types, with the client features whose space covers them.
+    /// </summary>
+    /// <param name="monitor">The monitor.</param>
+    /// <param name="path">The path of the App or of a property in it.</param>
+    /// <returns>The types, ordered by their least feature, then by name.</returns>
+    public async Task<IReadOnlyList<EditorClientType>> GetClientTypeCandidatesAsync( IActivityMonitor monitor, string path )
+    {
+        await _lock.WaitAsync().ConfigureAwait( false );
+        try
+        {
+            var (set, catalog) = GetAppSet( monitor, path );
+            return GetClientTypes( set, catalog );
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    // The types in a space of the catalog packages of the set of an App (an excluded package, "*, Assembly", or type
+    // leaves) that a client feature covers (all their spaces are in its space), with these features: the least first.
+    internal static IReadOnlyList<EditorClientType> GetClientTypes( EditorAppSet set, Catalog.Catalog catalog )
+    {
+        var features = catalog.Packages.SelectMany( p => p.Types )
+                              .Where( t => t.Configurable is { Kind: "PartyClientFeature", Space: not null } )
+                              .Select( t => (t.Configurable!.Name, Space: t.Configurable.Space!) )
+                              .OrderBy( f => f.Space.Count )
+                              .ThenBy( f => f.Name, StringComparer.Ordinal )
+                              .ToList();
+        var references = new HashSet<string>( set.References, StringComparer.OrdinalIgnoreCase );
+        var excluded = new HashSet<string>( set.ExcludedPackages.Concat( set.ExcludedTypes ).Select( e => e.Replace( " ", "" ) ), StringComparer.Ordinal );
+        var result = new List<EditorClientType>();
+        foreach( var p in catalog.Packages )
+        {
+            if( p.Assembly is not { } a || !references.Contains( p.PackageId ) || excluded.Contains( $"*,{a.Name}" ) ) continue;
+            foreach( var t in a.Types )
+            {
+                if( t.Spaces.Count == 0 ) continue;
+                var typeName = $"{t.FullName}, {a.Name}";
+                if( excluded.Contains( typeName.Replace( " ", "" ) ) ) continue;
+                var covering = features.Where( f => t.Spaces.All( f.Space.Contains ) ).Select( f => f.Name ).ToList();
+                if( covering.Count > 0 ) result.Add( new EditorClientType( t.CSharpName, typeName, covering ) );
+            }
+        }
+        return result.OrderBy( t => features.FindIndex( f => f.Name == t.Features[0] ) )
+                     .ThenBy( t => t.Name, StringComparer.Ordinal )
+                     .ToList();
+    }
+
     // The commands of the catalog packages of the set of an App (an excluded package, "*, Assembly", or type leaves).
     internal static IReadOnlyList<EditorFrontierCommand> GetFrontierCommands( EditorAppSet set, Catalog.Catalog catalog )
     {
@@ -2975,6 +3026,14 @@ public sealed record EditorNodeData( string Path,
 /// <param name="Assembly">The assembly of its primary interface.</param>
 /// <param name="Exposure">"Public", "Internal" or "Private".</param>
 public sealed record EditorFrontierCommand( string Name, string TypeName, string Assembly, string Exposure );
+
+/// <summary>
+/// A type that the <c>"Types"</c> of a client can name (<see cref="ConfiguratorEditorService.GetClientTypeCandidatesAsync"/>).
+/// </summary>
+/// <param name="Name">The C# name of the type.</param>
+/// <param name="TypeName">Its assembly qualified name.</param>
+/// <param name="Features">The client features whose space covers it, the least first.</param>
+public sealed record EditorClientType( string Name, string TypeName, IReadOnlyList<string> Features );
 
 /// <summary>
 /// A problem of a view.

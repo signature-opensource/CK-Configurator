@@ -15,6 +15,8 @@
     "CK.Configurator.ModelForm.PerDeployment": "par déploiement",
     "CK.Configurator.ModelForm.ItsSchema": "son schéma",
     "CK.Configurator.ModelForm.Required": "requis",
+    "CK.Configurator.ModelForm.ClientTypes.Group": "Types {{feature}}",
+    "CK.Configurator.ModelForm.ClientTypes.NoSpace": "Déclarez une fonctionnalité pour choisir ses types : {{features}}.",
     "CK.Configurator.ModelForm.Form": "Formulaire",
     "CK.Configurator.ModelForm.AddEntry": "Ajouter une entrée",
     "CK.Configurator.ModelForm.Actions": "Actions...",

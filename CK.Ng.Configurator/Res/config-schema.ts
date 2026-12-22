@@ -104,6 +104,16 @@ export interface FrontierValue {
     readonly inherited?: { readonly types: ReadonlyArray<string>, readonly excluded: ReadonlyArray<string>, readonly from: string };
 }
 
+/**
+ * What the "Types" of a client offers in "Add..." (DS4): the types of the set of its App that the spaces of its features
+ * cover, grouped by the least feature that covers them ("TypeScript" packages, "NgApp" packages).
+ */
+export interface ClientTypeOffer {
+    readonly groups: ReadonlyArray<{ readonly feature: string, readonly types: ReadonlyArray<{ readonly name: string, readonly typeName: string }> }>;
+    /** The client features that declare a space, when the client has none of them: it has nothing to choose. */
+    readonly missing: ReadonlyArray<string>;
+}
+
 /** The kinds of a leaf: a value, an enum, a duration, a secret (a string) or a list of strings. */
 const leafKinds: ReadonlySet<ModelPropertyKind> = new Set( ['boolean', 'integer', 'number', 'string', 'enum', 'timespan', 'uuid', 'uri', 'stringList'] );
 

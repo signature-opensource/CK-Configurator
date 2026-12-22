@@ -9,7 +9,7 @@ import { NzSelectModule } from 'ng-zorro-antd/select';
 import { NzSwitchModule } from 'ng-zorro-antd/switch';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
-import { crisFrontierModel, EditorDefaultedValue, EditorNode, FrontierCandidates, FrontierEditor, FrontierValue, JsonSchema, ModelProperty, ModelSchema } from '@local/ck-gen';
+import { ClientTypeOffer, crisFrontierModel, EditorDefaultedValue, EditorNode, FrontierCandidates, FrontierEditor, FrontierValue, JsonSchema, ModelProperty, ModelSchema } from '@local/ck-gen';
 
 /** The strings of a list: an array, or a string (one entry for a list of type names, comma separated otherwise). */
 function toStrings( v: unknown, typeNames: boolean ): string[] {
@@ -80,6 +80,14 @@ export class ModelForm {
     readonly frontierCandidates = input<FrontierCandidates | undefined>();
     /** Whether the form is the one of a client feature: its frontiers are the ones of a client application. */
     readonly clientApplication = input( false );
+    /** What the "Types" of the form offers when the form is the one of a client (DS4). */
+    readonly clientTypes = input<ClientTypeOffer | undefined>();
+
+    /** The offer of the "Types" of a client, when the key is the "Types" of the form of a client. */
+    clientTypesAt( keyPath: string ): ClientTypeOffer | undefined {
+        const offer = this.clientTypes();
+        return offer && keyPath.toLowerCase() === (this.path() + ':Types').toLowerCase() ? offer : undefined;
+    }
 
     /** A value to write. */
     readonly write = output<ModelFormWrite>();

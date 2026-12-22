@@ -454,6 +454,24 @@
         "Route": "/.cris"
       },
       {
+        "Name": "CK.IO.Configurator.IGetClientTypeCandidatesQCommand",
+        "Kind": "CommandWithResult",
+        "Exposure": "Public",
+        "Result": "IList<CK.IO.Configurator.IClientTypeCandidate>",
+        "Sensitive": false,
+        "AmbientValues": [],
+        "Handler": {
+          "Type": "CK.Configurator.ConfiguratorEditorHandlers",
+          "Method": "HandleAsync"
+        },
+        "IncomingValidators": [],
+        "HandlingValidators": [],
+        "Configurators": [],
+        "Restorers": [],
+        "PostHandlers": [],
+        "Route": "/.cris"
+      },
+      {
         "Name": "CK.IO.Configurator.IGetClosureQCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
@@ -1351,6 +1369,7 @@
           "CK.IO.Configurator.IGetBranchesQCommand",
           "CK.IO.Configurator.IGetCKliStacksQCommand",
           "CK.IO.Configurator.IGetCKliWorldQCommand",
+          "CK.IO.Configurator.IGetClientTypeCandidatesQCommand",
           "CK.IO.Configurator.IGetClosureQCommand",
           "CK.IO.Configurator.IGetCommandsQCommand",
           "CK.IO.Configurator.IGetConfigurableTypesQCommand",

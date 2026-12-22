@@ -716,6 +716,38 @@ public partial interface IFrontierCommand : IPoco
 }
 
 /// <summary>
+/// Gets what the <c>"Types"</c> of a client offers in "Add..." (DS4): the types of the catalog packages of the set of the
+/// App that are in a space (an excluded package or type leaves), with the client features whose space covers them. The
+/// editor offers the ones that a feature of the client covers, grouped by the least feature ("TypeScript" packages,
+/// "NgApp" packages).
+/// </summary>
+public partial interface IGetClientTypeCandidatesQCommand : ICommand<IList<IClientTypeCandidate>>, ICommandAppPath
+{
+}
+
+/// <summary>
+/// A type that the <c>"Types"</c> of a client can name (<see cref="IGetClientTypeCandidatesQCommand"/>).
+/// </summary>
+public partial interface IClientTypeCandidate : IPoco
+{
+    /// <summary>
+    /// Gets or sets the C# name of the type.
+    /// </summary>
+    string Name { get; set; }
+
+    /// <summary>
+    /// Gets or sets the entry that names it: its assembly qualified name (<c>"Acme.AcmePackage, Acme"</c>).
+    /// </summary>
+    string TypeName { get; set; }
+
+    /// <summary>
+    /// Gets the names of the client features whose space covers it (all its spaces), the least first: a client has the
+    /// type when it declares one of them.
+    /// </summary>
+    IList<string> Features { get; }
+}
+
+/// <summary>
 /// Removes an entry of the <c>"Types"</c> of an App: a single type, or a package written there (an error).
 /// </summary>
 public partial interface IRemoveAppTypeCommand : ICommand<IEditorState>, ICommandEditorView, ICommandAppPath

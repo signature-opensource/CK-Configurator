@@ -118,8 +118,23 @@
                                 </nz-select>
                             }
                             @case ( 'stringList' ) {
-                                <nz-select class="ck-model-form-select" nzMode="tags" [ngModel]="stringList( keyPath, p.typeNames )" (ngModelChange)="writeChoice( keyPath, $event )"
-                                           [nzDisabled]="disabled()" [nzPlaceHolder]="effective( keyPath, p )?.text ?? ''" />
+                                @if ( clientTypesAt( keyPath ); as offer ) {
+                                    <!-- DS4: the types of the App in the spaces of the features of the client, by feature. -->
+                                    <nz-select class="ck-model-form-select" nzMode="tags" [ngModel]="stringList( keyPath, p.typeNames )" (ngModelChange)="writeChoice( keyPath, $event )"
+                                               [nzDisabled]="disabled()" [nzPlaceHolder]="effective( keyPath, p )?.text ?? ''">
+                                        @for ( g of offer.groups; track g.feature ) {
+                                            <nz-option-group [nzLabel]="'CK.Configurator.ModelForm.ClientTypes.Group' | translate: { feature: g.feature }">
+                                                @for ( t of g.types; track t.typeName ) { <nz-option [nzValue]="t.typeName" [nzLabel]="t.name" /> }
+                                            </nz-option-group>
+                                        }
+                                    </nz-select>
+                                    @if ( offer.groups.length === 0 && offer.missing.length > 0 ) {
+                                        <div class="ck-explanation">{{ 'CK.Configurator.ModelForm.ClientTypes.NoSpace' | translate: { features: offer.missing.join( ', ' ) } }}</div>
+                                    }
+                                } @else {
+                                    <nz-select class="ck-model-form-select" nzMode="tags" [ngModel]="stringList( keyPath, p.typeNames )" (ngModelChange)="writeChoice( keyPath, $event )"
+                                               [nzDisabled]="disabled()" [nzPlaceHolder]="effective( keyPath, p )?.text ?? ''" />
+                                }
                             }
                             @case ( 'model' ) {
                                 @if ( isFrontier( p ) ) {

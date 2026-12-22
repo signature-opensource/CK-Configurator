@@ -780,6 +780,21 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     }
 
     /// <summary>
+    /// Gets what the "Types" of a client offers in "Add..." (DS4).
+    /// </summary>
+    [CommandHandler]
+    public async Task<IList<IClientTypeCandidate>> HandleAsync( IActivityMonitor monitor, IGetClientTypeCandidatesQCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+    {
+        var types = await editor.GetClientTypeCandidatesAsync( monitor, command.AppPath ).ConfigureAwait( false );
+        return types.Select( x => pocos.Create<IClientTypeCandidate>( c =>
+        {
+            c.Name = x.Name;
+            c.TypeName = x.TypeName;
+            c.Features.AddRange( x.Features );
+        } ) ).ToList();
+    }
+
+    /// <summary>
     /// Removes an entry of the "Types" of an App.
     /// </summary>
     [CommandHandler]
