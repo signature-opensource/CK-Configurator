@@ -5,6 +5,7 @@ using CK.Ng.LocalFileSystemBrowser;
 using CK.Ng.Markdown;
 using CK.Ng.Zorro;
 using CK.TypeScript;
+using CK.TS.Angular;
 
 namespace CK.Ng.Configurator;
 
@@ -15,7 +16,7 @@ namespace CK.Ng.Configurator;
 /// they send (CK.IO.Configurator, handled by CK.Configurator). The folder of a solution is chosen with the folder browser
 /// of CK.Ng.LocalFileSystemBrowser (its commands are handled by CK.LocalFileSystem).
 /// </summary>
-[TypeScriptPackage]
+[NgPackage]
 [Requires<CrisAspNetPackage, ZorroPackage, MarkdownPackage>]
 [Requires<NgLocalFileSystemBrowserPackage>]
 [Requires<BreadcrumbComponent>]

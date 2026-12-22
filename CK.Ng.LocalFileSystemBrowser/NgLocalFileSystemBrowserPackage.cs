@@ -3,6 +3,7 @@ using CK.IO.LocalFileSystem;
 using CK.Ng.Cris.AspNet;
 using CK.Ng.Zorro;
 using CK.TypeScript;
+using CK.TS.Angular;
 
 namespace CK.Ng.LocalFileSystemBrowser;
 
@@ -11,7 +12,7 @@ namespace CK.Ng.LocalFileSystemBrowser;
 /// (<c>ck-folder-browser</c>) and the <c>pickFolderAsync</c> function that opens it in a modal. The commands
 /// (CK.IO.LocalFileSystem) are handled by CK.LocalFileSystem, that the App must reference, for a local caller only.
 /// </summary>
-[TypeScriptPackage]
+[NgPackage]
 [Requires<CrisAspNetPackage, ZorroPackage>]
 [TypeScriptFile( "folder-mark.ts", "MarkedFolderInfo", "FolderMarkPredicate", "markedWhenMatched" )]
 [TypeScriptFile( "folder-picker.ts", "pickFolderAsync", "FolderPickerOptions" )]
