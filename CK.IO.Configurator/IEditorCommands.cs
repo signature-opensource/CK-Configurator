@@ -676,7 +676,8 @@ public partial interface IGetFrontierCandidatesQCommand : ICommand<IFrontierCand
 public partial interface IFrontierCandidates : IPoco
 {
     /// <summary>
-    /// Gets the names of the named frontiers of the App (its <c>"Cris": { "Frontiers": { ... } }</c>), ordered.
+    /// Gets the names of the named frontiers that the App reads (its <c>"Cris": { "Frontiers": { ... } }</c> and the one of
+    /// the central <c>"Defaults:App"</c>: the entries of the dictionaries of frontiers, found by their model), ordered.
     /// </summary>
     IList<string> NamedFrontiers { get; }
 

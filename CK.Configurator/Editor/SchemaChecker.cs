@@ -60,7 +60,8 @@ sealed class SchemaChecker
         /// </summary>
         /// <param name="section">The section.</param>
         /// <param name="modelName">The full name of its model (its <c>$defs</c> key).</param>
-        void OnModel( EditorNodeData section, string modelName );
+        /// <param name="isEntry">True for an entry of a dictionary of models (or of a model with entries).</param>
+        void OnModel( EditorNodeData section, string modelName, bool isEntry );
     }
 
     readonly Func<string, IReadOnlyList<EditorNodeData>> _children;
@@ -195,16 +196,16 @@ sealed class SchemaChecker
     // its defaults) or false (no entry).
     void CheckEntry( EditorNodeData e, JsonObject entryModel, string? modelName, JsonObject? defs, string typeName )
     {
-        CheckModelSection( e, entryModel, modelName, defs, typeName );
+        CheckModelSection( e, entryModel, modelName, isEntry: true, defs, typeName );
     }
 
     // The section of a model (an entry, a nested model): an object, true (the model with its defaults: its required keys
     // come from the levels) or false (no entry, the default of a nested model). Another value is an error.
-    void CheckModelSection( EditorNodeData n, JsonObject model, string? modelName, JsonObject? defs, string typeName )
+    void CheckModelSection( EditorNodeData n, JsonObject model, string? modelName, bool isEntry, JsonObject? defs, string typeName )
     {
         if( n.Kind == "Object" )
         {
-            if( modelName != null ) _walker?.OnModel( n, modelName );
+            if( modelName != null ) _walker?.OnModel( n, modelName, isEntry );
             CheckModel( n.Path, true, model, defs, typeName, new HashSet<string>(), isRoot: false );
         }
         else if( n.Kind == "Boolean" )
@@ -289,7 +290,7 @@ sealed class SchemaChecker
         if( nested != null )
         {
             // A nested model: its section, true (the model with its defaults) or false (its default).
-            CheckModelSection( n, nested, DefName( p ), defs, typeName );
+            CheckModelSection( n, nested, DefName( p ), isEntry: false, defs, typeName );
             return;
         }
         // An opaque property: its own (external) schema.

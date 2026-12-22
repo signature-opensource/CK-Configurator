@@ -1385,9 +1385,9 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     }
 
     /// <summary>
-    /// Gets what the frontier editor offers for the frontiers of an App: its named frontiers (its own <c>"Cris":
-    /// { "Frontiers" }</c>, as the build reads them) and the commands of the catalog packages of its set, without the
-    /// excluded packages and types.
+    /// Gets what the frontier editor offers for the frontiers of an App: its named frontiers (the entries of the
+    /// dictionaries of frontiers that the App reads: <see cref="ConfigurationChecker.NamedFrontiers"/>) and the commands of
+    /// the catalog packages of its set, without the excluded packages and types.
     /// </summary>
     /// <param name="monitor">The monitor.</param>
     /// <param name="path">The path of the App or of a property in it.</param>
@@ -1398,11 +1398,9 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         try
         {
             var (set, catalog) = GetAppSet( monitor, path );
-            var tree = EditorTree.Parse( GetCentral().Text );
-            var named = tree.Find( $"{set.AppPath}:Cris:Frontiers" )?.Children?.Select( c => c.Name )
-                                                                                   .Order( StringComparer.OrdinalIgnoreCase )
-                                                                                   .ToList()
-                        ?? [];
+            // The named frontiers are found by their model, as the checker types the document.
+            var nodes = EditorAppSets.AddImplicit( ReadNodes( GetCentral().Text ), _appSets.Current, catalog );
+            var named = ConfigurationChecker.NamedFrontiers( nodes, catalog, EditorAppSets.ImplicitFeatures( nodes, _appSets.Current, catalog ), set.AppPath );
             return (named, GetFrontierCommands( set, catalog ));
         }
         finally

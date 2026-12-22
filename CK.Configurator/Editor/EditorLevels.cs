@@ -53,6 +53,21 @@ static partial class EditorLevels
         }
     }
 
+    /// <summary>
+    /// Gets whether a section is read by an App: it is in the App (its own "Defaults" included) or in the central
+    /// <c>"Defaults:App"</c>, merged under every App.
+    /// </summary>
+    /// <param name="path">The path of the section.</param>
+    /// <param name="appPath">The path of the App.</param>
+    /// <returns>True when the App reads the section.</returns>
+    public static bool IsReadBy( string path, string appPath )
+    {
+        var m = InApp().Match( path );
+        if( !m.Success || m.Groups[2].Value.Length == 0 ) return false;
+        var app = m.Groups[1].Value;
+        return app.Equals( appPath, StringComparison.OrdinalIgnoreCase ) || app.Equals( "Defaults:App", StringComparison.OrdinalIgnoreCase );
+    }
+
     // The levels of a path relative to its App, the nearest first.
     static IEnumerable<string> RelativeLevels( string relative )
     {

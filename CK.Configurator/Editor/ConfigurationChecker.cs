@@ -147,6 +147,31 @@ public static class ConfigurationChecker
         return c.DisabledOptions;
     }
 
+    /// <summary>
+    /// Gets the names of the named frontiers of an App, as the build reads them: the entries of the dictionaries of Cris
+    /// frontiers (the model <c>CK.Cris.CrisFrontierConfiguration</c>) found in the levels of the App (its own ones, the
+    /// central <c>"Defaults:App"</c>...: <see cref="EditorLevels"/>), ordered.
+    /// </summary>
+    /// <param name="nodes">The properties of the document, in document order.</param>
+    /// <param name="catalog">The catalog.</param>
+    /// <param name="implicitFeatures">The party features active in a party without being written there (see <see cref="Check"/>).</param>
+    /// <param name="appPath">The path of the App.</param>
+    /// <returns>The names of its named frontiers.</returns>
+    internal static IReadOnlyList<string> NamedFrontiers( IReadOnlyList<EditorNodeData> nodes,
+                                                          CatalogModel catalog,
+                                                          IReadOnlyDictionary<string, IReadOnlyList<string>>? implicitFeatures,
+                                                          string appPath )
+    {
+        var c = new Checker( nodes, catalog, isDeployment: false, implicitFeatures );
+        c.Run();
+        return c.Frontiers.Values
+                .Where( f => f.IsEntry && EditorLevels.IsReadBy( Checker.ParentPath( f.Node.Path ), appPath ) )
+                .Select( f => f.Node.Name )
+                .Distinct( StringComparer.OrdinalIgnoreCase )
+                .Order( StringComparer.OrdinalIgnoreCase )
+                .ToList();
+    }
+
     sealed class Checker : SchemaChecker.IWalker
     {
         readonly CatalogModel _catalog;
@@ -200,7 +225,7 @@ public static class ConfigurationChecker
             return false;
         }
 
-        static string ParentPath( string path )
+        internal static string ParentPath( string path )
         {
             int i = path.LastIndexOf( ':' );
             return i < 0 ? "" : path.Substring( 0, i );
@@ -237,12 +262,13 @@ public static class ConfigurationChecker
         // The model of a Cris frontier (CK.Cris, CrisFrontierConfiguration).
         const string CrisFrontierModel = "CK.Cris.CrisFrontierConfiguration";
 
-        // The sections of the Cris frontiers, by their path (a section may be walked more than once).
-        readonly Dictionary<string, EditorNodeData> _frontiers = new( StringComparer.OrdinalIgnoreCase );
+        // The sections of the Cris frontiers, by their path (a section may be walked more than once): a frontier written
+        // in place, or an entry of a dictionary of frontiers (a named frontier).
+        public readonly Dictionary<string, (EditorNodeData Node, bool IsEntry)> Frontiers = new( StringComparer.OrdinalIgnoreCase );
 
-        public void OnModel( EditorNodeData section, string modelName )
+        public void OnModel( EditorNodeData section, string modelName, bool isEntry )
         {
-            if( modelName == CrisFrontierModel ) _frontiers[section.Path] = section;
+            if( modelName == CrisFrontierModel ) Frontiers[section.Path] = (section, isEntry);
         }
 
         // R2: a client application sends the public commands only ("/.cris" receives them): an [Internal] command named in
@@ -251,7 +277,7 @@ public static class ConfigurationChecker
         void CheckClientFrontiers()
         {
             Dictionary<string, string>? exposures = null;
-            foreach( var f in _frontiers.Values )
+            foreach( var (f, _) in Frontiers.Values )
             {
                 if( OwnerRole( f.Path ) is not ("ClientFeature" or "ClientFeatureOption") ) continue;
                 var types = _byPath.GetValueOrDefault( f.Path + ":Types" );
@@ -309,20 +335,18 @@ public static class ConfigurationChecker
             }
         }
 
-        // FE5: the same Cris frontier written in two places of an App (its clients' "Cris", its remotes' "CrisChannel") is
-        // a named frontier to be: written once, named where it is used. A frontier that is one name is already shared.
+        // FE5: the same Cris frontier written in place in two places of an App (a client's, a remote's: any section of the
+        // frontier model that is not a named frontier) is a named frontier to be: written once, named where it is used. A
+        // frontier that is one name is already shared.
         void CheckSharedFrontiers()
         {
             foreach( var app in Roles.Where( r => r.Value.Role == "App" && r.Key.StartsWith( "AppContexts:", StringComparison.OrdinalIgnoreCase ) ).Select( r => r.Key ) )
             {
                 var prefix = app + ":";
-                var written = _byPath.Values.Where( n => n.Kind == "Object"
-                                                         && n.Path.StartsWith( prefix, StringComparison.OrdinalIgnoreCase )
-                                                         && n.Name.Equals( "Frontier", StringComparison.OrdinalIgnoreCase )
-                                                         && !IsInDefaults( n.Path[prefix.Length..] )
-                                                         && (ParentPath( n.Path ).EndsWith( ":Cris", StringComparison.OrdinalIgnoreCase )
-                                                             || ParentPath( n.Path ).EndsWith( ":CrisChannel", StringComparison.OrdinalIgnoreCase )) )
-                                            .Select( n => (Node: n, Key: FrontierKey( n )) )
+                var written = Frontiers.Values.Where( f => !f.IsEntry
+                                                           && f.Node.Path.StartsWith( prefix, StringComparison.OrdinalIgnoreCase )
+                                                           && !IsInDefaults( f.Node.Path[prefix.Length..] ) )
+                                            .Select( f => (f.Node, Key: FrontierKey( f.Node )) )
                                             .Where( f => f.Key != null )
                                             .GroupBy( f => f.Key, StringComparer.Ordinal )
                                             .Where( g => g.Count() > 1 );

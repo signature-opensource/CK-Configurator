@@ -137,25 +137,86 @@ public class ConfigurationCheckerTests
 
     const string _app = "AppContexts:App:App";
 
+    // A catalog with the Cris frontiers (the model CK.Cris.CrisFrontierConfiguration): a client's "Cris" and a remote's
+    // "CrisChannel" (a nested model), the named frontiers of an App (its singleton "Cris": a dictionary of models), and
+    // the commands of "Acme" (a public one, an internal one).
+    static readonly CatalogModel _cris = CreateCrisCatalog();
+
+    static CatalogModel CreateCrisCatalog()
+    {
+        const string typeNames = """{ "anyOf": [ { "type": "array", "items": { "type": "string", "x-ck-format": "typeName" } }, { "type": "string", "x-ck-format": "typeName" } ] }""";
+        const string frontier = $$"""{ "type": "object", "properties": { "Types": {{typeNames}}, "ExcludedTypes": {{typeNames}} }, "additionalProperties": false }""";
+        const string withFrontier = $$"""
+            { "type": "object", "properties": { "Frontier": { "$ref": "#/$defs/CK.Cris.CrisFrontierConfiguration" } }, "additionalProperties": false,
+              "$defs": { "CK.Cris.CrisFrontierConfiguration": {{frontier}} } }
+            """;
+        return CatalogModel.Create( TestHelper.Monitor, null!,
+        [
+            new PackageAnalysis
+            {
+                PackageId = "Sample",
+                Version = "1.0.0",
+                Assembly = new AssemblyAnalysis
+                {
+                    Name = "Sample",
+                    Types =
+                    [
+                        Configurable( "Sample.PartyClient", "PartyFeature", "PartyClient", schema: TestAppIdentity.PartyClientSchema ),
+                        TestAppIdentity.Type,
+                        Configurable( "Sample.CrisClient", "PartyClientFeature", "Cris", schema: withFrontier ),
+                        Configurable( "Sample.CrisChannel", "PartyFeature", "CrisChannel", schema: withFrontier ),
+                        new TypeAnalysis
+                        {
+                            FullName = "Sample.CrisConfiguration",
+                            CSharpName = "CrisConfiguration",
+                            Singleton = "Cris",
+                            Configurable = new ConfigurableType( "ConfigurableSingleton", "Cris", false ),
+                            ConfigurationModel = "Sample.CrisConfiguration",
+                            ConfigurationSchema = (JsonObject)JsonNode.Parse( $$"""
+                                { "type": "object", "properties": { "Frontiers": { "type": "object", "additionalProperties": { "$ref": "#/$defs/CK.Cris.CrisFrontierConfiguration" } } }, "additionalProperties": false,
+                                  "$defs": { "CK.Cris.CrisFrontierConfiguration": {{frontier}} } }
+                                """ )!
+                        }
+                    ]
+                }
+            },
+            new PackageAnalysis
+            {
+                PackageId = "Acme",
+                Version = "1.0.0",
+                Assembly = new AssemblyAnalysis
+                {
+                    Name = "Acme",
+                    Types = [new TypeAnalysis { FullName = "Acme.IOne", CSharpName = "IOne", Command = new CommandDeclaration( false, [], "Public", null ) },
+                             new TypeAnalysis { FullName = "Acme.ITwo", CSharpName = "ITwo", Command = new CommandDeclaration( false, [], "Internal", null ) }]
+                }
+            }
+        ] ).ShouldNotBeNull();
+    }
+
     [Test]
     public void the_same_frontier_written_twice_in_an_App_is_a_named_frontier_to_be()
     {
-        var (_, problems) = Check( """
+        var problems = ConfigurationChecker.Check( ConfiguratorEditorService.ReadNodes( """
             {
-              "AppContexts": { "App": { "App": { "AppIdentity": {
-                "Local": { "PartyClient": {
-                  "App": { "Cris": { "Frontier": { "Types": [ "*, Acme", "Acme.IOne, Acme" ] } } },
-                  "Admin": { "Cris": { "Frontier": { "Types": [ "Acme.IOne,Acme", "*, Acme" ] } } },
-                  "Mini": { "Cris": { "Frontier": { "Types": [ "*, Acme" ] } } },
-                  "Other": { "Cris": { "Frontier": { "Types": [ "*, Acme" ], "ExcludedTypes": [ "Acme.IOne, Acme" ] } } },
-                  "Named": { "Cris": { "Frontier": { "Types": "Editor" } } },
-                  "Named2": { "Cris": { "Frontier": { "Types": [ "Editor" ] } } }
-                } },
-                "Remotes": { "Worker": { "CrisChannel": { "Frontier": { "Types": "*, Acme" } } } }
-              } } } }
+              "AppContexts": { "App": { "App": {
+                "Cris": { "Frontiers": { "Shared": { "Types": [ "*, Acme" ] } } },
+                "AppIdentity": {
+                  "Local": { "PartyClient": {
+                    "App": { "Cris": { "Frontier": { "Types": [ "*, Acme", "Acme.IOne, Acme" ] } } },
+                    "Admin": { "Cris": { "Frontier": { "Types": [ "Acme.IOne,Acme", "*, Acme" ] } } },
+                    "Mini": { "Cris": { "Frontier": { "Types": [ "*, Acme" ] } } },
+                    "Other": { "Cris": { "Frontier": { "Types": [ "*, Acme" ], "ExcludedTypes": [ "Acme.IOne, Acme" ] } } },
+                    "Named": { "Cris": { "Frontier": { "Types": "Editor" } } },
+                    "Named2": { "Cris": { "Frontier": { "Types": [ "Editor" ] } } }
+                  } },
+                  "Remotes": { "Worker": { "CrisChannel": { "Frontier": { "Types": "*, Acme" } } }, "Defaults": { "CrisChannel": { "Frontier": { "Types": "*, Acme" } } } }
+                }
+              } } }
             }
-            """ );
-        // Each one says where the same frontier is written: a frontier that is one name is already shared.
+            """ ), _cris ).Problems;
+        // Each one says where the same frontier is written: a frontier that is one name is already shared, a named
+        // frontier is one (an entry of the dictionary of frontiers), a frontier of a "Defaults" is written once.
         var hints = problems.Where( p => p.Severity == "Info" && p.Message.Contains( "named frontier" ) ).ToArray();
         hints.Select( p => p.Path[(_app.Length + 1)..] ).Order().ShouldBe( [
             "AppIdentity:Local:PartyClient:Admin:Cris:Frontier",
@@ -164,6 +225,26 @@ public class ConfigurationCheckerTests
             "AppIdentity:Remotes:Worker:CrisChannel:Frontier"] );
         hints.Single( p => p.Path.EndsWith( ":Mini:Cris:Frontier" ) ).Message
              .ShouldStartWith( "This frontier is also the one of 'AppIdentity:Remotes:Worker:CrisChannel:Frontier': make it a named frontier" );
+    }
+
+    [Test]
+    public void the_named_frontiers_of_an_App_are_found_by_their_model()
+    {
+        var nodes = ConfiguratorEditorService.ReadNodes( """
+            {
+              "Defaults": { "App": { "Cris": { "Frontiers": { "Shared": { "Types": [ "*, Acme" ] } } } } },
+              "AppContexts": {
+                "App": { "App": {
+                  "Cris": { "Frontiers": { "Workers": { "Types": [ "*, Acme" ] }, "editor": { "Types": [ "Acme.IOne, Acme" ] }, "shared": { "Types": "None" } } },
+                  "AppIdentity": { "Local": { "PartyClient": { "App": { "Cris": { "Frontier": { "Types": "Workers" } } } } } }
+                } },
+                "Other": { "App": { "Cris": { "Frontiers": { "Elsewhere": { "Types": "None" } } } } }
+              }
+            }
+            """ );
+        // Its own ones and the ones of the central "Defaults:App" (merged under every App, key by key: a name once).
+        ConfigurationChecker.NamedFrontiers( nodes, _cris, null, _app ).ShouldBe( ["editor", "Shared", "Workers"] );
+        ConfigurationChecker.NamedFrontiers( nodes, _cris, null, "AppContexts:Other:App" ).ShouldBe( ["Elsewhere", "Shared"] );
     }
 
     [Test]
@@ -206,68 +287,23 @@ public class ConfigurationCheckerTests
     [Test]
     public void an_internal_command_named_in_the_frontier_of_a_client_is_an_error()
     {
-        const string typeNames = """{ "anyOf": [ { "type": "array", "items": { "type": "string", "x-ck-format": "typeName" } }, { "type": "string", "x-ck-format": "typeName" } ] }""";
-        const string frontier = $$"""{ "type": "object", "properties": { "Types": {{typeNames}}, "ExcludedTypes": {{typeNames}} }, "additionalProperties": false }""";
-        var catalog = CatalogModel.Create( TestHelper.Monitor, null!,
-        [
-            new PackageAnalysis
-            {
-                PackageId = "Sample",
-                Version = "1.0.0",
-                Assembly = new AssemblyAnalysis
-                {
-                    Name = "Sample",
-                    Types =
-                    [
-                        Configurable( "Sample.PartyClient", "PartyFeature", "PartyClient", schema: TestAppIdentity.PartyClientSchema ),
-                        TestAppIdentity.Type,
-                        // The frontier of a client: a nested model.
-                        Configurable( "Sample.CrisClient", "PartyClientFeature", "Cris", schema: $$"""
-                            { "type": "object", "properties": { "Frontier": { "$ref": "#/$defs/CK.Cris.CrisFrontierConfiguration" } }, "additionalProperties": false,
-                              "$defs": { "CK.Cris.CrisFrontierConfiguration": {{frontier}} } }
-                            """ ),
-                        // The named frontiers of the App: a dictionary of models.
-                        new TypeAnalysis
-                        {
-                            FullName = "Sample.CrisConfiguration",
-                            CSharpName = "CrisConfiguration",
-                            Singleton = "Cris",
-                            Configurable = new ConfigurableType( "ConfigurableSingleton", "Cris", false ),
-                            ConfigurationModel = "Sample.CrisConfiguration",
-                            ConfigurationSchema = (JsonObject)JsonNode.Parse( $$"""
-                                { "type": "object", "properties": { "Frontiers": { "type": "object", "additionalProperties": { "$ref": "#/$defs/CK.Cris.CrisFrontierConfiguration" } } }, "additionalProperties": false,
-                                  "$defs": { "CK.Cris.CrisFrontierConfiguration": {{frontier}} } }
-                                """ )!
-                        }
-                    ]
-                }
-            },
-            new PackageAnalysis
-            {
-                PackageId = "Acme",
-                Version = "1.0.0",
-                Assembly = new AssemblyAnalysis
-                {
-                    Name = "Acme",
-                    Types = [new TypeAnalysis { FullName = "Acme.IOne", CSharpName = "IOne", Command = new CommandDeclaration( false, [], "Public", null ) },
-                             new TypeAnalysis { FullName = "Acme.ITwo", CSharpName = "ITwo", Command = new CommandDeclaration( false, [], "Internal", null ) }]
-                }
-            }
-        ] ).ShouldNotBeNull();
         var problems = ConfigurationChecker.Check( ConfiguratorEditorService.ReadNodes( """
             {
               "AppContexts": { "App": { "App": {
                 "Cris": { "Frontiers": { "Workers": { "Types": [ "Acme.ITwo, Acme" ] } } },
-                "AppIdentity": { "Local": { "PartyClient": {
-                  "App": { "Cris": { "Frontier": { "Types": [ "Acme.IOne, Acme", "Acme.ITwo,Acme" ] } } },
-                  "Admin": { "Cris": { "Frontier": { "Types": [ "*, Acme", "Workers" ], "ExcludedTypes": [ "Acme.ITwo, Acme" ] } } },
-                  "Defaults": { "Cris": { "Frontier": { "Types": "Acme.ITwo, Acme" } } }
-                } } }
+                "AppIdentity": {
+                  "Local": { "PartyClient": {
+                    "App": { "Cris": { "Frontier": { "Types": [ "Acme.IOne, Acme", "Acme.ITwo,Acme" ] } } },
+                    "Admin": { "Cris": { "Frontier": { "Types": [ "*, Acme", "Workers" ], "ExcludedTypes": [ "Acme.ITwo, Acme" ] } } },
+                    "Defaults": { "Cris": { "Frontier": { "Types": "Acme.ITwo, Acme" } } }
+                  } },
+                  "Remotes": { "Worker": { "CrisChannel": { "Frontier": { "Types": "Acme.ITwo, Acme" } } } }
+                }
               } } }
             }
-            """ ), catalog ).Problems;
+            """ ), _cris ).Problems;
         // A client application sends the public commands only: a glob, a name or an exclusion is not an error, and
-        // neither is a named frontier (a remote may use it). The "Defaults" of the clients is a client's frontier too.
+        // neither is a named frontier or the frontier of a remote. The "Defaults" of the clients is a client's frontier too.
         problems.Where( p => p.Severity == "Error" )
                 .Select( p => (p.Path[(_app.Length + 1)..], p.Message) )
                 .Order()
