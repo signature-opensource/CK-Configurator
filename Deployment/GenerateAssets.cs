@@ -3,7 +3,7 @@
 #:package CK.AppDeployment@37.0.3-0.configurator.0.ci.5
 // The packages that the deployments add to their Apps (Deployment:Apps:{App}:Packages) and the engines they require: a comment for "dotnet" (nothing
 // is restored for this script), a package reference of the solution for CKli (upgraded to the World's version).
-//ck-package CK.Ng.AppHost.DesktopNgApp@0.0.3-0.configurator.0.ci.10
-//ck-package CK.AppHost.DesktopNgApp.Engine@0.0.3-0.configurator.0.ci.10
+//ck-package CK.Ng.AppHost.DesktopNgApp@0.0.3-0.configurator.0.ci.11
+//ck-package CK.AppHost.DesktopNgApp.Engine@0.0.3-0.configurator.0.ci.11
 
 return await CK.Setup.AppDeployment.RunAsync( args );
