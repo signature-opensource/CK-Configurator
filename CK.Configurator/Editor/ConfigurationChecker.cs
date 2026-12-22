@@ -81,6 +81,11 @@ namespace CK.Configurator;
 ///   feature, an [Internal] command named in its <c>"Types"</c> is an error, as the build reports it (a client application
 ///   sends the public commands only); the same frontier written twice in an App is an information: a named frontier to be.
 ///   </item>
+///   <item>
+///   The spaces of a client (DS5, as the build checks them): a type of its <c>"Types"</c> that is in a space
+///   (<see cref="TypeAnalysis.Spaces"/>) must be in the spaces of its client features (<see cref="ConfigurableType.Space"/>);
+///   an uncovered one is an error, with the fix that declares the feature (<see cref="EditorProblemData.DeclareFix"/>).
+///   </item>
 /// </list>
 /// The keys of a section are free (a section is not declared yet, unless its type has a configuration model).
 /// </summary>
@@ -864,7 +869,54 @@ public static class ConfigurationChecker
             foreach( var s in GetScopes() )
             {
                 CheckOwners( s, s.Party, "PartyFeature" );
-                foreach( var (name, client) in s.Clients ) CheckOwners( s, client, "PartyClientFeature", client, name );
+                foreach( var (name, client) in s.Clients )
+                {
+                    CheckOwners( s, client, "PartyClientFeature", client, name );
+                    CheckClientSpaces( client, name );
+                }
+            }
+        }
+
+        // DS5, as the build checks it (CK.AppIdentity's PartyClientEngineAttributeImpl.CheckSpaces): a type of the "Types"
+        // of a client that is in a space (TypeAnalysis.Spaces) must be in the spaces of the client features of the client
+        // (ConfigurableType.Space: a space kind and the ones that it extends). An uncovered one is an error, with the fix
+        // that declares the feature whose space covers it (the least one: "TypeScript" rather than "NgApp" for a
+        // TypeScript package). A type in no space is not checked (DS7: a client feature is still listed in its "Types").
+        void CheckClientSpaces( Scope client, string clientName )
+        {
+            List<TypeAnalysis>? features = null;
+            HashSet<string>? covered = null;
+            foreach( var level in client.Levels )
+            {
+                var types = _byPath.GetValueOrDefault( level + ":Types" );
+                foreach( var e in ReadEntries( types ) )
+                {
+                    int comma = e.IndexOf( ',' );
+                    if( comma < 0 ) continue;
+                    var t = _catalog.FindType( e[..comma].Trim() )?.Type;
+                    if( t == null || t.Spaces.Count == 0 ) continue;
+                    if( features == null )
+                    {
+                        features = AllTypes.Where( f => f.Configurable is { Kind: "PartyClientFeature", Space: not null } ).ToList();
+                        covered = features.Where( f => IsActive( f, Lookup( client, f.Configurable!.SectionKey ?? f.Configurable.Name ) ) )
+                                          .SelectMany( f => f.Configurable!.Space! )
+                                          .ToHashSet( StringComparer.Ordinal );
+                    }
+                    var missing = t.Spaces.Where( s => !covered!.Contains( s ) ).ToList();
+                    if( missing.Count == 0 ) continue;
+                    var feature = features.Where( f => missing.All( f.Configurable!.Space!.Contains ) )
+                                          .OrderBy( f => f.Configurable!.Space!.Count )
+                                          .FirstOrDefault();
+                    var kinds = string.Join( ", ", missing.Select( s => s[(s.LastIndexOf( '.' ) + 1)..] ) );
+                    var fix = feature != null ? $"{level}:{feature.Configurable!.SectionKey ?? feature.Configurable.Name}" : null;
+                    Problems.Add( new EditorProblemData( types!.Path,
+                                                         "Error",
+                                                         feature != null
+                                                            ? $"'{e}' is in the space of {kinds} that the features of the client '{clientName}' don't cover: declare \"{feature.Configurable!.Name}\" or remove it."
+                                                            : $"'{e}' is in the space of {kinds} that no client feature of the catalog covers: remove it.",
+                                                         Fix: fix != null ? EditorProblemData.DeclareFix : null,
+                                                         FixArgument: fix ) );
+                }
             }
         }
 

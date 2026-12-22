@@ -146,6 +146,14 @@ public sealed class TypeAnalysis
     public TypeScriptPackage? TypeScriptPackage { get; init; }
 
     /// <summary>
+    /// Gets the space kinds of the type (CK.Abstractions' <c>ISpaceKindAttribute</c>): the full names of the space kinds
+    /// that its own attributes implement, with the space kinds that they extend (an Angular package is in the Angular and
+    /// the TypeScript spaces). A client has the type only when its declared features cover all of them
+    /// (<see cref="ConfigurableType.Space"/>). Empty for a type in no space.
+    /// </summary>
+    public IReadOnlyList<string> Spaces { get => field ?? []; init; }
+
+    /// <summary>
     /// Gets the command declaration when the type is a command interface.
     /// </summary>
     public CommandDeclaration? Command { get; init; }
@@ -248,7 +256,11 @@ public enum ResourceGroupKind
 /// singleton).
 /// </param>
 /// <param name="SectionKey">The key of its section in its parent section (<c>IConfigurableTypeAttribute.SectionKey</c>): its name by default.</param>
-public sealed record ConfigurableType( string Kind, string Name, bool OptOut, string? ParentSectionKind = null, string? SectionKey = null );
+/// <param name="Space">
+/// The space of a client feature (CK.AppIdentity's <c>PartyClientFeatureAttribute.Space</c>): the full name of its space
+/// kind first, then the space kinds that it extends (they are covered too). Null for a type that declares no space.
+/// </param>
+public sealed record ConfigurableType( string Kind, string Name, bool OptOut, string? ParentSectionKind = null, string? SectionKey = null, IReadOnlyList<string>? Space = null );
 
 /// <summary>
 /// A restriction declared by a type.

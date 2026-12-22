@@ -574,6 +574,75 @@ public class ConfigurationCheckerTests
         CheckFeatures( """{ "Hosting": true, "NgApp": true, "TypeScript": true }""", local: """ "HttpEndpoint": true, """ ).ShouldBeEmpty();
     }
 
+    // The spaces of the clients (DS5): TypeScript covers the TypeScript space, NgApp the Angular space and the TypeScript
+    // space that it extends; a TypeScript package, an Angular package and a type in no space.
+    static readonly CatalogModel _spaces = CatalogModel.Create( TestHelper.Monitor, null!,
+    [
+        new PackageAnalysis
+        {
+            PackageId = "Sample",
+            Version = "1.0.0",
+            Assembly = new AssemblyAnalysis
+            {
+                Name = "Sample",
+                Types =
+                [
+                    TestAppIdentity.Type,
+                    Configurable( "Sample.PartyClient", "PartyFeature", "PartyClient", schema: TestAppIdentity.PartyClientSchema ),
+                    new TypeAnalysis
+                    {
+                        FullName = "Sample.TypeScript",
+                        CSharpName = "Sample.TypeScript",
+                        Configurable = new ConfigurableType( "PartyClientFeature", "TypeScript", false, "Client", Space: ["Sample.ITSSpaceKindAttribute"] )
+                    },
+                    new TypeAnalysis
+                    {
+                        FullName = "Sample.NgApp",
+                        CSharpName = "Sample.NgApp",
+                        Configurable = new ConfigurableType( "PartyClientFeature", "NgApp", false, "Client", Space: ["Sample.INgSpaceKindAttribute", "Sample.ITSSpaceKindAttribute"] )
+                    },
+                    new TypeAnalysis { FullName = "Sample.TsPackage", CSharpName = "Sample.TsPackage", Spaces = ["Sample.ITSSpaceKindAttribute"] },
+                    new TypeAnalysis { FullName = "Sample.NgPackage", CSharpName = "Sample.NgPackage", Spaces = ["Sample.INgSpaceKindAttribute", "Sample.ITSSpaceKindAttribute"] },
+                    new TypeAnalysis { FullName = "Sample.Free", CSharpName = "Sample.Free" }
+                ]
+            }
+        }
+    ] );
+
+    static EditorProblemData[] CheckSpaces( string client )
+    {
+        var text = $$"""
+            {
+              "AppContexts": { "B": { "App": { "AppIdentity": { "Local": { "PartyClient": { "Admin": {{client}} } } } } } }
+            }
+            """;
+        return ConfigurationChecker.Check( ConfiguratorEditorService.ReadNodes( text ), _spaces ).Problems.ToArray();
+    }
+
+    [Test]
+    public void a_type_of_a_client_must_be_in_the_spaces_of_its_features()
+    {
+        const string admin = "AppContexts:B:App:AppIdentity:Local:PartyClient:Admin";
+        // A type in no space is free (DS7 is pass 3).
+        CheckSpaces( """{ "Types": ["Sample.Free, Sample"] }""" ).ShouldBeEmpty();
+        // The least feature that covers it is the fix.
+        var p = CheckSpaces( """{ "Types": ["Sample.TsPackage, Sample"] }""" ).ShouldHaveSingleItem();
+        p.Path.ShouldBe( $"{admin}:Types" );
+        p.Severity.ShouldBe( "Error" );
+        p.Message.ShouldBe( "'Sample.TsPackage, Sample' is in the space of ITSSpaceKindAttribute that the features of the client 'Admin' don't cover: declare \"TypeScript\" or remove it." );
+        p.Fix.ShouldBe( EditorProblemData.DeclareFix );
+        p.FixArgument.ShouldBe( $"{admin}:TypeScript" );
+        CheckSpaces( """{ "Types": ["Sample.TsPackage, Sample"], "TypeScript": true }""" ).ShouldBeEmpty();
+        // NgApp covers the TypeScript space too.
+        CheckSpaces( """{ "Types": ["Sample.TsPackage, Sample"], "NgApp": true }""" ).ShouldBeEmpty();
+        // TypeScript doesn't cover the Angular space; turned off, NgApp doesn't either.
+        p = CheckSpaces( """{ "Types": ["Sample.NgPackage, Sample"], "TypeScript": true }""" ).ShouldHaveSingleItem();
+        p.Message.ShouldBe( "'Sample.NgPackage, Sample' is in the space of INgSpaceKindAttribute that the features of the client 'Admin' don't cover: declare \"NgApp\" or remove it." );
+        p.FixArgument.ShouldBe( $"{admin}:NgApp" );
+        CheckSpaces( """{ "Types": ["Sample.NgPackage, Sample"], "NgApp": false } """ ).ShouldHaveSingleItem().FixArgument.ShouldBe( $"{admin}:NgApp" );
+        CheckSpaces( """{ "Types": ["Sample.NgPackage, Sample"], "NgApp": true }""" ).ShouldBeEmpty();
+    }
+
     // The party features of the parties: Audit requires Mail; Probe requires Http, a feature of the local parties only;
     // Center is asymmetric (its Local side requires Mail, its Remote side is "CenterRemote"); Sender has the option Notify
     // that requires Mail.

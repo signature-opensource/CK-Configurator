@@ -565,6 +565,18 @@ public class CatalogTests
         {
             ngApp.Abstractions.ShouldBe( ["CK.AppIdentity.IWebAppBuild", "CK.TypeScript.ITypeScriptFramework"] );
             ngApp.Relations.ShouldContain( r => r.Kind == "Requires" && r.Target == "CK.TypeScript.TypeScriptClientFeature" );
+            // The spaces (when the profile has them): NgApp covers the Angular space and the TypeScript space that it
+            // extends; an Angular package is in both, a TypeScript package in the TypeScript one.
+            if( ngApp.Configurable!.Space != null )
+            {
+                ngApp.Configurable.Space.ShouldBe( ["CK.TS.Angular.INgAppSpaceKindAttribute", "CK.TypeScript.ITypeScriptSpaceKindAttribute"] );
+                catalog.FindType( "CK.TypeScript.TypeScriptClientFeature" ).ShouldNotBeNull().Type.Configurable!.Space
+                       .ShouldBe( ["CK.TypeScript.ITypeScriptSpaceKindAttribute"] );
+                catalog.FindType( "CK.Ng.Cris.AspNet.CrisAspNetPackage" )?.Type.Spaces
+                       .ShouldBe( ["CK.TS.Angular.INgAppSpaceKindAttribute", "CK.TypeScript.ITypeScriptSpaceKindAttribute"] );
+                catalog.FindType( "CK.Cris.AspNet.Authentication.CrisAspNetAuthenticationPackage" )?.Type.Spaces
+                       .ShouldBe( ["CK.TypeScript.ITypeScriptSpaceKindAttribute"] );
+            }
         }
         // The declarations of the engines (when the profile has the AppIdentity engine).
         var centralKeys = catalog.Packages.SelectMany( p => (p.Assembly?.CentralKeys ?? []).Select( k => $"{p.PackageId}:{k.Key}" ) );

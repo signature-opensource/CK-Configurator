@@ -48,6 +48,8 @@ sealed class TypeAnalyzer
     const string _partyComponentAbstraction = "CK.AppIdentity.IPartyComponentAbstraction";
     // Read by name: an older CK.ResourceSpace.Abstractions (in an older profile) doesn't have it.
     const string _centralKey = "CK.Core.CentralConfigurationKeyAttribute";
+    // Read by name: an older CK.Abstractions doesn't have it.
+    const string _spaceKind = "CK.Core.ISpaceKindAttribute";
     // A feature driver designates the model of its feature by its base type (CK.AppIdentity, not referenced).
     const string _featureDriver = "CK.AppIdentity.ApplicationIdentityFeatureDriver`1";
     const string _staticFeatureDriver = "CK.AppIdentity.ApplicationIdentityStaticFeatureDriver`1";
@@ -167,7 +169,7 @@ sealed class TypeAnalyzer
         {
             // Only a configurable package (a feature, an option) has an activation: opt-in or opt-out.
             var configurableKind = WithoutAttributeSuffix( c.GetType().Name );
-            configurable = new ConfigurableType( configurableKind, c.Name, c is IConfigurablePackageAttribute { OptOut: true }, GetParentSectionKind( type, configurableKind, c ), c.SectionKey );
+            configurable = new ConfigurableType( configurableKind, c.Name, c is IConfigurablePackageAttribute { OptOut: true }, GetParentSectionKind( type, configurableKind, c ), c.SectionKey, GetSpace( c ) );
         }
 
         // A configurable real object or singleton: its name is read on the base that declares it (the attributes are
@@ -224,6 +226,13 @@ sealed class TypeAnalyzer
                                                            (string?)GetNamed( a, "TypeScriptFolder" ) );
             }
         }
+        // The space kinds of its own attributes (and the ones that they extend).
+        var spaces = t.AttributesData.SelectMany( a => a.AttributeType.GetInterfaces() )
+                                     .Where( IsSpaceKind )
+                                     .Select( i => i.FullName! )
+                                     .Distinct()
+                                     .Order( StringComparer.Ordinal )
+                                     .ToList();
         // The relations: read by the reader of the ResourceSpace (the rules and the checks of the space).
         var relationCollector = new RelationCollector();
         if( !ResPackageRelationReader.Read( monitor, t, ref relationCollector ) ) _success = false;
@@ -320,6 +329,7 @@ sealed class TypeAnalyzer
             OptionOwners = (IReadOnlyList<string>?)optionOwners ?? [],
             Abstractions = abstractions?.Order( StringComparer.Ordinal ).ToList() ?? [],
             TypeScriptPackage = typeScriptPackage,
+            Spaces = spaces,
             Command = command,
             ConfigurationModel = modelType?.FullName,
             ConfigurationSchema = schema,
@@ -403,6 +413,21 @@ sealed class TypeAnalyzer
     {
         var d = GetDescription( monitor, type, modelType );
         return d != null ? ConfigurationModelSchema.ToJsonSchema( d ) : null;
+    }
+
+    // A space kind (CK.TypeCache's CachedTypeExtensions.IsSpaceKind, by name): an interface that extends ISpaceKindAttribute
+    // and only space kinds (a pure marker).
+    static bool IsSpaceKind( Type t ) => t.IsInterface
+                                         && t.FullName != _spaceKind
+                                         && t.GetInterfaces().Any( b => b.FullName == _spaceKind )
+                                         && t.GetInterfaces().All( b => b.FullName == _spaceKind || IsSpaceKind( b ) );
+
+    // The space of a client feature (PartyClientFeatureAttribute.Space, read by name: an older profile doesn't have it):
+    // its space kind, then the ones that it extends. Null when it declares none (or not a space kind: the build reports it).
+    static IReadOnlyList<string>? GetSpace( IConfigurableTypeAttribute c )
+    {
+        if( c.GetType().GetProperty( "Space" )?.GetValue( c ) is not Type space || !IsSpaceKind( space ) ) return null;
+        return [space.FullName!, .. space.GetInterfaces().Where( IsSpaceKind ).Select( i => i.FullName! ).Order( StringComparer.Ordinal )];
     }
 
     // The kind of the slots that a configurable type fills (the kind of the anchors where its section is, as the App
