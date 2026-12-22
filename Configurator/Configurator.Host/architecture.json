@@ -1019,6 +1019,24 @@
         "Route": "/.cris"
       },
       {
+        "Name": "CK.IO.Configurator.IRemoveEntryCommand",
+        "Kind": "CommandWithResult",
+        "Exposure": "Public",
+        "Result": "CK.IO.Configurator.IEditorState",
+        "Sensitive": false,
+        "AmbientValues": [],
+        "Handler": {
+          "Type": "CK.Configurator.ConfiguratorEditorHandlers",
+          "Method": "HandleAsync"
+        },
+        "IncomingValidators": [],
+        "HandlingValidators": [],
+        "Configurators": [],
+        "Restorers": [],
+        "PostHandlers": [],
+        "Route": "/.cris"
+      },
+      {
         "Name": "CK.IO.Configurator.IRemoveLockEntryCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
@@ -1400,6 +1418,7 @@
           "CK.IO.Configurator.IRemoveAppPackageCommand",
           "CK.IO.Configurator.IRemoveAppTypeCommand",
           "CK.IO.Configurator.IRemoveDevSecretCommand",
+          "CK.IO.Configurator.IRemoveEntryCommand",
           "CK.IO.Configurator.IRemoveLockEntryCommand",
           "CK.IO.Configurator.IRemovePropertyCommand",
           "CK.IO.Configurator.IRenameCommand",
