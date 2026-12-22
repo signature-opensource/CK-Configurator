@@ -654,7 +654,7 @@ public class ConfigurationCheckerTests
     }
 
     [Test]
-    public void a_client_names_the_types_of_its_spaces_and_the_Poco_types_only()
+    public void a_client_names_the_types_of_its_spaces_only()
     {
         const string admin = "AppContexts:B:App:AppIdentity:Local:PartyClient:Admin";
         // A client feature is a root by its key: naming it is redundant.
@@ -665,8 +665,12 @@ public class ConfigurationCheckerTests
         p.FixArgument.ShouldBe( "Sample.NgApp, Sample" );
         CheckSpaces( """{ "Types": ["Sample.NgApp, Sample"] }""" ).ShouldHaveSingleItem()
             .Message.ShouldBe( "'Sample.NgApp, Sample' is the client feature \"NgApp\": declare \"NgApp\" in the client 'Admin' and remove it." );
-        // A Poco type is accepted (it travels by the frontier).
-        CheckSpaces( """{ "Types": ["Sample.IThing, Sample"] }""" ).ShouldBeEmpty();
+        // A Poco type is not a type of a client: it travels by its frontier, or a package of the client registers it.
+        p = CheckSpaces( """{ "Types": ["Sample.IThing, Sample"] }""" ).ShouldHaveSingleItem();
+        p.Severity.ShouldBe( "Error" );
+        p.Message.ShouldBe( "'Sample.IThing, Sample' is a Poco type: it is not a type of the client 'Admin' (its \"Types\" are packages), it travels by its frontier (add it to its frontier) or a package of the client registers it: remove it." );
+        p.Fix.ShouldBe( EditorProblemData.RemoveEntryFix );
+        p.FixArgument.ShouldBe( "Sample.IThing, Sample" );
         // A service, a package in no space, any other type: a client uses the services of its App.
         var problems = CheckSpaces( """{ "Types": ["Sample.Service, Sample", "Sample.Plain, Sample", "Sample.Free, Sample"] }""" );
         problems.Select( p => p.Message ).ShouldBe(

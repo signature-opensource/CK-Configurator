@@ -889,9 +889,10 @@ public static class ConfigurationChecker
         // "Types" of a client that is in a space (TypeAnalysis.Spaces) must be in the spaces of the client features of the
         // client (ConfigurableType.Space: a space kind and the ones that it extends). An uncovered one is an error, with the
         // fix that declares the feature whose space covers it (the least one: "TypeScript" rather than "NgApp" for a
-        // TypeScript package). A client feature is redundant (its key declares it, DS7): a warning. A Poco type is accepted
-        // (it travels by the frontier). Anything else (a service, a real object, a party feature, a package in no space) is
-        // an error: a client uses the services of its App. A "*, Assembly" brings the types of its spaces.
+        // TypeScript package). A client feature is redundant (its key declares it, DS7): a warning. A Poco type is an error
+        // (CT3: it travels by the frontier, or a package of the client registers it). Anything else (a service, a real
+        // object, a party feature, a package in no space) is an error: a client uses the services of its App. A
+        // "*, Assembly" brings the types of its spaces.
         void CheckClientSpaces( Scope client, string clientName )
         {
             List<TypeAnalysis>? features = null;
@@ -922,7 +923,15 @@ public static class ConfigurationChecker
                     }
                     if( t.Spaces.Count == 0 )
                     {
-                        if( t.Kinds.HasFlag( CKomposableKinds.Poco ) ) continue;
+                        if( t.Kinds.HasFlag( CKomposableKinds.Poco ) )
+                        {
+                            Problems.Add( new EditorProblemData( types!.Path,
+                                                                 "Error",
+                                                                 $"'{e}' is a Poco type: it is not a type of the client '{clientName}' (its \"Types\" are packages), it travels by its frontier (add it to its frontier) or a package of the client registers it: remove it.",
+                                                                 Fix: EditorProblemData.RemoveEntryFix,
+                                                                 FixArgument: e ) );
+                            continue;
+                        }
                         Problems.Add( new EditorProblemData( types!.Path,
                                                              "Error",
                                                              $"'{e}' is in no space of a client feature ({Describe( t )}): a client uses the services of its App, its types are the types of the spaces of its features: remove it.",

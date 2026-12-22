@@ -238,7 +238,9 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   "NgApp types"), shown by their C# name (`IGetClientTypeCandidatesQCommand`, loaded by the page for the App of a selected
   client). A client without such a feature has nothing to choose: the form says which features to declare. An entry
   is still typed freely; the checker reports an entry outside the spaces of the client's features as the build does
-  (an error, fixed by declaring the feature).
+  (an error, fixed by declaring the feature). A Poco type is an error too: the `"Types"` of a client are packages, a
+  Poco type travels by the frontier of the client (add it there) or a package of the client registers it. There is no
+  `"TypeScript": { "Types" }`: the TypeScript settings of a type are its `[TypeScriptType]`.
 - **The frontier editor** (`ck-frontier-editor`, `FrontierEditorComponent`, FE1): the form shows it for every property,
   and every entry of a dictionary, whose model is `CK.Cris.CrisFrontierConfiguration` (recognized by its model, never by
   the name of a key): the `"Frontier"` of a remote's `"CrisChannel"` (and of its "Defaults"), of a client's `"Cris"`,
