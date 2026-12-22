@@ -676,15 +676,37 @@ public partial interface IGetFrontierCandidatesQCommand : ICommand<IFrontierCand
 public partial interface IFrontierCandidates : IPoco
 {
     /// <summary>
-    /// Gets the names of the named frontiers that the App reads (its <c>"Cris": { "Frontiers": { ... } }</c> and the one of
-    /// the central <c>"Defaults:App"</c>: the entries of the dictionaries of frontiers, found by their model), ordered.
+    /// Gets the named frontiers that the App reads (its <c>"Cris": { "Frontiers": { ... } }</c> and the one of the central
+    /// <c>"Defaults:App"</c>: the entries of the dictionaries of frontiers, found by their model), ordered by name.
     /// </summary>
-    IList<string> NamedFrontiers { get; }
+    IList<INamedFrontier> NamedFrontiers { get; }
 
     /// <summary>
     /// Gets the commands of the packages of the set of the App, ordered by name.
     /// </summary>
     IList<IFrontierCommand> Commands { get; }
+}
+
+/// <summary>
+/// A named frontier of an App (<see cref="IFrontierCandidates.NamedFrontiers"/>): the preview of a frontier that names it
+/// expands its entries.
+/// </summary>
+public partial interface INamedFrontier : IPoco
+{
+    /// <summary>
+    /// Gets or sets its name.
+    /// </summary>
+    string Name { get; set; }
+
+    /// <summary>
+    /// Gets its "Types".
+    /// </summary>
+    IList<string> Types { get; }
+
+    /// <summary>
+    /// Gets its "ExcludedTypes".
+    /// </summary>
+    IList<string> ExcludedTypes { get; }
 }
 
 /// <summary>

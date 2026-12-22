@@ -768,7 +768,12 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
         var (named, commands) = await editor.GetFrontierCandidatesAsync( monitor, command.AppPath ).ConfigureAwait( false );
         return pocos.Create<IFrontierCandidates>( r =>
         {
-            r.NamedFrontiers.AddRange( named );
+            r.NamedFrontiers.AddRange( named.Select( x => pocos.Create<INamedFrontier>( f =>
+            {
+                f.Name = x.Name;
+                f.Types.AddRange( x.Types );
+                f.ExcludedTypes.AddRange( x.ExcludedTypes );
+            } ) ) );
             r.Commands.AddRange( commands.Select( x => pocos.Create<IFrontierCommand>( c =>
             {
                 c.Name = x.Name;

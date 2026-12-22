@@ -20,5 +20,14 @@
     "CK.Configurator.Frontier.WriteHere": "Write it here",
     "CK.Configurator.Frontier.AsJson": "Edit as JSON",
     "CK.Configurator.Frontier.AsRows": "Back to the rows",
-    "CK.Configurator.Frontier.NotAnObject": "A frontier is an object: { \"Types\": [ ... ], \"ExcludedTypes\": [ ... ] }."
+    "CK.Configurator.Frontier.NotAnObject": "A frontier is an object: { \"Types\": [ ... ], \"ExcludedTypes\": [ ... ] }.",
+    "CK.Configurator.Frontier.Preview.Title": "Preview: {{count}} commands",
+    "CK.Configurator.Frontier.Preview.Unknown": "Not commands of the App's packages (a Poco type, or outside its set), or unknown names:",
+    "CK.Configurator.Frontier.Preview.Internals": "{{count}} internal: a client application sends public commands only (the build drops them from an assembly or a name, refuses a named one).",
+    "CK.Configurator.Frontier.Preview.NeverBuilt": "The App has never been built: no list to compare with.",
+    "CK.Configurator.Frontier.Preview.NotInBuild": "The build of {{date}} doesn't know this owner (added since?).",
+    "CK.Configurator.Frontier.Preview.Build": "The build ({{date}}): {{count}} commands.",
+    "CK.Configurator.Frontier.Preview.NamedNotBuilt": "Named, not in the build (changed since the build, or dropped by it):",
+    "CK.Configurator.Frontier.Preview.BuiltNotNamed": "In the build, not named (its closure: brought by another type):",
+    "CK.Configurator.Frontier.Preview.ChangedSince": "The configuration of the App changed since its build."
 }

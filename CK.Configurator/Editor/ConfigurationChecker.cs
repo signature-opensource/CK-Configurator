@@ -161,19 +161,24 @@ public static class ConfigurationChecker
     /// <param name="catalog">The catalog.</param>
     /// <param name="implicitFeatures">The party features active in a party without being written there (see <see cref="Check"/>).</param>
     /// <param name="appPath">The path of the App.</param>
-    /// <returns>The names of its named frontiers.</returns>
-    internal static IReadOnlyList<string> NamedFrontiers( IReadOnlyList<EditorNodeData> nodes,
-                                                          CatalogModel catalog,
-                                                          IReadOnlyDictionary<string, IReadOnlyList<string>>? implicitFeatures,
-                                                          string appPath )
+    /// <returns>
+    /// Its named frontiers, ordered by name, with their entries (FE4-a): the one of the App when the central
+    /// <c>"Defaults:App"</c> has the same name (a frontier is written whole).
+    /// </returns>
+    internal static IReadOnlyList<EditorNamedFrontier> NamedFrontiers( IReadOnlyList<EditorNodeData> nodes,
+                                                                       CatalogModel catalog,
+                                                                       IReadOnlyDictionary<string, IReadOnlyList<string>>? implicitFeatures,
+                                                                       string appPath )
     {
         var c = new Checker( nodes, catalog, isDeployment: false, implicitFeatures );
         c.Run();
+        var inApp = appPath + ":";
         return c.Frontiers.Values
                 .Where( f => f.IsEntry && EditorLevels.IsReadBy( Checker.ParentPath( f.Node.Path ), appPath ) )
-                .Select( f => f.Node.Name )
-                .Distinct( StringComparer.OrdinalIgnoreCase )
-                .Order( StringComparer.OrdinalIgnoreCase )
+                .GroupBy( f => f.Node.Name, StringComparer.OrdinalIgnoreCase )
+                .Select( g => g.OrderBy( f => f.Node.Path.StartsWith( inApp, StringComparison.OrdinalIgnoreCase ) ? 0 : 1 ).First().Node )
+                .Select( n => new EditorNamedFrontier( n.Name, c.Entries( n.Path + ":Types" ), c.Entries( n.Path + ":ExcludedTypes" ) ) )
+                .OrderBy( f => f.Name, StringComparer.OrdinalIgnoreCase )
                 .ToList();
     }
 
@@ -322,6 +327,9 @@ public static class ConfigurationChecker
             }
             return null;
         }
+
+        // The entries of the list of type names at a path.
+        public List<string> Entries( string path ) => ReadEntries( _byPath.GetValueOrDefault( path ) );
 
         // The entries of a list of type names: an array of strings or one string.
         static List<string> ReadEntries( EditorNodeData? n )

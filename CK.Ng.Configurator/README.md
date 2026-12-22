@@ -256,6 +256,18 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   and the only editor of a value that is not an object (a string or a list: an error, a frontier is an object). The
   checker adds an "Info" on a frontier written identically in two places of an App (its clients, its remotes): "make
   it a named frontier of the App" (FE5).
+  Under the rows, the **preview** (FE4, `previewFrontier` in `frontier-preview.ts`, a pure function): "Preview: N
+  commands", closed, computed from the candidates at each edit for the effective frontier (the inherited one when
+  nothing is written here). It expands the roots as the build does, commands only: a glob is the commands of the
+  assembly but the private ones, "AllExchangeable" every non-private command, "None" nothing, a named frontier its own
+  entries (the candidates give them; a cycle once); an exclusion removes its commands; the Poco closure is the build's.
+  Open, it lists the commands by assembly (the full name as tooltip), the unknown entries (an unknown name, a type that
+  is not a command of the App's packages: a Poco type, or outside the set) and, for a client application, the count of
+  the internal commands it can't send. The page reads the commands of the App of the selected node
+  (`IGetAppCommandsQCommand`, the App's last build) and gives each editor the build's list of its owner (a client by its
+  name, a remote by its path; none for a named frontier): the preview says "the build (date): M commands", the
+  commands named but not in the build (changed since the build, or dropped by it) and the ones in the build but not
+  named (its closure: brought by another type), and that the App was never built or changed since its build.
 - **The types** of the page are the ones of the opened catalog and the ones of the local code of the Apps
   (`IEditorState.LocalTypes`, once the check by the builders analyzed it): a type of the local code shows "local code
   (Assembly)" where a package type shows its package. At the top of a page, the name of the type opens the page of its

@@ -235,7 +235,7 @@ public class ConfigurationCheckerTests
               "Defaults": { "App": { "Cris": { "Frontiers": { "Shared": { "Types": [ "*, Acme" ] } } } } },
               "AppContexts": {
                 "App": { "App": {
-                  "Cris": { "Frontiers": { "Workers": { "Types": [ "*, Acme" ] }, "editor": { "Types": [ "Acme.IOne, Acme" ] }, "shared": { "Types": "None" } } },
+                  "Cris": { "Frontiers": { "Workers": { "Types": [ "*, Acme" ], "ExcludedTypes": [ "Acme.ITwo, Acme" ] }, "editor": { "Types": [ "Acme.IOne, Acme" ] }, "shared": { "Types": "None" } } },
                   "AppIdentity": { "Local": { "PartyClient": { "App": { "Cris": { "Frontier": { "Types": "Workers" } } } } } }
                 } },
                 "Other": { "App": { "Cris": { "Frontiers": { "Elsewhere": { "Types": "None" } } } } }
@@ -243,8 +243,15 @@ public class ConfigurationCheckerTests
             }
             """ );
         // Its own ones and the ones of the central "Defaults:App" (merged under every App, key by key: a name once).
-        ConfigurationChecker.NamedFrontiers( nodes, _cris, null, _app ).ShouldBe( ["editor", "Shared", "Workers"] );
-        ConfigurationChecker.NamedFrontiers( nodes, _cris, null, "AppContexts:Other:App" ).ShouldBe( ["Elsewhere", "Shared"] );
+        var app = ConfigurationChecker.NamedFrontiers( nodes, _cris, null, _app );
+        // "shared" of the App wins over "Shared" of "Defaults:App".
+        app.Select( f => f.Name ).ShouldBe( ["editor", "shared", "Workers"] );
+        ConfigurationChecker.NamedFrontiers( nodes, _cris, null, "AppContexts:Other:App" ).Select( f => f.Name ).ShouldBe( ["Elsewhere", "Shared"] );
+        // FE4-a: with their entries, the one of the App when "Defaults:App" has the same name (a frontier is written whole).
+        app[0].Types.ShouldBe( ["Acme.IOne, Acme"] );
+        app[1].Types.ShouldBe( ["None"] );
+        app[2].Types.ShouldBe( ["*, Acme"] );
+        app[2].ExcludedTypes.ShouldBe( ["Acme.ITwo, Acme"] );
     }
 
     [Test]

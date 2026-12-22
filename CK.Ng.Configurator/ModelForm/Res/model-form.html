@@ -139,7 +139,7 @@
                             @case ( 'model' ) {
                                 @if ( isFrontier( p ) ) {
                                     <ck-frontier-editor [value]="frontier( keyPath )" [candidates]="frontierCandidates()" [disabled]="disabled()" [clientApplication]="clientApplication()"
-                                                        (write)="writeFrontier( keyPath, $event )" />
+                                                        [build]="frontierBuild()( keyPath )" (write)="writeFrontier( keyPath, $event )" />
                                 }
                             }
                             @case ( 'dictionary' ) { }

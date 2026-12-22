@@ -1391,8 +1391,8 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// </summary>
     /// <param name="monitor">The monitor.</param>
     /// <param name="path">The path of the App or of a property in it.</param>
-    /// <returns>The named frontiers (ordered) and the commands (ordered by name).</returns>
-    public async Task<(IReadOnlyList<string> NamedFrontiers, IReadOnlyList<EditorFrontierCommand> Commands)> GetFrontierCandidatesAsync( IActivityMonitor monitor, string path )
+    /// <returns>The named frontiers (ordered by name, with their entries) and the commands (ordered by name).</returns>
+    public async Task<(IReadOnlyList<EditorNamedFrontier> NamedFrontiers, IReadOnlyList<EditorFrontierCommand> Commands)> GetFrontierCandidatesAsync( IActivityMonitor monitor, string path )
     {
         await _lock.WaitAsync().ConfigureAwait( false );
         try
@@ -3063,6 +3063,15 @@ public sealed record EditorNodeData( string Path,
 /// <param name="Assembly">The assembly of its primary interface.</param>
 /// <param name="Exposure">"Public", "Internal" or "Private".</param>
 public sealed record EditorFrontierCommand( string Name, string TypeName, string Assembly, string Exposure );
+
+/// <summary>
+/// A named frontier of an App (<see cref="ConfiguratorEditorService.GetFrontierCandidatesAsync"/>): its entries, so that
+/// the preview of a frontier expands a name as the build does (FE4-a).
+/// </summary>
+/// <param name="Name">Its name.</param>
+/// <param name="Types">Its "Types".</param>
+/// <param name="ExcludedTypes">Its "ExcludedTypes".</param>
+public sealed record EditorNamedFrontier( string Name, IReadOnlyList<string> Types, IReadOnlyList<string> ExcludedTypes );
 
 /// <summary>
 /// A type that the <c>"Types"</c> of a client can name (<see cref="ConfiguratorEditorService.GetClientTypeCandidatesAsync"/>).

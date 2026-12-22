@@ -8,6 +8,7 @@ import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
 import { FrontierCandidates, FrontierValue } from '@local/ck-gen';
+import { FrontierBuild, FrontierPreview, previewFrontier } from './frontier-preview';
 
 /** The two lists of a frontier. */
 export type FrontierList = 'Types' | 'ExcludedTypes';
@@ -64,6 +65,10 @@ function keyOf( typeName: string ): string {
  * The frontier of a client application only offers the public commands: a client application reaches "/.cris", that
  * receives the public commands only. An [Internal] command named in its "Types" is an error (the build refuses it).
  * </p>
+ * <p>
+ * Under the rows, the preview (FE4): the commands that the effective frontier lets its owner send, computed from the
+ * candidates at each edit, and its differences with the build's list of the owner when it is given.
+ * </p>
  */
 @Component( {
     selector: 'ck-frontier-editor',
@@ -87,6 +92,11 @@ export class FrontierEditor {
     readonly disabled = input( false );
     /** Whether the frontier is the one of a client application (its owner is a client feature): public commands only. */
     readonly clientApplication = input( false );
+    /**
+     * The build's list of the commands of the owner of the frontier (FE4-d): undefined when it is not known (a named
+     * frontier, or the commands of the App are not read).
+     */
+    readonly build = input<FrontierBuild | undefined>();
 
     /** The new JSON text of the frontier, or null to remove it. */
     readonly write = output<string | null>();
@@ -133,7 +143,19 @@ export class FrontierEditor {
         return this.clientApplication() ? exposure === 'Public' : exposure !== 'Private';
     }
 
-    readonly #names = computed( () => [...builtInNames, ...(this.candidates()?.namedFrontiers ?? [])] );
+    readonly #names = computed( () => [...builtInNames, ...(this.candidates()?.namedFrontiers ?? []).map( f => f.name )] );
+
+    /**
+     * The preview of the effective frontier (FE4-c): the written one, the inherited one when nothing is written here.
+     * Undefined while the candidates load, or for a value that is not an object.
+     */
+    readonly preview = computed<FrontierPreview | undefined>( () => {
+        const c = this.candidates();
+        const v = this.value();
+        if( !c || v.invalid !== undefined ) return undefined;
+        const f = !v.written && v.inherited ? v.inherited : v;
+        return previewFrontier( f.types, f.excluded, c, this.clientApplication(), this.build() );
+    } );
 
     /** The rows of a list. */
     entries( list: FrontierList ): ReadonlyArray<FrontierEntry> {

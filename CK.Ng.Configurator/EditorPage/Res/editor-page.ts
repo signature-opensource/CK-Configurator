@@ -20,7 +20,7 @@ import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
 import {
     AddAppCommand, AddAppContextCommand, AddRemoteCommand, AlignPackageVersionsCommand, ChangeProfileCommand, GetProfileChangeImpactQCommand, ProfileImpact, ProfileChange, AddAppPackageCommand, SyncBuilderEnginesCommand, AddPropertyCommand, CKliStacks, CKliWorld, CreateCKliSolutionCommand, CreateSolutionCommand,
-    AppCommand, AppCommands, AppRemote, GetAppCommandsQCommand,
+    AppCommand, AppCommands, AppRemote, GetAppCommandsQCommand, FrontierBuild,
     GetCKliStacksQCommand, GetCKliWorldQCommand, RemoveAppCommand, RemoveAppContextCommand, EditorAppProjects, GetRenameImpactQCommand, GetDomainRenameImpactQCommand, GetValueTextQCommand, OpenSolutionItemCommand, RenameCommand, RenameDomainCommand, RenameImpact, AppPackageCandidate, AppPackageImpact, AddAppPackagesCommand, GetAppPackagesImpactQCommand, CatalogSource,
     ActivityIndicator, Breadcrumb, BreadcrumbItem, CatalogSourcePicker, CheckSolutionCommand, CloseSolutionCommand, ConfigurableTypeInfo, CreateDeploymentCommand, EditorApp,
     EditorDocument, EditorNode, EditorParty, EditorProblem, EditorState, GetAppPackageCandidatesQCommand, GetLevelItemsQCommand, EditorLevelItem,
@@ -1546,8 +1546,39 @@ export class EditorPage {
         if( !p ) return undefined;
         return this.state()?.appContexts.flatMap( c => c.apps ).find( a => a.path.toLowerCase() === p )?.path;
     } );
+    /**
+     * The App whose commands are read: the App of the selected node (FE4-d: the preview of a frontier compares it with the
+     * build's list of its owner). The commands section is shown for the selected App only (commandsAppPath).
+     */
+    readonly commandsReadPath = computed( () => {
+        const p = this.selectedPath();
+        return p ? this.appOf( p )?.appPath : undefined;
+    } );
     /** The commands of the App as its last build describes them (IGetAppCommandsQCommand), null until they are read. */
     readonly appCommands = signal<AppCommands | null>( null );
+
+    /**
+     * The build's list of the commands of the owner of a frontier (FE4-d), by the path of the frontier: a client by its
+     * name, a remote by its path. Undefined for a named frontier, an owner in a "Defaults", or while the commands of its
+     * App are not read.
+     */
+    readonly frontierBuild = ( path: string ): FrontierBuild | undefined => {
+        const ac = this.appCommands();
+        const app = this.commandsReadPath();
+        if( !ac || ac.error || !app || !path.toLowerCase().startsWith( app.toLowerCase() + ':' ) ) return undefined;
+        const relative = path.substring( app.length + 1 );
+        const segments = relative.toLowerCase().split( ':' );
+        if( segments.includes( 'frontiers' ) || segments.includes( 'defaults' ) ) return undefined;
+        const build = { builtAt: ac.builtAt ?? undefined, changedSince: ac.changedSince };
+        const client = /^AppIdentity:Local:PartyClient:([^:]+):/i.exec( relative );
+        if( client ) {
+            const c = ac.clients.find( x => x.name.toLowerCase() === client[1].toLowerCase() );
+            return { ...build, commands: c?.commands };
+        }
+        const r = ac.remotes.filter( x => relative.toLowerCase().startsWith( x.path.toLowerCase() + ':' ) )
+                            .sort( ( a, b ) => b.path.length - a.path.length )[0];
+        return r || relative.toLowerCase().startsWith( 'appidentity:remotes:' ) ? { ...build, commands: r?.commands } : undefined;
+    };
     /** Whether the commands section is opened (closed by default). */
     readonly commandsOpen = signal( false );
     /** The text filter of the commands (on their name, their handler, their package). */
@@ -1988,7 +2019,7 @@ export class EditorPage {
         // changes and when the section opens (a build may have written them since).
         let commandsOf: string | undefined;
         effect( () => {
-            const p = this.commandsAppPath();
+            const p = this.commandsReadPath();
             const view = this.view();
             this.commandsOpen();
             untracked( () => {

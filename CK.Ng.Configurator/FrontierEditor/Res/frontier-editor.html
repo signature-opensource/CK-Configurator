@@ -29,6 +29,63 @@
         <ng-container *ngTemplateOutlet="listTpl; context: { list: 'ExcludedTypes' }" />
         <a class="ck-frontier-editor-json" (click)="showJson( true )">{{ 'CK.Configurator.Frontier.AsJson' | translate }}</a>
     }
+    @if ( preview(); as p ) {
+        <!-- FE4: the commands that the effective frontier lets its owner send, and the build's list of the owner. -->
+        <details class="ck-frontier-editor-preview">
+            <summary>{{ 'CK.Configurator.Frontier.Preview.Title' | translate: { count: p.commands.length } }}</summary>
+            @for ( a of p.assemblies; track a.assembly ) {
+                <div class="ck-frontier-editor-preview-assembly">
+                    <span class="ck-frontier-editor-label">{{ a.assembly }}</span>
+                    <span>
+                        @for ( c of a.commands; track c.typeName ) {
+                            <nz-tag nz-tooltip [nzTooltipTitle]="c.fullName">{{ c.name }}</nz-tag>
+                        }
+                    </span>
+                </div>
+            }
+            @if ( p.unknown.length > 0 ) {
+                <div class="ck-frontier-editor-preview-assembly">
+                    <span class="ck-frontier-editor-label">{{ 'CK.Configurator.Frontier.Preview.Unknown' | translate }}</span>
+                    <span>
+                        @for ( u of p.unknown; track u ) { <nz-tag nzColor="orange">{{ u }}</nz-tag> }
+                    </span>
+                </div>
+            }
+            @if ( p.internals > 0 ) {
+                <span class="ck-explanation">{{ 'CK.Configurator.Frontier.Preview.Internals' | translate: { count: p.internals } }}</span>
+            }
+            @if ( p.build; as b ) {
+                @if ( !b.builtAt ) {
+                    <span class="ck-explanation">{{ 'CK.Configurator.Frontier.Preview.NeverBuilt' | translate }}</span>
+                } @else {
+                    @if ( b.count === undefined ) {
+                        <span class="ck-explanation">{{ 'CK.Configurator.Frontier.Preview.NotInBuild' | translate: { date: b.builtAt } }}</span>
+                    } @else {
+                        <span class="ck-explanation">{{ 'CK.Configurator.Frontier.Preview.Build' | translate: { date: b.builtAt, count: b.count } }}</span>
+                        @if ( b.notInBuild.length > 0 ) {
+                            <div class="ck-frontier-editor-preview-assembly">
+                                <span class="ck-frontier-editor-label">{{ 'CK.Configurator.Frontier.Preview.NamedNotBuilt' | translate }}</span>
+                                <span>
+                                    @for ( n of b.notInBuild; track n ) { <nz-tag nzColor="orange">{{ n }}</nz-tag> }
+                                </span>
+                            </div>
+                        }
+                        @if ( b.notNamed.length > 0 ) {
+                            <div class="ck-frontier-editor-preview-assembly">
+                                <span class="ck-frontier-editor-label">{{ 'CK.Configurator.Frontier.Preview.BuiltNotNamed' | translate }}</span>
+                                <span>
+                                    @for ( n of b.notNamed; track n ) { <nz-tag>{{ n }}</nz-tag> }
+                                </span>
+                            </div>
+                        }
+                    }
+                    @if ( b.changedSince ) {
+                        <span class="ck-explanation">{{ 'CK.Configurator.Frontier.Preview.ChangedSince' | translate }}</span>
+                    }
+                }
+            }
+        </details>
+    }
 </div>
 
 <!-- A list of the frontier: its rows and "Add...". -->

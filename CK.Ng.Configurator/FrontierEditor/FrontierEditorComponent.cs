@@ -1,5 +1,6 @@
 using CK.Core;
 using CK.TS.Angular;
+using CK.TypeScript;
 
 namespace CK.Ng.Configurator;
 
@@ -11,6 +12,7 @@ namespace CK.Ng.Configurator;
 /// frontiers of an App.
 /// </summary>
 [NgComponent]
+[TypeScriptFile( "frontier-preview.ts", "FrontierPreviewCommand", "FrontierPreviewAssembly", "FrontierBuild", "FrontierPreviewBuild", "FrontierPreview", "previewFrontier" )]
 [Package<NgConfiguratorPackage>]
 public sealed class FrontierEditorComponent : NgComponent
 {

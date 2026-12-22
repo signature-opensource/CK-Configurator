@@ -20,5 +20,14 @@
     "CK.Configurator.Frontier.WriteHere": "L'écrire ici",
     "CK.Configurator.Frontier.AsJson": "Éditer en JSON",
     "CK.Configurator.Frontier.AsRows": "Revenir aux lignes",
-    "CK.Configurator.Frontier.NotAnObject": "Une frontière est un objet : { \"Types\": [ ... ], \"ExcludedTypes\": [ ... ] }."
+    "CK.Configurator.Frontier.NotAnObject": "Une frontière est un objet : { \"Types\": [ ... ], \"ExcludedTypes\": [ ... ] }.",
+    "CK.Configurator.Frontier.Preview.Title": "Aperçu : {{count}} commandes",
+    "CK.Configurator.Frontier.Preview.Unknown": "Pas des commandes des packages de l'App (un type Poco, ou hors de son ensemble), ou des noms inconnus :",
+    "CK.Configurator.Frontier.Preview.Internals": "{{count}} internes : une application cliente n'envoie que des commandes publiques (le build les retire d'une assembly ou d'un nom, refuse une commande nommée).",
+    "CK.Configurator.Frontier.Preview.NeverBuilt": "L'App n'a jamais été buildée : pas de liste à comparer.",
+    "CK.Configurator.Frontier.Preview.NotInBuild": "Le build du {{date}} ne connaît pas ce propriétaire (ajouté depuis ?).",
+    "CK.Configurator.Frontier.Preview.Build": "Le build ({{date}}) : {{count}} commandes.",
+    "CK.Configurator.Frontier.Preview.NamedNotBuilt": "Nommées, pas dans le build (changées depuis le build, ou retirées par lui) :",
+    "CK.Configurator.Frontier.Preview.BuiltNotNamed": "Dans le build, non nommées (sa fermeture : apportées par un autre type) :",
+    "CK.Configurator.Frontier.Preview.ChangedSince": "La configuration de l'App a changé depuis son build."
 }
