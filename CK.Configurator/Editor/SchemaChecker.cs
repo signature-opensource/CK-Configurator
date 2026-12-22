@@ -21,7 +21,8 @@ namespace CK.Configurator;
 /// The open parts of a model are given to a <see cref="IWalker"/>: the slots (<c>x-ck-slots</c>: a key that the model
 /// doesn't describe is a slot, the configurable type of its kind checks it), the entries (<c>x-ck-entries</c>: such a key
 /// is an entry, checked by the entry model) and the top-level keys of a <c>"Defaults"</c> (<c>x-ck-defaults</c>: the
-/// keys that the sections below read).
+/// keys that the sections below read). It also receives each section of a named model (a nested model, an entry of a
+/// dictionary of models) with the name of its model: a rule of a model's owner applies there.
 /// </para>
 /// </summary>
 sealed class SchemaChecker
@@ -53,6 +54,13 @@ sealed class SchemaChecker
         /// <param name="names">The properties of the models of the sections below (not <c>x-ck-noDefaults</c>).</param>
         /// <param name="kinds">The kinds of the slots of the sections below.</param>
         void OnDefaults( EditorNodeData defaults, IReadOnlySet<string> names, IReadOnlySet<string> kinds );
+
+        /// <summary>
+        /// A section of a nested model, or an entry of a dictionary of models, written as an object.
+        /// </summary>
+        /// <param name="section">The section.</param>
+        /// <param name="modelName">The full name of its model (its <c>$defs</c> key).</param>
+        void OnModel( EditorNodeData section, string modelName );
     }
 
     readonly Func<string, IReadOnlyList<EditorNodeData>> _children;
@@ -126,7 +134,8 @@ sealed class SchemaChecker
     {
         var properties = model["properties"] as JsonObject ?? new JsonObject();
         var slotKinds = model["x-ck-slots"] is JsonArray k ? k.Select( x => x!.GetValue<string>() ).ToList() : null;
-        var entryModel = model["x-ck-entries"]?.GetValue<bool>() == true && model["additionalProperties"] is JsonObject ap ? Resolve( ap, defs ) : null;
+        var entries = model["x-ck-entries"]?.GetValue<bool>() == true ? model["additionalProperties"] as JsonObject : null;
+        var entryModel = entries != null ? Resolve( entries, defs ) : null;
         if( isObject && slotKinds != null && _walker != null && _find( path ) is { } owner ) _walker.OnSlotsOwner( owner, slotKinds );
         if( isObject )
         {
@@ -143,7 +152,7 @@ sealed class SchemaChecker
                 }
                 if( p.Key == null && entryModel != null )
                 {
-                    CheckEntry( c, entryModel, defs, typeName );
+                    CheckEntry( c, entryModel, DefName( entries! ), defs, typeName );
                     continue;
                 }
                 if( p.Key == null )
@@ -184,16 +193,20 @@ sealed class SchemaChecker
 
     // An entry of a model with entries (or of a dictionary of models): a section of the entry model, true (the entry with
     // its defaults) or false (no entry).
-    void CheckEntry( EditorNodeData e, JsonObject entryModel, JsonObject? defs, string typeName )
+    void CheckEntry( EditorNodeData e, JsonObject entryModel, string? modelName, JsonObject? defs, string typeName )
     {
-        CheckModelSection( e, entryModel, defs, typeName );
+        CheckModelSection( e, entryModel, modelName, defs, typeName );
     }
 
     // The section of a model (an entry, a nested model): an object, true (the model with its defaults: its required keys
     // come from the levels) or false (no entry, the default of a nested model). Another value is an error.
-    void CheckModelSection( EditorNodeData n, JsonObject model, JsonObject? defs, string typeName )
+    void CheckModelSection( EditorNodeData n, JsonObject model, string? modelName, JsonObject? defs, string typeName )
     {
-        if( n.Kind == "Object" ) CheckModel( n.Path, true, model, defs, typeName, new HashSet<string>(), isRoot: false );
+        if( n.Kind == "Object" )
+        {
+            if( modelName != null ) _walker?.OnModel( n, modelName );
+            CheckModel( n.Path, true, model, defs, typeName, new HashSet<string>(), isRoot: false );
+        }
         else if( n.Kind == "Boolean" )
         {
             if( n.Value == "true" ) CheckModel( n.Path, false, model, defs, typeName, new HashSet<string>(), isRoot: false );
@@ -250,11 +263,13 @@ sealed class SchemaChecker
 
     static JsonObject? Resolve( JsonObject s, JsonObject? defs )
     {
-        if( s["$ref"]?.GetValue<string>() is string r && r.StartsWith( "#/$defs/", StringComparison.Ordinal ) )
-        {
-            return defs?[r.Substring( 8 )] as JsonObject;
-        }
-        return null;
+        return DefName( s ) is string name ? defs?[name] as JsonObject : null;
+    }
+
+    // The $defs key of a reference to a model (the full name of its .NET type), null for another schema.
+    static string? DefName( JsonObject s )
+    {
+        return s["$ref"]?.GetValue<string>() is string r && r.StartsWith( "#/$defs/", StringComparison.Ordinal ) ? r.Substring( 8 ) : null;
     }
 
     void CheckValue( EditorNodeData n, JsonObject p, JsonObject? defs, string typeName )
@@ -274,7 +289,7 @@ sealed class SchemaChecker
         if( nested != null )
         {
             // A nested model: its section, true (the model with its defaults) or false (its default).
-            CheckModelSection( n, nested, defs, typeName );
+            CheckModelSection( n, nested, DefName( p ), defs, typeName );
             return;
         }
         // An opaque property: its own (external) schema.
@@ -327,7 +342,7 @@ sealed class SchemaChecker
                         if( e.Name.Equals( ConfigurationChecker.SealedSectionKey, StringComparison.OrdinalIgnoreCase ) ) continue;
                         if( entryModel == null ) CheckValue( e, entry, defs, typeName );
                         else if( hasDefaults && e.Name.Equals( "Defaults", StringComparison.OrdinalIgnoreCase ) ) CheckDefaults( e, p, defs );
-                        else CheckEntry( e, entryModel, defs, typeName );
+                        else CheckEntry( e, entryModel, DefName( entry ), defs, typeName );
                     }
                 }
                 break;

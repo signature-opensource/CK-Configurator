@@ -43,11 +43,10 @@
                 <span class="ck-frontier-editor-entry">{{ e.entry }}</span>
                 @if ( e.unknown ) {
                     <span class="ck-frontier-editor-error">{{ 'CK.Configurator.Frontier.UnknownName' | translate }}</span>
+                } @else if ( e.refused ) {
+                    <span class="ck-frontier-editor-error">{{ 'CK.Configurator.Frontier.InternalForClient' | translate: { name: e.detail } }}</span>
                 } @else if ( e.detail ) {
                     <span class="ck-explanation">{{ e.detail }}</span>
-                }
-                @if ( e.exposure === 'Internal' ) {
-                    <nz-tag nzColor="orange" nz-tooltip [nzTooltipTitle]="'CK.Configurator.Frontier.InternalInfo' | translate">{{ 'CK.Configurator.Frontier.Internal' | translate }}</nz-tag>
                 }
                 @if ( !disabled() ) {
                     <a class="ck-frontier-editor-remove" (click)="remove( list, e.entry )" [title]="'CK.Configurator.Frontier.Remove' | translate">&#10005;</a>
@@ -66,7 +65,6 @@
                                 <nz-auto-option [nzValue]="o.entry" [nzLabel]="o.entry">
                                     {{ o.label }}
                                     @if ( o.detail ) { <span class="ck-explanation">{{ o.detail }}</span> }
-                                    @if ( o.exposure === 'Internal' ) { <nz-tag nzColor="orange">{{ 'CK.Configurator.Frontier.Internal' | translate }}</nz-tag> }
                                 </nz-auto-option>
                             }
                         </nz-auto-optgroup>

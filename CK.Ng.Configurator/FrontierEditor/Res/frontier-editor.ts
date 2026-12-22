@@ -21,10 +21,10 @@ export interface FrontierEntry {
     readonly kind: FrontierEntryKind;
     /** The command that a type names, the counts of the commands of an assembly, the meaning of a name. */
     readonly detail?: string;
-    /** The exposure of a command: "Internal" is never sent by a client application. */
-    readonly exposure?: string;
     /** Whether the candidates don't know it: an unknown name is an error of the build, an unknown type may be a Poco. */
     readonly unknown: boolean;
+    /** An [Internal] command named in the "Types" of the frontier of a client application: an error of the build. */
+    readonly refused: boolean;
 }
 
 /** An option of "Add...". */
@@ -32,7 +32,6 @@ export interface FrontierOption {
     readonly entry: string;
     readonly label: string;
     readonly detail?: string;
-    readonly exposure?: string;
 }
 
 /** The options of "Add...", by group. */
@@ -48,7 +47,7 @@ const builtInNames: ReadonlyArray<string> = ['AllExchangeable', 'None'];
 const maxOptions = 40;
 
 /** The counts of the commands of an assembly. */
-function countsText( a: { publics: number, internals: number } ): string {
+function countsText( a: { readonly publics: number, readonly internals: number } ): string {
     return a.internals > 0 ? `${a.publics} public, ${a.internals} internal` : `${a.publics} public`;
 }
 
@@ -61,6 +60,10 @@ function keyOf( typeName: string ): string {
  * The editor of a Cris frontier (FE1): its "Types" and its "ExcludedTypes" as rows, "Add..." fed by the candidates of
  * the App (FE3), "Edit as JSON" as a fallback. A frontier is always an object, written whole: every edit emits its new
  * JSON (null when nothing is left: the key is removed).
+ * <p>
+ * The frontier of a client application only offers the public commands: a client application reaches "/.cris", that
+ * receives the public commands only. An [Internal] command named in its "Types" is an error (the build refuses it).
+ * </p>
  */
 @Component( {
     selector: 'ck-frontier-editor',
@@ -82,6 +85,8 @@ export class FrontierEditor {
     /** The candidates of the App (undefined while they load, or outside an App). */
     readonly candidates = input<FrontierCandidates | undefined>();
     readonly disabled = input( false );
+    /** Whether the frontier is the one of a client application (its owner is a client feature): public commands only. */
+    readonly clientApplication = input( false );
 
     /** The new JSON text of the frontier, or null to remove it. */
     readonly write = output<string | null>();
@@ -108,11 +113,14 @@ export class FrontierEditor {
         return m;
     } );
 
-    /** The counts of the commands of each assembly, by exposure (the private ones are never in a frontier). */
+    /**
+     * The counts of the commands of each assembly, by exposure: the private ones are never in a frontier, the internal
+     * ones never in the frontier of a client application.
+     */
     readonly #assemblies = computed( () => {
         const m = new Map<string, { publics: number, internals: number }>();
         for( const c of this.candidates()?.commands ?? [] ) {
-            if( c.exposure === 'Private' ) continue;
+            if( !this.#offered( c.exposure ) ) continue;
             const a = m.get( c.assembly ) ?? { publics: 0, internals: 0 };
             if( c.exposure === 'Public' ) a.publics++; else a.internals++;
             m.set( c.assembly, a );
@@ -120,18 +128,23 @@ export class FrontierEditor {
         return m;
     } );
 
+    /** Whether a command of this exposure can be in this frontier. */
+    #offered( exposure: string ): boolean {
+        return this.clientApplication() ? exposure === 'Public' : exposure !== 'Private';
+    }
+
     readonly #names = computed( () => [...builtInNames, ...(this.candidates()?.namedFrontiers ?? [])] );
 
     /** The rows of a list. */
     entries( list: FrontierList ): ReadonlyArray<FrontierEntry> {
         const v = this.value();
-        return (list === 'Types' ? v.types : v.excluded).map( e => this.#describe( e ) );
+        return (list === 'Types' ? v.types : v.excluded).map( e => this.#describe( e, list ) );
     }
 
     /** The rows of the inherited frontier of a list. */
     inheritedEntries( list: FrontierList ): ReadonlyArray<FrontierEntry> {
         const i = this.value().inherited;
-        return i ? (list === 'Types' ? i.types : i.excluded).map( e => this.#describe( e ) ) : [];
+        return i ? (list === 'Types' ? i.types : i.excluded).map( e => this.#describe( e, list ) ) : [];
     }
 
     static kindOf( entry: string ): FrontierEntryKind {
@@ -140,22 +153,24 @@ export class FrontierEditor {
         return entry.substring( 0, comma ).trim() === '*' ? 'Assembly' : 'Type';
     }
 
-    #describe( entry: string ): FrontierEntry {
+    #describe( entry: string, list: FrontierList ): FrontierEntry {
         const kind = FrontierEditor.kindOf( entry );
         const known = this.candidates() !== undefined;
         switch( kind ) {
             case 'Name': {
                 const name = this.#names().find( n => n.toLowerCase() === entry.trim().toLowerCase() );
-                return { entry, kind, detail: name && builtInNames.includes( name ) ? name : undefined, unknown: known && !name };
+                return { entry, kind, detail: name && builtInNames.includes( name ) ? name : undefined, unknown: known && !name, refused: false };
             }
             case 'Assembly': {
                 const assembly = entry.substring( entry.indexOf( ',' ) + 1 ).trim();
                 const a = this.#assemblies().get( assembly );
-                return { entry, kind, detail: a ? countsText( a ) : undefined, unknown: false };
+                return { entry, kind, detail: a ? countsText( a ) : undefined, unknown: false, refused: false };
             }
             default: {
                 const c = this.#commands().get( keyOf( entry ) );
-                return { entry, kind, detail: c?.name, exposure: c?.exposure, unknown: false };
+                // Excluding an internal command is harmless: only a named one is refused.
+                const refused = this.clientApplication() && list === 'Types' && c?.exposure === 'Internal';
+                return { entry, kind, detail: c?.name, unknown: false, refused };
             }
         }
     }
@@ -177,8 +192,8 @@ export class FrontierEditor {
                                                   .map( ( [name, counts] ) => ( { entry: `*, ${name}`, label: name, detail: countsText( counts ) } ) )
                                                   .filter( matches );
         if( assemblies.length > 0 ) groups.push( { group: 'Assemblies', options: assemblies.slice( 0, maxOptions ) } );
-        const commands = (this.candidates()?.commands ?? []).filter( c => c.exposure !== 'Private' )
-                                                             .map( c => ( { entry: c.typeName, label: c.name, exposure: c.exposure } ) )
+        const commands = (this.candidates()?.commands ?? []).filter( c => this.#offered( c.exposure ) )
+                                                             .map( c => ( { entry: c.typeName, label: c.name } ) )
                                                              .filter( matches );
         if( commands.length > 0 ) groups.push( { group: 'Commands', options: commands.slice( 0, maxOptions ) } );
         return groups;
@@ -256,6 +271,6 @@ export class FrontierEditor {
     }
 
     tagColor( e: FrontierEntry ): string {
-        return e.unknown ? 'red' : e.kind === 'Name' ? 'purple' : e.kind === 'Assembly' ? 'blue' : 'default';
+        return e.unknown || e.refused ? 'red' : e.kind === 'Name' ? 'purple' : e.kind === 'Assembly' ? 'blue' : 'default';
     }
 }

@@ -76,6 +76,11 @@ namespace CK.Configurator;
 ///   boolean is an error. Only a section of a "Defaults" can be sealed: elsewhere (nothing is nearer) it is an error,
 ///   and so is a sealed <c>"Defaults:App"</c> (every App is a nearer level of it: CK.Engine.Configuration's projection).
 ///   </item>
+///   <item>
+///   The Cris frontiers (the sections of the model <c>CK.Cris.CrisFrontierConfiguration</c>): in the frontier of a client
+///   feature, an [Internal] command named in its <c>"Types"</c> is an error, as the build reports it (a client application
+///   sends the public commands only); the same frontier written twice in an App is an information: a named frontier to be.
+///   </item>
 /// </list>
 /// The keys of a section are free (a section is not declared yet, unless its type has a configuration model).
 /// </summary>
@@ -225,7 +230,83 @@ public static class ConfigurationChecker
             CheckSyntax();
             CheckSealedSections();
             CheckRequirements();
+            CheckClientFrontiers();
             if( !_isDeployment ) CheckSharedFrontiers();
+        }
+
+        // The model of a Cris frontier (CK.Cris, CrisFrontierConfiguration).
+        const string CrisFrontierModel = "CK.Cris.CrisFrontierConfiguration";
+
+        // The sections of the Cris frontiers, by their path (a section may be walked more than once).
+        readonly Dictionary<string, EditorNodeData> _frontiers = new( StringComparer.OrdinalIgnoreCase );
+
+        public void OnModel( EditorNodeData section, string modelName )
+        {
+            if( modelName == CrisFrontierModel ) _frontiers[section.Path] = section;
+        }
+
+        // R2: a client application sends the public commands only ("/.cris" receives them): an [Internal] command named in
+        // the "Types" of a frontier that a client feature owns is refused by the build (a glob or a name drops the internal
+        // commands silently). The exposure is the catalog's.
+        void CheckClientFrontiers()
+        {
+            Dictionary<string, string>? exposures = null;
+            foreach( var f in _frontiers.Values )
+            {
+                if( OwnerRole( f.Path ) is not ("ClientFeature" or "ClientFeatureOption") ) continue;
+                var types = _byPath.GetValueOrDefault( f.Path + ":Types" );
+                foreach( var e in ReadEntries( types ) )
+                {
+                    int comma = e.IndexOf( ',' );
+                    if( comma < 0 || e[..comma].Trim() == "*" ) continue;
+                    exposures ??= CommandExposures();
+                    if( exposures.TryGetValue( CommandKey( e ), out var exposure ) && exposure == "Internal" )
+                    {
+                        Error( types!.Path, $"'{e}' is [Internal]: a client application can't send it (\"/.cris\" receives the public commands only)." );
+                    }
+                }
+            }
+        }
+
+        // The exposure of the commands of the catalog, by their assembly qualified name (CommandKey).
+        Dictionary<string, string> CommandExposures()
+        {
+            var exposures = new Dictionary<string, string>( StringComparer.Ordinal );
+            foreach( var c in _catalog.Commands.Values )
+            {
+                if( c.Primary.Package.Assembly is { } a ) exposures.TryAdd( CommandKey( $"{c.Primary.Type.FullName}, {a.Name}" ), c.Exposure );
+            }
+            return exposures;
+        }
+
+        // An assembly qualified type name compared to another one: no spaces, '.' for the '+' of a nested type.
+        static string CommandKey( string typeName ) => typeName.Replace( " ", "" ).Replace( '+', '.' );
+
+        // The role of the nearest typed ancestor of a path (a party feature, a client feature, a singleton...).
+        string? OwnerRole( string path )
+        {
+            for( var p = ParentPath( path ); p.Length > 0; p = ParentPath( p ) )
+            {
+                if( Roles.TryGetValue( p, out var r ) ) return r.Role;
+            }
+            return null;
+        }
+
+        // The entries of a list of type names: an array of strings or one string.
+        static List<string> ReadEntries( EditorNodeData? n )
+        {
+            if( n?.Value == null ) return [];
+            try
+            {
+                using var d = JsonDocument.Parse( n.Value, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true } );
+                return d.RootElement.ValueKind == JsonValueKind.Array
+                        ? d.RootElement.EnumerateArray().Select( e => e.ValueKind == JsonValueKind.String ? e.GetString()! : e.GetRawText() ).ToList()
+                        : [d.RootElement.ValueKind == JsonValueKind.String ? d.RootElement.GetString()! : d.RootElement.GetRawText()];
+            }
+            catch( JsonException )
+            {
+                return [];
+            }
         }
 
         // FE5: the same Cris frontier written in two places of an App (its clients' "Cris", its remotes' "CrisChannel") is
@@ -267,19 +348,7 @@ public static class ConfigurationChecker
 
             static List<string> Entries( EditorNodeData? n )
             {
-                if( n?.Value == null ) return [];
-                try
-                {
-                    using var d = JsonDocument.Parse( n.Value, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true } );
-                    var all = d.RootElement.ValueKind == JsonValueKind.Array
-                                ? d.RootElement.EnumerateArray().Select( e => e.ValueKind == JsonValueKind.String ? e.GetString()! : e.GetRawText() )
-                                : [d.RootElement.ValueKind == JsonValueKind.String ? d.RootElement.GetString()! : d.RootElement.GetRawText()];
-                    return all.Select( e => e.Replace( " ", "" ) ).Distinct().Order( StringComparer.Ordinal ).ToList();
-                }
-                catch( JsonException )
-                {
-                    return [];
-                }
+                return ReadEntries( n ).Select( e => e.Replace( " ", "" ) ).Distinct().Order( StringComparer.Ordinal ).ToList();
             }
         }
 

@@ -238,10 +238,12 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   and the named frontiers of an App (its `"Cris": { "Frontiers" }`, a dictionary of frontier editors with "Add an
   entry"). Its `"Types"` and its `"ExcludedTypes"` are rows: a name ("AllExchangeable", "None", a named frontier of
   the App: an unknown one is shown in red), the glob of an assembly (`"*, Assembly"`, with the counts of its public and
-  internal commands) or a type (its command and an "internal" tag: a client application never sends it). "Add..." and
-  "Exclude..." take a typed entry or an option of the candidates of the App (`IGetFrontierCandidatesQCommand`, FE3,
-  loaded by the page for the App of a page whose model has a frontier: its named frontiers, the assemblies and the
-  commands of the packages of its set, never a private command). A frontier is written whole (an object, its
+  internal commands) or a type (its command). "Add..." and "Exclude..." take a typed entry or an option of the
+  candidates of the App (`IGetFrontierCandidatesQCommand`, FE3, loaded by the page for the App of a page whose model has
+  a frontier: its named frontiers, the assemblies and the commands of the packages of its set, never a private command).
+  The frontier of a client application (the owner of the form is a client feature: the page knows it) offers the public
+  commands only, as "/.cris" receives them: an internal command named in its `"Types"` is shown in red, and the checker
+  reports it as the build does (an error). A frontier is written whole (an object, its
   `"ExcludedTypes"` only when it has some); removing its last entry removes it. A frontier that is not written shows
   the one of a "Defaults" level and "Write it here"; adding an entry writes it here. "Edit as JSON" is the fallback,
   and the only editor of a value that is not an object (a string or a list: an error, a frontier is an object). The

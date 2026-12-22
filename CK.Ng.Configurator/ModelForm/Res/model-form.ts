@@ -78,6 +78,8 @@ export class ModelForm {
     readonly disabled = input( false );
     /** What the frontier editors offer in "Add..." (the candidates of the App of the section), when it has frontiers. */
     readonly frontierCandidates = input<FrontierCandidates | undefined>();
+    /** Whether the form is the one of a client feature: its frontiers are the ones of a client application. */
+    readonly clientApplication = input( false );
 
     /** A value to write. */
     readonly write = output<ModelFormWrite>();

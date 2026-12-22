@@ -109,6 +109,14 @@ function isHiddenNode( n: EditorNode ): boolean {
     return key === 'rootpath' || (key === 'apps' && n.kind === 'Object');
 }
 
+/**
+ * Whether a property is a client feature or one of its options: what it configures is a client application (a Cris
+ * frontier there is the one of a client application, that sends the public commands only).
+ */
+function isClientFeature( n: EditorNode | undefined ): boolean {
+    return n?.role === 'ClientFeature' || n?.role === 'ClientFeatureOption';
+}
+
 /** The level of a property in the tree and the breadcrumb: its depth, minus one below the hidden "Apps" of an AppContext. */
 function levelOf( n: EditorNode ): number {
     const p = n.path.split( ':' );
@@ -3253,7 +3261,8 @@ export class EditorPage {
 
     /**
      * The form of the selected property: the model of its configurable type, or of a part of the "AppIdentity" (its
-     * submodel in the schema of the "AppIdentity"), and the keys that it doesn't show.
+     * submodel in the schema of the "AppIdentity"), the keys that it doesn't show, and whether its owner is a client
+     * feature (its frontiers are the ones of a client application).
      */
     readonly selectedForm = computed( () => {
         const page = this.identityPage();
@@ -3264,11 +3273,12 @@ export class EditorPage {
             // A nested model or an entry of a dictionary of models (its submodel is the one of its dictionary): a
             // dictionary lists its entries (selectedEntries), it has no form.
             if( shape.dictionary || !shape.childModel ) return undefined;
-            const schema = this.typeOf( this.#allNodesByPath().get( shape.owner.toLowerCase() ) )?.configurationSchema;
-            return schema ? { schema, submodel: shape.submodel, hidden } : undefined;
+            const owner = this.#allNodesByPath().get( shape.owner.toLowerCase() );
+            const schema = this.typeOf( owner )?.configurationSchema;
+            return schema ? { schema, submodel: shape.submodel, hidden, clientApplication: isClientFeature( owner ) } : undefined;
         }
         const schema = this.selectedSchema();
-        return schema ? { schema, submodel: [] as ReadonlyArray<string>, hidden } : undefined;
+        return schema ? { schema, submodel: [] as ReadonlyArray<string>, hidden, clientApplication: isClientFeature( n ) } : undefined;
     } );
 
     /** The entries of a dictionary of an "AppIdentity" (its "Defaults" entry is not one) and their keys. */
