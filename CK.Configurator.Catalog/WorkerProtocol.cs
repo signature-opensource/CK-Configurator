@@ -30,6 +30,16 @@ public sealed class WorkerRequest
     /// Gets the request of the public types of packages.
     /// </summary>
     public PublicTypesRequest? PublicTypes { get; init; }
+
+    /// <summary>
+    /// Gets the request of the CKonf plugins of the profile (the models of their analyzers).
+    /// </summary>
+    public PluginsRequest? Plugins { get; init; }
+
+    /// <summary>
+    /// Gets the request of the analysis of the sections of an App by the CKonf plugins.
+    /// </summary>
+    public AnalyzeRequest? Analyze { get; init; }
 }
 
 /// <summary>
@@ -61,7 +71,183 @@ public sealed class WorkerResponse
     /// Gets the result of a <see cref="WorkerRequest.PublicTypes"/>.
     /// </summary>
     public PublicTypesResult? PublicTypes { get; init; }
+
+    /// <summary>
+    /// Gets the result of a <see cref="WorkerRequest.Plugins"/>.
+    /// </summary>
+    public PluginsResult? Plugins { get; init; }
+
+    /// <summary>
+    /// Gets the result of a <see cref="WorkerRequest.Analyze"/>.
+    /// </summary>
+    public AnalyzeResult? Analyze { get; init; }
 }
+
+/// <summary>
+/// Asks for the CKonf plugins of the profile: the packages of the worker that have a <c>CK.Setup.ICKonfPlugin</c>
+/// (the <c>XXX.CKonf</c> assemblies).
+/// </summary>
+public sealed class PluginsRequest
+{
+}
+
+/// <summary>
+/// The CKonf plugins of the profile.
+/// </summary>
+public sealed class PluginsResult
+{
+    /// <summary>
+    /// Gets the full names of the models that have analyzers: the sections to send in an <see cref="AnalyzeRequest"/>.
+    /// </summary>
+    public IReadOnlyList<string> Models { get => field ?? []; init; }
+
+    /// <summary>
+    /// Gets why the profile has no plugins although it has packages (a profile that predates the contract), or null.
+    /// </summary>
+    public string? Unavailable { get; init; }
+}
+
+/// <summary>
+/// Analyzes the sections of an App with the CKonf plugins of the profile. The worker configures the App as its build
+/// does: the projection of its AppContext from the configuration of the view, the App builder contributors of the profile
+/// (the type sets of its clients), the BinPath of its packages.
+/// </summary>
+public sealed class AnalyzeRequest
+{
+    /// <summary>
+    /// Gets the packages of the App (its references, its excluded packages and types).
+    /// </summary>
+    public required AppSetRequest AppSet { get; init; }
+
+    /// <summary>
+    /// Gets the single types written in the <c>"Types"</c> of the App (their assembly qualified names).
+    /// </summary>
+    public IReadOnlyList<string> Types { get => field ?? []; init; }
+
+    /// <summary>
+    /// Gets the file of the central configuration (its folder is the root of the solution).
+    /// </summary>
+    public required string CentralFile { get; init; }
+
+    /// <summary>
+    /// Gets the configuration of the view: the central configuration or the merged configuration of a deployment (JSON).
+    /// </summary>
+    public required string Configuration { get; init; }
+
+    /// <summary>
+    /// Gets the name of the App ("$Front").
+    /// </summary>
+    public required string App { get; init; }
+
+    /// <summary>
+    /// Gets the path of the App in the document ("AppContexts:Front:App"): the paths of the sections and of the reports
+    /// are the ones of the document.
+    /// </summary>
+    public required string AppPath { get; init; }
+
+    /// <summary>
+    /// Gets the sections to analyze.
+    /// </summary>
+    public IReadOnlyList<AnalyzedSection> Sections { get => field ?? []; init; }
+}
+
+/// <summary>
+/// A section to analyze: a section of a model that has analyzers.
+/// </summary>
+public sealed class AnalyzedSection
+{
+    /// <summary>
+    /// Gets the path of the section in the document.
+    /// </summary>
+    public required string Path { get; init; }
+
+    /// <summary>
+    /// Gets the full name of its model.
+    /// </summary>
+    public required string Model { get; init; }
+
+    /// <summary>
+    /// Gets the path of the section of the model that owns it (the client feature of a frontier), or null.
+    /// </summary>
+    public string? OwnerPath { get; init; }
+
+    /// <summary>
+    /// Gets the full name of the model of the owner, or null.
+    /// </summary>
+    public string? OwnerModel { get; init; }
+}
+
+/// <summary>
+/// The result of an <see cref="AnalyzeRequest"/>.
+/// </summary>
+public sealed class AnalyzeResult
+{
+    /// <summary>
+    /// Gets the reports of the sections that the worker analyzed (a section that is not in the projection is skipped).
+    /// </summary>
+    public IReadOnlyList<SectionReport> Reports { get => field ?? []; init; }
+
+    /// <summary>
+    /// Gets why the App is not analyzed (its configuration doesn't project, the contributors failed...), or null.
+    /// </summary>
+    public string? Skipped { get; init; }
+}
+
+/// <summary>
+/// What the analyzers of a section report (<c>CK.Setup.CKonfReport</c>).
+/// </summary>
+public sealed class SectionReport
+{
+    /// <summary>
+    /// Gets the path of the section.
+    /// </summary>
+    public required string Path { get; init; }
+
+    /// <summary>
+    /// Gets the entries: what the values of the section are.
+    /// </summary>
+    public IReadOnlyList<ReportEntry> Entries { get => field ?? []; init; }
+
+    /// <summary>
+    /// Gets the problems.
+    /// </summary>
+    public IReadOnlyList<ReportProblem> Problems { get => field ?? []; init; }
+
+    /// <summary>
+    /// Gets the preview items, by group.
+    /// </summary>
+    public IReadOnlyList<ReportPreview> Previews { get => field ?? []; init; }
+}
+
+/// <summary>
+/// An entry of a <see cref="SectionReport"/>: what a value of the section is.
+/// </summary>
+/// <param name="Path">The path of the value.</param>
+/// <param name="Kind">Its kind ("Type", "Glob", "Name"...).</param>
+/// <param name="Detail">Its detail, or null.</param>
+/// <param name="State">"Known", "Unknown" or "Refused".</param>
+public sealed record ReportEntry( string Path, string Kind, string? Detail, string State );
+
+/// <summary>
+/// A problem of a <see cref="SectionReport"/>.
+/// </summary>
+/// <param name="Path">The path of the problem.</param>
+/// <param name="Severity">"Error", "Warning" or "Info".</param>
+/// <param name="Message">The message.</param>
+/// <param name="Fix">The fix ("AddEntry", "RemoveEntry", "SetValue"), or null.</param>
+/// <param name="FixArgument">The argument of the fix, or null.</param>
+public sealed record ReportProblem( string Path, string Severity, string Message, string? Fix, string? FixArgument );
+
+/// <summary>
+/// A preview item of a <see cref="SectionReport"/>.
+/// </summary>
+/// <param name="Group">Its group ("Commands"...).</param>
+/// <param name="Text">Its text.</param>
+/// <param name="Detail">Its detail, or null.</param>
+/// <param name="Path">The path of the value that it comes from, or null.</param>
+/// <param name="Fix">Its fix, or null.</param>
+/// <param name="FixArgument">The argument of its fix, or null.</param>
+public sealed record ReportPreview( string Group, string Text, string? Detail, string? Path, string? Fix, string? FixArgument );
 
 /// <summary>
 /// Lists the public types of the assemblies of packages (every role): the names that a single type entry of the

@@ -23,6 +23,10 @@ static class WorkerServer
         {
             byPackage[key[..key.IndexOf( '/' )]] = names;
         }
+        // The CKonf plugins: created by the first request that needs them.
+        WorkerPlugins? plugins = null;
+        string? pluginsUnavailable = null;
+        bool pluginsCreated = false;
         monitor.Info( "Ready." );
         string? line;
         while( (line = Console.In.ReadLine()) != null )
@@ -35,6 +39,8 @@ static class WorkerServer
                 ClosureResult? closure = null;
                 AppSetResult? appSet = null;
                 PublicTypesResult? publicTypes = null;
+                PluginsResult? pluginsResult = null;
+                AnalyzeResult? analyze = null;
                 try
                 {
                     var request = WorkerProtocol.ReadRequest( line );
@@ -59,6 +65,30 @@ static class WorkerServer
                     {
                         publicTypes = ComputePublicTypes( monitor, result, byPackage, request.PublicTypes );
                     }
+                    else if( request.Plugins != null )
+                    {
+                        EnsurePlugins();
+                        pluginsResult = new PluginsResult { Models = plugins?.Models ?? [], Unavailable = pluginsUnavailable };
+                    }
+                    else if( request.Analyze != null )
+                    {
+                        EnsurePlugins();
+                        if( plugins == null )
+                        {
+                            analyze = new AnalyzeResult { Skipped = pluginsUnavailable };
+                        }
+                        else
+                        {
+                            try
+                            {
+                                analyze = plugins.Analyze( request.Analyze, AssemblyNames( byPackage, request.Analyze.AppSet.References ) );
+                            }
+                            catch( Exception ex ) when( WorkerPlugins.IsPredating( ex ) )
+                            {
+                                analyze = new AnalyzeResult { Skipped = $"The packages of this profile predate the analysis of an App: {ex.Message}" };
+                            }
+                        }
+                    }
                     else
                     {
                         monitor.Error( "Empty request." );
@@ -70,13 +100,28 @@ static class WorkerServer
                 }
                 response = errors.Count > 0
                             ? new WorkerResponse { Id = id, Errors = errors.Select( e => e.Text ).ToList() }
-                            : new WorkerResponse { Id = id, Closure = closure, AppSet = appSet, PublicTypes = publicTypes };
+                            : new WorkerResponse { Id = id, Closure = closure, AppSet = appSet, PublicTypes = publicTypes, Plugins = pluginsResult, Analyze = analyze };
             }
             Console.Out.WriteLine( WorkerProtocol.Write( response ) );
             Console.Out.Flush();
         }
         monitor.Info( "Input closed: stopping." );
         return true;
+
+        // A profile without plugins (none of its packages has a CKonf assembly) has no models: it is not unavailable.
+        void EnsurePlugins()
+        {
+            if( pluginsCreated ) return;
+            pluginsCreated = true;
+            plugins = WorkerPlugins.TryCreate( monitor, result, out pluginsUnavailable );
+            if( plugins == null ) pluginsUnavailable ??= "The CKonf plugins of the profile can't be created (see the logs of the worker).";
+        }
+    }
+
+    // The assembly names of packages (the ones that the worker doesn't have are skipped).
+    static IEnumerable<string> AssemblyNames( Dictionary<string, List<string>> byPackage, IEnumerable<string> packages )
+    {
+        return packages.SelectMany( p => byPackage.TryGetValue( p, out var names ) ? names : [] ).Distinct( StringComparer.OrdinalIgnoreCase );
     }
 
     static PublicTypesResult ComputePublicTypes( IActivityMonitor monitor,

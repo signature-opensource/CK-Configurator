@@ -50,3 +50,16 @@ the requested packages (an abstraction is never a candidate). An `AppSetRequest`
 assemblies (`TypeExclusion` of CK.Engine.Configuration) and reads the requirements of the kept types
 (`ICachedType.AlsoRegisterTypes`, the `Requires` of `ResPackageRelationReader`). A `PublicTypesRequest` lists the
 exported types of the assemblies of the requested packages.
+
+The worker hosts the **CKonf plugins** of the profile ([`WorkerPlugins`](WorkerPlugins.cs), KP4): the CK.CKonf host
+(`CKonfHost.Create` on the assemblies of the worker: the `XXX.CKonf` assemblies of the profile's packages) and the
+contributors of the build (`AppBuilderContributors.FindTypes` of CK.AppBuilder). A profile whose packages predate
+CK.CKonf has no plugins: `PluginsRequest` says why. An `AnalyzeRequest` configures the App as its build does:
+the projection of the central configuration (`CentralConfiguration.Project` of CK.Engine.Configuration, with new
+contributors), its BinPath (the Model assemblies of its references, without the engines and the plugins, its
+`ExcludedPackages`, its `ExcludedTypes` and its `Types`: its configurable types, cached by the engine configuration),
+then the contributors (`AppBuilderContributors.Run`). The App is created by the host (`CKonfHost.CreateApp`, that keeps
+its types per engine configuration) and the analyzers of the model of each requested section run on it. The errors of
+the configuration skip the App (`AnalyzeResult.Skipped`): they are not the problems of a section. The local code of the
+App is not in the worker (its types are unknown to the plugins) and its configurable sections are not projected (the
+`ConfigurableTypeSections` of the build).

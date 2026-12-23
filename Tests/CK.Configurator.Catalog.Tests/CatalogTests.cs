@@ -363,6 +363,110 @@ public class CatalogTests
         b.ExcludedBy.ShouldBe( "CK.Cris.ICrisCallResult, CK.Cris" );
     }
 
+    // The plugins of the Cris clients (CK.TypeScript.Cris.CKonf brings CK.Cris.PartyClient.CKonf and CK.Cris.CKonf),
+    // [Internal] commands (with their engine: a profile has the engines of its models) and the Angular engine (its
+    // contributor builds a client).
+    static string PluginsProfile => $$"""
+        {
+          "StackUrl": "https://github.com/signature-opensource/CK-Stack",
+          "World": "CK",
+          "Version": "2026.12.23-0.configurator.0.ci.0",
+          "IsDeprecated": false,
+          "Repositories": [
+            { "Url": "https://github.com/signature-opensource/CK-Cris-TypeScript", "Id": "m8JRbf4OATo",
+              "Packages": [ "{{FixturePackages.Pin( "CK.TypeScript.Cris.CKonf" )}}" ] },
+            { "Url": "https://github.com/signature-opensource/CK-TS-Angular", "Id": "m_zHuMrbAd4",
+              "Packages": [ "{{FixturePackages.Pin( "CK.TS.Angular.Engine" )}}" ] },
+            { "Url": "https://github.com/signature-opensource/CK-AppIdentity-Transport", "Id": "rzheU9-ntBE",
+              "Packages": [ "{{FixturePackages.Pin( "CK.AppIdentity.Cris" )}}", "{{FixturePackages.Pin( "CK.AppIdentity.Cris.Engine" )}}" ] }
+          ]
+        }
+        """;
+
+    /// <summary>
+    /// The worker of a profile analyzes the sections of an App with the CKonf plugins of the profile, the App configured
+    /// as its build does (the projection, the App builder contributors: the type set of its client).
+    /// </summary>
+    [Test]
+    public async Task the_plugins_of_a_profile_analyze_the_frontier_of_a_client_Async()
+    {
+        var feeds = new List<PublishedFeed>();
+        if( FixturePackages.LocalFeed is string local ) feeds.Add( new PublishedFeed( "Local", local ) );
+        feeds.Add( new PublishedFeed( "NuGet", "https://api.nuget.org/v3/index.json" ) );
+        var source = new CatalogSource( PublishedProfile.Parse( Encoding.UTF8.GetBytes( PluginsProfile ) ), feeds );
+        var analyzer = AnalyzerReference.FromProject( Path.Combine( TestHelper.SolutionFolder,
+                                                                    "CK.Configurator.Catalog.Worker",
+                                                                    "CK.Configurator.Catalog.Worker.csproj" ) );
+        var workerFolder = Path.Combine( TestHelper.TestProjectFolder, "bin", "PluginsWorker" );
+        await using var server = (await CatalogWorker.StartServerAsync( TestHelper.Monitor, source, workerFolder, analyzer )).ShouldNotBeNull();
+
+        var plugins = (await server.GetPluginsAsync( TestHelper.Monitor )).ShouldNotBeNull();
+        plugins.Unavailable.ShouldBeNull();
+        plugins.Models.ShouldContain( "CK.Cris.CrisFrontierConfiguration" );
+
+        // The references of the App: the packages of the worker (the backend sends the closure of its App project).
+        var assets = System.Text.Json.Nodes.JsonNode.Parse( File.ReadAllText( Path.Combine( workerFolder, "obj", "project.assets.json" ) ) )!;
+        var references = assets["libraries"]!.AsObject().Select( kv => kv.Key[..kv.Key.IndexOf( '/' )] ).ToList();
+        const string internalCommand = "CK.AppIdentity.Cris.IGetKeyEventsQCommand, CK.AppIdentity.Cris";
+        const string appPath = "AppContexts:Front:App";
+        const string clientPath = appPath + ":AppIdentity:Local:PartyClient:Web";
+        var configuration = $$"""
+            {
+              "Domain": "Sample",
+              "AppContexts": {
+                "Front": {
+                  "App": {
+                    "AppIdentity": { "Local": { "PartyClient": { "Web": {
+                      "TypeScript": true,
+                      "NgApp": true,
+                      "Cris": { "Frontier": { "Types": [ "{{internalCommand}}" ] } }
+                    } } } }
+                  }
+                }
+              }
+            }
+            """;
+        var result = (await server.AnalyzeAsync( TestHelper.Monitor, new AnalyzeRequest
+        {
+            AppSet = new AppSetRequest { References = references },
+            CentralFile = Path.Combine( TestHelper.TestProjectFolder, "bin", "PluginsSolution", "ckonf.jsonc" ),
+            Configuration = configuration,
+            App = "$Front",
+            AppPath = appPath,
+            Sections = [new AnalyzedSection { Path = clientPath + ":Cris:Frontier",
+                                              Model = "CK.Cris.CrisFrontierConfiguration",
+                                              OwnerPath = clientPath + ":Cris",
+                                              OwnerModel = "CK.Cris.CrisClientConfiguration" }]
+        } )).ShouldNotBeNull();
+        result.Skipped.ShouldBeNull();
+        var report = result.Reports.ShouldHaveSingleItem();
+        report.Path.ShouldBe( clientPath + ":Cris:Frontier" );
+        // The command is known (CK.Cris.CKonf) and refused by the client (CK.Cris.PartyClient.CKonf).
+        var entry = report.Entries.ShouldHaveSingleItem();
+        entry.Path.ShouldBe( clientPath + ":Cris:Frontier:Types:0" );
+        entry.State.ShouldBe( "Refused" );
+        var problem = report.Problems.ShouldHaveSingleItem();
+        problem.Path.ShouldBe( entry.Path );
+        problem.Severity.ShouldBe( "Error" );
+        problem.Fix.ShouldBe( "RemoveEntry" );
+        // The commands of the client: its public ones (the ones of the protocol, without the [Internal] one).
+        var commands = report.Previews.Where( p => p.Group == "Commands" ).Select( p => p.Text ).ToList();
+        commands.ShouldContain( "CK.Cris.AmbientValues.IAmbientValuesCollectCommand" );
+        commands.ShouldNotContain( c => c.Contains( "IGetKeyEventsQCommand" ) );
+
+        // A configuration that doesn't project skips the App (the checker reports why): the server goes on.
+        var skipped = (await server.AnalyzeAsync( TestHelper.Monitor, new AnalyzeRequest
+        {
+            AppSet = new AppSetRequest { References = references },
+            CentralFile = Path.Combine( TestHelper.TestProjectFolder, "bin", "PluginsSolution", "ckonf.jsonc" ),
+            Configuration = """{ "AppContexts": { "Front": { "App": {} } }, "Nope": true }""",
+            App = "$Front",
+            AppPath = appPath
+        } )).ShouldNotBeNull();
+        skipped.Skipped.ShouldNotBeNull();
+        skipped.Reports.ShouldBeEmpty();
+    }
+
     [Test]
     public void the_package_sources_of_a_solution_are_read_up_to_a_clear()
     {

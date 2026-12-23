@@ -115,7 +115,15 @@ public sealed class CatalogWorkerServer : IAsyncDisposable
                 return null;
             }
             var id = ++_nextId;
-            var line = WorkerProtocol.Write( new WorkerRequest { Id = id, Closure = request.Closure, AppSet = request.AppSet, PublicTypes = request.PublicTypes } );
+            var line = WorkerProtocol.Write( new WorkerRequest
+            {
+                Id = id,
+                Closure = request.Closure,
+                AppSet = request.AppSet,
+                PublicTypes = request.PublicTypes,
+                Plugins = request.Plugins,
+                Analyze = request.Analyze
+            } );
             await _process.StandardInput.WriteLineAsync( line.AsMemory(), cancel ).ConfigureAwait( false );
             await _process.StandardInput.FlushAsync( cancel ).ConfigureAwait( false );
             var answer = await _process.StandardOutput.ReadLineAsync( cancel ).ConfigureAwait( false );
@@ -187,6 +195,31 @@ public sealed class CatalogWorkerServer : IAsyncDisposable
     {
         var r = await SendAsync( monitor, new WorkerRequest { PublicTypes = new PublicTypesRequest { Packages = packages } }, cancel ).ConfigureAwait( false );
         return r == null || r.Errors.Count > 0 ? null : r.PublicTypes?.Types ?? [];
+    }
+
+    /// <summary>
+    /// Gets the CKonf plugins of the profile (see <see cref="PluginsRequest"/>).
+    /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
+    /// <param name="cancel">Optional cancellation token.</param>
+    /// <returns>The result or null on error.</returns>
+    public async Task<PluginsResult?> GetPluginsAsync( IActivityMonitor monitor, CancellationToken cancel = default )
+    {
+        var r = await SendAsync( monitor, new WorkerRequest { Plugins = new PluginsRequest() }, cancel ).ConfigureAwait( false );
+        return r == null || r.Errors.Count > 0 ? null : r.Plugins;
+    }
+
+    /// <summary>
+    /// Analyzes the sections of an App with the CKonf plugins of the profile (see <see cref="AnalyzeRequest"/>).
+    /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
+    /// <param name="request">The request.</param>
+    /// <param name="cancel">Optional cancellation token.</param>
+    /// <returns>The result or null on error.</returns>
+    public async Task<AnalyzeResult?> AnalyzeAsync( IActivityMonitor monitor, AnalyzeRequest request, CancellationToken cancel = default )
+    {
+        var r = await SendAsync( monitor, new WorkerRequest { Analyze = request }, cancel ).ConfigureAwait( false );
+        return r == null || r.Errors.Count > 0 ? null : r.Analyze;
     }
 
     void RelayLogs( IActivityMonitor monitor )
