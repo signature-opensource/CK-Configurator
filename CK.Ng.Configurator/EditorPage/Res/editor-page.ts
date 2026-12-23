@@ -2611,7 +2611,8 @@ export class EditorPage {
 
     /**
      * Opens the "Change the profile of the solution" dialog: the opened catalog becomes the one of the solution, what it
-     * changes in the projects is computed first.
+     * changes in the projects is computed first. It is also "Use the profile {version}" on a solution that names none
+     * (UP11): its "$configurator" is written and the packages of the profile move to its versions.
      */
     startChangeProfileAsync(): Promise<void> {
         const o = this.source.opened();
@@ -2745,16 +2746,6 @@ export class EditorPage {
             if( g ) g.push( c ); else groups.set( c.project, [c] );
         }
         return [...groups].map( ( [project, changes] ) => ( { project, changes } ) );
-    }
-
-    /** Uses the opened catalog for the document (its "$configurator"). */
-    useOpenedCatalogAsync(): Promise<void> {
-        const o = this.source.opened();
-        if( !o ) return Promise.resolve();
-        const c = new SetCatalogSourceCommand();
-        c.world = o.world;
-        c.version = o.version;
-        return this.runAsync( c );
     }
 
     /**

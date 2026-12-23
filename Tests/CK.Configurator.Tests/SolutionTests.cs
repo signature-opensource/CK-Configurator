@@ -725,6 +725,33 @@ public class SolutionTests
             s = await editor.ChangeProfileAsync( TestHelper.Monitor, null, stack, _version );
             s.CatalogVersion.ShouldBe( _version );
             s.Files.Single( f => f.Name == app ).IsDirty.ShouldBeTrue();
+
+            // UP11: a solution that names no profile ("Use the profile {version}"): the packages of the profile move to
+            // its versions, the other ones are not touched, the "$configurator" is written. One edit.
+            s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
+            var centralFile = Path.Combine( folder, "ckonf.jsonc" );
+            var centralText = File.ReadAllText( centralFile );
+            var withoutProfile = System.Text.RegularExpressions.Regex.Replace( centralText, @"""\$configurator""\s*:\s*\{[^}]*\}\s*,?", "" );
+            withoutProfile.ShouldNotBe( centralText );
+            File.WriteAllText( centralFile, withoutProfile );
+            File.WriteAllText( Path.Combine( folder, app ), Read( app ).Replace( "Include=\"CK.AppIdentity\" Version=\"1.0.0\"", "Include=\"CK.AppIdentity\" Version=\"0.9.0\"" ) );
+            s = await editor.ReloadAsync( TestHelper.Monitor, null );
+            s.CatalogVersion.ShouldBeNull();
+            impact = await editor.GetProfileChangeImpactAsync( TestHelper.Monitor, stack, next );
+            impact.Error.ShouldBeNull();
+            impact.CurrentVersion.ShouldBeNull();
+            impact.Changes.ShouldNotContain( c => c.NewVersion == null );
+            impact.Changes.ShouldContain( new EditorProfileChange( app, "CK.AppIdentity", "0.9.0", "2.0.0" ) );
+            s = await editor.ChangeProfileAsync( TestHelper.Monitor, null, stack, next );
+            s.CatalogVersion.ShouldBe( next );
+            s = await editor.UndoAsync( TestHelper.Monitor );
+            s.CatalogVersion.ShouldBeNull();
+            s.IsDirty.ShouldBeFalse();
+            s = await editor.RedoAsync( TestHelper.Monitor );
+            s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
+            ReadJson( folder ).GetProperty( "$configurator" ).GetProperty( "Version" ).GetString().ShouldBe( next );
+            Read( app ).ShouldContain( "<PackageReference Include=\"CK.AppIdentity\" Version=\"2.0.0\" />" );
+            Read( host ).ShouldContain( "Include=\"Third.Party\" Version=\"2.0.0\"" );
         }
         finally
         {
@@ -931,6 +958,10 @@ public class SolutionTests
             warning.Fix.ShouldBeNull();
             s.Problems.ShouldNotContain( p => p.Fix == EditorProblemData.AlignVersionsFix );
             (await Should.ThrowAsync<CKException>( () => editor.SetCatalogSourceAsync( TestHelper.Monitor, null, stack, firstBuild ) ))
+                .Message.ShouldContain( "never named" );
+            // UP13: nor by a change of profile.
+            (await editor.GetProfileChangeImpactAsync( TestHelper.Monitor, stack, firstBuild )).Error.ShouldNotBeNull().ShouldContain( "never named" );
+            (await Should.ThrowAsync<CKException>( () => editor.ChangeProfileAsync( TestHelper.Monitor, null, stack, firstBuild ) ))
                 .Message.ShouldContain( "never named" );
 
             // Another build: the local profile is read again at each action, even when the projects didn't change.

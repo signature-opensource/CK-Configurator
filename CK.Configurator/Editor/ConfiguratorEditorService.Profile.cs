@@ -100,7 +100,8 @@ public sealed partial class ConfiguratorEditorService
     /// Changes the profile of the solution: its <c>"$configurator"</c> and the versions of the <c>PackageReference</c>s
     /// of its projects to the packages that the new profile produces (see <see cref="GetProfileChangeImpactAsync"/>). One
     /// edit (one undo), the documents must be saved. The engines of the Builders are then checked against the catalog of
-    /// the new profile (the fix "SyncEngines").
+    /// the new profile (the fix "SyncEngines"). A solution that names no profile receives one ("Use the profile"): only the
+    /// packages that it produces move. The local profile of the World is never named: it is refused.
     /// </summary>
     /// <param name="monitor">The monitor.</param>
     /// <param name="view">The view of the returned state.</param>
@@ -287,12 +288,17 @@ public sealed partial class ConfiguratorEditorService
     static string CatalogSourceValue( string world, string version )
         => System.Text.Json.JsonSerializer.Serialize( new { World = world, Version = version } ).Replace( ",", ", " ).Replace( "{", "{ " ).Replace( "}", " }" );
 
+    // The error of a local profile: it is never named (SetCatalogSourceAsync, ChangeProfileAsync).
+    static string LocalProfileError( string version )
+        => $"The profile '{version}' is the local profile of the World (its last build on this machine): it is never named in the \"$configurator\".";
+
     // The version of the current profile of the solution (its "$configurator"), the current profile (null when the solution
-    // has none or when it can't be read: a warning) and the new one (null with an error).
+    // has none or when it can't be read: a warning) and the new one (null with an error: a local profile is never named).
     async Task<(string? CurrentVersion, ProfileChain? Current, ProfileChain? Target, string? Error)> ReadProfilesAsync( IActivityMonitor monitor, string world, string version )
     {
         Throw.CheckNotNullOrWhiteSpaceArgument( world );
         Throw.CheckNotNullOrWhiteSpaceArgument( version );
+        if( _catalogs.IsLocalProfile( world, version ) ) return (null, null, null, LocalProfileError( version ));
         string? currentWorld, currentVersion;
         await _lock.WaitAsync().ConfigureAwait( false );
         try

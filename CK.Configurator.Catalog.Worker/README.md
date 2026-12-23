@@ -62,5 +62,6 @@ the configuration skip the App (`AnalyzeResult.Skipped`): they are not the probl
 packages don't load together) is `AnalyzeResult.IsLoadError`, another worker may analyze the App. `PluginsResult.Packages`
 gives the packages of the plugins with their versions. The worker of the local code of an AppContext hosts the plugins
 too: the `AnalyzeRequest.LocalAssemblies` of the App are in its BinPath (in the worker of the catalog, the local code is
-unknown to the plugins). The configurable sections of the local code are not projected (the `ConfigurableTypeSections`
-of the build).
+unknown to the plugins). The worker doesn't project the sections of the configurable real objects (the
+`ConfigurableTypeSections` of the build): they are at the root of the AppContext, outside every App, and the editor
+sends only the sections of an App. No plugin analyzes a real object today.

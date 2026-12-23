@@ -49,7 +49,7 @@
                         <ck-catalog-source-picker />
                     }
                     @if ( source.opened(); as o ) {
-                        <button nz-button nzSize="small" (click)="useOpenedCatalogAsync()" [disabled]="busy() || source.opening()">
+                        <button nz-button nzSize="small" (click)="startChangeProfileAsync()" [disabled]="busy() || source.opening()">
                             {{ 'CK.Configurator.Editor.UseCatalog' | translate: { version: o.version } }}
                         </button>
                     }
@@ -1351,7 +1351,7 @@
                     @if ( i.error ) {
                         <nz-alert nzType="error" [nzMessage]="i.error" />
                     } @else {
-                        <span>{{ (i.currentVersion ? 'CK.Configurator.Editor.Profile.From' : 'CK.Configurator.Editor.Profile.NoCurrent') | translate: { version: i.currentVersion } }}</span>
+                        <span>{{ (i.currentVersion ? 'CK.Configurator.Editor.Profile.From' : state()?.catalogVersion ? 'CK.Configurator.Editor.Profile.NoCurrent' : 'CK.Configurator.Editor.Profile.NoProfile') | translate: { version: i.currentVersion ?? profileDialog()?.version } }}</span>
                         @if ( profileAbsents().length > 0 ) {
                             <nz-alert nzType="warning" nzShowIcon [nzMessage]="'CK.Configurator.Editor.Profile.Absent' | translate: { version: profileDialog()?.version }" />
                             <div class="ck-editor-rename-changes">

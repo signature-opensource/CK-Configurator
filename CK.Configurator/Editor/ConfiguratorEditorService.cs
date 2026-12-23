@@ -544,7 +544,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         // A local profile is the World as CKli last built it on this machine: no one else has it.
         if( _catalogs.IsLocalProfile( world, version ) )
         {
-            Throw.CKException( $"The profile '{version}' is the local profile of the World (its last build on this machine): it is never named in the \"$configurator\"." );
+            Throw.CKException( LocalProfileError( version ) );
         }
         var value = CatalogSourceValue( world, version );
         return EditAsync( monitor, null, ( d, e ) => e.EnsureJsonValue( monitor, "$configurator", value, _comparison ), view );

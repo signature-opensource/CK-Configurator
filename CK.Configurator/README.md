@@ -248,6 +248,8 @@ into the standard result of the command (`IEditorState` is an `IStandardResultPa
     `GetProfileChangeImpactAsync` shows it first, without changing anything: the versions that move, and the
     packages of the current profile that the new one doesn't produce (they are not changed: each one is a problem to
     solve by hand). The engines of the Builders are then checked against the catalog of the new profile ("SyncEngines").
+    A solution that names no profile receives one the same way (only the packages of the profile move). The local
+    profile of the World is refused, as by `SetCatalogSourceAsync`: it is never named.
     `ConfiguratorCatalogService.ReadProfileAsync` reads a profile without opening its catalog.
   - **The profile of the solution is checked against the versions of its projects** (`ResolveProfileAsync`, after each
     command, cached by the World, the version and the references). The profile that `"$configurator"` names is used

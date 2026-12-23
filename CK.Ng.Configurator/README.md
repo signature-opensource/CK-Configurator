@@ -73,12 +73,13 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   "Show hidden folders" is checked, a folder can be created, and the chosen one is opened. A folder that is not a
   solution (it has no `ckonf.jsonc`) is refused with this message.
 - **The catalog of the document** (its `"$configurator"`) is opened with `CatalogSource.openSourceAsync`: it types and
-  checks the document. Without one, the opened catalog of the picker can be used for the document
-  (`ISetCatalogSourceCommand`: written in the document); an opened catalog that is not the one of the document is a
-  warning, with "Open its catalog" and "Change the profile of the solution to {version}...": a dialog shows the impact
+  checks the document. Without one, "Use the profile {version}..." uses the opened catalog of the picker for the
+  document; an opened catalog that is not the one of the document is a warning, with "Open its catalog" and "Change the
+  profile of the solution to {version}...". Both open a dialog that shows the impact
   first (`IGetProfileChangeImpactQCommand`: the versions that move by project, the packages of the current profile that
   the new one doesn't produce, the references to the packages that it retired with the version of their tombstone and,
-  when its catalog is opened, what replaces them), then changes it (`IChangeProfileCommand`: one edit). A catalog opened
+  when its catalog is opened, what replaces them), then changes it (`IChangeProfileCommand`: the `"$configurator"` and
+  the versions, one edit). A catalog opened
   by the user stays opened: the catalog of the document is opened again only when it changes. A project whose versions
   are not the ones of the profile is a warning with the fix "Align the versions of {project} on the profile"
   (`IAlignPackageVersionsCommand`).
