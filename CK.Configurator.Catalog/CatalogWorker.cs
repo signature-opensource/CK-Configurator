@@ -25,6 +25,12 @@ namespace CK.Configurator.Catalog;
 public static class CatalogWorker
 {
     /// <summary>
+    /// The exit code of the analysis of the worker when the packages of the profile are too old for the analyzer (they
+    /// predate the contracts that it uses): <see cref="AnalyzeAsync"/> raises a <see cref="CatalogProfileTooOldException"/>.
+    /// </summary>
+    public const int TooOldExitCode = 4;
+
+    /// <summary>
     /// The arguments of the worker program.
     /// </summary>
     public static class Arguments
@@ -63,6 +69,7 @@ public static class CatalogWorker
     /// <param name="onStep">Optional callback of the steps (<see cref="CatalogWorkerStep.Building"/>, <see cref="CatalogWorkerStep.Analyzing"/>).</param>
     /// <param name="cancel">Optional cancellation token.</param>
     /// <returns>True on success, false on error.</returns>
+    /// <exception cref="CatalogProfileTooOldException">The packages of the profile are too old for the analyzer.</exception>
     public static async Task<bool> AnalyzeAsync( IActivityMonitor monitor,
                                                  CatalogSource source,
                                                  CatalogCache cache,
@@ -87,11 +94,13 @@ public static class CatalogWorker
             var packagesFile = Path.Combine( workerFolder, "packages.txt" );
             File.WriteAllLines( packagesFile, missing.Select( p => $"{p.PackageId}@{p.Version}" ) );
             onStep?.Invoke( CatalogWorkerStep.Analyzing );
-            if( !await RunAsync( monitor,
-                                 workerFolder,
-                                 GetExecutablePath( workerFolder ),
-                                 [Arguments.Assets, GetAssetsPath( workerFolder ), Arguments.Cache, cache.Root, Arguments.Packages, packagesFile],
-                                 cancel ).ConfigureAwait( false ) )
+            int exitCode = await RunProcessAsync( monitor,
+                                                  workerFolder,
+                                                  GetExecutablePath( workerFolder ),
+                                                  [Arguments.Assets, GetAssetsPath( workerFolder ), Arguments.Cache, cache.Root, Arguments.Packages, packagesFile],
+                                                  cancel ).ConfigureAwait( false );
+            if( exitCode == TooOldExitCode ) throw new CatalogProfileTooOldException( source.Profile.ToString() );
+            if( exitCode != 0 )
             {
                 monitor.Error( "The worker failed." );
                 return false;
@@ -673,6 +682,10 @@ public static class CatalogWorker
     }
 
     static async Task<bool> RunAsync( IActivityMonitor monitor, string workingDirectory, string fileName, string[] args, CancellationToken cancel )
+        => await RunProcessAsync( monitor, workingDirectory, fileName, args, cancel ).ConfigureAwait( false ) == 0;
+
+    // Runs a process: its exit code (its output is logged, as an error when the code is not 0).
+    static async Task<int> RunProcessAsync( IActivityMonitor monitor, string workingDirectory, string fileName, string[] args, CancellationToken cancel )
     {
         using( monitor.OpenInfo( $"{fileName} {args.Concatenate( " " )}" ) )
         {
@@ -714,10 +727,10 @@ public static class CatalogWorker
             if( process.ExitCode != 0 )
             {
                 monitor.Error( $"Exit code {process.ExitCode}:{Environment.NewLine}{text}" );
-                return false;
+                return process.ExitCode;
             }
             if( text.Length > 0 ) monitor.Trace( text );
-            return true;
+            return 0;
         }
     }
 }

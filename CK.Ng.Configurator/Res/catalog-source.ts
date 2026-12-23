@@ -1,6 +1,14 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
-import { BranchInfo, CatalogInfo, CatalogPackageInfo, CommandInfo, ConfigurableTypeInfo, GetBranchesQCommand, GetCommandsQCommand, GetConfigurableTypesQCommand, GetPackagesQCommand, GetProfilesQCommand, GetWorldsQCommand, HttpCrisEndpoint, OpenCatalogCommand, ProfileInfo } from '@local/ck-gen';
+import { BranchInfo, CatalogInfo, CatalogPackageInfo, CommandInfo, ConfigurableTypeInfo, CrisError, GetBranchesQCommand, GetCommandsQCommand, GetConfigurableTypesQCommand, GetPackagesQCommand, GetProfilesQCommand, GetWorldsQCommand, HttpCrisEndpoint, OpenCatalogCommand, ProfileInfo } from '@local/ck-gen';
+
+/**
+ * The text of an error: for a Cris error, the messages that the handler gives for the user (after the generic "An
+ * unhandled error occurred..." one) when it gives some (a profile too old for the configurator).
+ */
+function errorText( e: unknown ): string {
+    return e instanceof CrisError && e.errors.length > 1 ? e.errors.slice( 1 ).join( ' ' ) : String( e );
+}
 
 /**
  * The opened catalog of the application and the choice of its source: a World, one of its branches, one of its
@@ -80,7 +88,7 @@ export class CatalogSource {
             const selected = worlds.find( w => w.toLowerCase() === input ) ?? worlds.find( w => input.endsWith( this.worldLabel( w ).toLowerCase() ) ) ?? worlds[0];
             if( selected ) await this.selectWorldAsync( selected );
         } catch( e ) {
-            this.error.set( String( e ) );
+            this.error.set( errorText( e ) );
         } finally {
             this.listing.set( false );
         }
@@ -103,7 +111,7 @@ export class CatalogSource {
             this.branches.set( branches );
             if( branches.length > 0 ) await this.selectBranchAsync( branches[0].name );
         } catch( e ) {
-            this.error.set( String( e ) );
+            this.error.set( errorText( e ) );
         } finally {
             this.listing.set( false );
         }
@@ -125,7 +133,7 @@ export class CatalogSource {
             this.profiles.set( profiles );
             this.version.set( profiles.find( p => p.hasFeeds )?.version );
         } catch( e ) {
-            this.error.set( String( e ) );
+            this.error.set( errorText( e ) );
         } finally {
             this.listing.set( false );
         }
@@ -158,7 +166,7 @@ export class CatalogSource {
             // Last: the pages react to the opened catalog.
             this.info.set( info );
         } catch( e ) {
-            this.error.set( String( e ) );
+            this.error.set( errorText( e ) );
         } finally {
             this.opening.set( false );
         }

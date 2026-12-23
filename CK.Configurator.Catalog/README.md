@@ -121,7 +121,10 @@ package version doesn't depend on the source that lists it: the cache is shared 
 `CatalogWorker.AnalyzeAsync` analyzes the packages of a source that are not in the cache. The analysis loads the
 types of the packages (the TypeCache of the engine loads the assemblies of its base directory, and the configurator
 runs the code of the engines), so it runs in a process whose folder holds exactly the packages of the source: the
-**worker**, a generated project in a folder per source.
+**worker**, a generated project in a folder per source. The analyzer runs with the packages of the profile: when they
+predate a type or a member that it uses, the worker exits with `CatalogWorker.TooOldExitCode` and `AnalyzeAsync` raises
+a `CatalogProfileTooOldException` ("The profile '...' is too old for this configurator"): the configurator shows it.
+A published profile that has its own worker is analyzed by it (built with its packages).
 
 - `CatalogWorker.WriteProject` writes `CatalogWorker.csproj` (an executable that references the catalog packages of
   the source, at their exact versions, without their build files, and the analyzer), `Program.cs`, a `nuget.config`

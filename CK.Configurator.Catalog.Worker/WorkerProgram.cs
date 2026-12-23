@@ -18,6 +18,15 @@ namespace CK.Configurator.Catalog.Worker;
 public static class WorkerProgram
 {
     /// <summary>
+    /// Whether an exception of the analysis says that the packages of the profile predate what the analyzer uses (a type
+    /// or a member is missing).
+    /// </summary>
+    /// <param name="ex">The exception.</param>
+    /// <returns>True when the profile is too old for the analyzer.</returns>
+    internal static bool IsTooOld( Exception ex ) => ex is TypeLoadException or MissingMemberException
+                                                     || (ex.InnerException is { } inner && IsTooOld( inner ));
+
+    /// <summary>
     /// Runs the worker.
     /// </summary>
     /// <param name="args">The arguments (see <see cref="CatalogWorker.Arguments"/>).</param>
@@ -57,6 +66,12 @@ public static class WorkerProgram
             var packageAssemblies = ReadPackageAssemblies( assets );
             var metadata = ReadPackageMetadata( monitor, assets );
             return Analyze( monitor, new CatalogCache( cacheRoot ), requested, packageAssemblies, metadata ) ? 0 : 2;
+        }
+        catch( Exception ex ) when( !serve && IsTooOld( ex ) )
+        {
+            // The worker runs the packages of the profile: they predate a type or a member that the analyzer uses.
+            monitor.Error( "The packages of the profile are too old for this analyzer.", ex );
+            return CatalogWorker.TooOldExitCode;
         }
         catch( Exception ex )
         {

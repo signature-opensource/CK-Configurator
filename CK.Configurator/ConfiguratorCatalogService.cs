@@ -407,6 +407,7 @@ public sealed class ConfiguratorCatalogService : ISingletonAutoService, IAsyncDi
     /// <param name="version">The version of the profile.</param>
     /// <param name="cancel">Optional cancellation token.</param>
     /// <returns>The opened catalog or null on error (errors are logged).</returns>
+    /// <exception cref="CatalogProfileTooOldException">The packages of the profile are too old for the configurator.</exception>
     public async Task<OpenedCatalog?> OpenAsync( IActivityMonitor monitor, string world, string version, CancellationToken cancel = default )
     {
         var w = ParseWorld( monitor, world );
@@ -480,10 +481,19 @@ public sealed class ConfiguratorCatalogService : ISingletonAutoService, IAsyncDi
             else
             {
                 var profileAnalyzer = AnalyzerReference.FromPackage( workerVersion );
-                if( await CatalogWorker.AnalyzeAsync( monitor, source, _cache, workerFolder, profileAnalyzer, activity.OnWorkerStep, cancel ).ConfigureAwait( false ) )
+                bool analyzed;
+                try
                 {
-                    return profileAnalyzer;
+                    analyzed = await CatalogWorker.AnalyzeAsync( monitor, source, _cache, workerFolder, profileAnalyzer, activity.OnWorkerStep, cancel ).ConfigureAwait( false );
                 }
+                catch( CatalogProfileTooOldException ex )
+                {
+                    // The worker of the profile is built with its packages: never expected, the worker of the configurator
+                    // has its chance.
+                    monitor.Warn( ex.Message );
+                    analyzed = false;
+                }
+                if( analyzed ) return profileAnalyzer;
                 if( source.CatalogPackages.Any( p => _cache.HasOtherFormat( p.PackageId, p.Version.ToString() ) ) )
                 {
                     _cache.SetIncompatibleWorker( workerVersion );

@@ -18,8 +18,16 @@ public sealed class ConfiguratorCatalogHandlers : ISingletonAutoService
                                                                           ICommandCatalogSource source,
                                                                           ConfiguratorCatalogService service )
     {
-        return await service.OpenAsync( monitor, source.World, source.Version ).ConfigureAwait( false )
-               ?? throw new CKException( $"Unable to open the catalog of the profile '{source.Version}' of '{source.World}' (see the logs)." );
+        try
+        {
+            return await service.OpenAsync( monitor, source.World, source.Version ).ConfigureAwait( false )
+                   ?? throw new CKException( $"Unable to open the catalog of the profile '{source.Version}' of '{source.World}' (see the logs)." );
+        }
+        catch( CatalogProfileTooOldException ex )
+        {
+            // A message for the user: the profile can't be opened by this configurator, another one must be chosen.
+            throw new MCException( MCString.CreateNonTranslatable( NormalizedCultureInfo.CodeDefault, ex.Message ) );
+        }
     }
 
     internal static void Fill( IProfileInfo info, CatalogProfileEntry entry )
