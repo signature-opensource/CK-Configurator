@@ -89,6 +89,17 @@ export interface ModelProperty {
 /** The model of a Cris frontier (CK.Cris): its "Types" and "ExcludedTypes" have the frontier editor. */
 export const crisFrontierModel = 'CK.Cris.CrisFrontierConfiguration';
 
+/** The build's list of the commands of the owner of a frontier (FE4-d): the frontier editor compares its preview
+ * "Commands" with it. */
+export interface FrontierBuild {
+    /** When the App was built, undefined when it never was. */
+    readonly builtAt?: string;
+    /** Whether the configuration of the App changed since its build. */
+    readonly changedSince: boolean;
+    /** The full names of the commands that the owner can send in the build, undefined when the build doesn't know it. */
+    readonly commands?: ReadonlyArray<string>;
+}
+
 /**
  * A Cris frontier as the configuration writes it at a path (the model form computes it from its nodes, the frontier
  * editor edits it): its entries, or the text of a value that is not an object (an error: a frontier is always an object).

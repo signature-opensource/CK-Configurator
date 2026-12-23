@@ -7,7 +7,7 @@ import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
-import { EditorProblem, EditorReportPreview, EditorSectionReport, FrontierCandidates, FrontierValue } from '@local/ck-gen';
+import { EditorProblem, EditorReportPreview, EditorSectionReport, FrontierBuild, FrontierCandidates, FrontierValue } from '@local/ck-gen';
 
 /** The two lists of a frontier. */
 export type FrontierList = 'Types' | 'ExcludedTypes';
@@ -43,16 +43,6 @@ export interface FrontierOption {
 export interface FrontierOptionGroup {
     readonly group: 'Names' | 'Assemblies' | 'Commands';
     readonly options: ReadonlyArray<FrontierOption>;
-}
-
-/** The build's list of the commands of the owner of a frontier (FE4-d). */
-export interface FrontierBuild {
-    /** When the App was built, undefined when it never was. */
-    readonly builtAt?: string;
-    /** Whether the configuration of the App changed since its build. */
-    readonly changedSince: boolean;
-    /** The full names of the commands that the owner can send in the build, undefined when the build doesn't know it. */
-    readonly commands?: ReadonlyArray<string>;
 }
 
 /** The commands of the preview against the build's list (FE4-d). */
