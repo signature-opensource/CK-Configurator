@@ -3,9 +3,9 @@
     <TargetFramework>net10.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="CK.TypeCache" Version="36.0.4-0.configurator.0.ci.10" />
+    <PackageReference Include="CK.TypeCache" Version="36.0.4-0.configurator.0.ci.11" />
     <!-- ResPackageClosure: the closure requests of the server mode. -->
-    <PackageReference Include="CK.ResourceSpace" Version="36.0.4-0.configurator.0.ci.10" />
+    <PackageReference Include="CK.ResourceSpace" Version="36.0.4-0.configurator.0.ci.11" />
     <!-- The Xml documentation of the types (XmlDocumentationReader, DocumentationTextBuilder). -->
     <PackageReference Include="CK.CodeGen" Version="18.0.1" />
     <!-- The JSON Schema of the configuration models (ConfigurationModelSchema). -->
