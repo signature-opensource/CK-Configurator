@@ -17,17 +17,25 @@ namespace CK.Configurator;
 /// The central view only: the sections of an App are the ones of the central configuration (a deployment changes no
 /// compile time choice).
 /// </para>
+/// <para>
+/// An App whose AppContext has a running worker of its local code (<see cref="EditorLocalCode.FindServer"/>) is analyzed
+/// by it, with its local code (LW5, LW6). The worker of the catalog analyzes it otherwise, or when the plugins can't run
+/// with the local code (LW8): an information on the AppContext says why.
+/// </para>
 /// </summary>
 sealed class EditorPluginReports
 {
     const StringComparison _comparison = StringComparison.OrdinalIgnoreCase;
 
-    // The results of the last update, by request: an update with the same requests asks nothing.
-    Dictionary<string, AnalyzeResult?> _cache = new( StringComparer.Ordinal );
-    // The models that have analyzers, for an opened catalog (asked once).
-    (ConfiguratorCatalogService.OpenedCatalog Catalog, IReadOnlySet<string> Models)? _models;
+    // The results of the last update, by request (and worker of the local code): an update with the same requests asks
+    // nothing.
+    Dictionary<string, (AnalyzeResult? Result, string? Fallback)> _cache = new( StringComparer.Ordinal );
+    // The plugins of an opened catalog (asked once).
+    sealed record Plugins( ConfiguratorCatalogService.OpenedCatalog Catalog, IReadOnlySet<string> Models, IReadOnlyList<string> Packages );
+    volatile Plugins? _plugins;
     IReadOnlyList<SectionReport> _reports = [];
     IReadOnlyList<(string AppPath, string Reason)> _skipped = [];
+    IReadOnlyList<(string AppContextPath, string Reason)> _fallbacks = [];
 
     /// <summary>
     /// The layer of the problems of the plugins.
@@ -57,9 +65,10 @@ sealed class EditorPluginReports
     public void Clear()
     {
         _cache.Clear();
-        _models = null;
+        _plugins = null;
         _reports = [];
         _skipped = [];
+        _fallbacks = [];
     }
 
     /// <summary>
@@ -71,48 +80,59 @@ sealed class EditorPluginReports
     /// <param name="centralFile">The file of the central configuration.</param>
     /// <param name="centralText">Its text.</param>
     /// <param name="sets">The sets of the Apps of the central view.</param>
+    /// <param name="localCode">The local code of the Apps (the workers of their AppContexts).</param>
     /// <returns>The awaitable.</returns>
     public async Task UpdateAsync( IActivityMonitor monitor,
                                    ConfiguratorCatalogService.OpenedCatalog? opened,
                                    CatalogModel? catalog,
                                    string centralFile,
                                    string centralText,
-                                   IReadOnlyList<EditorAppSet> sets )
+                                   IReadOnlyList<EditorAppSet> sets,
+                                   EditorLocalCode localCode )
     {
         _reports = [];
         _skipped = [];
+        _fallbacks = [];
         if( opened == null || catalog == null || sets.Count == 0 ) return;
-        var models = await GetModelsAsync( monitor, opened ).ConfigureAwait( false );
+        var models = (await GetPluginsAsync( monitor, opened ).ConfigureAwait( false )).Models;
         if( models.Count == 0 ) return;
         IReadOnlyList<EditorNodeData> nodes = EditorTree.Parse( centralText ).Flatten( withOrigin: false );
         nodes = EditorAppSets.AddImplicit( nodes, sets, catalog );
         var sectionModels = ConfigurationChecker.SectionModels( nodes, catalog, EditorAppSets.ImplicitFeatures( nodes, sets, catalog ) );
-        var cache = new Dictionary<string, AnalyzeResult?>( StringComparer.Ordinal );
+        var cache = new Dictionary<string, (AnalyzeResult?, string?)>( StringComparer.Ordinal );
         var reports = new List<SectionReport>();
         var skipped = new List<(string, string)>();
+        var fallbacks = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
         foreach( var set in sets )
         {
             var sections = GetSections( set.AppPath, sectionModels, models );
             if( sections.Count == 0 ) continue;
+            var appContext = EditorLocalCode.AppContextOf( set );
+            var (local, pluginsFailure) = appContext != null ? localCode.FindServer( appContext ) : default;
             var request = new AnalyzeRequest
             {
                 AppSet = new AppSetRequest { References = set.References, ExcludedPackages = set.ExcludedPackages, ExcludedTypes = set.ExcludedTypes },
                 Types = set.WrittenTypes,
+                LocalAssemblies = local != null ? set.LocalProjects : [],
                 CentralFile = centralFile,
                 Configuration = centralText,
                 App = set.AppName,
                 AppPath = set.AppPath,
                 Sections = sections
             };
-            var key = WorkerProtocol.Write( new WorkerRequest { Analyze = request } );
-            if( !_cache.TryGetValue( key, out var result ) )
+            // The results of a worker of the local code change with its code.
+            var key = $"{local?.Identity}\n{WorkerProtocol.Write( new WorkerRequest { Analyze = request } )}";
+            if( !_cache.TryGetValue( key, out var cached ) )
             {
                 using( monitor.OpenInfo( $"Analyzing {sections.Count} section(s) of the App '{set.AppName}' with the CKonf plugins." ) )
                 {
-                    result = await AnalyzeAsync( monitor, opened, request ).ConfigureAwait( false );
+                    cached = await AnalyzeAsync( monitor, opened, local, pluginsFailure, request ).ConfigureAwait( false );
                 }
             }
-            cache[key] = result;
+            // A failed request is asked again by the next update.
+            if( cached.Result != null ) cache[key] = cached;
+            if( cached.Fallback != null ) fallbacks.TryAdd( set.AppPath[..set.AppPath.IndexOf( ':', "AppContexts:".Length )], cached.Fallback );
+            var result = cached.Result;
             if( result == null ) continue;
             if( result.Skipped != null ) skipped.Add( (set.AppPath, result.Skipped) );
             reports.AddRange( result.Reports );
@@ -120,12 +140,28 @@ sealed class EditorPluginReports
         _cache = cache;
         _reports = reports;
         _skipped = skipped;
+        _fallbacks = fallbacks.Select( kv => (kv.Key, kv.Value) ).ToList();
     }
 
-    async Task<IReadOnlySet<string>> GetModelsAsync( IActivityMonitor monitor, ConfiguratorCatalogService.OpenedCatalog opened )
+    /// <summary>
+    /// Gets the packages of the CKonf plugins of the profile of an opened catalog ("PackageId/Version", see
+    /// <see cref="PluginsResult.Packages"/>): the worker of the local code of an AppContext references them.
+    /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
+    /// <param name="opened">The opened catalog.</param>
+    /// <returns>The packages (empty when the profile has no plugins).</returns>
+    public async Task<IReadOnlyList<string>> GetPluginPackagesAsync( IActivityMonitor monitor, ConfiguratorCatalogService.OpenedCatalog opened )
     {
-        if( _models is { } m && m.Catalog == opened ) return m.Models;
+        return (await GetPluginsAsync( monitor, opened ).ConfigureAwait( false )).Packages;
+    }
+
+    // The plugins of an opened catalog: asked once to the worker of the catalog (by the update of the reports or by the
+    // check of the builders, concurrently: the last answer is kept).
+    async Task<Plugins> GetPluginsAsync( IActivityMonitor monitor, ConfiguratorCatalogService.OpenedCatalog opened )
+    {
+        if( _plugins is { } p && p.Catalog == opened ) return p;
         IReadOnlyList<string> names = [];
+        IReadOnlyList<string> packages = [];
         if( opened.PluginModels != null )
         {
             names = opened.PluginModels;
@@ -135,17 +171,72 @@ sealed class EditorPluginReports
             var r = await server.GetPluginsAsync( monitor ).ConfigureAwait( false );
             if( r?.Unavailable != null ) monitor.Warn( r.Unavailable );
             names = r?.Models ?? [];
+            packages = r?.Packages ?? [];
         }
-        var models = names.ToHashSet( StringComparer.Ordinal );
-        _models = (opened, models);
-        return models;
+        var plugins = new Plugins( opened, names.ToHashSet( StringComparer.Ordinal ), packages );
+        _plugins = plugins;
+        return plugins;
     }
 
-    static async Task<AnalyzeResult?> AnalyzeAsync( IActivityMonitor monitor, ConfiguratorCatalogService.OpenedCatalog opened, AnalyzeRequest request )
+    static async Task<(AnalyzeResult?, string?)> AnalyzeAsync( IActivityMonitor monitor,
+                                                               ConfiguratorCatalogService.OpenedCatalog opened,
+                                                               LocalWorkerServer? local,
+                                                               string? pluginsFailure,
+                                                               AnalyzeRequest request )
     {
-        if( opened.Analyze != null ) return opened.Analyze( request );
-        var server = await opened.GetServerAsync( monitor ).ConfigureAwait( false );
-        return server == null ? null : await server.AnalyzeAsync( monitor, request ).ConfigureAwait( false );
+        if( opened.Analyze != null ) return (opened.Analyze( request ), null);
+        return await RouteAsync( request,
+                                 local == null ? null : () => local.GetPluginsAsync( monitor ),
+                                 pluginsFailure,
+                                 r => local!.Server.AnalyzeAsync( monitor, r ),
+                                 async r => await opened.GetServerAsync( monitor ).ConfigureAwait( false ) is { } server
+                                                ? await server.AnalyzeAsync( monitor, r ).ConfigureAwait( false )
+                                                : null ).ConfigureAwait( false );
+    }
+
+    /// <summary>
+    /// Routes the analysis of an App (LW5, LW8): to the worker of the local code of its AppContext when there is one and
+    /// it has the plugins (a load error falls back), to the worker of the catalog otherwise, without the local assemblies.
+    /// </summary>
+    /// <param name="request">The request (with the local assemblies when there is a worker of the local code).</param>
+    /// <param name="localPlugins">The plugins of the worker of the local code, null when there is none.</param>
+    /// <param name="pluginsFailure">Why the worker of the local code doesn't have the plugins, or null.</param>
+    /// <param name="local">Asks the worker of the local code.</param>
+    /// <param name="catalog">Asks the worker of the catalog.</param>
+    /// <returns>The result and, when the worker of the local code didn't analyze the App, why.</returns>
+    internal static async Task<(AnalyzeResult? Result, string? Fallback)> RouteAsync( AnalyzeRequest request,
+                                                                                    Func<Task<PluginsResult?>>? localPlugins,
+                                                                                    string? pluginsFailure,
+                                                                                    Func<AnalyzeRequest, Task<AnalyzeResult?>> local,
+                                                                                    Func<AnalyzeRequest, Task<AnalyzeResult?>> catalog )
+    {
+        if( localPlugins == null ) return (await catalog( request ).ConfigureAwait( false ), null);
+        string fallback;
+        var plugins = await localPlugins().ConfigureAwait( false );
+        if( plugins != null && plugins.Models.Count > 0 )
+        {
+            var r = await local( request ).ConfigureAwait( false );
+            // A configuration that doesn't project skips the App in any worker: only a load error falls back.
+            if( r != null && !r.IsLoadError ) return (r, null);
+            fallback = r?.Skipped ?? "the worker of its local code failed (see the logs)";
+        }
+        else
+        {
+            fallback = pluginsFailure
+                       ?? plugins?.Unavailable
+                       ?? (plugins == null ? "the worker of its local code failed (see the logs)" : "the worker of its local code has no CKonf plugins");
+        }
+        var withoutLocal = new AnalyzeRequest
+        {
+            AppSet = request.AppSet,
+            Types = request.Types,
+            CentralFile = request.CentralFile,
+            Configuration = request.Configuration,
+            App = request.App,
+            AppPath = request.AppPath,
+            Sections = request.Sections
+        };
+        return (await catalog( withoutLocal ).ConfigureAwait( false ), fallback);
     }
 
     // The sections of an App whose models have analyzers, with their owner: the nearest section of the App above them
@@ -181,9 +272,16 @@ sealed class EditorPluginReports
     /// <param name="problems">The problems of the view.</param>
     public void AddProblems( IReadOnlyList<EditorNodeData> nodes, List<EditorProblemData> problems )
     {
-        if( _reports.Count == 0 && _skipped.Count == 0 ) return;
+        if( _reports.Count == 0 && _skipped.Count == 0 && _fallbacks.Count == 0 ) return;
         var byPath = new Dictionary<string, EditorNodeData>( StringComparer.OrdinalIgnoreCase );
         foreach( var n in nodes ) byPath.TryAdd( n.Path, n );
+        foreach( var (appContextPath, reason) in _fallbacks )
+        {
+            problems.Add( new EditorProblemData( appContextPath,
+                                                 "Info",
+                                                 $"The CKonf plugins of the profile analyze the Apps of this AppContext without their local code: {reason}. Its local types are unknown to them. The versions of the solution that are not the ones of the profile may be the cause: see the fixes \"SyncEngines\" and \"AlignVersions\".",
+                                                 Layer ) );
+        }
         foreach( var (appPath, reason) in _skipped )
         {
             problems.Add( new EditorProblemData( Deepest( byPath, appPath ), "Info", $"The plugins of the profile don't analyze this App: {reason}", Layer ) );

@@ -144,16 +144,21 @@ The methods of `CatalogWorker` take an optional `onStep` callback: the steps tha
 
 ### The worker of the local code
 
-`CatalogWorker.AnalyzeLocalAsync` analyzes the local code of the Apps of an AppContext of a solution (the assemblies of
-its projects: they have no version, they are not in the cache). Its worker is a generated project per AppContext that
-references the App projects, as the Builder of the AppContext does (the same NuGet unification: never the Apps of
-another AppContext), and the analyzer (`CatalogWorker.WriteLocalProject`); its `nuget.config` has the package sources of
-the solution (`CatalogWorker.ReadSolutionSources`: the nuget.config files of its folder and of its parents, up to a
-`<clear />`) and the feeds of the source. It is built in Debug (the App projects are the ones of the check's build of
-the Builder) and run with `CatalogWorker.Arguments.Local` and `CatalogWorker.Arguments.Output`: it writes a
-`LocalCodeAnalysis` (the `AssemblyAnalysis` of each requested assembly, with its MVID, and the date). When the built
-assemblies have the MVIDs of the previous analysis, the worker is not run. `CatalogJson.WriteLocal` and
-`CatalogJson.ReadLocal` write and read it.
+`CatalogWorker.StartLocalServerAsync` starts the worker of the local code of the Apps of an AppContext of a solution
+(the assemblies of its projects: they have no version, they are not in the cache). Its worker is a generated project per
+AppContext (`CatalogWorker.WriteLocalProject`) that references the Builder of the AppContext (its App projects, with the
+NuGet unification of the build, never the Apps of another AppContext, and its engines: the App builder contributors),
+the packages of the CKonf plugins of the profile at the profile's versions (`PluginsResult.Packages`) and the analyzer;
+its `nuget.config` has the package sources of the solution (`CatalogWorker.ReadSolutionSources`: the nuget.config files
+of its folder and of its parents, up to a `<clear />`) and the feeds of the source. It is built in Debug (the projects
+are the ones of the check's build of the Builder) and runs as a server (below): the returned `LocalWorkerServer`
+analyzes its local assemblies (`LocalWorkerServer.AnalyzeAsync`, a `LocalRequest`: a `LocalCodeAnalysis`, the
+`AssemblyAnalysis` of each assembly with its MVID, and the date; the previous analysis when the MVIDs are its ones) and
+its `Server` hosts the plugins with the local code (`AnalyzeRequest.LocalAssemblies`). A running worker given to
+`StartLocalServerAsync` is kept when its generated project is the same and its local assemblies are the ones of the
+Debug outputs of the referenced projects (their MVIDs); it is otherwise stopped (it locks its assemblies) before the
+build. `CatalogWorker.AnalyzeLocalAsync` starts it, analyzes once and stops it. `CatalogJson.WriteLocal` and
+`CatalogJson.ReadLocal` write and read an analysis.
 
 ### The worker as a server
 
@@ -174,8 +179,9 @@ channel is internal to the configurator's backend, it is never exposed.
 | `ClosureRequest` (`CatalogWorkerServer.GetClosureAsync`) | The packages that a ResourceSpace keeps (`ResPackageClosure.Compute` of CK.ResourceSpace): the `Roots` (full names) are kept, every resource group of the models of the `Packages` (package identifiers) is a candidate. |
 | `AppSetRequest` (`CatalogWorkerServer.GetAppSetAsync`) | The set of an App, as the engine computes it: from the Model assemblies of its `References` (package identifiers: the references of its App project and what they bring), its `ExcludedPackages` (assembly names, that are the package identifiers: `PackageSelection` of CK.TypeCache) and its `ExcludedTypes` (assembly qualified names, the Liskov exclusion). The `AppSetResult` gives the `Models` of the references, the `Kept` and `Cut` assemblies, the `UnmatchedExclusions` and `UnmatchedExcludedTypes`, the `ExcludedModelTypes` (each type of the kept assemblies that an excluded type excludes, with its entry: the editor shows the engine's rule, it doesn't apply it) and the `BrokenRequirements`: a type of the set whose `[AlsoRegisterType]` or (non optional) `[Requires]` targets an excluded type. |
 | `PublicTypesRequest` (`CatalogWorkerServer.GetPublicTypesAsync`) | The public types of the assemblies of the `Packages` (package identifiers, every role of assembly), generic definitions excluded: their assembly qualified names, ordered (`PublicTypesResult.Types`). |
-| `PluginsRequest` (`CatalogWorkerServer.GetPluginsAsync`) | The full names of the configuration models that the CKonf plugins of the profile analyze (`PluginsResult.Models`), or why the profile has none (`PluginsResult.Unavailable`: its packages predate CK.CKonf). |
-| `AnalyzeRequest` (`CatalogWorkerServer.AnalyzeAsync`) | The analysis of sections of an App by the CKonf plugins: the worker configures the App as its build does (its `AppSet`, its `Types`, the central configuration `Configuration` of the file `CentralFile`, the App `App` at `AppPath`) and runs the analyzers of the model of each of the `Sections` (`AnalyzedSection`: its path, its model, its owner). `AnalyzeResult.Reports` has a `SectionReport` per section (its entries, its problems with their fixes, its previews), `AnalyzeResult.Skipped` says why the App is not analyzed (a contributor fails). |
+| `PluginsRequest` (`CatalogWorkerServer.GetPluginsAsync`) | The full names of the configuration models that the CKonf plugins of the profile analyze (`PluginsResult.Models`), or why the profile has none (`PluginsResult.Unavailable`: its packages predate CK.CKonf), and the packages of the plugins, "PackageId/Version" (`PluginsResult.Packages`). |
+| `AnalyzeRequest` (`CatalogWorkerServer.AnalyzeAsync`) | The analysis of sections of an App by the CKonf plugins: the worker configures the App as its build does (its `AppSet`, its `Types`, the central configuration `Configuration` of the file `CentralFile`, the App `App` at `AppPath`) and runs the analyzers of the model of each of the `Sections` (`AnalyzedSection`: its path, its model, its owner). `AnalyzeResult.Reports` has a `SectionReport` per section (its entries, its problems with their fixes, its previews), `AnalyzeResult.Skipped` says why the App is not analyzed (a contributor fails), `AnalyzeResult.IsLoadError` when its packages don't load together. In the worker of the local code, the `LocalAssemblies` of the App are in its BinPath. |
+| `LocalRequest` (`CatalogWorkerServer.AnalyzeLocalAsync`) | The worker of the local code only: the `LocalCodeAnalysis` of the `Assemblies`, written in the `Output` file. |
 
 A request that logs an error answers its errors (`WorkerResponse.Errors`) and no result.
 

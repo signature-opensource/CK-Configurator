@@ -603,9 +603,190 @@ public class CatalogTests
         lib.Type.ConfigurationModelSourcePath.ShouldBe( lib.Type.SourcePath );
         demo.Type.SourcePath.ShouldBe( Path.GetFullPath( Path.Combine( solution, "LocalApp", "DemoConfiguration.cs" ) ) );
 
-        // Nothing changed: the worker is not run, the analysis is the previous one.
+        // Nothing changed: the analysis is the previous one.
         (await CatalogWorker.AnalyzeLocalAsync( TestHelper.Monitor, source, solution, apps, local, worker, analyzer, previous: back ))
             .ShouldBeSameAs( back );
+    }
+
+    /// <summary>
+    /// The worker of the local code of an AppContext hosts the CKonf plugins of the profile (LW): it references the
+    /// Builder (the App project and the engines) and the packages of the plugins of the worker of the catalog. A local
+    /// command in the frontier of a client is known, an [Internal] one is refused. The running worker is kept while the
+    /// local code doesn't change, started again when it changes.
+    /// </summary>
+    [Test]
+    public async Task the_worker_of_the_local_code_hosts_the_plugins_Async()
+    {
+        var feeds = new List<PublishedFeed>();
+        if( FixturePackages.LocalFeed is string localFeed ) feeds.Add( new PublishedFeed( "Local", localFeed ) );
+        feeds.Add( new PublishedFeed( "NuGet", "https://api.nuget.org/v3/index.json" ) );
+        var source = new CatalogSource( PublishedProfile.Parse( Encoding.UTF8.GetBytes( PluginsProfile ) ), feeds );
+        var analyzer = AnalyzerReference.FromProject( Path.Combine( TestHelper.SolutionFolder,
+                                                                    "CK.Configurator.Catalog.Worker",
+                                                                    "CK.Configurator.Catalog.Worker.csproj" ) );
+        // The packages of the plugins: the worker of the catalog knows them, with their versions.
+        IReadOnlyList<string> pluginPackages;
+        await using( var catalogServer = (await CatalogWorker.StartServerAsync( TestHelper.Monitor, source, Path.Combine( TestHelper.TestProjectFolder, "bin", "PluginsWorker" ), analyzer )).ShouldNotBeNull() )
+        {
+            pluginPackages = (await catalogServer.GetPluginsAsync( TestHelper.Monitor )).ShouldNotBeNull().Packages;
+        }
+        pluginPackages.ShouldContain( p => p.StartsWith( "CK.Cris.CKonf/", System.StringComparison.OrdinalIgnoreCase ) );
+        pluginPackages.ShouldContain( p => p.StartsWith( "CK.Cris.PartyClient.CKonf/", System.StringComparison.OrdinalIgnoreCase ) );
+
+        var bin = Path.Combine( TestHelper.TestProjectFolder, "bin" );
+        var solution = Path.Combine( bin, "PluginsLocalSolution" );
+        if( Directory.Exists( solution ) ) Directory.Delete( solution, recursive: true );
+        Directory.CreateDirectory( Path.Combine( solution, "LocalApp" ) );
+        Directory.CreateDirectory( Path.Combine( solution, "Local.Builder" ) );
+        File.WriteAllText( Path.Combine( solution, "Directory.Build.props" ), "<Project />" );
+        File.WriteAllText( Path.Combine( solution, "Directory.Build.targets" ), "<Project />" );
+        File.WriteAllText( Path.Combine( solution, "nuget.config" ), $$"""
+            <configuration>
+              <packageSources>
+                <clear />
+            {{feeds.Select( f => $"""    <add key="{f.Name}" value="{f.Url}" />""" ).Concatenate( System.Environment.NewLine )}}
+              </packageSources>
+            </configuration>
+            """ );
+        File.WriteAllText( Path.Combine( solution, "LocalApp", "LocalApp.csproj" ), $$"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+              <ItemGroup><PackageReference Include="CK.AppIdentity.Cris" Version="{{FixturePackages.GetVersion( "CK.AppIdentity.Cris" )}}" /></ItemGroup>
+            </Project>
+            """ );
+        File.WriteAllText( Path.Combine( solution, "LocalApp", "Commands.cs" ), """
+            using CK.Cris;
+            namespace LocalApp;
+            public partial interface ILocalCommand : ICommand { }
+            [Internal]
+            public partial interface ILocalInternalCommand : ICommand { }
+            """ );
+        // The Builder of the AppContext: the App project and the engines (the contributor of the Angular engine builds the client).
+        var builder = Path.Combine( solution, "Local.Builder", "Local.Builder.csproj" );
+        File.WriteAllText( builder, $$"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+              <ItemGroup>
+                <PackageReference Include="CK.TS.Angular.Engine" Version="{{FixturePackages.GetVersion( "CK.TS.Angular.Engine" )}}" />
+                <PackageReference Include="CK.AppIdentity.Cris.Engine" Version="{{FixturePackages.GetVersion( "CK.AppIdentity.Cris.Engine" )}}" />
+                <ProjectReference Include="..\LocalApp\LocalApp.csproj" />
+              </ItemGroup>
+            </Project>
+            """ );
+        var workerFolder = Path.Combine( bin, "PluginsLocalWorker" );
+        string[] local = ["LocalApp"];
+        var server = (await CatalogWorker.StartLocalServerAsync( TestHelper.Monitor, source, solution, [builder], pluginPackages, local, workerFolder, analyzer ))
+                        .ShouldNotBeNull();
+        try
+        {
+            server.HasPluginPackages.ShouldBeTrue();
+            var plugins = (await server.GetPluginsAsync( TestHelper.Monitor )).ShouldNotBeNull();
+            plugins.Unavailable.ShouldBeNull();
+            plugins.Models.ShouldContain( "CK.Cris.CrisFrontierConfiguration" );
+
+            // The local code is analyzed by the same worker.
+            var analysis = (await server.AnalyzeAsync( TestHelper.Monitor )).ShouldNotBeNull();
+            analysis.Assemblies.Select( a => a.Analysis.Name ).ShouldBe( local );
+
+            var result = (await server.Server.AnalyzeAsync( TestHelper.Monitor, LocalFrontierRequest( workerFolder, local, "LocalApp.ILocalCommand, LocalApp", "LocalApp.ILocalInternalCommand, LocalApp" ) ))
+                            .ShouldNotBeNull();
+            result.Skipped.ShouldBeNull();
+            var report = result.Reports.ShouldHaveSingleItem();
+            report.Entries.Select( e => (e.Path[(e.Path.LastIndexOf( ':' ) + 1)..], e.State) ).ShouldBe( [("0", "Known"), ("1", "Refused")] );
+            report.Problems.ShouldHaveSingleItem().Fix.ShouldBe( "RemoveEntry" );
+            report.Previews.Where( p => p.Group == "Commands" ).Select( p => p.Text ).ShouldContain( t => t.Contains( "ILocalCommand" ) );
+            report.Previews.Where( p => p.Group == "Commands" ).Select( p => p.Text ).ShouldNotContain( t => t.Contains( "ILocalInternalCommand" ) );
+
+            // Nothing changed: the running worker is kept.
+            (await CatalogWorker.StartLocalServerAsync( TestHelper.Monitor, source, solution, [builder], pluginPackages, local, workerFolder, analyzer, server ))
+                .ShouldBeSameAs( server );
+
+            // The local code changes (the check builds the Builder): the worker is started again, with the new code.
+            File.WriteAllText( Path.Combine( solution, "LocalApp", "Other.cs" ), """
+                using CK.Cris;
+                namespace LocalApp;
+                public partial interface IOtherCommand : ICommand { }
+                """ );
+            await RunDotnetBuildAsync( builder );
+            var previous = server;
+            server = (await CatalogWorker.StartLocalServerAsync( TestHelper.Monitor, source, solution, [builder], pluginPackages, local, workerFolder, analyzer, previous ))
+                        .ShouldNotBeNull();
+            server.ShouldNotBeSameAs( previous );
+            previous.IsRunning.ShouldBeFalse();
+            server.Identity.ShouldNotBe( previous.Identity );
+            (await server.AnalyzeAsync( TestHelper.Monitor, analysis )).ShouldNotBeSameAs( analysis );
+            result = (await server.Server.AnalyzeAsync( TestHelper.Monitor, LocalFrontierRequest( workerFolder, local, "LocalApp.IOtherCommand, LocalApp" ) )).ShouldNotBeNull();
+            result.Reports.ShouldHaveSingleItem().Entries.ShouldHaveSingleItem().State.ShouldBe( "Known" );
+        }
+        finally
+        {
+            await server.DisposeAsync();
+        }
+
+        // Without the packages of the plugins, the worker has no plugins (the editor asks the worker of the catalog).
+        await using var noPlugins = (await CatalogWorker.StartLocalServerAsync( TestHelper.Monitor, source, solution, [builder], [], local, workerFolder, analyzer ))
+                                        .ShouldNotBeNull();
+        noPlugins.HasPluginPackages.ShouldBeFalse();
+        (await noPlugins.GetPluginsAsync( TestHelper.Monitor )).ShouldNotBeNull().Models.ShouldBeEmpty();
+    }
+
+    // The analysis of the frontier of a client of an App whose local code is in the worker.
+    static AnalyzeRequest LocalFrontierRequest( string workerFolder, string[] local, params string[] types )
+    {
+        var assets = System.Text.Json.Nodes.JsonNode.Parse( File.ReadAllText( Path.Combine( workerFolder, "obj", "project.assets.json" ) ) )!;
+        var references = assets["libraries"]!.AsObject()
+                                             .Where( kv => (string?)kv.Value!["type"] == "package" )
+                                             .Select( kv => kv.Key[..kv.Key.IndexOf( '/' )] )
+                                             .ToList();
+        const string appPath = "AppContexts:Front:App";
+        const string clientPath = appPath + ":AppIdentity:Local:PartyClient:Web";
+        var configuration = $$"""
+            {
+              "Domain": "Sample",
+              "AppContexts": {
+                "Front": {
+                  "App": {
+                    "AppIdentity": { "Local": { "PartyClient": { "Web": {
+                      "TypeScript": true,
+                      "NgApp": true,
+                      "Cris": { "Frontier": { "Types": [ {{types.Select( t => $"\"{t}\"" ).Concatenate( ", " )}} ] } }
+                    } } } }
+                  }
+                }
+              }
+            }
+            """;
+        return new AnalyzeRequest
+        {
+            AppSet = new AppSetRequest { References = references },
+            LocalAssemblies = local,
+            CentralFile = Path.Combine( TestHelper.TestProjectFolder, "bin", "PluginsLocalSolution", "ckonf.jsonc" ),
+            Configuration = configuration,
+            App = "$Front",
+            AppPath = appPath,
+            Sections = [new AnalyzedSection { Path = clientPath + ":Cris:Frontier",
+                                              Model = "CK.Cris.CrisFrontierConfiguration",
+                                              OwnerPath = clientPath + ":Cris",
+                                              OwnerModel = "CK.Cris.CrisClientConfiguration" }]
+        };
+    }
+
+    // Builds a project in Debug (as the check builds a Builder).
+    static async Task RunDotnetBuildAsync( string project )
+    {
+        var info = new System.Diagnostics.ProcessStartInfo( "dotnet", ["build", project, "-c", "Debug", "-nologo", "-v:q", "-p:CKAppBuilderRunAfterBuild=false"] )
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        using var process = System.Diagnostics.Process.Start( info ).ShouldNotBeNull();
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        TestHelper.Monitor.Info( await output + await error );
+        process.ExitCode.ShouldBe( 0 );
     }
 
     /// <summary>

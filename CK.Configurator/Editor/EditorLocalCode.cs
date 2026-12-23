@@ -12,10 +12,14 @@ using System.Threading.Tasks;
 namespace CK.Configurator;
 
 /// <summary>
-/// The local code of the Apps of the opened solution (LA): its analysis per AppContext, as its Builder sees it
-/// (<see cref="CatalogWorker.AnalyzeLocalAsync"/>), done by the check of the builders after their builds and kept in the
-/// cache of the configurator (one file per AppContext: a local assembly has no version, the shared package cache is not
-/// for it). A failed analysis keeps the last one.
+/// The local code of the Apps of the opened solution (LA): its analysis per AppContext, as its Builder sees it, done by
+/// the check of the builders after their builds and kept in the cache of the configurator (one file per AppContext: a
+/// local assembly has no version, the shared package cache is not for it). A failed analysis keeps the last one.
+/// <para>
+/// The worker of the local code of an AppContext keeps running after the check (<see cref="CatalogWorker.StartLocalServerAsync"/>,
+/// LW1): it hosts the CKonf plugins of the profile with the local code (<see cref="FindServer"/>). The next check keeps
+/// it when the local code didn't change, the solution closed stops it.
+/// </para>
 /// <para>
 /// The catalog of the solution is the one of its source with the local code (<see cref="Combine"/>): a type of the local
 /// code is known everywhere, the set of an App says where it applies (only in the App whose local code it is).
@@ -26,6 +30,9 @@ sealed class EditorLocalCode
     readonly Lock _lock = new();
     readonly Dictionary<string, LocalCodeAnalysis> _analyses = new( StringComparer.OrdinalIgnoreCase );
     readonly Dictionary<string, DateTime> _failures = new( StringComparer.OrdinalIgnoreCase );
+    // The running worker of each AppContext, and why it doesn't have the plugins of the profile (null when it has them,
+    // or when the profile has none).
+    readonly Dictionary<string, (LocalWorkerServer Server, string? PluginsFailure)> _servers = new( StringComparer.OrdinalIgnoreCase );
     string? _root;
     int _version;
     (Catalog.Catalog Source, string Key, Catalog.Catalog Combined)? _combined;
@@ -76,6 +83,7 @@ sealed class EditorLocalCode
             _analyses.Clear();
             foreach( var (k, v) in analyses ) _analyses[k] = v;
             _failures.Clear();
+            StopServers();
             ++_version;
         }
     }
@@ -91,7 +99,28 @@ sealed class EditorLocalCode
             _analyses.Clear();
             _failures.Clear();
             _combined = null;
+            StopServers();
             ++_version;
+        }
+    }
+
+    // Stops the workers of the local code (under the lock): they end in the background.
+    void StopServers()
+    {
+        foreach( var (server, _) in _servers.Values ) _ = server.DisposeAsync().AsTask();
+        _servers.Clear();
+    }
+
+    /// <summary>
+    /// Finds the running worker of the local code of an AppContext.
+    /// </summary>
+    /// <param name="appContext">The name of the AppContext.</param>
+    /// <returns>The worker (null when none runs) and why it doesn't have the plugins of the profile (null when it has them).</returns>
+    public (LocalWorkerServer? Server, string? PluginsFailure) FindServer( string appContext )
+    {
+        lock( _lock )
+        {
+            return _servers.TryGetValue( appContext, out var s ) && s.Server.IsRunning ? s : default;
         }
     }
 
@@ -154,46 +183,74 @@ sealed class EditorLocalCode
 
     /// <summary>
     /// Analyzes the local code of an AppContext and keeps it (its file in the cache). On failure, the last analysis stays
-    /// (<see cref="FailureOf"/> tells it).
+    /// (<see cref="FailureOf"/> tells it). Its worker keeps running (<see cref="FindServer"/>): it is started again when
+    /// the local code changed. A worker that fails to build with the packages of the plugins is built without them (LW8).
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
     /// <param name="opened">The opened catalog of the solution (its feeds and its analyzer).</param>
     /// <param name="solutionFolder">The folder of the solution.</param>
     /// <param name="appContext">The name of the AppContext.</param>
-    /// <param name="appProjects">The project files of its Apps.</param>
+    /// <param name="projects">The projects that its worker references: its Builder (or its App projects).</param>
     /// <param name="localAssemblies">The assembly names of their local code.</param>
+    /// <param name="pluginPackages">The packages of the CKonf plugins of the profile ("PackageId/Version").</param>
     /// <param name="cancel">The cancellation token.</param>
     /// <returns>True on success, false on error.</returns>
     public async Task<bool> AnalyzeAsync( IActivityMonitor monitor,
                                           ConfiguratorCatalogService.OpenedCatalog opened,
                                           string solutionFolder,
                                           string appContext,
-                                          IReadOnlyList<string> appProjects,
+                                          IReadOnlyList<string> projects,
                                           IReadOnlyList<string> localAssemblies,
+                                          IReadOnlyList<string> pluginPackages,
                                           CancellationToken cancel )
     {
         string root;
         LocalCodeAnalysis? previous;
+        (LocalWorkerServer Server, string? PluginsFailure)? running;
         lock( _lock )
         {
             if( _root == null ) return false;
             root = _root;
             previous = _analyses.GetValueOrDefault( appContext );
+            // The running worker is given to the start: it is kept or stopped. Meanwhile, the plugins use the worker of
+            // the catalog.
+            running = _servers.Remove( appContext, out var r ) ? r : null;
         }
         LocalCodeAnalysis? analysis = null;
+        (LocalWorkerServer Server, string? PluginsFailure)? started = null;
         using var activity = opened.Activity.Start( "CK.Configurator.Activity.AnalyzeLocalCode", ("appContext", appContext) );
         try
         {
-            analysis = await CatalogWorker.AnalyzeLocalAsync( monitor,
-                                                              opened.Catalog.Source,
-                                                              solutionFolder,
-                                                              appProjects,
-                                                              localAssemblies,
-                                                              Path.Combine( root, appContext ),
-                                                              opened.Analyzer,
-                                                              previous,
-                                                              activity.OnWorkerStep,
-                                                              cancel ).ConfigureAwait( false );
+            var folder = Path.Combine( root, appContext );
+            // The packages of the plugins changed (another profile): the running worker is started again.
+            var server = await CatalogWorker.StartLocalServerAsync( monitor,
+                                                                    opened.Catalog.Source,
+                                                                    solutionFolder,
+                                                                    projects,
+                                                                    running is { PluginsFailure: not null } ? [] : pluginPackages,
+                                                                    localAssemblies,
+                                                                    folder,
+                                                                    opened.Analyzer,
+                                                                    running?.Server,
+                                                                    activity.OnWorkerStep,
+                                                                    cancel ).ConfigureAwait( false );
+            if( server != null && server == running?.Server )
+            {
+                started = running;
+            }
+            else if( server != null )
+            {
+                started = (server, null);
+            }
+            else if( pluginPackages.Count > 0 )
+            {
+                const string failure = "the worker of its local code doesn't build with the packages of the CKonf plugins of the profile (see the logs)";
+                monitor.Warn( $"The worker of the local code of '{appContext}' is built without the CKonf plugins: {failure}." );
+                server = await CatalogWorker.StartLocalServerAsync( monitor, opened.Catalog.Source, solutionFolder, projects, [], localAssemblies,
+                                                                    folder, opened.Analyzer, null, activity.OnWorkerStep, cancel ).ConfigureAwait( false );
+                if( server != null ) started = (server, failure);
+            }
+            if( started is { } s ) analysis = await s.Server.AnalyzeAsync( monitor, previous, activity.OnWorkerStep, cancel ).ConfigureAwait( false );
             if( analysis != null && analysis != previous )
             {
                 var file = Path.Combine( root, $"{appContext}.v{PackageAnalysis.Format}.json" );
@@ -207,10 +264,26 @@ sealed class EditorLocalCode
             monitor.Error( $"The analysis of the local code of '{appContext}' failed.", ex );
             analysis = null;
         }
+        catch( OperationCanceledException )
+        {
+            // The check is canceled: its worker is stopped (the running one when it was kept).
+            if( started is { } canceled ) _ = canceled.Server.DisposeAsync().AsTask();
+            throw;
+        }
         lock( _lock )
         {
             // The solution has been closed or opened again meanwhile.
-            if( _root != root ) return false;
+            if( _root != root )
+            {
+                if( started is { } stopped ) _ = stopped.Server.DisposeAsync().AsTask();
+                return false;
+            }
+            if( started is { } s )
+            {
+                // A concurrent check started another one: the last one wins.
+                if( _servers.Remove( appContext, out var other ) ) _ = other.Server.DisposeAsync().AsTask();
+                _servers[appContext] = s;
+            }
             if( analysis != null )
             {
                 if( analysis != previous )

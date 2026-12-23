@@ -38,10 +38,6 @@ by reflection (`PartyClientFeatureAttribute.Space`).
 The secrets of a model (`TypeAnalysis.Secrets`) come from `ConfigurationModelDescription.GetSecrets`: their path, whether
 the code lets them be missing (a nullable property) and the template of their development default.
 
-With `--local <file> --output <file>` (`CatalogWorker.Arguments.Local`), `WorkerProgram.Run` runs in the worker of the
-local code of an AppContext: it analyzes the assemblies of the file (one name per line) and writes their
-`LocalCodeAnalysis` (with the MVID of each one) in the output file.
-
 With `--serve` (`CatalogWorker.Arguments.Serve`), `WorkerProgram.Run` loads the assemblies once and answers the
 `WorkerRequest` lines of its standard input (its logs go to its standard error) until the input is closed. A
 `ClosureRequest` runs `ResPackageClosure.Compute` (CK.ResourceSpace) on the concrete resource groups of the models of
@@ -49,7 +45,9 @@ the requested packages (an abstraction is never a candidate). An `AppSetRequest`
 (CK.TypeCache) on the Model assemblies of the references, then excludes the single types from the types of the kept
 assemblies (`TypeExclusion` of CK.Engine.Configuration) and reads the requirements of the kept types
 (`ICachedType.AlsoRegisterTypes`, the `Requires` of `ResPackageRelationReader`). A `PublicTypesRequest` lists the
-exported types of the assemblies of the requested packages.
+exported types of the assemblies of the requested packages. In the worker of the local code of an AppContext, a
+`LocalRequest` analyzes its local assemblies and writes their `LocalCodeAnalysis` (with the MVID of each one) in the
+requested file.
 
 The worker hosts the **CKonf plugins** of the profile ([`WorkerPlugins`](WorkerPlugins.cs), KP4): the CK.CKonf host
 (`CKonfHost.Create` on the assemblies of the worker: the `XXX.CKonf` assemblies of the profile's packages) and the
@@ -60,6 +58,9 @@ contributors), its BinPath (the Model assemblies of its references, without the 
 `ExcludedPackages`, its `ExcludedTypes` and its `Types`: its configurable types, cached by the engine configuration),
 then the contributors (`AppBuilderContributors.Run`). The App is created by the host (`CKonfHost.CreateApp`, that keeps
 its types per engine configuration) and the analyzers of the model of each requested section run on it. The errors of
-the configuration skip the App (`AnalyzeResult.Skipped`): they are not the problems of a section. The local code of the
-App is not in the worker (its types are unknown to the plugins) and its configurable sections are not projected (the
-`ConfigurableTypeSections` of the build).
+the configuration skip the App (`AnalyzeResult.Skipped`): they are not the problems of a section; a load error (the
+packages don't load together) is `AnalyzeResult.IsLoadError`, another worker may analyze the App. `PluginsResult.Packages`
+gives the packages of the plugins with their versions. The worker of the local code of an AppContext hosts the plugins
+too: the `AnalyzeRequest.LocalAssemblies` of the App are in its BinPath (in the worker of the catalog, the local code is
+unknown to the plugins). The configurable sections of the local code are not projected (the `ConfigurableTypeSections`
+of the build).

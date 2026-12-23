@@ -40,6 +40,11 @@ public sealed class WorkerRequest
     /// Gets the request of the analysis of the sections of an App by the CKonf plugins.
     /// </summary>
     public AnalyzeRequest? Analyze { get; init; }
+
+    /// <summary>
+    /// Gets the request of the analysis of the local code of an AppContext (the worker of its local code only).
+    /// </summary>
+    public LocalRequest? Local { get; init; }
 }
 
 /// <summary>
@@ -81,6 +86,39 @@ public sealed class WorkerResponse
     /// Gets the result of a <see cref="WorkerRequest.Analyze"/>.
     /// </summary>
     public AnalyzeResult? Analyze { get; init; }
+
+    /// <summary>
+    /// Gets the result of a <see cref="WorkerRequest.Local"/>.
+    /// </summary>
+    public LocalResult? Local { get; init; }
+}
+
+/// <summary>
+/// Analyzes the local assemblies of the worker of the local code of an AppContext (LW4): their
+/// <see cref="LocalCodeAnalysis"/> is written in a file (<see cref="CatalogJson.WriteLocal"/>).
+/// </summary>
+public sealed class LocalRequest
+{
+    /// <summary>
+    /// Gets the assembly names of the local code (the App projects and the local projects that they reference).
+    /// </summary>
+    public required IReadOnlyList<string> Assemblies { get; init; }
+
+    /// <summary>
+    /// Gets the file to write.
+    /// </summary>
+    public required string Output { get; init; }
+}
+
+/// <summary>
+/// The result of a <see cref="LocalRequest"/>: the analysis is written.
+/// </summary>
+public sealed class LocalResult
+{
+    /// <summary>
+    /// Gets the file that has been written.
+    /// </summary>
+    public required string Output { get; init; }
 }
 
 /// <summary>
@@ -105,6 +143,12 @@ public sealed class PluginsResult
     /// Gets why the profile has no plugins although it has packages (a profile that predates the contract), or null.
     /// </summary>
     public string? Unavailable { get; init; }
+
+    /// <summary>
+    /// Gets the packages of the plugins (the ones of their <c>XXX.CKonf</c> assemblies), "PackageId/Version" (
+    /// the versions that the worker has restored): the worker of the local code of an AppContext references them (LW3).
+    /// </summary>
+    public IReadOnlyList<string> Packages { get => field ?? []; init; }
 }
 
 /// <summary>
@@ -123,6 +167,12 @@ public sealed class AnalyzeRequest
     /// Gets the single types written in the <c>"Types"</c> of the App (their assembly qualified names).
     /// </summary>
     public IReadOnlyList<string> Types { get => field ?? []; init; }
+
+    /// <summary>
+    /// Gets the assembly names of the local code of the App (its App project and the local projects that it references):
+    /// they are in its BinPath when the worker has them (the worker of the local code of its AppContext, LW6).
+    /// </summary>
+    public IReadOnlyList<string> LocalAssemblies { get => field ?? []; init; }
 
     /// <summary>
     /// Gets the file of the central configuration (its folder is the root of the solution).
@@ -191,6 +241,12 @@ public sealed class AnalyzeResult
     /// Gets why the App is not analyzed (its configuration doesn't project, the contributors failed...), or null.
     /// </summary>
     public string? Skipped { get; init; }
+
+    /// <summary>
+    /// Gets whether the App is <see cref="Skipped"/> because the packages of the worker don't load together (they
+    /// predate the analysis, or their versions don't match): another worker may analyze it.
+    /// </summary>
+    public bool IsLoadError { get; init; }
 }
 
 /// <summary>

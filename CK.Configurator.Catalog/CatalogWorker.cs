@@ -49,17 +49,6 @@ public static class CatalogWorker
         /// lines of its standard input until it is closed.
         /// </summary>
         public const string Serve = "--serve";
-
-        /// <summary>
-        /// The path of a text file: one assembly name per line, the local assemblies to analyze (the worker of the local
-        /// code of an AppContext, see <see cref="AnalyzeLocalAsync"/>).
-        /// </summary>
-        public const string Local = "--local";
-
-        /// <summary>
-        /// The path of the file where the worker of the local code writes its <see cref="LocalCodeAnalysis"/>.
-        /// </summary>
-        public const string Output = "--output";
     }
 
     /// <summary>
@@ -207,10 +196,14 @@ public static class CatalogWorker
     }
 
     // The hash of the generated files of a worker project (WriteProject).
-    static string ComputeBuildStamp( string workerFolder )
+    static string ComputeBuildStamp( string workerFolder ) => ComputeStamp( workerFolder, "CatalogWorker.csproj" );
+
+    // The hash of the generated files of a worker project (its project file is the one of the worker of a source or the
+    // one of the worker of the local code).
+    static string ComputeStamp( string workerFolder, string projectFile )
     {
         using var hash = System.Security.Cryptography.IncrementalHash.CreateHash( System.Security.Cryptography.HashAlgorithmName.SHA256 );
-        foreach( var name in (string[])["CatalogWorker.csproj", "Program.cs", "nuget.config", "Directory.Build.props", "Directory.Build.targets"] )
+        foreach( var name in (string[])[projectFile, "Program.cs", "nuget.config", "Directory.Build.props", "Directory.Build.targets"] )
         {
             hash.AppendData( Encoding.UTF8.GetBytes( name ) );
             hash.AppendData( File.ReadAllBytes( Path.Combine( workerFolder, name ) ) );
@@ -231,31 +224,24 @@ public static class CatalogWorker
     }
 
     /// <summary>
-    /// Analyzes the local code of the Apps of an AppContext (LA2''): a worker project generated in
-    /// <paramref name="workerFolder"/> references the App projects (as the Builder of the AppContext does: the same
-    /// NuGet unification, never the Apps of another AppContext) and the analyzer, it is built in Debug (the configuration
-    /// of the check's build of the Builder: the App projects are up to date) and run on the requested assemblies.
-    /// <para>
-    /// Its restore uses the package sources of the solution (its nuget.config files) and the feeds of the source (the
-    /// analyzer). When the built assemblies are the ones of <paramref name="previous"/> (their MVIDs), the worker is not
-    /// run: the previous analysis is returned.
-    /// </para>
+    /// Analyzes the local code of the Apps of an AppContext once: its worker is started (see
+    /// <see cref="StartLocalServerAsync"/>), asked (see <see cref="LocalWorkerServer.AnalyzeAsync"/>) and stopped.
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
     /// <param name="source">The source of the catalog (its feeds).</param>
     /// <param name="solutionFolder">The folder of the solution (its package sources).</param>
-    /// <param name="appProjects">The project files of the Apps of the AppContext.</param>
+    /// <param name="projects">The projects that the worker references (the Builder of the AppContext, or its App projects).</param>
     /// <param name="localAssemblies">The assembly names of their local code (the App projects and the local projects that they reference).</param>
     /// <param name="workerFolder">The folder of the worker project (one per AppContext).</param>
     /// <param name="analyzer">How the worker project references the analyzer.</param>
     /// <param name="previous">The previous analysis, if any.</param>
-    /// <param name="onStep">Optional callback of the steps (<see cref="CatalogWorkerStep.Building"/>, <see cref="CatalogWorkerStep.Analyzing"/> when the assemblies changed).</param>
+    /// <param name="onStep">Optional callback of the steps.</param>
     /// <param name="cancel">Optional cancellation token.</param>
     /// <returns>The analysis or null on error.</returns>
     public static async Task<LocalCodeAnalysis?> AnalyzeLocalAsync( IActivityMonitor monitor,
                                                                     CatalogSource source,
                                                                     string solutionFolder,
-                                                                    IReadOnlyList<string> appProjects,
+                                                                    IReadOnlyList<string> projects,
                                                                     IReadOnlyList<string> localAssemblies,
                                                                     string workerFolder,
                                                                     AnalyzerReference analyzer,
@@ -263,11 +249,67 @@ public static class CatalogWorker
                                                                     Action<CatalogWorkerStep>? onStep = null,
                                                                     CancellationToken cancel = default )
     {
-        using( monitor.OpenInfo( $"Analyzing the local code '{localAssemblies.Concatenate( "', '" )}' in '{workerFolder}'." ) )
+        await using var server = await StartLocalServerAsync( monitor, source, solutionFolder, projects, [], localAssemblies, workerFolder, analyzer, null, onStep, cancel )
+                                        .ConfigureAwait( false );
+        return server == null ? null : await server.AnalyzeAsync( monitor, previous, onStep, cancel ).ConfigureAwait( false );
+    }
+
+    /// <summary>
+    /// Starts the worker of the local code of an AppContext as a server (LW1-LW4, LW7): a worker project generated in
+    /// <paramref name="workerFolder"/> references the Builder of the AppContext (its App projects, with the NuGet
+    /// unification of the build, never the Apps of another AppContext, and its engines: the App builder contributors),
+    /// the packages of the CKonf plugins of the profile (at the profile's versions) and the analyzer. It is built in Debug
+    /// (the configuration of the check's build of the Builder: the projects are up to date) and started: it analyzes its
+    /// local assemblies (<see cref="LocalWorkerServer.AnalyzeAsync"/>) and hosts the plugins with the local code
+    /// (<see cref="CatalogWorkerServer.AnalyzeAsync"/> with the <see cref="AnalyzeRequest.LocalAssemblies"/>).
+    /// <para>
+    /// Its restore uses the package sources of the solution (its nuget.config files) and the feeds of the source. A
+    /// <paramref name="running"/> worker whose generated project is the same and whose local assemblies are the ones of
+    /// the outputs of the projects (their MVIDs) is returned as is: a running worker locks its assemblies, it is otherwise
+    /// stopped before the build.
+    /// </para>
+    /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
+    /// <param name="source">The source of the catalog (its feeds).</param>
+    /// <param name="solutionFolder">The folder of the solution (its package sources).</param>
+    /// <param name="projects">The projects that the worker references (the Builder of the AppContext, or its App projects).</param>
+    /// <param name="pluginPackages">The packages of the CKonf plugins ("PackageId/Version", see <see cref="PluginsResult.Packages"/>).</param>
+    /// <param name="localAssemblies">The assembly names of the local code (the App projects and the local projects that they reference).</param>
+    /// <param name="workerFolder">The folder of the worker project (one per AppContext).</param>
+    /// <param name="analyzer">How the worker project references the analyzer.</param>
+    /// <param name="running">The running worker of the AppContext, if any: it is returned or stopped.</param>
+    /// <param name="onStep">Optional callback of the steps (<see cref="CatalogWorkerStep.Building"/>, <see cref="CatalogWorkerStep.Loading"/>).</param>
+    /// <param name="cancel">Optional cancellation token.</param>
+    /// <returns>The server (<paramref name="running"/> when it is up to date) or null on error.</returns>
+    public static async Task<LocalWorkerServer?> StartLocalServerAsync( IActivityMonitor monitor,
+                                                                       CatalogSource source,
+                                                                       string solutionFolder,
+                                                                       IReadOnlyList<string> projects,
+                                                                       IReadOnlyList<string> pluginPackages,
+                                                                       IReadOnlyList<string> localAssemblies,
+                                                                       string workerFolder,
+                                                                       AnalyzerReference analyzer,
+                                                                       LocalWorkerServer? running = null,
+                                                                       Action<CatalogWorkerStep>? onStep = null,
+                                                                       CancellationToken cancel = default )
+    {
+        using( monitor.OpenInfo( $"Starting the worker of the local code '{localAssemblies.Concatenate( "', '" )}' in '{workerFolder}'." ) )
         {
             workerFolder = Path.GetFullPath( workerFolder );
             Directory.CreateDirectory( workerFolder );
-            WriteLocalProject( workerFolder, source, solutionFolder, appProjects, analyzer );
+            // A running worker locks its outputs, not its project.
+            WriteLocalProject( workerFolder, source, solutionFolder, projects, pluginPackages, analyzer );
+            var stamp = ComputeStamp( workerFolder, "LocalWorker.csproj" );
+            if( running != null )
+            {
+                if( running.IsUpToDate( stamp, projects, localAssemblies ) )
+                {
+                    monitor.Info( "The local code and the worker project didn't change: the running worker is kept." );
+                    return running;
+                }
+                monitor.Info( "The local code or the worker project changed: the running worker is stopped." );
+                await running.DisposeAsync().ConfigureAwait( false );
+            }
             onStep?.Invoke( CatalogWorkerStep.Building );
             if( !await RunAsync( monitor,
                                  workerFolder,
@@ -279,35 +321,25 @@ public static class CatalogWorker
                 return null;
             }
             var bin = Path.Combine( workerFolder, "bin", "Debug", "net10.0" );
-            if( previous != null
-                && previous.Assemblies.Count == localAssemblies.Count
-                && localAssemblies.All( n => previous.Assemblies.Any( a => a.Analysis.Name.Equals( n, StringComparison.OrdinalIgnoreCase )
-                                                                           && a.Mvid == ReadMvid( Path.Combine( bin, n + ".dll" ) ) ) ) )
+            var mvids = localAssemblies.Distinct( StringComparer.OrdinalIgnoreCase )
+                                       .ToDictionary( n => n, n => ReadMvid( Path.Combine( bin, n + ".dll" ) ), StringComparer.OrdinalIgnoreCase );
+            onStep?.Invoke( CatalogWorkerStep.Loading );
+            var server = CatalogWorkerServer.Start( monitor,
+                                                    workerFolder,
+                                                    Path.Combine( bin, OperatingSystem.IsWindows() ? "LocalWorker.exe" : "LocalWorker" ),
+                                                    [Arguments.Serve, Arguments.Assets, GetAssetsPath( workerFolder )] );
+            if( server == null ) return null;
+            if( !await server.WaitReadyAsync( monitor, cancel ).ConfigureAwait( false ) )
             {
-                monitor.Info( "The local assemblies didn't change: their analysis is the previous one." );
-                return previous;
-            }
-            var namesFile = Path.Combine( workerFolder, "local.txt" );
-            var output = Path.Combine( workerFolder, "local.json" );
-            File.WriteAllLines( namesFile, localAssemblies );
-            File.Delete( output );
-            onStep?.Invoke( CatalogWorkerStep.Analyzing );
-            if( !await RunAsync( monitor,
-                                 workerFolder,
-                                 Path.Combine( bin, OperatingSystem.IsWindows() ? "LocalWorker.exe" : "LocalWorker" ),
-                                 [Arguments.Local, namesFile, Arguments.Output, output],
-                                 cancel ).ConfigureAwait( false )
-                || !File.Exists( output ) )
-            {
-                monitor.Error( "The worker of the local code failed." );
+                await server.DisposeAsync().ConfigureAwait( false );
                 return null;
             }
-            return CatalogJson.ReadLocal( File.ReadAllBytes( output ) );
+            return new LocalWorkerServer( server, workerFolder, stamp, mvids, pluginPackages.Count > 0 );
         }
     }
 
     // The module version identifier of an assembly file (read from its metadata), null when it can't be read.
-    static Guid? ReadMvid( string path )
+    internal static Guid? ReadMvid( string path )
     {
         try
         {
@@ -322,19 +354,21 @@ public static class CatalogWorker
     }
 
     /// <summary>
-    /// Writes the worker project of the local code of an AppContext: its csproj (that references the App projects and
-    /// the analyzer), its program, its nuget.config (the package sources of the solution and the feeds of the source)
-    /// and empty Directory.Build.props/.targets.
+    /// Writes the worker project of the local code of an AppContext: its csproj (that references the projects, the
+    /// packages of the plugins and the analyzer), its program, its nuget.config (the package sources of the solution and
+    /// the feeds of the source) and empty Directory.Build.props/.targets.
     /// </summary>
     /// <param name="folder">The worker folder.</param>
     /// <param name="source">The source (for its feeds).</param>
     /// <param name="solutionFolder">The folder of the solution (for its package sources).</param>
-    /// <param name="appProjects">The project files of the Apps.</param>
+    /// <param name="projects">The project files to reference (the Builder of the AppContext, or its App projects).</param>
+    /// <param name="pluginPackages">The packages of the CKonf plugins ("PackageId/Version").</param>
     /// <param name="analyzer">How the analyzer is referenced.</param>
     public static void WriteLocalProject( string folder,
                                           CatalogSource source,
                                           string solutionFolder,
-                                          IReadOnlyList<string> appProjects,
+                                          IReadOnlyList<string> projects,
+                                          IReadOnlyList<string> pluginPackages,
                                           AnalyzerReference analyzer )
     {
         var p = new StringBuilder();
@@ -350,12 +384,21 @@ public static class CatalogWorker
                 <WarningsNotAsErrors>NU1605;NU1608</WarningsNotAsErrors>
                 <NoWarn>$(NoWarn);NU1603;NU1605;NU1608;NU1701</NoWarn>
                 <CopyDocumentationFilesFromPackages>true</CopyDocumentationFilesFromPackages>
+                <!-- The App builder (CK.AppBuilder, through the Builder) runs after its build: never this worker. -->
+                <CKAppBuilderRunAfterBuild>false</CKAppBuilderRunAfterBuild>
               </PropertyGroup>
               <ItemGroup>
             """ );
-        foreach( var project in appProjects )
+        foreach( var project in projects )
         {
             p.AppendLine( $"""    <ProjectReference Include="{SecurityElement.Escape( Path.GetFullPath( project ) )}" />""" );
+        }
+        foreach( var package in pluginPackages )
+        {
+            // The plugins at the versions of the profile: the runtime assemblies only.
+            int i = package.IndexOf( '/' );
+            if( i <= 0 ) continue;
+            p.AppendLine( $"""    <PackageReference Include="{SecurityElement.Escape( package[..i] )}" Version="[{SecurityElement.Escape( package[(i + 1)..] )}]" ExcludeAssets="build;buildTransitive;analyzers" />""" );
         }
         AppendAnalyzer( p, analyzer );
         p.AppendLine( """  </ItemGroup>""" );

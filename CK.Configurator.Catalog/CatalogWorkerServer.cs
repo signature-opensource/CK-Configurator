@@ -24,6 +24,7 @@ public sealed class CatalogWorkerServer : IAsyncDisposable
     readonly ConcurrentQueue<string> _logs;
     readonly TaskCompletionSource<bool> _ready;
     int _nextId;
+    volatile bool _disposed;
 
     CatalogWorkerServer( Process process )
     {
@@ -92,9 +93,9 @@ public sealed class CatalogWorkerServer : IAsyncDisposable
     }
 
     /// <summary>
-    /// Gets whether the worker process is running.
+    /// Gets whether the worker process is running (false once the server is disposed).
     /// </summary>
-    public bool IsRunning => !_process.HasExited;
+    public bool IsRunning => !_disposed && !_process.HasExited;
 
     /// <summary>
     /// Sends a request and waits for its response.
@@ -108,6 +109,11 @@ public sealed class CatalogWorkerServer : IAsyncDisposable
         await _gate.WaitAsync( cancel ).ConfigureAwait( false );
         try
         {
+            if( _disposed )
+            {
+                monitor.Error( "The worker has been stopped." );
+                return null;
+            }
             if( _process.HasExited )
             {
                 monitor.Error( $"The worker has exited (code {_process.ExitCode})." );
@@ -122,7 +128,8 @@ public sealed class CatalogWorkerServer : IAsyncDisposable
                 AppSet = request.AppSet,
                 PublicTypes = request.PublicTypes,
                 Plugins = request.Plugins,
-                Analyze = request.Analyze
+                Analyze = request.Analyze,
+                Local = request.Local
             } );
             await _process.StandardInput.WriteLineAsync( line.AsMemory(), cancel ).ConfigureAwait( false );
             await _process.StandardInput.FlushAsync( cancel ).ConfigureAwait( false );
@@ -228,11 +235,34 @@ public sealed class CatalogWorkerServer : IAsyncDisposable
     }
 
     /// <summary>
+    /// Analyzes the local code of an AppContext in the worker of its local code (see <see cref="LocalRequest"/>).
+    /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
+    /// <param name="assemblies">The assembly names of the local code.</param>
+    /// <param name="output">The file to write.</param>
+    /// <param name="cancel">Optional cancellation token.</param>
+    /// <returns>The analysis or null on error.</returns>
+    public async Task<LocalCodeAnalysis?> AnalyzeLocalAsync( IActivityMonitor monitor,
+                                                             IReadOnlyList<string> assemblies,
+                                                             string output,
+                                                             CancellationToken cancel = default )
+    {
+        System.IO.File.Delete( output );
+        var r = await SendAsync( monitor, new WorkerRequest { Local = new LocalRequest { Assemblies = assemblies, Output = output } }, cancel ).ConfigureAwait( false );
+        if( r?.Local == null || !System.IO.File.Exists( output ) ) return null;
+        return CatalogJson.ReadLocal( await System.IO.File.ReadAllBytesAsync( output, cancel ).ConfigureAwait( false ) );
+    }
+
+    /// <summary>
     /// Closes the standard input of the worker (it exits) and waits for it (5 seconds before killing it).
     /// </summary>
     /// <returns>The awaitable.</returns>
     public async ValueTask DisposeAsync()
     {
+        // A request in progress ends first (its response is read): the worker answers it before it reads the end of its input.
+        if( _disposed ) return;
+        _disposed = true;
+        bool entered = await _gate.WaitAsync( TimeSpan.FromSeconds( 30 ) ).ConfigureAwait( false );
         try
         {
             if( !_process.HasExited )
@@ -252,7 +282,8 @@ public sealed class CatalogWorkerServer : IAsyncDisposable
         finally
         {
             _process.Dispose();
-            _gate.Dispose();
+            // The gate is released, never disposed: the requests that wait for it see that the worker is stopped.
+            if( entered ) _gate.Release();
         }
     }
 }

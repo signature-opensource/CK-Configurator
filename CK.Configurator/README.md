@@ -361,7 +361,10 @@ into the standard result of the command (`IEditorState` is an `IStandardResultPa
   value written at the path). Their entries and their previews are the state (`EditorSnapshot.SectionReports`,
   `IEditorState.SectionReports`): the frontier editor shows them. An App that the plugins skip (a contributor fails, or
   the profile predates the plugins) has an Info that says why. The central view only: a deployment changes no compile
-  time choice.
+  time choice. An App whose AppContext has a running worker of its local code (below) is analyzed by it, with its
+  local code (`AnalyzeRequest.LocalAssemblies`: a local command in a frontier is known); the worker of the catalog
+  analyzes it when that worker has no plugins or doesn't load them, with an Info on the AppContext that says why (the
+  versions of the solution that are not the ones of the profile: the fixes "SyncEngines" and "AlignVersions").
 - **Once saved, the Builders check the configuration** ([`SolutionCheckRunner`](Editor/SolutionCheckRunner.cs)): the
   Builder of each of the `"AppContexts"` (`{RootPath}/{Name}.Builder`) is restored, built without running it
   (`-p:CKAppBuilderRunAfterBuild=false`) and run with `--check <file>` (CK.AppBuilder: the run stops before the engine),
@@ -370,8 +373,11 @@ into the standard result of the command (`IEditorState` is an `IStandardResultPa
   their message when it is found, otherwise on their AppContext; the ones about a deployment are in its view.
 - **The local code** ([`EditorLocalCode`](Editor/EditorLocalCode.cs)): after the build of a Builder, the check analyzes
   the local code of the Apps of its AppContext (`EditorAppSet.LocalProjects`), as the Builder sees it
-  (`CatalogWorker.AnalyzeLocalAsync`: a worker project per AppContext that references its App projects, with the
-  analyzer of the opened catalog). Its analysis is kept in the cache of the configurator, one file per AppContext
+  (`CatalogWorker.StartLocalServerAsync`: a worker project per AppContext that references its Builder and the packages
+  of the CKonf plugins of the profile, with the analyzer of the opened catalog; built without the plugins when it
+  doesn't build with them). The worker keeps running after the check: it hosts the plugins with the local code
+  (`EditorLocalCode.FindServer`). The next check keeps it when the local code didn't change (the MVIDs of the outputs
+  of the Builder) and starts it again otherwise; closing the solution stops it. Its analysis is kept in the cache of the configurator, one file per AppContext
   (`local/{solution}-{hash}/{AppContext}.v{Format}.json` under `ConfiguratorCatalogService.Cache`), read when the
   solution is opened; a failed analysis keeps the last one. The catalog of the solution is the one of its source with
   the local code (`Catalog.WithLocalCode`: a local assembly is a pseudo package, `PackageAnalysis.IsLocal`), so its

@@ -42,6 +42,16 @@ sealed class WorkerPlugins
     public IReadOnlyList<string> Models => _models.Keys.Order( StringComparer.Ordinal ).ToList();
 
     /// <summary>
+    /// Gets the names of the CKonf assemblies of the worker (the assemblies of the plugin packages).
+    /// </summary>
+    public IReadOnlyList<string> PluginAssemblies => _assemblies.AssemblyCache.Assemblies.Values
+                                                    .Where( a => a.Kind.IsCKonf() )
+                                                    .Select( a => a.Name )
+                                                    .Distinct( StringComparer.OrdinalIgnoreCase )
+                                                    .Order( StringComparer.Ordinal )
+                                                    .ToList();
+
+    /// <summary>
     /// Creates the plugins of the worker's folder.
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
@@ -85,7 +95,8 @@ sealed class WorkerPlugins
     /// <summary>
     /// Analyzes the sections of an App. The configuration of the App is the one of its build: the projection of its
     /// AppContext (<see cref="CentralConfiguration.Project"/>), its BinPath of the packages of the App, completed by the
-    /// App builder contributors (the type sets of its clients). Its local code is not in the worker: its types are unknown.
+    /// App builder contributors (the type sets of its clients). Its local code is in its BinPath when the worker has it (the
+    /// worker of the local code of its AppContext, LW6): in the worker of the catalog, its types are unknown.
     /// <para>
     /// What prevents the configuration of the App (an invalid configuration while it is edited, a failing contributor)
     /// is the reason why it is skipped, not an error of the request: the checker and the Builders report it.

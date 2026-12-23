@@ -665,13 +665,32 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                 if( !l.Assemblies.Contains( a, StringComparer.OrdinalIgnoreCase ) ) l.Assemblies.Add( a );
             }
         }
+        // The worker of the local code of an AppContext references its Builder (its App projects and its engines: the
+        // App builder contributors of the plugins), the App projects when it has none, and the packages of the plugins.
+        var builderProjects = builders.ToDictionary( b => b.Name,
+                                                     b => Path.GetFullPath( Path.Combine( folder, b.Item2, Path.GetFileName( b.Item2 ) + ".csproj" ) ),
+                                                     StringComparer.OrdinalIgnoreCase );
         _check.Start( folder,
                       builders,
-                      opened == null || opened.Analyzer == null
+                      opened == null
                         ? null
                         : ( monitor, appContext, cancel ) => local.TryGetValue( appContext, out var l )
-                                                                ? _localCode.AnalyzeAsync( monitor, opened, folder, appContext, l.Projects, l.Assemblies, cancel )
+                                                                ? AnalyzeLocalCodeAsync( monitor, opened, folder, appContext, l.Projects, l.Assemblies, builderProjects.GetValueOrDefault( appContext ), cancel )
                                                                 : Task.CompletedTask );
+    }
+
+    async Task AnalyzeLocalCodeAsync( IActivityMonitor monitor,
+                                      ConfiguratorCatalogService.OpenedCatalog opened,
+                                      string folder,
+                                      string appContext,
+                                      IReadOnlyList<string> appProjects,
+                                      IReadOnlyList<string> localAssemblies,
+                                      string? builderProject,
+                                      CancellationToken cancel )
+    {
+        var pluginPackages = await _pluginReports.GetPluginPackagesAsync( monitor, opened ).ConfigureAwait( false );
+        IReadOnlyList<string> projects = builderProject != null && File.Exists( builderProject ) ? [builderProject] : appProjects;
+        await _localCode.AnalyzeAsync( monitor, opened, folder, appContext, projects, localAssemblies, pluginPackages, cancel ).ConfigureAwait( false );
     }
 
     // The Builder of an AppContext is "{RootPath}/{Name}.Builder" (relative to the folder of the solution).
@@ -2457,7 +2476,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         var central = GetCentral();
         var (catalog, world, version) = GetCatalog( monitor, EditorTree.Parse( central.Text ) );
         var opened = world != null && version != null ? _catalogs.TryGetOpened( world, version ) : null;
-        return _pluginReports.UpdateAsync( monitor, opened, catalog, central.FilePath, central.Text, _appSets.Current );
+        return _pluginReports.UpdateAsync( monitor, opened, catalog, central.FilePath, central.Text, _appSets.Current, _localCode );
     }
 
     // A project file: the text of its document when a command loaded it, otherwise the file.

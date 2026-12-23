@@ -41,6 +41,7 @@ static class WorkerServer
                 PublicTypesResult? publicTypes = null;
                 PluginsResult? pluginsResult = null;
                 AnalyzeResult? analyze = null;
+                LocalResult? local = null;
                 try
                 {
                     var request = WorkerProtocol.ReadRequest( line );
@@ -68,7 +69,7 @@ static class WorkerServer
                     else if( request.Plugins != null )
                     {
                         EnsurePlugins();
-                        pluginsResult = new PluginsResult { Models = plugins?.Models ?? [], Unavailable = pluginsUnavailable };
+                        pluginsResult = new PluginsResult { Models = plugins?.Models ?? [], Unavailable = pluginsUnavailable, Packages = PluginPackages() };
                     }
                     else if( request.Analyze != null )
                     {
@@ -81,12 +82,22 @@ static class WorkerServer
                         {
                             try
                             {
-                                analyze = plugins.Analyze( request.Analyze, AssemblyNames( byPackage, request.Analyze.AppSet.References ) );
+                                // The local assemblies are in the BinPath when the worker has them: the worker of the
+                                // local code of the AppContext (LW6).
+                                var names = AssemblyNames( byPackage, request.Analyze.AppSet.References ).Concat( request.Analyze.LocalAssemblies );
+                                analyze = plugins.Analyze( request.Analyze, names );
                             }
                             catch( Exception ex ) when( WorkerPlugins.IsPredating( ex ) )
                             {
-                                analyze = new AnalyzeResult { Skipped = $"The packages of this profile predate the analysis of an App: {ex.Message}" };
+                                analyze = new AnalyzeResult { Skipped = $"The packages of the worker predate the analysis of an App, or their versions don't match: {ex.Message}", IsLoadError = true };
                             }
+                        }
+                    }
+                    else if( request.Local != null )
+                    {
+                        if( WorkerProgram.AnalyzeLocal( monitor, result, request.Local.Assemblies, request.Local.Output ) )
+                        {
+                            local = new LocalResult { Output = request.Local.Output };
                         }
                     }
                     else
@@ -100,13 +111,21 @@ static class WorkerServer
                 }
                 response = errors.Count > 0
                             ? new WorkerResponse { Id = id, Errors = errors.Select( e => e.Text ).ToList() }
-                            : new WorkerResponse { Id = id, Closure = closure, AppSet = appSet, PublicTypes = publicTypes, Plugins = pluginsResult, Analyze = analyze };
+                            : new WorkerResponse { Id = id, Closure = closure, AppSet = appSet, PublicTypes = publicTypes, Plugins = pluginsResult, Analyze = analyze, Local = local };
             }
             Console.Out.WriteLine( WorkerProtocol.Write( response ) );
             Console.Out.Flush();
         }
         monitor.Info( "Input closed: stopping." );
         return true;
+
+        // The packages of the plugins, "PackageId/Version": the ones of their CKonf assemblies.
+        List<string> PluginPackages()
+        {
+            if( plugins == null ) return [];
+            var names = plugins.PluginAssemblies.ToHashSet( StringComparer.OrdinalIgnoreCase );
+            return packageAssemblies.Where( kv => kv.Value.Any( names.Contains ) ).Select( kv => kv.Key ).Order( StringComparer.Ordinal ).ToList();
+        }
 
         // A profile without plugins (none of its packages has a CKonf assembly) has no models: it is not unavailable.
         void EnsurePlugins()

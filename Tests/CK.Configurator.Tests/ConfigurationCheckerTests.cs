@@ -351,7 +351,7 @@ public class ConfigurationCheckerTests
                                     new System.Collections.Generic.Dictionary<string, System.Collections.Generic.IReadOnlyList<string>>(),
                                     [], [], [] );
         var reports = new EditorPluginReports();
-        await reports.UpdateAsync( TestHelper.Monitor, opened, _cris, "C:/Solution/ckonf.jsonc", _frontiers, [set] );
+        await reports.UpdateAsync( TestHelper.Monitor, opened, _cris, "C:/Solution/ckonf.jsonc", _frontiers, [set], new EditorLocalCode() );
         // The sections of the models that have analyzers, with their owner: the nearest section of a model (the test's
         // CrisChannel has no model: the owner of its frontier is the remote).
         sent.ShouldNotBeNull();
@@ -374,9 +374,60 @@ public class ConfigurationCheckerTests
 
         // The same request is not sent again; a skipped App is an information on the App.
         sent = null;
-        await reports.UpdateAsync( TestHelper.Monitor, opened, _cris, "C:/Solution/ckonf.jsonc", _frontiers, [set] );
+        await reports.UpdateAsync( TestHelper.Monitor, opened, _cris, "C:/Solution/ckonf.jsonc", _frontiers, [set], new EditorLocalCode() );
         sent.ShouldBeNull();
         reports.Reports.ShouldHaveSingleItem();
+    }
+
+    [Test]
+    public async System.Threading.Tasks.Task an_App_is_analyzed_by_the_worker_of_its_local_code_or_by_the_worker_of_the_catalog_Async()
+    {
+        var request = new AnalyzeRequest { AppSet = new AppSetRequest(), CentralFile = "C:/Solution/ckonf.jsonc", Configuration = "{}",
+                                           App = "$App", AppPath = _app, LocalAssemblies = ["App.App"] };
+        AnalyzeRequest? toLocal = null;
+        AnalyzeRequest? toCatalog = null;
+        var catalogResult = new AnalyzeResult();
+        System.Func<AnalyzeRequest, System.Threading.Tasks.Task<AnalyzeResult?>> catalog = r => { toCatalog = r; return System.Threading.Tasks.Task.FromResult<AnalyzeResult?>( catalogResult ); };
+        System.Func<AnalyzeRequest, System.Threading.Tasks.Task<AnalyzeResult?>> Local( AnalyzeResult? result ) => r => { toLocal = r; return System.Threading.Tasks.Task.FromResult( result ); };
+        System.Func<System.Threading.Tasks.Task<PluginsResult?>> Plugins( params string[] models ) => () => System.Threading.Tasks.Task.FromResult<PluginsResult?>( new PluginsResult { Models = models } );
+
+        // No worker of the local code: the worker of the catalog.
+        var (result, fallback) = await EditorPluginReports.RouteAsync( request, null, null, Local( null ), catalog );
+        result.ShouldBeSameAs( catalogResult );
+        fallback.ShouldBeNull();
+        toLocal.ShouldBeNull();
+
+        // A worker of the local code with the plugins: it analyzes the App with its local assemblies.
+        var localResult = new AnalyzeResult();
+        (result, fallback) = await EditorPluginReports.RouteAsync( request, Plugins( "CK.Cris.CrisFrontierConfiguration" ), null, Local( localResult ), catalog );
+        result.ShouldBeSameAs( localResult );
+        fallback.ShouldBeNull();
+        toLocal.ShouldNotBeNull().LocalAssemblies.ShouldBe( ["App.App"] );
+
+        // An App that its configuration skips is skipped by any worker: no fallback.
+        var skipped = new AnalyzeResult { Skipped = "No package builds the client 'App'." };
+        (result, fallback) = await EditorPluginReports.RouteAsync( request, Plugins( "CK.Cris.CrisFrontierConfiguration" ), null, Local( skipped ), catalog );
+        result.ShouldBeSameAs( skipped );
+        fallback.ShouldBeNull();
+
+        // A load error falls back to the worker of the catalog, without the local assemblies: the fallback says why.
+        toCatalog = null;
+        var loadError = new AnalyzeResult { Skipped = "Could not load type 'X'.", IsLoadError = true };
+        (result, fallback) = await EditorPluginReports.RouteAsync( request, Plugins( "CK.Cris.CrisFrontierConfiguration" ), null, Local( loadError ), catalog );
+        result.ShouldBeSameAs( catalogResult );
+        fallback.ShouldBe( "Could not load type 'X'." );
+        toCatalog.ShouldNotBeNull().LocalAssemblies.ShouldBeEmpty();
+        toCatalog.Sections.ShouldBeSameAs( request.Sections );
+
+        // A worker that failed, or that was built without the plugins, falls back too.
+        (result, fallback) = await EditorPluginReports.RouteAsync( request, Plugins( "CK.Cris.CrisFrontierConfiguration" ), null, Local( null ), catalog );
+        result.ShouldBeSameAs( catalogResult );
+        fallback.ShouldBe( "the worker of its local code failed (see the logs)" );
+        toLocal = null;
+        (result, fallback) = await EditorPluginReports.RouteAsync( request, Plugins(), "it doesn't build with them", Local( localResult ), catalog );
+        result.ShouldBeSameAs( catalogResult );
+        fallback.ShouldBe( "it doesn't build with them" );
+        toLocal.ShouldBeNull();
     }
 
     [Test]
@@ -390,7 +441,7 @@ public class ConfigurationCheckerTests
                                     new System.Collections.Generic.Dictionary<string, System.Collections.Generic.IReadOnlyList<string>>(),
                                     [], [], [] );
         var reports = new EditorPluginReports();
-        await reports.UpdateAsync( TestHelper.Monitor, opened, _cris, "C:/Solution/ckonf.jsonc", _frontiers, [set] );
+        await reports.UpdateAsync( TestHelper.Monitor, opened, _cris, "C:/Solution/ckonf.jsonc", _frontiers, [set], new EditorLocalCode() );
         var problems = new System.Collections.Generic.List<EditorProblemData>();
         reports.AddProblems( ConfiguratorEditorService.ReadNodes( _frontiers ), problems );
         problems.ShouldBe( [new EditorProblemData( _app, "Info", "The plugins of the profile don't analyze this App: No package builds the client 'App'.", "Plugin" )] );

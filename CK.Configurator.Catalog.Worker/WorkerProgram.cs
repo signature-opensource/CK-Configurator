@@ -12,7 +12,8 @@ namespace CK.Configurator.Catalog.Worker;
 /// <summary>
 /// The program of a worker (see <see cref="CatalogWorker"/>): its base directory holds the packages of one source, it
 /// analyzes the requested ones and saves their analyses in the cache. The worker of the local code of an AppContext
-/// (<see cref="CatalogWorker.Arguments.Local"/>) holds what its Builder holds: it analyzes the requested local assemblies.
+/// (<see cref="CatalogWorker.StartLocalServerAsync"/>) holds what its Builder holds: it analyzes its local assemblies
+/// (<see cref="LocalRequest"/>) and hosts the CKonf plugins with them.
 /// </summary>
 public static class WorkerProgram
 {
@@ -31,18 +32,6 @@ public static class WorkerProgram
                                         : new ActivityMonitorConsoleClient() );
         try
         {
-            var local = GetArgument( args, CatalogWorker.Arguments.Local );
-            if( local != null )
-            {
-                var output = GetArgument( args, CatalogWorker.Arguments.Output );
-                if( output == null )
-                {
-                    monitor.Error( $"Usage: {CatalogWorker.Arguments.Local} <file> {CatalogWorker.Arguments.Output} <file>" );
-                    return 1;
-                }
-                var names = File.ReadAllLines( local ).Select( l => l.Trim() ).Where( l => l.Length > 0 ).ToList();
-                return AnalyzeLocal( monitor, names, output ) ? 0 : 2;
-            }
             var assets = GetArgument( args, CatalogWorker.Arguments.Assets );
             if( serve )
             {
@@ -250,10 +239,9 @@ public static class WorkerProgram
     }
 
     // Analyzes the local assemblies (their simple names) and writes their LocalCodeAnalysis.
-    static bool AnalyzeLocal( IActivityMonitor monitor, List<string> names, string output )
+    // The analysis of the local assemblies of the worker of the local code (its LocalRequest).
+    internal static bool AnalyzeLocal( IActivityMonitor monitor, AssemblyCache.Result result, IReadOnlyCollection<string> names, string output )
     {
-        var result = LoadTypes( monitor );
-        if( result == null ) return false;
         var analyzer = new TypeAnalyzer( result.TypeCache, names.ToHashSet( StringComparer.OrdinalIgnoreCase ) );
         var assemblies = new List<LocalAssembly>();
         bool success = true;
