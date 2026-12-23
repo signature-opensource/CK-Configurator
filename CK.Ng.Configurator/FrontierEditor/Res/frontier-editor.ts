@@ -7,25 +7,29 @@ import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
-import { FrontierCandidates, FrontierValue } from '@local/ck-gen';
-import { FrontierBuild, FrontierPreview, previewFrontier } from './frontier-preview';
+import { EditorProblem, EditorReportPreview, EditorSectionReport, FrontierCandidates, FrontierValue } from '@local/ck-gen';
 
 /** The two lists of a frontier. */
 export type FrontierList = 'Types' | 'ExcludedTypes';
 
-/** What an entry is: a name ("AllExchangeable", "None", a named frontier), the glob of an assembly or a type. */
-export type FrontierEntryKind = 'Name' | 'Assembly' | 'Type';
+/**
+ * What an entry is: a name ("AllExchangeable", "None", a named frontier), the glob of an assembly, a type, or an
+ * invalid entry (the plugins refuse it).
+ */
+export type FrontierEntryKind = 'Name' | 'Assembly' | 'Type' | 'Invalid';
 
-/** An entry of a frontier and what the catalog says of it. */
+/** An entry of a frontier and what the CKonf plugins of the profile say of it (the catalog, without them). */
 export interface FrontierEntry {
     readonly entry: string;
     readonly kind: FrontierEntryKind;
-    /** The command that a type names, the counts of the commands of an assembly, the meaning of a name. */
+    /** What the entry is: the kind and the exposure of a type, the count of the types of a glob, a name. */
     readonly detail?: string;
-    /** Whether the candidates don't know it: an unknown name is an error of the build, an unknown type may be a Poco. */
+    /** Whether the plugins don't know it: an unknown name or type is an error of the build. */
     readonly unknown: boolean;
-    /** An [Internal] command named in the "Types" of the frontier of a client application: an error of the build. */
+    /** Whether the plugins refuse it (an [Internal] command named in the "Types" of a client application...). */
     readonly refused: boolean;
+    /** The problem of the plugins on the entry (its fix removes it), if any. */
+    readonly message?: string;
 }
 
 /** An option of "Add...". */
@@ -40,6 +44,39 @@ export interface FrontierOptionGroup {
     readonly group: 'Names' | 'Assemblies' | 'Commands';
     readonly options: ReadonlyArray<FrontierOption>;
 }
+
+/** The build's list of the commands of the owner of a frontier (FE4-d). */
+export interface FrontierBuild {
+    /** When the App was built, undefined when it never was. */
+    readonly builtAt?: string;
+    /** Whether the configuration of the App changed since its build. */
+    readonly changedSince: boolean;
+    /** The full names of the commands that the owner can send in the build, undefined when the build doesn't know it. */
+    readonly commands?: ReadonlyArray<string>;
+}
+
+/** The commands of the preview against the build's list (FE4-d). */
+export interface FrontierBuildComparison {
+    readonly builtAt?: string;
+    readonly changedSince: boolean;
+    /** The count of the commands of the owner in the build, undefined when the build doesn't know the owner. */
+    readonly count?: number;
+    /** The commands of the preview that the build doesn't list (changed since the build, or dropped by it). */
+    readonly notInBuild: ReadonlyArray<string>;
+    /** The commands of the build that the preview doesn't list (changed since the build). */
+    readonly notNamed: ReadonlyArray<string>;
+}
+
+/** The items of a preview group of the report, by assembly for the commands. */
+export interface FrontierPreviewGroup {
+    readonly group: string;
+    readonly count: number;
+    /** The items, by assembly for the group "Commands" (a single unnamed part otherwise). */
+    readonly parts: ReadonlyArray<{ readonly assembly?: string, readonly items: ReadonlyArray<EditorReportPreview> }>;
+}
+
+/** The preview group of the commands of a frontier (CK.Cris.CKonf's CrisFrontierAnalyzer). */
+export const commandsPreview = 'Commands';
 
 /** The names that every App knows. */
 const builtInNames: ReadonlyArray<string> = ['AllExchangeable', 'None'];
@@ -57,17 +94,93 @@ function keyOf( typeName: string ): string {
     return typeName.replace( /\s/g, '' );
 }
 
+/** A full name compared to another one: '.' for the '+' of a nested type. */
+function fullNameKey( fullName: string ): string {
+    return fullName.trim().replace( /\+/g, '.' );
+}
+
+/** The list of a path of the frontier ("...:Types"), if it is one. */
+function listOf( path: string ): FrontierList | undefined {
+    const p = path.toLowerCase();
+    return p.endsWith( ':types' ) ? 'Types' : p.endsWith( ':excludedtypes' ) ? 'ExcludedTypes' : undefined;
+}
+
+/**
+ * The full name and the assembly of a command of the preview "Commands": its detail is
+ * "Namespace.IFooCommand, Assembly (Exposure)".
+ * @param item The item of the preview.
+ */
+export function previewCommandOf( item: EditorReportPreview ): { readonly fullName: string, readonly assembly: string } | undefined {
+    const d = item.detail;
+    if( !d ) return undefined;
+    const comma = d.indexOf( ',' );
+    if( comma < 0 ) return undefined;
+    const rest = d.substring( comma + 1 );
+    const paren = rest.lastIndexOf( '(' );
+    return { fullName: fullNameKey( d.substring( 0, comma ) ), assembly: (paren < 0 ? rest : rest.substring( 0, paren )).trim() };
+}
+
+/**
+ * The preview groups of a report (FE4): in the order of the report, the commands by assembly.
+ * @param report The report of the CKonf plugins on the frontier.
+ */
+export function previewGroups( report: EditorSectionReport | undefined ): ReadonlyArray<FrontierPreviewGroup> {
+    const byGroup = new Map<string, EditorReportPreview[]>();
+    for( const p of report?.previews ?? [] ) {
+        const g = byGroup.get( p.group );
+        if( g ) g.push( p );
+        else byGroup.set( p.group, [p] );
+    }
+    return [...byGroup].map( ( [group, items] ) => {
+        if( group !== commandsPreview ) return { group, count: items.length, parts: [{ items }] };
+        const parts: { assembly?: string, items: EditorReportPreview[] }[] = [];
+        for( const i of items ) {
+            const assembly = previewCommandOf( i )?.assembly;
+            const last = parts[parts.length - 1];
+            if( last && last.assembly === assembly ) last.items.push( i );
+            else parts.push( { assembly, items: [i] } );
+        }
+        return { group, count: items.length, parts };
+    } );
+}
+
+/**
+ * Compares the preview "Commands" of a report with the build's list of the owner of the frontier (FE4-d).
+ * @param report The report of the CKonf plugins on the frontier (undefined: no comparison).
+ * @param build The build's list.
+ */
+export function compareWithBuild( report: EditorSectionReport | undefined, build: FrontierBuild | undefined ): FrontierBuildComparison | undefined {
+    if( !report || !build ) return undefined;
+    if( !build.builtAt || !build.commands ) {
+        return { builtAt: build.builtAt, changedSince: build.changedSince, notInBuild: [], notNamed: [] };
+    }
+    const previewed = report.previews.filter( p => p.group === commandsPreview )
+                                     .map( p => previewCommandOf( p )?.fullName )
+                                     .filter( ( n ): n is string => !!n );
+    const built = new Set( build.commands.map( fullNameKey ) );
+    const named = new Set( previewed );
+    return {
+        builtAt: build.builtAt,
+        changedSince: build.changedSince,
+        count: built.size,
+        notInBuild: previewed.filter( n => !built.has( n ) ),
+        notNamed: [...built].filter( n => !named.has( n ) ).sort()
+    };
+}
+
 /**
  * The editor of a Cris frontier (FE1): its "Types" and its "ExcludedTypes" as rows, "Add..." fed by the candidates of
  * the App (FE3), "Edit as JSON" as a fallback. A frontier is always an object, written whole: every edit emits its new
  * JSON (null when nothing is left: the key is removed).
  * <p>
- * The frontier of a client application only offers the public commands: a client application reaches "/.cris", that
- * receives the public commands only. An [Internal] command named in its "Types" is an error (the build refuses it).
+ * What the entries are, their problems and the previews come from the CKonf plugins of the profile (KW7): the worker of
+ * the catalog compiles the frontier as the build does (the report, and the problems of the layer "Plugin"). The fixes
+ * of the plugins on its lists ("RemoveEntry", "AddEntry") are applied here. Without the plugins (the catalog is not
+ * opened, a profile without them, an inherited frontier), the rows say what the candidates know.
  * </p>
  * <p>
- * Under the rows, the preview (FE4): the commands that the effective frontier lets its owner send, computed from the
- * candidates at each edit, and its differences with the build's list of the owner when it is given.
+ * The frontier of a client application only offers the public commands in "Add...": a client application reaches
+ * "/.cris", that receives the public commands only.
  * </p>
  */
 @Component( {
@@ -87,7 +200,7 @@ function keyOf( typeName: string ): string {
 export class FrontierEditor {
     /** The frontier. */
     readonly value = input.required<FrontierValue>();
-    /** The candidates of the App (undefined while they load, or outside an App). */
+    /** The candidates of the App (undefined while they load, or outside an App): "Add...". */
     readonly candidates = input<FrontierCandidates | undefined>();
     readonly disabled = input( false );
     /** Whether the frontier is the one of a client application (its owner is a client feature): public commands only. */
@@ -97,6 +210,10 @@ export class FrontierEditor {
      * frontier, or the commands of the App are not read).
      */
     readonly build = input<FrontierBuild | undefined>();
+    /** What the CKonf plugins of the profile report on the frontier: its entries and its previews. */
+    readonly report = input<EditorSectionReport | undefined>();
+    /** The problems of the CKonf plugins on the frontier and its lists. */
+    readonly problems = input<ReadonlyArray<EditorProblem>>( [] );
 
     /** The new JSON text of the frontier, or null to remove it. */
     readonly write = output<string | null>();
@@ -114,6 +231,34 @@ export class FrontierEditor {
         if( v.invalid !== undefined ) return v.invalid;
         if( !v.written ) return '';
         return FrontierEditor.toJson( v.types, v.excluded ) ?? '';
+    } );
+
+    /** The preview groups of the report (FE4). */
+    readonly previews = computed( () => previewGroups( this.report() ) );
+
+    /** The preview against the build's list of the owner (FE4-d). */
+    readonly buildComparison = computed( () => compareWithBuild( this.report(), this.build() ) );
+
+    /** The entries of the report, by their path (lower case). */
+    readonly #reportEntries = computed( () => {
+        const m = new Map<string, { kind: string, detail?: string | null, state: string }>();
+        for( const e of this.report()?.entries ?? [] ) m.set( e.path.toLowerCase(), e );
+        return m;
+    } );
+
+    /** The problem of the plugins on an entry of a list (its fix "RemoveEntry" names the entry): the problem of its row. */
+    #entryProblem( list: FrontierList, entry: string ): EditorProblem | undefined {
+        return this.problems().find( p => p.fix === 'RemoveEntry' && p.fixArgument === entry && listOf( p.path ) === list );
+    }
+
+    /** The problems of the plugins that no row shows. */
+    readonly otherProblems = computed<ReadonlyArray<EditorProblem>>( () => {
+        const v = this.value();
+        return this.problems().filter( p => {
+            if( p.fix !== 'RemoveEntry' || !p.fixArgument ) return true;
+            const list = listOf( p.path );
+            return list === undefined || !(list === 'Types' ? v.types : v.excluded).includes( p.fixArgument );
+        } );
     } );
 
     /** What the candidates say of each command, by its entry (its assembly qualified name, spaces removed). */
@@ -145,28 +290,20 @@ export class FrontierEditor {
 
     readonly #names = computed( () => [...builtInNames, ...(this.candidates()?.namedFrontiers ?? []).map( f => f.name )] );
 
-    /**
-     * The preview of the effective frontier (FE4-c): the written one, the inherited one when nothing is written here.
-     * Undefined while the candidates load, or for a value that is not an object.
-     */
-    readonly preview = computed<FrontierPreview | undefined>( () => {
-        const c = this.candidates();
-        const v = this.value();
-        if( !c || v.invalid !== undefined ) return undefined;
-        const f = !v.written && v.inherited ? v.inherited : v;
-        return previewFrontier( f.types, f.excluded, c, this.clientApplication(), this.build() );
-    } );
-
     /** The rows of a list. */
     entries( list: FrontierList ): ReadonlyArray<FrontierEntry> {
         const v = this.value();
-        return (list === 'Types' ? v.types : v.excluded).map( e => this.#describe( e, list ) );
+        const r = this.report();
+        return (list === 'Types' ? v.types : v.excluded).map( ( e, i ) => {
+            const reported = r ? this.#reportEntries().get( `${r.path}:${list}:${i}`.toLowerCase() ) : undefined;
+            return reported ? this.#fromReport( e, list, reported ) : this.#describe( e );
+        } );
     }
 
-    /** The rows of the inherited frontier of a list. */
+    /** The rows of the inherited frontier of a list (the plugins analyze the written frontiers). */
     inheritedEntries( list: FrontierList ): ReadonlyArray<FrontierEntry> {
         const i = this.value().inherited;
-        return i ? (list === 'Types' ? i.types : i.excluded).map( e => this.#describe( e, list ) ) : [];
+        return i ? (list === 'Types' ? i.types : i.excluded).map( e => this.#describe( e ) ) : [];
     }
 
     static kindOf( entry: string ): FrontierEntryKind {
@@ -175,13 +312,25 @@ export class FrontierEditor {
         return entry.substring( 0, comma ).trim() === '*' ? 'Assembly' : 'Type';
     }
 
-    #describe( entry: string, list: FrontierList ): FrontierEntry {
+    #fromReport( entry: string, list: FrontierList, e: { kind: string, detail?: string | null, state: string } ): FrontierEntry {
+        const kind: FrontierEntryKind = e.kind === 'Glob' ? 'Assembly' : e.kind === 'Name' || e.kind === 'Type' ? e.kind : 'Invalid';
+        return {
+            entry,
+            kind,
+            detail: e.detail ?? undefined,
+            unknown: e.state === 'Unknown',
+            refused: e.state === 'Refused',
+            message: this.#entryProblem( list, entry )?.message
+        };
+    }
+
+    // Without the plugins: what the candidates know (the errors are the plugins').
+    #describe( entry: string ): FrontierEntry {
         const kind = FrontierEditor.kindOf( entry );
-        const known = this.candidates() !== undefined;
         switch( kind ) {
             case 'Name': {
                 const name = this.#names().find( n => n.toLowerCase() === entry.trim().toLowerCase() );
-                return { entry, kind, detail: name && builtInNames.includes( name ) ? name : undefined, unknown: known && !name, refused: false };
+                return { entry, kind, detail: name && builtInNames.includes( name ) ? name : undefined, unknown: false, refused: false };
             }
             case 'Assembly': {
                 const assembly = entry.substring( entry.indexOf( ',' ) + 1 ).trim();
@@ -190,9 +339,7 @@ export class FrontierEditor {
             }
             default: {
                 const c = this.#commands().get( keyOf( entry ) );
-                // Excluding an internal command is harmless: only a named one is refused.
-                const refused = this.clientApplication() && list === 'Types' && c?.exposure === 'Internal';
-                return { entry, kind, detail: c?.name, unknown: false, refused };
+                return { entry, kind, detail: c ? `${c.name} (${c.exposure})` : undefined, unknown: false, refused: false };
             }
         }
     }
@@ -236,6 +383,10 @@ export class FrontierEditor {
         if( !entry || entry === this.#justAdded ) return;
         this.#justAdded = entry;
         setTimeout( () => this.#justAdded = undefined, 300 );
+        this.#addEntry( list, entry );
+    }
+
+    #addEntry( list: FrontierList, entry: string ): void {
         const v = this.#base();
         const target = list === 'Types' ? v.types : v.excluded;
         if( target.some( e => keyOf( e ).toLowerCase() === keyOf( entry ).toLowerCase() ) ) return;
@@ -247,6 +398,24 @@ export class FrontierEditor {
         const v = this.value();
         this.#emit( list === 'Types' ? v.types.filter( e => e !== entry ) : v.types,
                     list === 'ExcludedTypes' ? v.excluded.filter( e => e !== entry ) : v.excluded );
+    }
+
+    /** Whether a fix of the plugins applies here: an entry added to or removed from one of the lists. */
+    canFix( fix: string | null | undefined, path: string | null | undefined, argument: string | null | undefined ): boolean {
+        return !this.disabled() && !!argument && !!path && listOf( path ) !== undefined && (fix === 'AddEntry' || fix === 'RemoveEntry');
+    }
+
+    /**
+     * Applies a fix of the plugins on a list of the frontier: "AddEntry" adds its argument, "RemoveEntry" removes it.
+     * @param fix The fix.
+     * @param path The path of the list.
+     * @param argument The entry.
+     */
+    applyFix( fix: string | null | undefined, path: string | null | undefined, argument: string | null | undefined ): void {
+        const list = path ? listOf( path ) : undefined;
+        if( !list || !argument ) return;
+        if( fix === 'AddEntry' ) this.#addEntry( list, argument );
+        else if( fix === 'RemoveEntry' ) this.remove( list, argument );
     }
 
     /** Writes the inherited frontier here, to change it. */
@@ -294,5 +463,10 @@ export class FrontierEditor {
 
     tagColor( e: FrontierEntry ): string {
         return e.unknown || e.refused ? 'red' : e.kind === 'Name' ? 'purple' : e.kind === 'Assembly' ? 'blue' : 'default';
+    }
+
+    /** The class of the message of a problem, by its severity. */
+    severityClass( p: EditorProblem ): string {
+        return p.severity === 'Error' ? 'ck-frontier-editor-error' : p.severity === 'Warning' ? 'ck-frontier-editor-warning' : 'ck-explanation';
     }
 }

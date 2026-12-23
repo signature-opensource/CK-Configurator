@@ -225,6 +225,35 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
                     node.SecretCodeDevDefault = n.SecretCodeDevDefault;
                 } ) );
             }
+            foreach( var r in s.SectionReports )
+            {
+                state.SectionReports.Add( pocos.Create<IEditorSectionReport>( report =>
+                {
+                    report.Path = r.Path;
+                    foreach( var e in r.Entries )
+                    {
+                        report.Entries.Add( pocos.Create<IEditorReportEntry>( entry =>
+                        {
+                            entry.Path = e.Path;
+                            entry.Kind = e.Kind;
+                            entry.Detail = e.Detail;
+                            entry.State = e.State;
+                        } ) );
+                    }
+                    foreach( var p in r.Previews )
+                    {
+                        report.Previews.Add( pocos.Create<IEditorReportPreview>( preview =>
+                        {
+                            preview.Group = p.Group;
+                            preview.Text = p.Text;
+                            preview.Detail = p.Detail;
+                            preview.Path = p.Path;
+                            preview.Fix = p.Fix;
+                            preview.FixArgument = p.FixArgument;
+                        } ) );
+                    }
+                } ) );
+            }
             foreach( var p in s.Problems )
             {
                 state.Problems.Add( pocos.Create<IEditorProblem>( problem =>

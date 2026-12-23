@@ -77,9 +77,9 @@ namespace CK.Configurator;
 ///   and so is a sealed <c>"Defaults:App"</c> (every App is a nearer level of it: CK.Engine.Configuration's projection).
 ///   </item>
 ///   <item>
-///   The Cris frontiers (the sections of the model <c>CK.Cris.CrisFrontierConfiguration</c>): in the frontier of a client
-///   feature, an [Internal] command named in its <c>"Types"</c> is an error, as the build reports it (a client application
-///   sends the public commands only); the same frontier written twice in an App is an information: a named frontier to be.
+///   The Cris frontiers (the sections of the model <c>CK.Cris.CrisFrontierConfiguration</c>): the same frontier written
+///   twice in an App is an information: a named frontier to be. What a frontier is (its entries, the commands of a client)
+///   is the analysis of the CKonf plugins of the profile (<see cref="EditorPluginReports"/>), as the build reads it.
 ///   </item>
 ///   <item>
 ///   The spaces of a client (DS5, as the build checks them): a type of its <c>"Types"</c> that is in a space
@@ -182,6 +182,24 @@ public static class ConfigurationChecker
                 .ToList();
     }
 
+    /// <summary>
+    /// Gets the models of the sections of a view, by their path: the configurable types written as a section (their
+    /// configuration model), the sections of nested models and the entries of dictionaries of models. The CKonf plugins
+    /// analyze the sections of the models that they know (<see cref="EditorPluginReports"/>).
+    /// </summary>
+    /// <param name="nodes">The properties of the document, in document order.</param>
+    /// <param name="catalog">The catalog.</param>
+    /// <param name="implicitFeatures">The party features active in a party without being written there (see <see cref="Check"/>).</param>
+    /// <returns>The full names of the models by section path.</returns>
+    internal static IReadOnlyDictionary<string, string> SectionModels( IReadOnlyList<EditorNodeData> nodes,
+                                                                       CatalogModel catalog,
+                                                                       IReadOnlyDictionary<string, IReadOnlyList<string>>? implicitFeatures )
+    {
+        var c = new Checker( nodes, catalog, isDeployment: false, implicitFeatures );
+        c.Run();
+        return c.Models;
+    }
+
     sealed class Checker : SchemaChecker.IWalker
     {
         readonly CatalogModel _catalog;
@@ -265,7 +283,6 @@ public static class ConfigurationChecker
             CheckSyntax();
             CheckSealedSections();
             CheckRequirements();
-            CheckClientFrontiers();
             if( !_isDeployment ) CheckSharedFrontiers();
         }
 
@@ -276,56 +293,14 @@ public static class ConfigurationChecker
         // in place, or an entry of a dictionary of frontiers (a named frontier).
         public readonly Dictionary<string, (EditorNodeData Node, bool IsEntry)> Frontiers = new( StringComparer.OrdinalIgnoreCase );
 
+        // The models of the sections, by their path: the configurable types written as a section (their configuration
+        // model), the sections of nested models and the entries of dictionaries of models (see SectionModels).
+        public readonly Dictionary<string, string> Models = new( StringComparer.OrdinalIgnoreCase );
+
         public void OnModel( EditorNodeData section, string modelName, bool isEntry )
         {
+            Models[section.Path] = modelName;
             if( modelName == CrisFrontierModel ) Frontiers[section.Path] = (section, isEntry);
-        }
-
-        // R2: a client application sends the public commands only ("/.cris" receives them): an [Internal] command named in
-        // the "Types" of a frontier that a client feature owns is refused by the build (a glob or a name drops the internal
-        // commands silently). The exposure is the catalog's.
-        void CheckClientFrontiers()
-        {
-            Dictionary<string, string>? exposures = null;
-            foreach( var (f, _) in Frontiers.Values )
-            {
-                if( OwnerRole( f.Path ) is not ("ClientFeature" or "ClientFeatureOption") ) continue;
-                var types = _byPath.GetValueOrDefault( f.Path + ":Types" );
-                foreach( var e in ReadEntries( types ) )
-                {
-                    int comma = e.IndexOf( ',' );
-                    if( comma < 0 || e[..comma].Trim() == "*" ) continue;
-                    exposures ??= CommandExposures();
-                    if( exposures.TryGetValue( CommandKey( e ), out var exposure ) && exposure == "Internal" )
-                    {
-                        Error( types!.Path, $"'{e}' is [Internal]: a client application can't send it (\"/.cris\" receives the public commands only)." );
-                    }
-                }
-            }
-        }
-
-        // The exposure of the commands of the catalog, by their assembly qualified name (CommandKey).
-        Dictionary<string, string> CommandExposures()
-        {
-            var exposures = new Dictionary<string, string>( StringComparer.Ordinal );
-            foreach( var c in _catalog.Commands.Values )
-            {
-                if( c.Primary.Package.Assembly is { } a ) exposures.TryAdd( CommandKey( $"{c.Primary.Type.FullName}, {a.Name}" ), c.Exposure );
-            }
-            return exposures;
-        }
-
-        // An assembly qualified type name compared to another one: no spaces, '.' for the '+' of a nested type.
-        static string CommandKey( string typeName ) => typeName.Replace( " ", "" ).Replace( '+', '.' );
-
-        // The role of the nearest typed ancestor of a path (a party feature, a client feature, a singleton...).
-        string? OwnerRole( string path )
-        {
-            for( var p = ParentPath( path ); p.Length > 0; p = ParentPath( p ) )
-            {
-                if( Roles.TryGetValue( p, out var r ) ) return r.Role;
-            }
-            return null;
         }
 
         // The entries of the list of type names at a path.
@@ -527,6 +502,7 @@ public static class ConfigurationChecker
         {
             var name = declaring.Configurable?.Name ?? n.Name;
             Roles[n.Path] = (role, name);
+            if( n.Kind == "Object" && declaring.ConfigurationModel != null ) Models[n.Path] = declaring.ConfigurationModel;
             // True, or not written (the set of an App holds it): its defaults are its configuration, its required keys
             // must come from the levels ("Defaults").
             bool defaults = (n.Kind == "Boolean" && n.Value == "true") || n.Kind == EditorAppSets.ImplicitKind;
@@ -694,6 +670,7 @@ public static class ConfigurationChecker
         void Typed( EditorNodeData n, string role, TypeAnalysis t )
         {
             Roles[n.Path] = (role, t.Configurable!.Name);
+            if( n.Kind == "Object" && t.ConfigurationModel != null ) Models[n.Path] = t.ConfigurationModel;
             if( n.Kind is not ("Object" or "Boolean" or "Null") )
             {
                 Error( n.Path, $"'{n.Name}' must be true, false or a section." );

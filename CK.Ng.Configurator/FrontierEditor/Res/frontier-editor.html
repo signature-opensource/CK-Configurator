@@ -29,58 +29,62 @@
         <ng-container *ngTemplateOutlet="listTpl; context: { list: 'ExcludedTypes' }" />
         <a class="ck-frontier-editor-json" (click)="showJson( true )">{{ 'CK.Configurator.Frontier.AsJson' | translate }}</a>
     }
-    @if ( preview(); as p ) {
-        <!-- FE4: the commands that the effective frontier lets its owner send, and the build's list of the owner. -->
+    @for ( p of otherProblems(); track $index ) {
+        <!-- The problems of the plugins that no row shows: on the frontier, or a fix that adds an entry. -->
+        <div class="ck-frontier-editor-problem">
+            <span [class]="severityClass( p )">{{ p.message }}</span>
+            @if ( canFix( p.fix, p.path, p.fixArgument ) ) {
+                <button nz-button nzSize="small" (click)="applyFix( p.fix, p.path, p.fixArgument )">{{ ('CK.Configurator.Editor.Fix.' + p.fix) | translate: { arg: p.fixArgument } }}</button>
+            }
+        </div>
+    }
+    @for ( g of previews(); track g.group ) {
+        <!-- FE4: the previews of the plugins ("Commands": the commands that the frontier lets its owner send, as the build compiles it). -->
         <details class="ck-frontier-editor-preview">
-            <summary>{{ 'CK.Configurator.Frontier.Preview.Title' | translate: { count: p.commands.length } }}</summary>
-            @for ( a of p.assemblies; track a.assembly ) {
+            <summary>{{ 'CK.Configurator.Frontier.Preview.Group' | translate: { group: g.group, count: g.count } }}</summary>
+            @for ( part of g.parts; track $index ) {
                 <div class="ck-frontier-editor-preview-assembly">
-                    <span class="ck-frontier-editor-label">{{ a.assembly }}</span>
+                    @if ( part.assembly ) { <span class="ck-frontier-editor-label">{{ part.assembly }}</span> }
                     <span>
-                        @for ( c of a.commands; track c.typeName ) {
-                            <nz-tag nz-tooltip [nzTooltipTitle]="c.fullName">{{ c.name }}</nz-tag>
+                        @for ( i of part.items; track $index ) {
+                            <nz-tag nz-tooltip [nzTooltipTitle]="i.detail">{{ i.text }}</nz-tag>
+                            @if ( !part.assembly && i.detail ) { <span class="ck-explanation">{{ i.detail }}</span> }
+                            @if ( canFix( i.fix, i.path, i.fixArgument ) ) {
+                                <a (click)="applyFix( i.fix, i.path, i.fixArgument )">{{ ('CK.Configurator.Editor.Fix.' + i.fix) | translate: { arg: i.fixArgument } }}</a>
+                            }
                         }
                     </span>
                 </div>
             }
-            @if ( p.unknown.length > 0 ) {
-                <div class="ck-frontier-editor-preview-assembly">
-                    <span class="ck-frontier-editor-label">{{ 'CK.Configurator.Frontier.Preview.Unknown' | translate }}</span>
-                    <span>
-                        @for ( u of p.unknown; track u ) { <nz-tag nzColor="orange">{{ u }}</nz-tag> }
-                    </span>
-                </div>
-            }
-            @if ( p.internals > 0 ) {
-                <span class="ck-explanation">{{ 'CK.Configurator.Frontier.Preview.Internals' | translate: { count: p.internals } }}</span>
-            }
-            @if ( p.build; as b ) {
-                @if ( !b.builtAt ) {
-                    <span class="ck-explanation">{{ 'CK.Configurator.Frontier.Preview.NeverBuilt' | translate }}</span>
-                } @else {
-                    @if ( b.count === undefined ) {
-                        <span class="ck-explanation">{{ 'CK.Configurator.Frontier.Preview.NotInBuild' | translate: { date: b.builtAt } }}</span>
+            @if ( g.group === 'Commands' ) {
+                @if ( buildComparison(); as b ) {
+                    @if ( !b.builtAt ) {
+                        <span class="ck-explanation">{{ 'CK.Configurator.Frontier.Preview.NeverBuilt' | translate }}</span>
                     } @else {
-                        <span class="ck-explanation">{{ 'CK.Configurator.Frontier.Preview.Build' | translate: { date: b.builtAt, count: b.count } }}</span>
-                        @if ( b.notInBuild.length > 0 ) {
-                            <div class="ck-frontier-editor-preview-assembly">
-                                <span class="ck-frontier-editor-label">{{ 'CK.Configurator.Frontier.Preview.NamedNotBuilt' | translate }}</span>
-                                <span>
-                                    @for ( n of b.notInBuild; track n ) { <nz-tag nzColor="orange">{{ n }}</nz-tag> }
-                                </span>
-                            </div>
+                        @if ( b.count === undefined ) {
+                            <span class="ck-explanation">{{ 'CK.Configurator.Frontier.Preview.NotInBuild' | translate: { date: b.builtAt } }}</span>
+                        } @else {
+                            <span class="ck-explanation">{{ 'CK.Configurator.Frontier.Preview.Build' | translate: { date: b.builtAt, count: b.count } }}</span>
+                            @if ( b.notInBuild.length > 0 ) {
+                                <div class="ck-frontier-editor-preview-assembly">
+                                    <span class="ck-frontier-editor-label">{{ 'CK.Configurator.Frontier.Preview.NamedNotBuilt' | translate }}</span>
+                                    <span>
+                                        @for ( n of b.notInBuild; track n ) { <nz-tag nzColor="orange">{{ n }}</nz-tag> }
+                                    </span>
+                                </div>
+                            }
+                            @if ( b.notNamed.length > 0 ) {
+                                <div class="ck-frontier-editor-preview-assembly">
+                                    <span class="ck-frontier-editor-label">{{ 'CK.Configurator.Frontier.Preview.BuiltNotNamed' | translate }}</span>
+                                    <span>
+                                        @for ( n of b.notNamed; track n ) { <nz-tag>{{ n }}</nz-tag> }
+                                    </span>
+                                </div>
+                            }
                         }
-                        @if ( b.notNamed.length > 0 ) {
-                            <div class="ck-frontier-editor-preview-assembly">
-                                <span class="ck-frontier-editor-label">{{ 'CK.Configurator.Frontier.Preview.BuiltNotNamed' | translate }}</span>
-                                <span>
-                                    @for ( n of b.notNamed; track n ) { <nz-tag>{{ n }}</nz-tag> }
-                                </span>
-                            </div>
+                        @if ( b.changedSince ) {
+                            <span class="ck-explanation">{{ 'CK.Configurator.Frontier.Preview.ChangedSince' | translate }}</span>
                         }
-                    }
-                    @if ( b.changedSince ) {
-                        <span class="ck-explanation">{{ 'CK.Configurator.Frontier.Preview.ChangedSince' | translate }}</span>
                     }
                 }
             }
@@ -98,12 +102,13 @@
                     {{ ('CK.Configurator.Frontier.Kind.' + e.kind) | translate }}
                 </nz-tag>
                 <span class="ck-frontier-editor-entry">{{ e.entry }}</span>
-                @if ( e.unknown ) {
-                    <span class="ck-frontier-editor-error">{{ 'CK.Configurator.Frontier.UnknownName' | translate }}</span>
-                } @else if ( e.refused ) {
-                    <span class="ck-frontier-editor-error">{{ 'CK.Configurator.Frontier.InternalForClient' | translate: { name: e.detail } }}</span>
+                @if ( e.message ) {
+                    <!-- The problem of the plugins on the entry (its fix is the removal of the row). -->
+                    <span class="ck-frontier-editor-error">{{ e.message }}</span>
+                } @else if ( e.unknown ) {
+                    <span class="ck-frontier-editor-error">{{ 'CK.Configurator.Frontier.Unknown' | translate }}</span>
                 } @else if ( e.detail ) {
-                    <span class="ck-explanation">{{ e.detail }}</span>
+                    <span [class]="e.refused ? 'ck-frontier-editor-error' : 'ck-explanation'">{{ e.detail }}</span>
                 }
                 @if ( !disabled() ) {
                     <a class="ck-frontier-editor-remove" (click)="remove( list, e.entry )" [title]="'CK.Configurator.Frontier.Remove' | translate">&#10005;</a>

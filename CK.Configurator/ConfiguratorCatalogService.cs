@@ -312,6 +312,11 @@ public sealed class ConfiguratorCatalogService : ISingletonAutoService, IAsyncDi
         /// </summary>
         internal Func<AppSetRequest, (AppSetResult? Result, string? Error)>? ComputeSet { get; init; }
 
+        // A catalog registered by the tests: the models of its CKonf plugins and their analysis (no worker).
+        internal IReadOnlyList<string>? PluginModels { get; init; }
+
+        internal Func<AnalyzeRequest, AnalyzeResult?>? Analyze { get; init; }
+
         /// <summary>
         /// Gets the activities of the backend (<see cref="ConfiguratorCatalogService.Activity"/>).
         /// </summary>
@@ -370,9 +375,14 @@ public sealed class ConfiguratorCatalogService : ISingletonAutoService, IAsyncDi
     /// <param name="version">The version of the profile.</param>
     /// <param name="catalog">The catalog.</param>
     /// <returns>The opened catalog.</returns>
-    internal OpenedCatalog AddOpened( string world, string version, CatalogModel catalog, Func<AppSetRequest, (AppSetResult? Result, string? Error)>? computeSet = null )
+    internal OpenedCatalog AddOpened( string world,
+                                      string version,
+                                      CatalogModel catalog,
+                                      Func<AppSetRequest, (AppSetResult? Result, string? Error)>? computeSet = null,
+                                      IReadOnlyList<string>? pluginModels = null,
+                                      Func<AnalyzeRequest, AnalyzeResult?>? analyze = null )
     {
-        var opened = new OpenedCatalog( this, catalog, "", _analyzer! ) { ComputeSet = computeSet };
+        var opened = new OpenedCatalog( this, catalog, "", _analyzer! ) { ComputeSet = computeSet, PluginModels = pluginModels, Analyze = analyze };
         _catalogs[$"{CatalogWorld.Parse( world )}|{TimeVersion.Parse( version )}"] = opened;
         return opened;
     }

@@ -11,7 +11,7 @@ namespace CK.Configurator.Tests;
 [TestFixture]
 public class ConfigurationCheckerTests
 {
-    static TypeAnalysis Configurable( string fullName, string kind, string name, bool optOut = false, string[]? owners = null, string[]? secrets = null, string? schema = null )
+    static TypeAnalysis Configurable( string fullName, string kind, string name, bool optOut = false, string[]? owners = null, string[]? secrets = null, string? schema = null, string? model = null )
         => new()
         {
             FullName = fullName,
@@ -20,7 +20,8 @@ public class ConfigurationCheckerTests
             Configurable = new ConfigurableType( kind, name, optOut, kind.Contains( "Client" ) ? "Client" : "Party" ),
             OptionOwners = owners ?? [],
             Secrets = secrets?.Select( s => new SecretDeclaration( s ) ).ToList() ?? [],
-            ConfigurationSchema = schema != null ? (JsonObject)JsonNode.Parse( schema )! : null
+            ConfigurationSchema = schema != null ? (JsonObject)JsonNode.Parse( schema )! : null,
+            ConfigurationModel = model
         };
 
     static readonly CatalogModel _catalog = CatalogModel.Create( TestHelper.Monitor, null!,
@@ -163,7 +164,7 @@ public class ConfigurationCheckerTests
                     [
                         Configurable( "Sample.PartyClient", "PartyFeature", "PartyClient", schema: TestAppIdentity.PartyClientSchema ),
                         TestAppIdentity.Type,
-                        Configurable( "Sample.CrisClient", "PartyClientFeature", "Cris", schema: withFrontier ),
+                        Configurable( "Sample.CrisClient", "PartyClientFeature", "Cris", schema: withFrontier, model: "Sample.CrisClientConfiguration" ),
                         Configurable( "Sample.CrisChannel", "PartyFeature", "CrisChannel", schema: withFrontier ),
                         new TypeAnalysis
                         {
@@ -291,32 +292,108 @@ public class ConfigurationCheckerTests
             new EditorFrontierCommand( "IThree", "Acme.IThree, Acme", "Acme", "Private" )] );
     }
 
-    [Test]
-    public void an_internal_command_named_in_the_frontier_of_a_client_is_an_error()
-    {
-        var problems = ConfigurationChecker.Check( ConfiguratorEditorService.ReadNodes( """
-            {
-              "AppContexts": { "App": { "App": {
-                "Cris": { "Frontiers": { "Workers": { "Types": [ "Acme.ITwo, Acme" ] } } },
-                "AppIdentity": {
-                  "Local": { "PartyClient": {
-                    "App": { "Cris": { "Frontier": { "Types": [ "Acme.IOne, Acme", "Acme.ITwo,Acme" ] } } },
-                    "Admin": { "Cris": { "Frontier": { "Types": [ "*, Acme", "Workers" ], "ExcludedTypes": [ "Acme.ITwo, Acme" ] } } },
-                    "Defaults": { "Cris": { "Frontier": { "Types": "Acme.ITwo, Acme" } } }
-                  } },
-                  "Remotes": { "Worker": { "CrisChannel": { "Frontier": { "Types": "Acme.ITwo, Acme" } } } }
-                }
-              } } }
+    // A client and a remote with frontiers, and a named frontier.
+    const string _frontiers = """
+        {
+          "AppContexts": { "App": { "App": {
+            "Cris": { "Frontiers": { "Workers": { "Types": [ "Acme.ITwo, Acme" ] } } },
+            "AppIdentity": {
+              "Local": { "PartyClient": {
+                "App": { "Cris": { "Frontier": { "Types": [ "Acme.IOne, Acme", "Acme.ITwo,Acme" ] } } }
+              } },
+              "Remotes": { "Worker": { "CrisChannel": { "Frontier": { "Types": "Acme.ITwo, Acme" } } } }
             }
-            """ ), _cris ).Problems;
-        // A client application sends the public commands only: a glob, a name or an exclusion is not an error, and
-        // neither is a named frontier or the frontier of a remote. The "Defaults" of the clients is a client's frontier too.
-        problems.Where( p => p.Severity == "Error" )
-                .Select( p => (p.Path[(_app.Length + 1)..], p.Message) )
-                .Order()
-                .ShouldBe( [
-                    ("AppIdentity:Local:PartyClient:App:Cris:Frontier:Types", "'Acme.ITwo,Acme' is [Internal]: a client application can't send it (\"/.cris\" receives the public commands only)."),
-                    ("AppIdentity:Local:PartyClient:Defaults:Cris:Frontier:Types", "'Acme.ITwo, Acme' is [Internal]: a client application can't send it (\"/.cris\" receives the public commands only).")] );
+          } } }
+        }
+        """;
+
+    [Test]
+    public void the_models_of_the_sections_are_what_the_plugins_analyze()
+    {
+        var nodes = ConfiguratorEditorService.ReadNodes( _frontiers );
+        var models = ConfigurationChecker.SectionModels( nodes, _cris, null );
+        // The frontier of a client: a section of a nested model, in the section of the client feature (its model).
+        models[_app + ":AppIdentity:Local:PartyClient:App:Cris:Frontier"].ShouldBe( "CK.Cris.CrisFrontierConfiguration" );
+        models[_app + ":AppIdentity:Local:PartyClient:App:Cris"].ShouldBe( "Sample.CrisClientConfiguration" );
+        // A named frontier (an entry of a dictionary of models), the frontier of a remote.
+        models[_app + ":Cris:Frontiers:Workers"].ShouldBe( "CK.Cris.CrisFrontierConfiguration" );
+        models[_app + ":AppIdentity:Remotes:Worker:CrisChannel:Frontier"].ShouldBe( "CK.Cris.CrisFrontierConfiguration" );
+        // An [Internal] command named in the frontier of a client is refused by the plugins of the profile, as the build
+        // does (CK.Cris.PartyClient.CKonf): not by the checker.
+        ConfigurationChecker.Check( nodes, _cris ).Problems.ShouldNotContain( p => p.Message.Contains( "[Internal]" ) );
+    }
+
+    [Test]
+    public async System.Threading.Tasks.Task the_plugins_analyze_the_sections_of_their_models_and_their_problems_join_the_view_Async()
+    {
+        await using var catalogs = new ConfiguratorCatalogService( new ConfiguratorConfiguration { CacheRoot = System.IO.Path.Combine( TestHelper.TestProjectFolder, "bin", "Cache" ) } );
+        AnalyzeRequest? sent = null;
+        const string client = _app + ":AppIdentity:Local:PartyClient:App:Cris:Frontier";
+        var opened = catalogs.AddOpened( ConfiguratorCommandsTests.CreateStack(), "2026.12.23", _cris,
+                                         pluginModels: ["CK.Cris.CrisFrontierConfiguration"],
+                                         analyze: r =>
+                                         {
+                                             sent = r;
+                                             return new AnalyzeResult
+                                             {
+                                                 Reports = [new SectionReport
+                                                 {
+                                                     Path = client,
+                                                     Entries = [new ReportEntry( client + ":Types:1", "Type", "Command (Internal).", "Refused" )],
+                                                     Problems = [new ReportProblem( client + ":Types:1", "Error", "'Acme.ITwo,Acme' is [Internal].", "RemoveEntry", null ),
+                                                                 new ReportProblem( client + ":Types", "Error", "Needed.", "AddEntry", "Acme.IThree, Acme" ),
+                                                                 new ReportProblem( client + ":Types:0", "Warning", "Something.", null, null )],
+                                                     Previews = [new ReportPreview( "Commands", "Acme.IOne", null, null, null, null )]
+                                                 }]
+                                             };
+                                         } );
+        var set = new EditorAppSet( _app, "$App", "App.App.csproj", [], ["Acme"], [], ["Acme"],
+                                    new System.Collections.Generic.Dictionary<string, System.Collections.Generic.IReadOnlyList<string>>(),
+                                    [], [], [] );
+        var reports = new EditorPluginReports();
+        await reports.UpdateAsync( TestHelper.Monitor, opened, _cris, "C:/Solution/ckonf.jsonc", _frontiers, [set] );
+        // The sections of the models that have analyzers, with their owner: the nearest section of a model (the test's
+        // CrisChannel has no model: the owner of its frontier is the remote).
+        sent.ShouldNotBeNull();
+        sent.App.ShouldBe( "$App" );
+        sent.AppPath.ShouldBe( _app );
+        sent.Configuration.ShouldBe( _frontiers );
+        sent.Sections.Select( s => (s.Path, s.OwnerPath, s.OwnerModel) ).ShouldBe( [
+            (_app + ":AppIdentity:Local:PartyClient:App:Cris:Frontier", _app + ":AppIdentity:Local:PartyClient:App:Cris", "Sample.CrisClientConfiguration"),
+            (_app + ":AppIdentity:Remotes:Worker:CrisChannel:Frontier", _app + ":AppIdentity:Remotes:Worker", "Remote"),
+            (_app + ":Cris:Frontiers:Workers", _app + ":Cris", "Sample.CrisConfiguration")] );
+        reports.Reports.ShouldHaveSingleItem().Path.ShouldBe( client );
+
+        // The problems join the view: an entry is not a property, its list is; "RemoveEntry" names the entry.
+        var problems = new System.Collections.Generic.List<EditorProblemData>();
+        reports.AddProblems( ConfiguratorEditorService.ReadNodes( _frontiers ), problems );
+        problems.ShouldBe( [
+            new EditorProblemData( client + ":Types", "Error", "'Acme.ITwo,Acme' is [Internal].", "Plugin", EditorProblemData.RemoveEntryFix, "Acme.ITwo,Acme" ),
+            new EditorProblemData( client + ":Types", "Error", "Needed.", "Plugin", EditorPluginReports.AddEntryFix, "Acme.IThree, Acme" ),
+            new EditorProblemData( client + ":Types", "Warning", "Something.", "Plugin" )] );
+
+        // The same request is not sent again; a skipped App is an information on the App.
+        sent = null;
+        await reports.UpdateAsync( TestHelper.Monitor, opened, _cris, "C:/Solution/ckonf.jsonc", _frontiers, [set] );
+        sent.ShouldBeNull();
+        reports.Reports.ShouldHaveSingleItem();
+    }
+
+    [Test]
+    public async System.Threading.Tasks.Task an_App_that_the_plugins_skip_has_an_information_Async()
+    {
+        await using var catalogs = new ConfiguratorCatalogService( new ConfiguratorConfiguration { CacheRoot = System.IO.Path.Combine( TestHelper.TestProjectFolder, "bin", "Cache" ) } );
+        var opened = catalogs.AddOpened( ConfiguratorCommandsTests.CreateStack(), "2026.12.23", _cris,
+                                         pluginModels: ["CK.Cris.CrisFrontierConfiguration"],
+                                         analyze: r => new AnalyzeResult { Skipped = "No package builds the client 'App'." } );
+        var set = new EditorAppSet( _app, "$App", "App.App.csproj", [], ["Acme"], [], ["Acme"],
+                                    new System.Collections.Generic.Dictionary<string, System.Collections.Generic.IReadOnlyList<string>>(),
+                                    [], [], [] );
+        var reports = new EditorPluginReports();
+        await reports.UpdateAsync( TestHelper.Monitor, opened, _cris, "C:/Solution/ckonf.jsonc", _frontiers, [set] );
+        var problems = new System.Collections.Generic.List<EditorProblemData>();
+        reports.AddProblems( ConfiguratorEditorService.ReadNodes( _frontiers ), problems );
+        problems.ShouldBe( [new EditorProblemData( _app, "Info", "The plugins of the profile don't analyze this App: No package builds the client 'App'.", "Plugin" )] );
     }
 
     [TestCase( "AllExchangeable", null )]

@@ -349,6 +349,19 @@ into the standard result of the command (`IEditorState` is an `IStandardResultPa
   is removed with its projects, `RemoveAppAsync`, the last one with its AppContext; a deployment that doesn't deploy an
   AppContext leaves it out of its `"Deployment": { "AppContexts": [ ... ] }`). An AppContext without App before the edit
   (a file edited by hand) is the checker's error, and any edit can fix it.
+- **The CKonf plugins of the profile analyze the sections** ([`EditorPluginReports`](Editor/EditorPluginReports.cs), KP4):
+  at each edit, once the sets of the Apps are computed, the editor asks the worker of the catalog for the models that
+  its plugins analyze (`CatalogWorkerServer.GetPluginsAsync`, once per opened catalog), then, for each App of the central
+  view, the analysis of its sections of these models (`AnalyzeAsync`: the section, its model and its owner, the nearest
+  section above it that has a model; `ConfigurationChecker.SectionModels` gives the models of the sections, the checker's
+  walk). The worker configures the App as its build does (the projection of the central configuration, the
+  contributors) and runs the analyzers of CK.CKonf. A request already answered is not sent again. The problems of the
+  plugins are the ones of the layer "Plugin": on the deepest property of the view (an entry of a list: its list, with
+  "RemoveEntry" and the entry), their fixes "AddEntry" (an entry added to a list of type names) and "SetValue" (a JSON
+  value written at the path). Their entries and their previews are the state (`EditorSnapshot.SectionReports`,
+  `IEditorState.SectionReports`): the frontier editor shows them. An App that the plugins skip (a contributor fails, or
+  the profile predates the plugins) has an Info that says why. The central view only: a deployment changes no compile
+  time choice.
 - **Once saved, the Builders check the configuration** ([`SolutionCheckRunner`](Editor/SolutionCheckRunner.cs)): the
   Builder of each of the `"AppContexts"` (`{RootPath}/{Name}.Builder`) is restored, built without running it
   (`-p:CKAppBuilderRunAfterBuild=false`) and run with `--check <file>` (CK.AppBuilder: the run stops before the engine),

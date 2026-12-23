@@ -246,30 +246,30 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   the name of a key): the `"Frontier"` of a remote's `"CrisChannel"` (and of its "Defaults"), of a client's `"Cris"`,
   and the named frontiers of an App (its `"Cris": { "Frontiers" }`, a dictionary of frontier editors with "Add an
   entry"). Its `"Types"` and its `"ExcludedTypes"` are rows: a name ("AllExchangeable", "None", a named frontier of
-  the App: an unknown one is shown in red), the glob of an assembly (`"*, Assembly"`, with the counts of its public and
-  internal commands) or a type (its command). "Add..." and "Exclude..." take a typed entry or an option of the
-  candidates of the App (`IGetFrontierCandidatesQCommand`, FE3, loaded by the page for the App of a page whose model has
-  a frontier: its named frontiers, the assemblies and the commands of the packages of its set, never a private command).
-  The frontier of a client application (the owner of the form is a client feature: the page knows it) offers the public
-  commands only, as "/.cris" receives them: an internal command named in its `"Types"` is shown in red, and the checker
-  reports it as the build does (an error). A frontier is written whole (an object, its
-  `"ExcludedTypes"` only when it has some); removing its last entry removes it. A frontier that is not written shows
-  the one of a "Defaults" level and "Write it here"; adding an entry writes it here. "Edit as JSON" is the fallback,
-  and the only editor of a value that is not an object (a string or a list: an error, a frontier is an object). The
-  checker adds an "Info" on a frontier written identically in two places of an App (its clients, its remotes): "make
-  it a named frontier of the App" (FE5).
-  Under the rows, the **preview** (FE4, `previewFrontier` in `frontier-preview.ts`, a pure function): "Preview: N
-  commands", closed, computed from the candidates at each edit for the effective frontier (the inherited one when
-  nothing is written here). It expands the roots as the build does, commands only: a glob is the commands of the
-  assembly but the private ones, "AllExchangeable" every non-private command, "None" nothing, a named frontier its own
-  entries (the candidates give them; a cycle once); an exclusion removes its commands; the Poco closure is the build's.
-  Open, it lists the commands by assembly (the full name as tooltip), the unknown entries (an unknown name, a type that
-  is not a command of the App's packages: a Poco type, or outside the set) and, for a client application, the count of
-  the internal commands it can't send. The page reads the commands of the App of the selected node
-  (`IGetAppCommandsQCommand`, the App's last build) and gives each editor the build's list of its owner (a client by its
-  name, a remote by its path; none for a named frontier): the preview says "the build (date): M commands", the
-  commands named but not in the build (changed since the build, or dropped by it) and the ones in the build but not
-  named (its closure: brought by another type), and that the App was never built or changed since its build.
+  the App), the glob of an assembly (`"*, Assembly"`) or a type. What each entry is comes from the **CKonf plugins** of
+  the profile (KW7): the worker of the catalog configures the App as its build does and runs the analyzers of the
+  frontier (`IEditorState.SectionReports`, the problems of the layer "Plugin"): the kind and the exposure of a type, the
+  count of the types of a glob; an unknown or refused entry is red, with the message of its problem (an internal command
+  in the frontier of a client application: "/.cris" receives the public commands only). The other problems of the
+  plugins are under the rows, their fixes on the lists applied there ("AddEntry": a type that a TypeScript package of
+  the client needs). Without the plugins (the catalog is not opened, a profile that has none, an inherited frontier),
+  the rows say what the candidates know. "Add..." and "Exclude..." take a typed entry or an option of the candidates of
+  the App (`IGetFrontierCandidatesQCommand`, FE3, loaded by the page for the App of a page whose model has a frontier:
+  its named frontiers, the assemblies and the commands of the packages of its set, never a private command). The
+  frontier of a client application (the owner of the form is a client feature: the page knows it) offers the public
+  commands only. A frontier is written whole (an object, its `"ExcludedTypes"` only when it has some); removing its
+  last entry removes it. A frontier that is not written shows the one of a "Defaults" level and "Write it here"; adding
+  an entry writes it here. "Edit as JSON" is the fallback, and the only editor of a value that is not an object (a
+  string or a list: an error, a frontier is an object). The checker adds an "Info" on a frontier written identically in
+  two places of an App (its clients, its remotes): "make it a named frontier of the App" (FE5).
+  Under the rows, the **previews** of the plugins (FE4), closed, one per group: "Commands" (the commands that the
+  frontier lets its owner send, as the build compiles it: its closure, minus its exclusions; for a client application,
+  its public commands), by assembly with the full name as tooltip, and the other groups of the plugins ("Needed by its
+  packages", with their fixes). The page reads the commands of the App of the selected node (`IGetAppCommandsQCommand`,
+  the App's last build) and gives each editor the build's list of its owner (a client by its name, a remote by its
+  path; none for a named frontier): the preview "Commands" says "the build (date): M commands", the commands of the
+  preview that are not in the build and the ones of the build that are not in the preview (changed since the build),
+  and that the App was never built or changed since its build.
 - **The types** of the page are the ones of the opened catalog and the ones of the local code of the Apps
   (`IEditorState.LocalTypes`, once the check by the builders analyzed it): a type of the local code shows "local code
   (Assembly)" where a package type shows its package. At the top of a page, the name of the type opens the page of its

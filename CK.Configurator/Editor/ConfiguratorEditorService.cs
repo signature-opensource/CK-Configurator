@@ -51,6 +51,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     readonly List<EditorProblemData> _folderProblems = new();
     // The sets of the Apps, computed by the worker of the catalog.
     readonly EditorAppSets _appSets = new();
+    readonly EditorPluginReports _pluginReports = new();
     // The local code of the Apps, analyzed by the check of the builders: in the catalog of the solution.
     readonly EditorLocalCode _localCode = new();
     // The commands of the Apps, as their last build describes them (read on demand).
@@ -165,6 +166,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             _check.Reset();
             _checkedTexts = null;
             _appSets.Clear();
+            _pluginReports.Clear();
             _localCode.Clear();
             return null;
         } );
@@ -2422,6 +2424,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             view = action();
             await ResolveProfileAsync( monitor ).ConfigureAwait( false );
             await UpdateAppSetsAsync( monitor ).ConfigureAwait( false );
+            await UpdatePluginReportsAsync( monitor ).ConfigureAwait( false );
             return CreateSnapshot( monitor, view );
         }
         finally
@@ -2445,6 +2448,16 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             deployments.Add( (d.Name, bases.Select( b => b.Base.Text ).Append( d.Text ).ToList()) );
         }
         return _appSets.UpdateAsync( monitor, central.FilePath, central.Text, opened, catalog, ReadProjectText, deployments );
+    }
+
+    // The analysis of the sections of the Apps of the central view by the CKonf plugins of the profile.
+    Task UpdatePluginReportsAsync( IActivityMonitor monitor )
+    {
+        if( _folder == null ) return Task.CompletedTask;
+        var central = GetCentral();
+        var (catalog, world, version) = GetCatalog( monitor, EditorTree.Parse( central.Text ) );
+        var opened = world != null && version != null ? _catalogs.TryGetOpened( world, version ) : null;
+        return _pluginReports.UpdateAsync( monitor, opened, catalog, central.FilePath, central.Text, _appSets.Current );
     }
 
     // A project file: the text of its document when a command loaded it, otherwise the file.
@@ -2533,6 +2546,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             DefaultedValues = defaulted,
             DevSecrets = current.Name == null ? ReadDevSecrets().Order( StringComparer.OrdinalIgnoreCase ).ToList() : [],
             Apps = _appSets.For( current.Name ),
+            SectionReports = current.Name == null ? _pluginReports.Reports : [],
             AppContexts = CreateAppContexts( centralTree, central ),
             Parties = parties?.Parties ?? [],
             Files = (_secrets is { IsEdited: true } ? _projects.Prepend( _secrets ) : _projects)
@@ -2590,6 +2604,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                 nodes = EditorAppSets.AddImplicitParties( nodes, _appSets.Current, catalog );
                 EditorAppSets.Check( _appSets.Current, nodes, catalog, isCentral: true, problems );
                 _localCode.Check( _appSets.Current, problems );
+                _pluginReports.AddProblems( nodes, problems );
                 CheckBuilderEngines( catalog, nodes, problems );
                 CheckPackageVersions( catalog, nodes, problems );
             }
@@ -2783,6 +2798,12 @@ public sealed record EditorSnapshot( string? Folder,
     /// packages that it adds.
     /// </summary>
     public IReadOnlyList<EditorAppSet> Apps { get; init; } = [];
+
+    /// <summary>
+    /// Gets what the CKonf plugins of the profile report on the sections of the Apps (the central view only): their
+    /// entries and their previews (their problems are in the <see cref="EditorSnapshot.Problems"/>, the layer "Plugin").
+    /// </summary>
+    public IReadOnlyList<Catalog.SectionReport> SectionReports { get; init; } = [];
 
     /// <summary>
     /// Gets the files that the commands edit besides the views: the loaded projects, and the development secrets once a
@@ -3087,7 +3108,10 @@ public sealed record EditorClientType( string Name, string TypeName, IReadOnlyLi
 /// <param name="Path">The path of the property (empty for the document).</param>
 /// <param name="Severity">"Error", "Warning" or "Info".</param>
 /// <param name="Message">The message.</param>
-/// <param name="Layer">"Static" (the rules, from the catalog) or "Build" (the check by the builders).</param>
+/// <param name="Layer">
+/// "Static" (the rules, from the catalog), "Plugin" (the CKonf plugins of the profile, <see cref="EditorPluginReports"/>)
+/// or "Build" (the check by the builders).
+/// </param>
 /// <param name="Fix">The fix that the editor offers, or null: <see cref="WriteHereFix"/>, <see cref="AddPackageFix"/>...</param>
 /// <param name="FixArgument">The argument of the fix, when it needs one.</param>
 public sealed record EditorProblemData( string Path, string Severity, string Message, string Layer = "Static", string? Fix = null, string? FixArgument = null )

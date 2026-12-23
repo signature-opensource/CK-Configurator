@@ -23,7 +23,7 @@ import {
     AppCommand, AppCommands, AppRemote, GetAppCommandsQCommand, FrontierBuild,
     GetCKliStacksQCommand, GetCKliWorldQCommand, RemoveAppCommand, RemoveAppContextCommand, EditorAppProjects, GetRenameImpactQCommand, GetDomainRenameImpactQCommand, GetValueTextQCommand, OpenSolutionItemCommand, RenameCommand, RenameDomainCommand, RenameImpact, AppPackageCandidate, AppPackageImpact, AddAppPackagesCommand, GetAppPackagesImpactQCommand, CatalogSource,
     ActivityIndicator, Breadcrumb, BreadcrumbItem, CatalogSourcePicker, CheckSolutionCommand, CloseSolutionCommand, ConfigurableTypeInfo, CreateDeploymentCommand, EditorApp,
-    EditorDocument, EditorNode, EditorParty, EditorProblem, EditorState, GetAppPackageCandidatesQCommand, GetLevelItemsQCommand, EditorLevelItem,
+    EditorDocument, EditorNode, EditorParty, EditorProblem, EditorSectionReport, EditorState, GetAppPackageCandidatesQCommand, GetLevelItemsQCommand, EditorLevelItem,
     GetAppPackageImpactQCommand, GetEditorStateQCommand, HttpCrisEndpoint, LockPropertyCommand,
     MarkdownComponent, ModelForm, OpenSolutionCommand, pickFolderAsync, RedoCommand, ReloadCommand, RemoveAppPackageCommand,
     RemoveAppTypeCommand, RemoveEntryCommand, RemoveLockEntryCommand, RemovePropertyCommand, RevertPropertyCommand, SaveCommand, SetCatalogSourceCommand, SetCommentCommand, SetValueCommand, SetValuesCommand, PropertyValue, GetPlugImpactQCommand, PlugImpact, PlugEdit, PlugChoice, PlugCandidate, UndoCommand,
@@ -434,7 +434,9 @@ export interface LevelItem {
 /** The fixes of the problems of the set of an App: applied by the App package commands (the path of the problem designates the App). */
 // The fixes of the exclusions ("RemoveExclusion", "Exclude") are not offered: the exclusions come back with the
 // refactoring of the engine.
-const appFixes = ['AddPackage', 'MakeReference', 'OptimizeOut', 'RemoveReference', 'RemoveTypesEntry', 'SyncEngines', 'AlignVersions', 'UseProfile', 'ChangeProfile'];
+const appFixes = ['AddPackage', 'MakeReference', 'OptimizeOut', 'RemoveReference', 'RemoveTypesEntry', 'SyncEngines', 'AlignVersions', 'UseProfile', 'ChangeProfile',
+                  // The fixes of the CKonf plugins: an entry added to the list of type names at the path, a JSON value written there.
+                  'AddEntry', 'SetValue'];
 
 /**
  * The files that mark the folder of a solution in the folder browser: its central configuration (or its former name,
@@ -2799,6 +2801,38 @@ export class EditorPage {
         return this.runAsync( c );
     }
 
+    /**
+     * The fix "AddEntry" (a CKonf plugin): adds an entry to the list of type names at a path (a string is one entry, the
+     * list is written when it is not there).
+     */
+    addEntryAsync( path: string, entry: string ): Promise<void> {
+        return this.writeKeyAsync( { path, json: JSON.stringify( [...EditorPage.entriesOf( this.nodeAt( path )?.value ), entry] ) } );
+    }
+
+    /** The entries of a list of type names (its JSON text): a string is one entry. */
+    static entriesOf( json: string | undefined | null ): ReadonlyArray<string> {
+        if( !json ) return [];
+        try {
+            const v: unknown = JSON.parse( json );
+            if( typeof v === 'string' ) return [v];
+            return Array.isArray( v ) ? v.filter( ( e ): e is string => typeof e === 'string' ) : [];
+        } catch {
+            return [];
+        }
+    }
+
+    /** What the CKonf plugins report on a section (its entries and previews), by its path. */
+    readonly sectionReport = ( path: string ): EditorSectionReport | undefined => {
+        const p = path.toLowerCase();
+        return this.state()?.sectionReports.find( r => r.path.toLowerCase() === p );
+    };
+
+    /** The problems of the CKonf plugins on a section and on its properties, by the path of the section. */
+    readonly sectionProblems = ( path: string ): ReadonlyArray<EditorProblem> => {
+        const p = path.toLowerCase();
+        return this.problems().filter( x => x.layer === 'Plugin' && (x.path.toLowerCase() === p || x.path.toLowerCase().startsWith( p + ':' )) );
+    };
+
     /** The fix "RemoveEntry": removes an entry (a type name or "*, Assembly") of the list of type names at a path. */
     removeEntryAsync( path: string, entry: string ): Promise<void> {
         const c = new RemoveEntryCommand();
@@ -3566,6 +3600,8 @@ export class EditorPage {
             case 'AlignVersions': return this.alignVersionsAsync( arg );
             case 'UseProfile': return this.useProfileAsync( arg );
             case 'ChangeProfile': return this.startUpgradeProfileAsync( arg );
+            case 'AddEntry': return this.addEntryAsync( p.path, arg );
+            case 'SetValue': return this.writeKeyAsync( { path: p.path, json: arg } );
         }
         return Promise.resolve();
     }

@@ -9,7 +9,7 @@ import { NzSelectModule } from 'ng-zorro-antd/select';
 import { NzSwitchModule } from 'ng-zorro-antd/switch';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
-import { ClientTypeOffer, crisFrontierModel, EditorDefaultedValue, EditorNode, FrontierBuild, FrontierCandidates, FrontierEditor, FrontierValue, JsonSchema, ModelProperty, ModelSchema } from '@local/ck-gen';
+import { ClientTypeOffer, crisFrontierModel, EditorDefaultedValue, EditorNode, EditorProblem, EditorSectionReport, FrontierBuild, FrontierCandidates, FrontierEditor, FrontierValue, JsonSchema, ModelProperty, ModelSchema } from '@local/ck-gen';
 
 /** The strings of a list: an array, or a string (one entry for a list of type names, comma separated otherwise). */
 function toStrings( v: unknown, typeNames: boolean ): string[] {
@@ -82,6 +82,10 @@ export class ModelForm {
     readonly clientApplication = input( false );
     /** The build's list of the commands of the owner of a frontier, by the path of the frontier (FE4-d). */
     readonly frontierBuild = input<( path: string ) => FrontierBuild | undefined>( () => undefined );
+    /** What the CKonf plugins of the profile report on a section (its entries, its previews), by its path. */
+    readonly sectionReport = input<( path: string ) => EditorSectionReport | undefined>( () => undefined );
+    /** The problems of the CKonf plugins on a section and its properties, by the path of the section. */
+    readonly sectionProblems = input<( path: string ) => ReadonlyArray<EditorProblem>>( () => [] );
     /** What the "Types" of the form offers when the form is the one of a client (DS4). */
     readonly clientTypes = input<ClientTypeOffer | undefined>();
 

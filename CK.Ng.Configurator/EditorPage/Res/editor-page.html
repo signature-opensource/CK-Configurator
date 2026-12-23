@@ -789,7 +789,7 @@
                             @if ( selectedForm(); as f ) {
                                 <ck-model-form [schema]="f.schema" [submodel]="f.submodel" [path]="n.path" [nodes]="s.nodes" [defaulted]="s.defaultedValues" [hidden]="f.hidden"
                                                [deploymentView]="isDeploymentView()" [disabled]="busy()" [frontierCandidates]="frontierCandidates()" [clientApplication]="f.clientApplication"
-                                               [clientTypes]="selectedClientTypes()" [frontierBuild]="frontierBuild"
+                                               [clientTypes]="selectedClientTypes()" [frontierBuild]="frontierBuild" [sectionReport]="sectionReport" [sectionProblems]="sectionProblems"
                                                (write)="writeKeyAsync( $event )" (reset)="resetKeyAsync( $event )"
                                                (selectPath)="select( $event )" (menu)="openFormMenu( $event, rowMenu )" />
                             }
@@ -984,7 +984,7 @@
                         <span class="header">{{ 'CK.Configurator.Editor.Problems' | translate: { count: problems().length } }}</span>
                         @for ( p of problems(); track $index ) {
                             <div class="ck-editor-problem" [class]="'ck-editor-' + p.severity" (click)="p.path && select( p.path )">
-                                <b>{{ p.severity }}</b> @if ( p.layer === 'Build' ) { <nz-tag>{{ 'CK.Configurator.Editor.Layer.Build' | translate }}</nz-tag> } @if ( p.path ) { <span class="sub">{{ shortPath( p.path ) }}</span> }
+                                <b>{{ p.severity }}</b> @if ( p.layer === 'Build' || p.layer === 'Plugin' ) { <nz-tag>{{ ('CK.Configurator.Editor.Layer.' + p.layer) | translate }}</nz-tag> } @if ( p.path ) { <span class="sub">{{ shortPath( p.path ) }}</span> }
                                 <div>{{ p.message }}</div>
                                 @if ( p.fix === 'WriteHere' ) {
                                     <a (click)="writeHereAsync( p.path ); $event.stopPropagation()">{{ 'CK.Configurator.Editor.WriteHere' | translate }}</a>

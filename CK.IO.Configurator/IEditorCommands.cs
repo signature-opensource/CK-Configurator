@@ -1427,6 +1427,13 @@ public partial interface IEditorState : IStandardResultPart
     IList<IEditorApp> Apps { get; }
 
     /// <summary>
+    /// Gets what the CKonf plugins of the profile report on the sections of the Apps (the central view only): their
+    /// entries and their previews. Their problems are in the <see cref="Problems"/> (the layer "Plugin"). Empty while the
+    /// catalog is not opened, or when the profile has no plugins.
+    /// </summary>
+    IList<IEditorSectionReport> SectionReports { get; }
+
+    /// <summary>
     /// Gets the configurable types of the local code of the Apps (the projects of the solution, analyzed by the check of
     /// the builders): the types of the catalog are the ones of its source (<see cref="IGetConfigurableTypesQCommand"/>).
     /// Empty while the catalog is not opened or the local code is not analyzed.
@@ -1457,6 +1464,90 @@ public partial interface IEditorState : IStandardResultPart
     /// path).
     /// </summary>
     IList<IEditorParty> Parties { get; }
+}
+
+/// <summary>
+/// What the CKonf plugins of the profile report on a section (<see cref="IEditorState.SectionReports"/>): the worker of
+/// the catalog configures the App as its build does and runs the analyzers of the model of the section.
+/// </summary>
+public partial interface IEditorSectionReport : IPoco
+{
+    /// <summary>
+    /// Gets or sets the path of the section.
+    /// </summary>
+    string Path { get; set; }
+
+    /// <summary>
+    /// Gets what the values of the section are.
+    /// </summary>
+    IList<IEditorReportEntry> Entries { get; }
+
+    /// <summary>
+    /// Gets the preview items, by group ("Commands"...).
+    /// </summary>
+    IList<IEditorReportPreview> Previews { get; }
+}
+
+/// <summary>
+/// What a value of a section is (<see cref="IEditorSectionReport.Entries"/>).
+/// </summary>
+public partial interface IEditorReportEntry : IPoco
+{
+    /// <summary>
+    /// Gets or sets the path of the value (an entry of a list: "...:Types:0").
+    /// </summary>
+    string Path { get; set; }
+
+    /// <summary>
+    /// Gets or sets its kind ("Type", "Glob", "Name"...).
+    /// </summary>
+    string Kind { get; set; }
+
+    /// <summary>
+    /// Gets or sets its detail (what it is), or null.
+    /// </summary>
+    string? Detail { get; set; }
+
+    /// <summary>
+    /// Gets or sets its state: "Known", "Unknown" or "Refused".
+    /// </summary>
+    string State { get; set; }
+}
+
+/// <summary>
+/// An item of the preview of a section (<see cref="IEditorSectionReport.Previews"/>).
+/// </summary>
+public partial interface IEditorReportPreview : IPoco
+{
+    /// <summary>
+    /// Gets or sets its group.
+    /// </summary>
+    string Group { get; set; }
+
+    /// <summary>
+    /// Gets or sets its text.
+    /// </summary>
+    string Text { get; set; }
+
+    /// <summary>
+    /// Gets or sets its detail, or null.
+    /// </summary>
+    string? Detail { get; set; }
+
+    /// <summary>
+    /// Gets or sets the path of the value that it comes from, or null.
+    /// </summary>
+    string? Path { get; set; }
+
+    /// <summary>
+    /// Gets or sets its fix ("AddEntry", "RemoveEntry", "SetValue"), or null.
+    /// </summary>
+    string? Fix { get; set; }
+
+    /// <summary>
+    /// Gets or sets the argument of its fix, or null.
+    /// </summary>
+    string? FixArgument { get; set; }
 }
 
 /// <summary>
@@ -2372,7 +2463,8 @@ public partial interface IEditorProblem : IPoco
 
     /// <summary>
     /// Gets or sets the layer of the validation: "Static" (the rules of the configuration, from the catalog, at every
-    /// edit) or "Build" (the check of the saved configuration by the builders of the solution).
+    /// edit), "Plugin" (the CKonf plugins of the profile, at every edit: <see cref="IEditorState.SectionReports"/>) or
+    /// "Build" (the check of the saved configuration by the builders of the solution).
     /// </summary>
     string Layer { get; set; }
 
@@ -2392,6 +2484,8 @@ public partial interface IEditorProblem : IPoco
     /// names, the catalog is the one of that profile; it is named (<see cref="ISetCatalogSourceCommand"/> with the World
     /// of the solution, the argument is the version). "RemoveEntry": the entry (the argument) is removed from the list of
     /// type names at the <see cref="Path"/>, the "Types" or "ExcludedTypes" of a client (<see cref="IRemoveEntryCommand"/>).
+    /// The fixes of the CKonf plugins: "AddEntry" (the argument is added to the list of type names at the <see cref="Path"/>)
+    /// and "SetValue" (the argument is the JSON value written at the <see cref="Path"/>, <see cref="ISetValueCommand"/>).
     /// </summary>
     string? Fix { get; set; }
 
