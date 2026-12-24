@@ -5,12 +5,12 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="CK.Testing.Engine" Version="37.0.2-0.configurator" />
-    <PackageReference Include="CK.Cris.Executor.Engine" Version="3.0.2-0.configurator" />
+    <PackageReference Include="CK.Cris.Executor.Engine" Version="3.0.2-0.configurator.0.ci.22" />
     <!-- The packages of the test profiles (FixturePackages): their versions are the ones of the profiles. -->
     <PackageReference Include="CK.AppIdentity.PartyClient" Version="4.0.2-0.configurator" />
-    <PackageReference Include="CK.AppIdentity.TransportLayer" Version="4.0.2-0.configurator" />
+    <PackageReference Include="CK.AppIdentity.TransportLayer" Version="4.0.2-0.configurator.0.ci.18" />
     <PackageReference Include="CK.AppIdentity.HttpEndpoint" Version="25.0.2-0.configurator" />
-    <PackageReference Include="CK.IO.DynamicConfiguration" Version="3.0.2-0.configurator" />
+    <PackageReference Include="CK.IO.DynamicConfiguration" Version="3.0.2-0.configurator.0.ci.14" />
     <PackageReference Include="CK.Globalization.Abstractions" Version="4.0.2-0.configurator" />
     <Compile Include="..\CK.Configurator.Catalog.Tests\FixturePackages.cs" Link="FixturePackages.cs" />
     <PackageReference Include="CK.Testing.Nunit" Version="18.0.1" />
