@@ -1431,6 +1431,25 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     }
 
     /// <summary>
+    /// Gets all the Poco types of a frontier, as the CKonf plugins compiled it at the last edit
+    /// (<see cref="EditorPluginReports.GetFrontierTypes"/>).
+    /// </summary>
+    /// <param name="path">The path of the frontier.</param>
+    /// <returns>The types, empty when the plugins don't report on the section.</returns>
+    public async Task<IReadOnlyList<Catalog.ReportPreview>> GetFrontierTypesAsync( string path )
+    {
+        await _lock.WaitAsync().ConfigureAwait( false );
+        try
+        {
+            return _pluginReports.GetFrontierTypes( path );
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    /// <summary>
     /// Gets what the <c>"Types"</c> of a client offers in "Add..." (DS4): the types of the catalog packages of the set of
     /// an App that are in a space, without the excluded packages and types, with the client features whose space covers them.
     /// </summary>

@@ -39,32 +39,6 @@
         </div>
     }
     @for ( g of previews(); track g.group ) {
-        @if ( g.group === 'All types' ) {
-            <!-- Every Poco type of the frontier, for the diagnosis: a long list, rendered once opened, with a filter. -->
-            <details class="ck-frontier-editor-preview" #allTypes (toggle)="typesOpened.set( allTypes.open )">
-                <summary>{{ 'CK.Configurator.Frontier.Preview.AllTypes' | translate: { count: g.count } }}</summary>
-                @if ( typesOpened() ) {
-                    <div class="ck-frontier-editor-types-filter">
-                        <input nz-input nzSize="small" [ngModel]="typesFilter()" (ngModelChange)="typesFilter.set( $event )"
-                               [placeholder]="'CK.Configurator.Frontier.Preview.Filter' | translate" />
-                        @if ( typesFilter().trim() ) { <span class="ck-explanation">{{ types().length }} / {{ g.count }}</span> }
-                    </div>
-                    <div class="ck-frontier-editor-types">
-                        @for ( t of types(); track $index ) {
-                            <div class="ck-frontier-editor-command">
-                                <span class="ck-frontier-editor-entry">{{ t.name }}</span>
-                                <span class="ck-explanation">{{ t.kind }}</span>
-                                @if ( t.protocol ) {
-                                    <nz-tag [title]="'CK.Configurator.Frontier.Preview.ProtocolInfo' | translate">{{ 'CK.Configurator.Frontier.Preview.Protocol' | translate }}</nz-tag>
-                                }
-                            </div>
-                        } @empty {
-                            <span class="ck-explanation">{{ 'CK.Configurator.Frontier.Preview.NoMatch' | translate }}</span>
-                        }
-                    </div>
-                }
-            </details>
-        } @else {
         <!-- FE4: the previews of the plugins ("Commands": the commands that the frontier lets its owner send, as the build compiles it). -->
         <details class="ck-frontier-editor-preview">
             <summary>{{ 'CK.Configurator.Frontier.Preview.Group' | translate: { group: g.group, count: g.count } }}</summary>
@@ -115,7 +89,39 @@
                 }
             }
         </details>
-        }
+    }
+    @if ( report()?.typeCount; as count ) {
+        <!-- Every Poco type of the frontier, for the diagnosis: a long list, read once opened, with a filter. -->
+        <details class="ck-frontier-editor-preview" #allTypes (toggle)="typesOpened.set( allTypes.open )">
+            <summary>{{ 'CK.Configurator.Frontier.Preview.AllTypes' | translate: { count } }}</summary>
+            @if ( typesOpened() ) {
+                @let shown = types();
+                <div class="ck-frontier-editor-types-filter">
+                    <input nz-input nzSize="small" [ngModel]="typesFilter()" (ngModelChange)="typesFilter.set( $event )"
+                           [placeholder]="'CK.Configurator.Frontier.Preview.Filter' | translate" />
+                    @if ( typesFilter().trim() && shown && shown !== 'Failed' ) { <span class="ck-explanation">{{ shown.length }} / {{ count }}</span> }
+                </div>
+                @if ( !shown ) {
+                    <span class="ck-explanation">{{ 'CK.Configurator.Frontier.Preview.LoadingTypes' | translate }}</span>
+                } @else if ( shown === 'Failed' ) {
+                    <span class="ck-frontier-editor-error">{{ 'CK.Configurator.Frontier.Preview.TypesFailed' | translate }}</span>
+                } @else {
+                    <div class="ck-frontier-editor-types">
+                        @for ( t of shown; track $index ) {
+                            <div class="ck-frontier-editor-command">
+                                <span class="ck-frontier-editor-entry">{{ t.name }}</span>
+                                <span class="ck-explanation">{{ t.kind }}</span>
+                                @if ( t.protocol ) {
+                                    <nz-tag [title]="'CK.Configurator.Frontier.Preview.ProtocolInfo' | translate">{{ 'CK.Configurator.Frontier.Preview.Protocol' | translate }}</nz-tag>
+                                }
+                            </div>
+                        } @empty {
+                            <span class="ck-explanation">{{ 'CK.Configurator.Frontier.Preview.NoMatch' | translate }}</span>
+                        }
+                    </div>
+                }
+            }
+        </details>
     }
 </div>
 

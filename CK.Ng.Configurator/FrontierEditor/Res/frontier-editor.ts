@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, input, output, signal } from '@angular/core';
+import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe } from '@ngx-translate/core';
 import { NzAutocompleteModule } from 'ng-zorro-antd/auto-complete';
@@ -86,10 +86,7 @@ export interface FrontierPreviewGroup {
 /** The preview group of the commands of a frontier (CK.Cris.CKonf's CrisFrontierAnalyzer). */
 export const commandsPreview = 'Commands';
 
-/** The preview group of all the Poco types of a frontier (CK.Cris.CKonf's CrisFrontierAnalyzer). */
-export const typesPreview = 'All types';
-
-/** A type of the preview "All types". */
+/** A Poco type of a frontier. */
 export interface FrontierType {
     readonly name: string;
     /** Its kind: "Command", "Event", "PrimaryPoco", "List"... */
@@ -184,23 +181,22 @@ export function previewGroups( report: EditorSectionReport | undefined ): Readon
 }
 
 /**
- * The types of the preview "All types" that match a filter: every word of the filter is in the name, the kind or the
- * "protocol" tag of the type (the case is ignored).
- * @param report The report of the CKonf plugins on the frontier.
+ * The types of a frontier that match a filter: every word of the filter is in the name, the kind or the "protocol" tag
+ * of the type (the case is ignored).
+ * @param types The types of the frontier (GetFrontierTypesQCommand).
  * @param filter The text of the filter box.
  */
-export function frontierTypes( report: EditorSectionReport | undefined, filter = '' ): ReadonlyArray<FrontierType> {
+export function frontierTypes( types: ReadonlyArray<EditorReportPreview>, filter = '' ): ReadonlyArray<FrontierType> {
     const words = filter.toLowerCase().split( /\s+/ ).filter( w => w !== '' );
-    return (report?.previews ?? []).filter( p => p.group === typesPreview )
-                                   .filter( p => {
-                                       const text = `${p.text} ${p.detail ?? ''}`.toLowerCase();
-                                       return words.every( w => text.includes( w ) );
-                                   } )
-                                   .map( p => {
-                                       const detail = p.detail ?? '';
-                                       const protocol = detail.endsWith( ' (protocol)' );
-                                       return { name: p.text, kind: protocol ? detail.slice( 0, -' (protocol)'.length ) : detail, protocol };
-                                   } );
+    return types.filter( p => {
+                    const text = `${p.text} ${p.detail ?? ''}`.toLowerCase();
+                    return words.every( w => text.includes( w ) );
+                } )
+                .map( p => {
+                    const detail = p.detail ?? '';
+                    const protocol = detail.endsWith( ' (protocol)' );
+                    return { name: p.text, kind: protocol ? detail.slice( 0, -' (protocol)'.length ) : detail, protocol };
+                } );
 }
 
 /**
@@ -279,6 +275,9 @@ export class FrontierEditor {
     /** The problems of the CKonf plugins on the frontier and its lists. */
     readonly problems = input<ReadonlyArray<EditorProblem>>( [] );
 
+    /** Reads all the Poco types of the frontier at a path: called when "All types" is opened, and by the edits while it is. */
+    readonly loadTypes = input<( path: string ) => Promise<ReadonlyArray<EditorReportPreview>>>( () => Promise.resolve( [] ) );
+
     /** The new JSON text of the frontier, or null to remove it. */
     readonly write = output<string | null>();
 
@@ -300,12 +299,38 @@ export class FrontierEditor {
     /** The preview groups of the report (FE4). */
     readonly previews = computed( () => previewGroups( this.report() ) );
 
-    /** Whether the preview "All types" is opened: its long list is rendered only then. */
+    /** Whether "All types" is opened: its long list is read and rendered only then. */
     readonly typesOpened = signal( false );
-    /** The filter of the preview "All types". */
+    /** The filter of "All types". */
     readonly typesFilter = signal( '' );
-    /** The types that the preview "All types" shows. */
-    readonly types = computed( () => this.typesOpened() ? frontierTypes( this.report(), this.typesFilter() ) : [] );
+    /** The types read for a path: undefined until the first answer, 'Failed' when the last read failed. */
+    readonly #loadedTypes = signal<{ readonly path: string, readonly types: ReadonlyArray<EditorReportPreview> | 'Failed' } | undefined>( undefined );
+    #typesQuery = 0;
+    /** The types that "All types" shows: undefined while they are read, 'Failed' when they can't be. */
+    readonly types = computed<ReadonlyArray<FrontierType> | 'Failed' | undefined>( () => {
+        const l = this.#loadedTypes();
+        if( !l || l.path !== this.report()?.path ) return undefined;
+        return l.types === 'Failed' ? l.types : frontierTypes( l.types, this.typesFilter() );
+    } );
+
+    constructor() {
+        // Every edit brings a new report: the list is read again while it is opened (the previous one stays meanwhile).
+        effect( () => {
+            const r = this.report();
+            if( this.typesOpened() && r && r.typeCount > 0 ) untracked( () => void this.#loadTypesAsync( r.path ) );
+        } );
+    }
+
+    async #loadTypesAsync( path: string ): Promise<void> {
+        const query = ++this.#typesQuery;
+        let types: ReadonlyArray<EditorReportPreview> | 'Failed';
+        try {
+            types = await this.loadTypes()( path );
+        } catch {
+            types = 'Failed';
+        }
+        if( query === this.#typesQuery ) this.#loadedTypes.set( { path, types } );
+    }
 
     /** The preview against the build's list of the owner (FE4-d). */
     readonly buildComparison = computed( () => compareWithBuild( this.report(), this.build() ) );

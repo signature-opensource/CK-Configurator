@@ -242,15 +242,9 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
                     }
                     foreach( var p in r.Previews )
                     {
-                        report.Previews.Add( pocos.Create<IEditorReportPreview>( preview =>
-                        {
-                            preview.Group = p.Group;
-                            preview.Text = p.Text;
-                            preview.Detail = p.Detail;
-                            preview.Path = p.Path;
-                            preview.Fix = p.Fix;
-                            preview.FixArgument = p.FixArgument;
-                        } ) );
+                        // The list of the types is long: it is read on demand (IGetFrontierTypesQCommand).
+                        if( p.Group == EditorPluginReports.TypesPreview ) report.TypeCount++;
+                        else report.Previews.Add( CreatePreview( pocos, p ) );
                     }
                 } ) );
             }
@@ -813,6 +807,26 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
             } ) ) );
         } );
     }
+
+    /// <summary>
+    /// Gets all the Poco types of a frontier.
+    /// </summary>
+    [CommandHandler]
+    public async Task<IList<IEditorReportPreview>> HandleAsync( IGetFrontierTypesQCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+    {
+        var types = await editor.GetFrontierTypesAsync( command.Path ).ConfigureAwait( false );
+        return types.Select( t => CreatePreview( pocos, t ) ).ToList();
+    }
+
+    static IEditorReportPreview CreatePreview( PocoDirectory pocos, Catalog.ReportPreview p ) => pocos.Create<IEditorReportPreview>( preview =>
+    {
+        preview.Group = p.Group;
+        preview.Text = p.Text;
+        preview.Detail = p.Detail;
+        preview.Path = p.Path;
+        preview.Fix = p.Fix;
+        preview.FixArgument = p.FixArgument;
+    } );
 
     /// <summary>
     /// Gets what the "Types" of a client offers in "Add..." (DS4).

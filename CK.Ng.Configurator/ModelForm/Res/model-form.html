@@ -139,7 +139,7 @@
                             @case ( 'model' ) {
                                 @if ( isFrontier( p ) ) {
                                     <ck-frontier-editor [value]="frontier( keyPath )" [candidates]="frontierCandidates()" [disabled]="disabled()" [clientApplication]="clientApplication()"
-                                                        [build]="frontierBuild()( keyPath )" [report]="sectionReport()( keyPath )" [problems]="sectionProblems()( keyPath )"
+                                                        [build]="frontierBuild()( keyPath )" [loadTypes]="loadFrontierTypes()" [report]="sectionReport()( keyPath )" [problems]="sectionProblems()( keyPath )"
                                                         (write)="writeFrontier( keyPath, $event )" />
                                 }
                             }
@@ -203,7 +203,7 @@
                                 @if ( isFrontier( p ) ) {
                                     <!-- FE5: a named frontier, in its frontier editor. -->
                                     <ck-frontier-editor [value]="frontier( keyPath + ':' + e )" [candidates]="frontierCandidates()" [disabled]="disabled()" [clientApplication]="clientApplication()"
-                                                        [report]="sectionReport()( keyPath + ':' + e )" [problems]="sectionProblems()( keyPath + ':' + e )"
+                                                        [loadTypes]="loadFrontierTypes()" [report]="sectionReport()( keyPath + ':' + e )" [problems]="sectionProblems()( keyPath + ':' + e )"
                                                         (write)="writeFrontier( keyPath + ':' + e, $event )" />
                                 } @else {
                                     <ng-container *ngTemplateOutlet="modelTpl; context: { schema: p.model, path: keyPath + ':' + e }" />

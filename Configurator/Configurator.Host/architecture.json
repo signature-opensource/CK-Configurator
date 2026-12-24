@@ -619,6 +619,24 @@
         "Route": "/.cris"
       },
       {
+        "Name": "CK.IO.Configurator.IGetFrontierTypesQCommand",
+        "Kind": "CommandWithResult",
+        "Exposure": "Public",
+        "Result": "IList<CK.IO.Configurator.IEditorReportPreview>",
+        "Sensitive": false,
+        "AmbientValues": [],
+        "Handler": {
+          "Type": "CK.Configurator.ConfiguratorEditorHandlers",
+          "Method": "HandleAsync"
+        },
+        "IncomingValidators": [],
+        "HandlingValidators": [],
+        "Configurators": [],
+        "Restorers": [],
+        "PostHandlers": [],
+        "Route": "/.cris"
+      },
+      {
         "Name": "CK.IO.Configurator.IGetLevelItemsQCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
@@ -1396,6 +1414,7 @@
           "CK.IO.Configurator.IGetEditorStateQCommand",
           "CK.IO.Configurator.IGetExclusionImpactQCommand",
           "CK.IO.Configurator.IGetFrontierCandidatesQCommand",
+          "CK.IO.Configurator.IGetFrontierTypesQCommand",
           "CK.IO.Configurator.IGetLevelItemsQCommand",
           "CK.IO.Configurator.IGetPackageQCommand",
           "CK.IO.Configurator.IGetPackagesQCommand",

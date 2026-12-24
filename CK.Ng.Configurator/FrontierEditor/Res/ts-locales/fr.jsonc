@@ -30,6 +30,8 @@
     "CK.Configurator.Frontier.Preview.Group": "{{group}} ({{count}})",
     "CK.Configurator.Frontier.Preview.AllTypes": "Tous les types ({{count}})",
     "CK.Configurator.Frontier.Preview.Filter": "Filtrer par nom, genre ou \"protocol\"",
+    "CK.Configurator.Frontier.Preview.LoadingTypes": "Lecture de ses types...",
+    "CK.Configurator.Frontier.Preview.TypesFailed": "Les types ne peuvent pas être lus.",
     "CK.Configurator.Frontier.Preview.NoMatch": "Aucun type ne correspond.",
     "CK.Configurator.Frontier.Preview.Protocol": "protocole",
     "CK.Configurator.Frontier.Preview.ProtocolInfo": "Toute application cliente l'a, quelle que soit sa frontière.",

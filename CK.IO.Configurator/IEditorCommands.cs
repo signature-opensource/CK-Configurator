@@ -671,6 +671,19 @@ public partial interface IGetFrontierCandidatesQCommand : ICommand<IFrontierCand
 }
 
 /// <summary>
+/// Gets all the Poco types of a Cris frontier, as the CKonf plugins of the profile compiled it at the last edit: the
+/// preview group "All types" (<see cref="IEditorSectionReport.TypeCount"/>), that the frontier editor shows on demand.
+/// Empty when the plugins don't report on the section.
+/// </summary>
+public partial interface IGetFrontierTypesQCommand : ICommand<IList<IEditorReportPreview>>
+{
+    /// <summary>
+    /// Gets or sets the path of the frontier (<see cref="IEditorSectionReport.Path"/>).
+    /// </summary>
+    string Path { get; set; }
+}
+
+/// <summary>
 /// The candidates of the frontiers of an App (<see cref="IGetFrontierCandidatesQCommand"/>).
 /// </summary>
 public partial interface IFrontierCandidates : IPoco
@@ -1488,9 +1501,16 @@ public partial interface IEditorSectionReport : IPoco
     IList<IEditorReportEntry> Entries { get; }
 
     /// <summary>
-    /// Gets the preview items, by group ("Commands"...).
+    /// Gets the preview items, by group ("Commands"...), without the group "All types" of a frontier: see
+    /// <see cref="TypeCount"/>.
     /// </summary>
     IList<IEditorReportPreview> Previews { get; }
+
+    /// <summary>
+    /// Gets or sets the count of the Poco types of the frontier (the preview group "All types"): 0 when the section is not
+    /// a frontier or when the plugins don't list them. The list is long: <see cref="IGetFrontierTypesQCommand"/> gets it.
+    /// </summary>
+    int TypeCount { get; set; }
 }
 
 /// <summary>

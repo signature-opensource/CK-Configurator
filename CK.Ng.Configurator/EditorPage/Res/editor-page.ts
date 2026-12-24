@@ -30,7 +30,7 @@ import {
     UnlockPropertyCommand, GetPackageQCommand, SetDevSecretCommand, RemoveDevSecretCommand, GetDevSecretQCommand,
     RenamePropertyCommand, ModelSchema, ModelProperty, JsonSchema,
     GetSolutionProfilesQCommand, ProfileInfo, GetBranchesQCommand, BranchInfo,
-    crisFrontierModel, FrontierCandidates, GetFrontierCandidatesQCommand, ClientTypeCandidate, GetClientTypeCandidatesQCommand, ClientTypeOffer
+    crisFrontierModel, FrontierCandidates, GetFrontierCandidatesQCommand, GetFrontierTypesQCommand, EditorReportPreview, ClientTypeCandidate, GetClientTypeCandidatesQCommand, ClientTypeOffer
 } from '@local/ck-gen';
 
 /**
@@ -2816,6 +2816,13 @@ export class EditorPage {
     readonly sectionReport = ( path: string ): EditorSectionReport | undefined => {
         const p = path.toLowerCase();
         return this.state()?.sectionReports.find( r => r.path.toLowerCase() === p );
+    };
+
+    /** Reads all the Poco types of a frontier. Not busy: the form stays usable while they load. */
+    readonly loadFrontierTypes = async ( path: string ): Promise<ReadonlyArray<EditorReportPreview>> => {
+        const c = new GetFrontierTypesQCommand();
+        c.path = path;
+        return await this.#cris.sendOrThrowAsync( c ) as EditorReportPreview[];
     };
 
     /** The problems of the CKonf plugins on a section and on its properties, by the path of the section. */

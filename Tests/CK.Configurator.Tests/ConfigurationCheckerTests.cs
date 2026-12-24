@@ -451,7 +451,9 @@ public class ConfigurationCheckerTests
                                                  Problems = [new ReportProblem( client + ":Types:0", "Error", "'App.ILocal, App.App' is not a Poco type of the App.", "RemoveEntry", null ),
                                                              new ReportProblem( client + ":Types:1", "Warning", "'*, app.app' matches nothing.", null, null ),
                                                              new ReportProblem( client + ":Types:2", "Error", "'Acme.IGone, Acme' is not a Poco type of the App.", "RemoveEntry", null )],
-                                                 Previews = [new ReportPreview( "Commands", "Acme.IOne", null, null, null, null )]
+                                                 Previews = [new ReportPreview( "Commands", "Acme.IOne", null, null, null, null ),
+                                                             new ReportPreview( "All types", "Acme.IOne", "Command", null, null, null ),
+                                                             new ReportPreview( "All types", "string", "Basic (protocol)", null, null, null )]
                                              }]
                                          } );
         var set = new EditorAppSet( _app, "$App", "App.App.csproj", ["App.App"], ["Acme"], [], ["Acme"],
@@ -466,7 +468,10 @@ public class ConfigurationCheckerTests
             await reports.UpdateAsync( TestHelper.Monitor, opened, _cris, "C:/Solution/ckonf.jsonc", configuration, [set], new EditorLocalCode() );
             var report = reports.Reports.ShouldHaveSingleItem();
             report.Entries.Select( e => e.Path ).ShouldBe( [client + ":Types:2"] );
-            report.Previews.Count.ShouldBe( 1 );
+            report.Previews.Count.ShouldBe( 3 );
+            // The list of all the types is read on demand.
+            reports.GetFrontierTypes( client.ToUpperInvariant() ).Select( p => p.Text ).ShouldBe( ["Acme.IOne", "string"] );
+            reports.GetFrontierTypes( client + ":Types" ).ShouldBeEmpty();
             var problems = new System.Collections.Generic.List<EditorProblemData>();
             reports.AddProblems( ConfiguratorEditorService.ReadNodes( configuration ), problems );
             problems.ShouldBe( [

@@ -63,6 +63,22 @@ sealed class EditorPluginReports
     public IReadOnlyList<SectionReport> Reports => _reports;
 
     /// <summary>
+    /// The preview group of all the Poco types of a frontier (CK.Cris.CKonf). It is long: the state of the editor has only
+    /// its count, <see cref="GetFrontierTypes"/> gets it.
+    /// </summary>
+    public const string TypesPreview = "All types";
+
+    /// <summary>
+    /// Gets the Poco types of a frontier: the items of its preview <see cref="TypesPreview"/>.
+    /// </summary>
+    /// <param name="path">The path of the frontier.</param>
+    /// <returns>The items, empty when no report has them.</returns>
+    public IReadOnlyList<ReportPreview> GetFrontierTypes( string path )
+    {
+        return _reports.FirstOrDefault( r => r.Path.Equals( path, _comparison ) )?.Previews.Where( p => p.Group == TypesPreview ).ToList() ?? [];
+    }
+
+    /// <summary>
     /// Clears the reports (the solution is closed).
     /// </summary>
     public void Clear()

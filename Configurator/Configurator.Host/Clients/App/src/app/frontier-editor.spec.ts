@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { compareWithBuild, EditorProblem, EditorSectionReport, firstSentenceOf, FrontierCandidates, FrontierEditor, frontierTypes, FrontierValue, previewGroups, shortNameOf } from '@local/ck-gen';
+import { compareWithBuild, EditorProblem, EditorReportPreview, EditorSectionReport, firstSentenceOf, FrontierCandidates, FrontierEditor, frontierTypes, FrontierValue, previewGroups, shortNameOf } from '@local/ck-gen';
 import { appConfig } from './app.config';
 
 // KW7: what the frontier editor shows comes from the report of the CKonf plugins on its section.
@@ -127,37 +127,58 @@ describe( 'FrontierEditor', () => {
         expect( states()[0] ).toEqual( ['IOneCommand', 'Included'] );
     } );
 
-    it( 'all the types are rendered once opened, with the protocol tag, and filtered', () => {
-        const r = { path, entries: [], previews: [
+    it( 'all the types are read once opened, and again by an edit, with the protocol tag and a filter', async () => {
+        const all = [
             { group: 'All types', text: 'Acme.IOneCommand', detail: 'Command' },
             { group: 'All types', text: 'CK.Cris.ICrisCallResult', detail: 'PrimaryPoco (protocol)' },
             { group: 'All types', text: 'List<string>', detail: 'List' }
-        ] } as unknown as EditorSectionReport;
-        const names = ( filter?: string ) => frontierTypes( r, filter ).map( t => t.name );
+        ] as unknown as EditorReportPreview[];
+        const names = ( filter?: string ) => frontierTypes( all, filter ).map( t => t.name );
         expect( names() ).toEqual( ['Acme.IOneCommand', 'CK.Cris.ICrisCallResult', 'List<string>'] );
         expect( names( ' protocol ' ) ).toEqual( ['CK.Cris.ICrisCallResult'] );
         expect( names( 'COMMAND acme' ) ).toEqual( ['Acme.IOneCommand'] );
-        expect( frontierTypes( r )[1] ).toEqual( { name: 'CK.Cris.ICrisCallResult', kind: 'PrimaryPoco', protocol: true } );
-        expect( frontierTypes( undefined ) ).toEqual( [] );
+        expect( frontierTypes( all )[1] ).toEqual( { name: 'CK.Cris.ICrisCallResult', kind: 'PrimaryPoco', protocol: true } );
 
+        const newReport = () => ( { ...report(), typeCount: 3 } as unknown as EditorSectionReport );
+        const read: string[] = [];
+        let answer: () => Promise<EditorReportPreview[]> = () => Promise.resolve( all );
         const fixture = TestBed.createComponent( FrontierEditor );
         fixture.componentRef.setInput( 'value', value );
-        fixture.componentRef.setInput( 'report', r );
-        fixture.detectChanges();
+        fixture.componentRef.setInput( 'report', newReport() );
+        fixture.componentRef.setInput( 'loadTypes', ( p: string ) => { read.push( p ); return answer(); } );
+        const settle = async () => { fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges(); };
+        await settle();
         const element = fixture.nativeElement as HTMLElement;
         const rows = () => element.querySelectorAll( '.ck-frontier-editor-types .ck-frontier-editor-command' ).length;
-        expect( rows() ).toBe( 0 );
-        const details = element.querySelector( 'details' )!;
+        // Closed: an edit reads nothing.
+        fixture.componentRef.setInput( 'report', newReport() );
+        await settle();
+        expect( [read.length, rows()] ).toEqual( [0, 0] );
+        const details = [...element.querySelectorAll( 'details' )].pop()!;
         details.open = true;
         details.dispatchEvent( new Event( 'toggle' ) );
-        fixture.detectChanges();
+        await settle();
+        expect( read ).toEqual( [path] );
         expect( rows() ).toBe( 3 );
         expect( element.querySelectorAll( '.ck-frontier-editor-types nz-tag' ).length ).toBe( 1 );
         const box = element.querySelector( '.ck-frontier-editor-types-filter input' ) as HTMLInputElement;
         box.value = 'list<';
         box.dispatchEvent( new Event( 'input' ) );
-        fixture.detectChanges();
+        await settle();
         expect( rows() ).toBe( 1 );
+        // An edit reads the list again, the filter stays; a failure is said.
+        answer = () => Promise.resolve( [...all, { ...all[2], text: 'List<int>' } as EditorReportPreview] );
+        fixture.componentRef.setInput( 'report', newReport() );
+        await settle();
+        expect( [read.length, rows()] ).toEqual( [2, 2] );
+        answer = () => Promise.reject( new Error( 'No.' ) );
+        fixture.componentRef.setInput( 'report', newReport() );
+        await settle();
+        expect( [fixture.componentInstance.types(), rows()] ).toEqual( ['Failed', 0] );
+        // The frontier of plugins that don't list the types has no "All types".
+        fixture.componentRef.setInput( 'report', { ...report(), typeCount: 0 } );
+        await settle();
+        expect( element.querySelector( '.ck-frontier-editor-types-filter' ) ).toBeNull();
     } );
 
     it( 'the short name of an entry and the first sentence of a summary', () => {
