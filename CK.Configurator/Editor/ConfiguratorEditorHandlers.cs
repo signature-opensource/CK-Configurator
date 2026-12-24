@@ -589,6 +589,8 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
                 {
                     p.Path = o.Path;
                     p.Name = o.Name;
+                    p.Drawing = o.Drawing == null ? null : ToDrawing( o.Drawing );
+                    p.AppPaths.AddRange( o.AppPaths );
                 } ) ) );
                 c.Parties.AddRange( x.Parties.Select( ToParty ) );
             } ) ) );
@@ -618,6 +620,28 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
                 o.IsTemplate = t.IsTemplate;
                 o.MaxInstanceCount = t.MaxInstanceCount;
                 o.Clients.AddRange( t.Clients.Select( ToClient ) );
+                o.Badges.AddRange( t.Badges.Select( ToBadge ) );
+            } ) ) );
+            p.Badges.AddRange( x.Badges.Select( ToBadge ) );
+        } );
+
+        IPartytectureBadge ToBadge( PartytectureBadgeData x ) => pocos.Create<IPartytectureBadge>( b =>
+        {
+            b.Path = x.Path;
+            b.Drawing = ToDrawing( x.Drawing );
+        } );
+
+        IPartytectureDrawing ToDrawing( Catalog.ReportDrawing x ) => pocos.Create<IPartytectureDrawing>( d =>
+        {
+            d.Shape = x.Shape;
+            d.Text = x.Text;
+            d.Size = x.Size;
+            d.Items.AddRange( x.Items.Select( i => pocos.Create<IPartytectureDrawingItem>( o =>
+            {
+                o.Shape = i.Shape;
+                o.Text = i.Text;
+                o.Detail = i.Detail;
+                o.Path = i.Path;
             } ) ) );
         } );
 
@@ -626,6 +650,7 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
             c.Path = x.Path;
             c.Name = x.Name;
             c.Frontier = ToFrontier( x.Frontier );
+            c.Badges.AddRange( x.Badges.Select( ToBadge ) );
         } );
 
         IPartytectureEnd ToEnd( PartytectureEndData x ) => pocos.Create<IPartytectureEnd>( e =>

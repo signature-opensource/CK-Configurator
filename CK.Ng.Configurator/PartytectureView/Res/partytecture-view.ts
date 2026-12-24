@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, input, output, signal, untracked } from '@angular/core';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { faXmark } from '@fortawesome/free-solid-svg-icons';
@@ -5,7 +6,8 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { NzAlertModule } from 'ng-zorro-antd/alert';
 import {
     AppCommands, EditorProblem, GetAppCommandsQCommand, GetPartytectureQCommand, HttpCrisEndpoint,
-    Partytecture, PartytectureAppContext, PartytectureClient, PartytectureEnd, PartytectureFrontier, PartytectureParty
+    Partytecture, PartytectureAppContext, PartytectureBadge, PartytectureClient, PartytectureDrawing, PartytectureEnd, PartytectureFrontier,
+    PartytectureParty, PartytectureRealObject
 } from '@local/ck-gen';
 
 /** A box of the drawing. */
@@ -19,10 +21,40 @@ export interface PartytectureBox {
     readonly height: number;
 }
 
-/** The party of an App: its header, then the rows of its tenant domains. */
+/** A drawn section of a party (a row under its header), or of a client or a tenant domain (an icon in it). */
+export interface PartytectureBadgeBox extends PartytectureBox {
+    readonly badge: PartytectureBadge;
+}
+
+/** A client or a tenant domain, with the icons of its drawn sections. */
+export interface PartytectureTenantBox extends PartytectureBox {
+    readonly badges: ReadonlyArray<PartytectureBadgeBox>;
+}
+
+/** The party of an App: its header, the rows of its badges, then the ones of its tenant domains. */
 export interface PartytecturePartyBox extends PartytectureBox {
     readonly party: PartytectureParty;
-    readonly tenants: ReadonlyArray<PartytectureBox>;
+    readonly tenants: ReadonlyArray<PartytectureTenantBox>;
+    readonly badges: ReadonlyArray<PartytectureBadgeBox>;
+}
+
+/** An item of the drawing of a real object: its shape (a square) with its text below. */
+export interface PartytectureItemBox extends PartytectureBox {
+    readonly shape: string;
+    readonly detail?: string;
+    /** The size of the shape. */
+    readonly glyph: number;
+}
+
+/** A configured real object: the drawing of its CKonf plugin, or a simple box. */
+export interface PartytectureRealObjectBox extends PartytectureBox {
+    /** The shape in its title: undefined when its items (or the simple box) are enough. */
+    readonly shape?: string;
+    /** Whether its text is a title, above its items. */
+    readonly hasItems: boolean;
+    readonly items: ReadonlyArray<PartytectureItemBox>;
+    /** The links to the Apps that have it: only when its AppContext has several Apps. */
+    readonly links: ReadonlyArray<string>;
 }
 
 /** What a frontier belongs to: the remote or the client of an App. */
@@ -63,6 +95,7 @@ export interface PartytectureClientBox extends PartytectureBox {
     /** The position of the label of its frontier: at the arrow, as the ones of the connections (at the client when it is below: the arrow is shared). */
     readonly labelX: number;
     readonly labelY: number;
+    readonly badges: ReadonlyArray<PartytectureBadgeBox>;
 }
 
 /** The drawing: the position of everything. */
@@ -71,7 +104,7 @@ export interface PartytectureLayout {
     readonly height: number;
     /** The AppContexts that are drawn: more than one App, or a configured real object. */
     readonly appContexts: ReadonlyArray<PartytectureBox>;
-    readonly realObjects: ReadonlyArray<PartytectureBox>;
+    readonly realObjects: ReadonlyArray<PartytectureRealObjectBox>;
     readonly parties: ReadonlyArray<PartytecturePartyBox>;
     readonly externals: ReadonlyArray<PartytectureBox>;
     readonly clients: ReadonlyArray<PartytectureClientBox>;
@@ -91,6 +124,67 @@ const columnGap = 270;
 const pad = 10;
 const titleHeight = 20;
 const unitGap = 18;
+const badgeHeight = 18;
+/** The icon of a badge. */
+const iconSize = 13;
+/** The size of the shapes of a real object, by CKonfSize. */
+const glyphSizes: Readonly<Record<string, number>> = { Small: 20, Medium: 32, Big: 48 };
+const itemsPerRow = 3;
+const itemTextHeight = 16;
+const realObjectTitle = 22;
+
+/**
+ * The shapes of the drawings (CKonfShape), as strokes in a 24x24 square. The plugins only name them.
+ */
+const shapes: Readonly<Record<string, string>> = {
+    Generic: 'M4 6h16v12H4z',
+    Database: 'M4 6a8 3 0 1 0 16 0a8 3 0 1 0 -16 0 M4 6v12a8 3 0 0 0 16 0V6 M4 12a8 3 0 0 0 16 0',
+    Cloud: 'M7 18.5h10.2a4 4 0 0 0 .5 -7.95a6 6 0 0 0 -11.6 -1.1a4.6 4.6 0 0 0 .9 9.05z',
+    Process: 'M3 5h18v14H3z M3 9h18 M6.5 12l2.5 2l-2.5 2 M11.5 16.2h4.5',
+    MailServer: 'M3 6h18v12H3z M3 7l9 6.5l9 -6.5',
+    Lightning: 'M13.5 2.5L5 13.5h6l-1.5 8L19 10h-6.5z',
+    Queue: 'M3 7h4.5v10H3z M9.75 7h4.5v10h-4.5z M16.5 7H21v10h-4.5z',
+    Storage: 'M3 5.5h6.5l2 2.5H21v11H3z M3 10.5h18',
+    Key: 'M11 12a4 4 0 1 1 -8 0a4 4 0 1 1 8 0z M11 12h10v4 M17 12v3',
+    Clock: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0 -18z M12 7v5.2l3.5 2',
+    Web: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0 -18z M3 12h18 M12 3c4 5 4 13 0 18 M12 3c-4 5 -4 13 0 18'
+};
+
+/** The path of a shape: an unknown one (a more recent profile) is the generic one. */
+export function shapePath( shape: string ): string {
+    return Object.hasOwn( shapes, shape ) ? shapes[shape] : shapes['Generic'];
+}
+
+/** Whether a shape says something: a generic badge is its text only. */
+export function hasIcon( shape: string ): boolean {
+    return shape !== 'Generic' && Object.hasOwn( shapes, shape );
+}
+
+/** The items of a drawing: a drawing without items is its own single one, a generic one has none. */
+function itemsOf( d: PartytectureDrawing | undefined ): ReadonlyArray<{ readonly shape: string, readonly text: string, readonly detail?: string, readonly path?: string }> {
+    if( !d ) return [];
+    return d.items.length > 0 ? d.items : hasIcon( d.shape ) ? [{ shape: d.shape, text: '' }] : [];
+}
+
+function glyphOf( d: PartytectureDrawing ): number {
+    return glyphSizes[d.size] ?? glyphSizes['Medium'];
+}
+
+function realObjectHeight( r: PartytectureRealObject ): number {
+    const count = itemsOf( r.drawing ).length;
+    if( count === 0 ) return clientStep - 4;
+    const text = r.drawing!.items.length > 0 ? itemTextHeight : 4;
+    return realObjectTitle + Math.ceil( count / itemsPerRow ) * ( glyphOf( r.drawing! ) + text ) + 6;
+}
+
+/** The icons at the right of a small box, the generic ones have none. */
+function iconsIn( badges: ReadonlyArray<PartytectureBadge>, right: number, middle: number ): PartytectureBadgeBox[] {
+    const visible = badges.filter( b => hasIcon( b.drawing.shape ) );
+    return visible.map( ( badge, i ) => ( {
+        badge, path: badge.path, name: badge.drawing.text,
+        x: right - ( visible.length - i ) * ( iconSize + 3 ), y: middle - iconSize / 2, width: iconSize, height: iconSize
+    } ) );
+}
 
 type Column = -1 | 0 | 1;
 
@@ -178,7 +272,7 @@ export function layoutPartytecture( a: Partytecture ): PartytectureLayout {
     };
     const rowOf = ( path: string ) => Math.max( rowHeight, lineCount( path ) * lineHeight );
     // A party is as high as its clients beside it: each one has its arrow, with its label.
-    const headerOf = ( p: PartytectureParty ) => Math.max( headerHeight,
+    const headerOf = ( p: PartytectureParty ) => Math.max( headerHeight + ( p.badges.length > 0 ? p.badges.length * badgeHeight + 4 : 0 ),
                                                            lineCount( p.appPath ) * lineHeight + 8,
                                                            columnOf.get( p.appPath ) === 0 ? 0 : clientsOf( p ).length * clientStep - p.tenants.reduce( ( h, t ) => h + rowOf( t.path ), 0 ) );
     const partyHeight = ( p: PartytectureParty ) => headerOf( p ) + p.tenants.reduce( ( h, t ) => h + rowOf( t.path ), 0 );
@@ -191,7 +285,7 @@ export function layoutPartytecture( a: Partytecture ): PartytectureLayout {
         const c = u.appContext;
         if( !c ) return headerHeight;
         const h = c.parties.reduce( ( s, p ) => s + blockHeight( p, u.column ), 0 ) + ( c.parties.length - 1 ) * unitGap;
-        return isBoxed( c ) ? titleHeight + h + c.realObjects.length * ( clientStep + 4 ) + 2 * pad : h;
+        return isBoxed( c ) ? titleHeight + h + c.realObjects.reduce( ( s, r ) => s + realObjectHeight( r ) + 8, 0 ) + 2 * pad : h;
     };
     const columnHeight = ( units: Unit[] ) => units.reduce( ( h, u ) => h + unitHeight( u ), 0 ) + Math.max( 0, units.length - 1 ) * unitGap;
     const height = Math.max( 0, ...[...columns.values()].map( columnHeight ) ) + 2 * pad;
@@ -214,7 +308,7 @@ export function layoutPartytecture( a: Partytecture ): PartytectureLayout {
 
     // The boxes.
     const appContexts: PartytectureBox[] = [];
-    const realObjects: PartytectureBox[] = [];
+    const realObjects: PartytectureRealObjectBox[] = [];
     const parties: PartytecturePartyBox[] = [];
     const externals: PartytectureBox[] = [];
     const clients: PartytectureClientBox[] = [];
@@ -238,21 +332,33 @@ export function layoutPartytecture( a: Partytecture ): PartytectureLayout {
                     nodes.set( p.appPath, { x: left, y: partyTop, height: header } );
                     let row = partyTop + header;
                     const tenants = p.tenants.map( t => {
-                        const box = { path: t.path, name: t.name, x: left, y: row, width: partyWidth, height: rowOf( t.path ) };
+                        const box = { path: t.path, name: t.name, x: left, y: row, width: partyWidth, height: rowOf( t.path ), badges: iconsIn( t.badges, left + partyWidth - 10, row + 10 ) };
                         nodes.set( t.path, box );
                         row += box.height;
                         return box;
                     } );
-                    parties.push( { path: p.appPath, name: p.name, party: p, tenants, x: left, y: partyTop, width: partyWidth, height: h } );
+                    const badges = p.badges.map( ( badge, i ) => ( {
+                        badge, path: badge.path, name: badge.drawing.text, x: left + 10, y: partyTop + headerHeight - 2 + i * badgeHeight, width: partyWidth - 20, height: badgeHeight
+                    } ) );
+                    parties.push( { path: p.appPath, name: p.name, party: p, tenants, badges, x: left, y: partyTop, width: partyWidth, height: h } );
                     layoutClients( p, column, left, partyTop, h );
                     y += blockHeight( p, column ) + unitGap;
                 }
                 y -= unitGap;
                 if( boxed ) {
-                    for( const r of c.realObjects ) {
-                        realObjects.push( { path: r.path, name: r.name, x: left, y: y + 8, width: partyWidth, height: clientStep - 4 } );
-                        y += clientStep + 4;
-                    }
+                    c.realObjects.forEach( ( r, i ) => {
+                        const box = layoutRealObject( r, left, y + 8 );
+                        // The links are on the side without clients, in the padding of the AppContext.
+                        const side = column === -1 ? 1 : -1;
+                        const edge = side === 1 ? left + partyWidth : left;
+                        const lane = edge + side * ( 3 + 3 * ( i % 3 ) );
+                        const links = c.parties.length < 2 ? [] : r.appPaths.flatMap( path => {
+                            const n = nodes.get( path );
+                            return n ? [`M ${edge} ${n.y + 12} H ${lane} V ${box.y + 12} H ${edge}`] : [];
+                        } );
+                        realObjects.push( { ...box, links } );
+                        y += box.height + 8;
+                    } );
                     y += pad;
                     const extra = c.parties.some( p => clientsOf( p ).length > 0 ) && column !== 0 ? clientWidth + clientGap : 0;
                     appContexts.push( { path: c.path, name: c.name, x: left - pad - ( column === -1 ? extra : 0 ), y: top, width: partyWidth + 2 * pad + extra, height: y - top } );
@@ -297,6 +403,21 @@ export function layoutPartytecture( a: Partytecture ): PartytectureLayout {
         return e.frontier && e.remotePath && appPath ? { frontier: e.frontier, appPath, path: e.remotePath, isClient: false } : undefined;
     }
 
+    function layoutRealObject( r: PartytectureRealObject, left: number, top: number ): Omit<PartytectureRealObjectBox, 'links'> {
+        const all = itemsOf( r.drawing );
+        const glyph = r.drawing ? glyphOf( r.drawing ) : 0;
+        const hasText = !!r.drawing && r.drawing.items.length > 0;
+        const step = glyph + ( hasText ? itemTextHeight : 4 );
+        const items = all.map( ( o, i ): PartytectureItemBox => {
+            const row = Math.floor( i / itemsPerRow );
+            const width = partyWidth / Math.min( itemsPerRow, all.length - row * itemsPerRow );
+            return { path: o.path ?? r.path, name: o.text, shape: o.shape, detail: o.detail, glyph, x: left + ( i % itemsPerRow ) * width, y: top + realObjectTitle + row * step, width, height: step };
+        } );
+        // The shape of the container is in the title when an item has another one.
+        const shape = r.drawing && hasIcon( r.drawing.shape ) && all.some( o => o.shape !== r.drawing!.shape ) ? r.drawing.shape : undefined;
+        return { path: r.path, name: r.drawing?.text ?? r.name, shape, hasItems: items.length > 0, items, x: left, y: top, width: partyWidth, height: realObjectHeight( r ) };
+    }
+
     function layoutClients( p: PartytectureParty, column: Column, left: number, partyTop: number, h: number ): void {
         const all = clientsOf( p );
         const first = column === 0 ? partyTop + h + 14 : partyTop + ( h - all.length * clientStep ) / 2 + ( clientStep - clientHeight ) / 2;
@@ -309,12 +430,12 @@ export function layoutPartytecture( a: Partytecture ): PartytectureLayout {
                 // Below its party: linked to the bottom of the party.
                 const trunk = left + 12;
                 const cx = left + partyWidth - clientWidth;
-                clients.push( { ...box, x: cx, d: `M ${trunk} ${partyTop + h} V ${my} H ${cx}`, end: { x: trunk, y: partyTop + h, side: 1, owner }, isBelow: true, labelX: trunk + 6, labelY: my - 4 } );
+                clients.push( { ...box, x: cx, badges: iconsIn( client.badges, cx + clientWidth - 5, my ), d: `M ${trunk} ${partyTop + h} V ${my} H ${cx}`, end: { x: trunk, y: partyTop + h, side: 1, owner }, isBelow: true, labelX: trunk + 6, labelY: my - 4 } );
             } else {
                 const cx = column === -1 ? left - clientGap - clientWidth : left + partyWidth + clientGap;
                 const px = column === -1 ? left : left + partyWidth;
                 const from = column === -1 ? cx + clientWidth : cx;
-                clients.push( { ...box, x: cx, d: `M ${from} ${my} H ${px}`, end: { x: px, y: my, side: column, owner }, isBelow: false, labelX: px + column * 14, labelY: my - 5 } );
+                clients.push( { ...box, x: cx, badges: iconsIn( client.badges, cx + clientWidth - 5, my ), d: `M ${from} ${my} H ${px}`, end: { x: px, y: my, side: column, owner }, isBelow: false, labelX: px + column * 14, labelY: my - 5 } );
             }
         } );
     }
@@ -374,7 +495,7 @@ const popoverWidth = 380;
  */
 @Component( {
     selector: 'ck-partytecture-view',
-    imports: [FontAwesomeModule, NzAlertModule, TranslatePipe],
+    imports: [NgTemplateOutlet, FontAwesomeModule, NzAlertModule, TranslatePipe],
     templateUrl: './partytecture-view.html'
 } )
 export class PartytectureView {
@@ -473,6 +594,30 @@ export class PartytectureView {
     instances( p: PartytectureParty ): string {
         const count = p.instanceCount ?? 0;
         return p.maxInstanceCount != null && p.maxInstanceCount !== count ? `${count}..${p.maxInstanceCount}` : `${count}`;
+    }
+
+    readonly shapePath = shapePath;
+    readonly hasIcon = hasIcon;
+    readonly iconSize = iconSize;
+
+    /** The transformation that draws a shape in a square. */
+    place( x: number, y: number, size: number ): string {
+        return `translate(${x} ${y}) scale(${size / 24})`;
+    }
+
+    /** The text of a drawing and its items, for a tooltip. */
+    describe( d: PartytectureDrawing ): string {
+        return [d.text, ...d.items.map( i => i.detail ? `- ${i.text} (${i.detail})` : `- ${i.text}` )].join( '\n' );
+    }
+
+    cut( text: string, max: number ): string {
+        return text.length > max ? text.substring( 0, max - 1 ) + '…' : text;
+    }
+
+    /** Selects something that is inside a node that a click selects too. */
+    select( path: string, event: Event ): void {
+        event.stopPropagation();
+        this.selectPath.emit( path );
     }
 
     /** An arrow that enters a node: from the side of a line, or from below for a client of the center column. */

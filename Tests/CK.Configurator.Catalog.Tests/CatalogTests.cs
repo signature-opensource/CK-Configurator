@@ -375,6 +375,10 @@ public class CatalogTests
           "Repositories": [
             { "Url": "https://github.com/signature-opensource/CK-Cris-TypeScript", "Id": "m8JRbf4OATo",
               "Packages": [ "{{FixturePackages.Pin( "CK.TypeScript.Cris.CKonf" )}}" ] },
+            { "Url": "https://github.com/signature-opensource/CK-Database", "Id": "lT6oIf2eMlc",
+              "Packages": [ "{{FixturePackages.Pin( "CK.SqlServer.Setup.CKonf" )}}", "{{FixturePackages.Pin( "CK.SqlServer.Setup.Engine" )}}" ] },
+            { "Url": "https://github.com/signature-opensource/CK-AspNet", "Id": "R-8R-4qqyVc",
+              "Packages": [ "{{FixturePackages.Pin( "CK.AppIdentity.HttpEndpoint.CKonf" )}}" ] },
             { "Url": "https://github.com/signature-opensource/CK-TS-Angular", "Id": "m_zHuMrbAd4",
               "Packages": [ "{{FixturePackages.Pin( "CK.TS.Angular.Engine" )}}" ] },
             { "Url": "https://github.com/signature-opensource/CK-AppIdentity-Transport", "Id": "rzheU9-ntBE",
@@ -467,6 +471,42 @@ public class CatalogTests
         var commands = report.Previews.Where( p => p.Group == "Commands" ).Select( p => p.Text ).ToList();
         commands.ShouldContain( "CK.Cris.AmbientValues.IAmbientValuesCollectCommand" );
         commands.ShouldNotContain( c => c.Contains( "IGetKeyEventsQCommand" ) );
+
+        // The drawings: the real object of the AppContext and a feature of the party. A real object that the App doesn't have
+        // is skipped.
+        const string sql = "AppContexts:Front:SqlServer";
+        const string endpoint = appPath + ":AppIdentity:Local:HttpEndpoint";
+        AnalyzeRequest DrawingRequest( string[] excludedPackages ) => new()
+        {
+            AppSet = new AppSetRequest { References = references, ExcludedPackages = excludedPackages },
+            CentralFile = Path.Combine( TestHelper.TestProjectFolder, "bin", "PluginsSolution", "ckonf.jsonc" ),
+            Configuration = """
+                {
+                  "Domain": "Sample",
+                  "AppContexts": {
+                    "Front": {
+                      "SqlServer": { "DefaultDatabaseConnectionString": { "$SECRET": "Db" }, "Databases": { "histoDB": { "ConnectionString": { "$SECRET": "Histo" } } } },
+                      "App": { "AppIdentity": { "Local": { "HttpEndpoint": { "Urls": "http://localhost:5300" } } } }
+                    }
+                  }
+                }
+                """,
+            App = "$Front",
+            AppPath = appPath,
+            Sections = [new AnalyzedSection { Path = sql, Model = "CK.Setup.SqlServerConfiguration" },
+                        new AnalyzedSection { Path = endpoint, Model = "CK.AppIdentity.HttpEndpointConfiguration" }]
+        };
+        var drawn = (await server.AnalyzeAsync( TestHelper.Monitor, DrawingRequest( [] ) )).ShouldNotBeNull();
+        drawn.Skipped.ShouldBeNull();
+        drawn.Reports.Select( r => r.Path ).ShouldBe( [sql, endpoint] );
+        var database = drawn.Reports[0].Drawing.ShouldNotBeNull();
+        (database.Shape, database.Text, database.Size).ShouldBe( ("Database", "SQL Server", "Medium") );
+        database.Items.Select( i => (i.Shape, i.Text, i.Path) ).ShouldBe( [("Database", "db", sql + ":DefaultDatabaseConnectionString"),
+                                                                          ("Database", "histoDB", sql + ":Databases:histoDB")] );
+        var web = drawn.Reports[1].Drawing.ShouldNotBeNull();
+        (web.Shape, web.Text).ShouldBe( ("Web", "http://localhost:5300") );
+        drawn = (await server.AnalyzeAsync( TestHelper.Monitor, DrawingRequest( ["CK.SqlServer.Setup.Model"] ) )).ShouldNotBeNull();
+        drawn.Reports.Select( r => r.Path ).ShouldBe( [endpoint] );
 
         // A configuration that doesn't project skips the App (the checker reports why): the server goes on.
         var skipped = (await server.AnalyzeAsync( TestHelper.Monitor, new AnalyzeRequest

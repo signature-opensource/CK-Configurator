@@ -1,3 +1,4 @@
+using CK.Configurator.Catalog;
 using CK.Setup;
 using System;
 using System.Collections.Generic;
@@ -11,7 +12,8 @@ namespace CK.Configurator;
 /// configured real objects, the parties of their Apps with their clients and their tenant domains, and the connections
 /// between the parties with the Cris frontier of each end. The frontiers are the ones of the configuration (written or
 /// taken from a "Defaults"); their number of commands is the one of the last build (<see cref="EditorAppCommands"/>): the
-/// configurator never computes it.
+/// configurator never computes it. The CKonf plugins draw the sections that they know (<see cref="EditorPluginReports"/>):
+/// a real object of an AppContext, or a badge on the party, the client or the tenant domain that has the section.
 /// </summary>
 static class EditorPartytecture
 {
@@ -25,11 +27,15 @@ static class EditorPartytecture
     /// <param name="nodes">The properties of the view, typed when the catalog is opened.</param>
     /// <param name="parties">The parties and the connections of the view.</param>
     /// <param name="readBuild">Reads the last build of an App: null when it was never built.</param>
+    /// <param name="reports">The reports of the CKonf plugins on the sections of the view.</param>
+    /// <param name="realObjectApps">The paths of the Apps that have a real object, by the path of its section.</param>
     /// <returns>The architecture.</returns>
     public static PartytectureData Compute( CentralConfiguration central,
                                             IReadOnlyList<EditorNodeData> nodes,
                                             EditorParties.Result parties,
-                                            Func<CentralApp, (EditorAppCommands.Description Description, bool IsOutdated)?> readBuild )
+                                            Func<CentralApp, (EditorAppCommands.Description Description, bool IsOutdated)?> readBuild,
+                                            IReadOnlyList<SectionReport> reports,
+                                            IReadOnlyDictionary<string, IReadOnlyList<string>> realObjectApps )
     {
         var byPath = new Dictionary<string, EditorNodeData>( StringComparer.OrdinalIgnoreCase );
         foreach( var n in nodes )
@@ -39,6 +45,13 @@ static class EditorPartytecture
         var children = byPath.Values.Where( n => n.Path.Length > n.Name.Length )
                                     .ToLookup( n => n.Path[..^(n.Name.Length + 1)], StringComparer.OrdinalIgnoreCase );
         var connected = parties.Connections.ToDictionary( c => c.Path, StringComparer.OrdinalIgnoreCase );
+        var drawings = new Dictionary<string, ReportDrawing>( StringComparer.OrdinalIgnoreCase );
+        foreach( var r in reports )
+        {
+            if( r.Drawing != null ) drawings.TryAdd( r.Path, r.Drawing );
+        }
+        // The badges are in document order.
+        var drawnNodes = nodes.Where( n => drawings.ContainsKey( n.Path ) && byPath.ContainsKey( n.Path ) ).ToList();
         var appContexts = new List<PartytectureAppContextData>();
         var connections = new List<PartytectureConnectionData>();
         // The remotes that are the other side of a connection that is already there.
@@ -50,7 +63,7 @@ static class EditorPartytecture
         {
             var path = $"{CentralConfiguration.AppContextsKey}:{c.Name}";
             var realObjects = children[path].Where( n => n.Role == "RealObject" && n.Kind != EditorAppSets.ImplicitKind && n.Value != "false" )
-                                            .Select( n => new PartytectureItemData( n.Path, n.Name ) )
+                                            .Select( n => new PartytectureItemData( n.Path, n.Name, drawings.GetValueOrDefault( n.Path ), realObjectApps.GetValueOrDefault( n.Path ) ?? [] ) )
                                             .ToList();
             appContexts.Add( new PartytectureAppContextData( path, c.Name, realObjects, c.Apps.Select( ReadParty ).ToList() ) );
         }
@@ -84,7 +97,7 @@ static class EditorPartytecture
             foreach( var t in Entries( $"{identity}:Tenants" ) )
             {
                 AddRemotes( t.Path, t.Path );
-                tenants.Add( new PartytectureTenantData( t.Path, t.Name, t.Name.Contains( '{' ), ReadInt( $"{t.Path}:MaxInstanceCount" ), ReadClients( t.Path, null ) ) );
+                tenants.Add( new PartytectureTenantData( t.Path, t.Name, t.Name.Contains( '{' ), ReadInt( $"{t.Path}:MaxInstanceCount" ), ReadClients( t.Path, null ), ReadBadges( $"{t.Path}:Local" ) ) );
             }
             return new PartytecturePartyData( appPath,
                                               party.Party,
@@ -94,7 +107,8 @@ static class EditorPartytecture
                                               ReadInt( $"{appPath}:MaxInstanceCount" ),
                                               build?.Description.Date,
                                               ReadClients( identity, build ),
-                                              tenants );
+                                              tenants,
+                                              ReadBadges( appPath, $"{identity}:Tenants", $"{identity}:Remotes" ) );
 
             void AddRemotes( string owner, string level )
             {
@@ -114,9 +128,22 @@ static class EditorPartytecture
                .Select( c =>
                {
                    var commands = build?.Description.Clients.FirstOrDefault( x => x.Name.Equals( c.Name, _comparison ) )?.Commands;
-                   return new PartytectureClientData( c.Path, c.Name, ReadFrontier( c.Path, "Cris", commands?.Count, build?.IsOutdated ?? false ) );
+                   return new PartytectureClientData( c.Path, c.Name, ReadFrontier( c.Path, "Cris", commands?.Count, build?.IsOutdated ?? false ), ReadBadges( c.Path ) );
                } )
                .ToList();
+
+        // The drawn sections at or below a path: the ones of the clients are theirs, and so are the excluded paths. The
+        // section of a "Defaults" is not one of the party.
+        IReadOnlyList<PartytectureBadgeData> ReadBadges( string owner, params string[] excluded )
+            => drawnNodes.Where( n => IsIn( n.Path, owner )
+                                      && !excluded.Any( e => IsIn( n.Path, e ) )
+                                      && !n.Path.AsSpan( owner.Length ).Contains( ":PartyClient:", _comparison )
+                                      && !n.Path.AsSpan( owner.Length ).Contains( ":Defaults:", _comparison ) )
+                         .Select( n => new PartytectureBadgeData( n.Path, drawings[n.Path] ) )
+                         .ToList();
+
+        static bool IsIn( string path, string owner )
+            => path.StartsWith( owner, _comparison ) && (path.Length == owner.Length || path[owner.Length] == ':');
 
         // The frontier of a remote (of its Cris channel) or of a client (of its Cris feature), null when it has no Cris.
         PartytectureFrontierData? ReadFrontier( string owner, string feature, int? count, bool isOutdated )
@@ -200,7 +227,16 @@ public sealed record PartytectureAppContextData( string Path,
 /// </summary>
 /// <param name="Path">Its path ("AppContexts:Auth3:SqlServer").</param>
 /// <param name="Name">Its name.</param>
-public sealed record PartytectureItemData( string Path, string Name );
+/// <param name="Drawing">How its CKonf plugin draws it, null without a plugin.</param>
+/// <param name="AppPaths">The Apps that have it, empty when it is unknown (no plugin analyzes it).</param>
+public sealed record PartytectureItemData( string Path, string Name, ReportDrawing? Drawing, IReadOnlyList<string> AppPaths );
+
+/// <summary>
+/// A section of a party, of a client or of a tenant domain that a CKonf plugin draws.
+/// </summary>
+/// <param name="Path">The path of the section.</param>
+/// <param name="Drawing">Its drawing.</param>
+public sealed record PartytectureBadgeData( string Path, ReportDrawing Drawing );
 
 /// <summary>
 /// The party of an App.
@@ -214,6 +250,7 @@ public sealed record PartytectureItemData( string Path, string Name );
 /// <param name="BuiltAt">The date of its last build in the view (UTC), null when it was never built: it has no count.</param>
 /// <param name="Clients">Its clients.</param>
 /// <param name="Tenants">Its tenant domains.</param>
+/// <param name="Badges">Its drawn sections (not the ones of its clients and of its tenant domains).</param>
 public sealed record PartytecturePartyData( string AppPath,
                                             string Name,
                                             string? Domain,
@@ -222,7 +259,8 @@ public sealed record PartytecturePartyData( string AppPath,
                                             int? MaxInstanceCount,
                                             DateTime? BuiltAt,
                                             IReadOnlyList<PartytectureClientData> Clients,
-                                            IReadOnlyList<PartytectureTenantData> Tenants );
+                                            IReadOnlyList<PartytectureTenantData> Tenants,
+                                            IReadOnlyList<PartytectureBadgeData> Badges );
 
 /// <summary>
 /// A client of a party.
@@ -230,7 +268,8 @@ public sealed record PartytecturePartyData( string AppPath,
 /// <param name="Path">Its path.</param>
 /// <param name="Name">Its name.</param>
 /// <param name="Frontier">What its code can send, null when it has no Cris.</param>
-public sealed record PartytectureClientData( string Path, string Name, PartytectureFrontierData? Frontier );
+/// <param name="Badges">Its drawn sections.</param>
+public sealed record PartytectureClientData( string Path, string Name, PartytectureFrontierData? Frontier, IReadOnlyList<PartytectureBadgeData> Badges );
 
 /// <summary>
 /// A tenant domain of an App, or a tenant template.
@@ -240,7 +279,13 @@ public sealed record PartytectureClientData( string Path, string Name, Partytect
 /// <param name="IsTemplate">Whether it is a template ("{Name}").</param>
 /// <param name="MaxInstanceCount">The bound of an Opened template.</param>
 /// <param name="Clients">Its clients.</param>
-public sealed record PartytectureTenantData( string Path, string Name, bool IsTemplate, int? MaxInstanceCount, IReadOnlyList<PartytectureClientData> Clients );
+/// <param name="Badges">Its drawn sections (not the ones of its clients).</param>
+public sealed record PartytectureTenantData( string Path,
+                                             string Name,
+                                             bool IsTemplate,
+                                             int? MaxInstanceCount,
+                                             IReadOnlyList<PartytectureClientData> Clients,
+                                             IReadOnlyList<PartytectureBadgeData> Badges );
 
 /// <summary>
 /// A connection between two parties.

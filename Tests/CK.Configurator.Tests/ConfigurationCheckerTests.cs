@@ -381,6 +381,89 @@ public class ConfigurationCheckerTests
     }
 
     [Test]
+    public async System.Threading.Tasks.Task the_drawings_of_the_plugins_are_in_the_architecture_Async()
+    {
+        const string text = """
+            {
+              "AppContexts": { "Back": {
+                "SqlServer": { "Db": "x" },
+                "Apps": {
+                  "$One": { "AppIdentity": { "Defaults": { "AuthCenter": true }, "Local": { "AuthCenter": true, "HttpEndpoint": {} } } },
+                  "$Two": { "AppIdentity": { "Local": { "HttpEndpoint": false } } }
+                }
+              } }
+            }
+            """;
+        var catalog = CatalogModel.Create( TestHelper.Monitor, null!,
+        [
+            new PackageAnalysis
+            {
+                PackageId = "Drawn",
+                Version = "1.0.0",
+                Assembly = new AssemblyAnalysis
+                {
+                    Name = "Drawn",
+                    Types =
+                    [
+                        new TypeAnalysis
+                        {
+                            FullName = "Drawn.SqlServerConfiguration",
+                            CSharpName = "SqlServerConfiguration",
+                            RealObject = "SqlServer",
+                            Configurable = new ConfigurableType( "ConfigurableRealObject", "SqlServer", false ),
+                            ConfigurationModel = "Drawn.SqlServerConfiguration"
+                        },
+                        TestAppIdentity.Type,
+                        Configurable( "Drawn.HttpEndpoint", "PartyFeature", "HttpEndpoint", model: "Drawn.HttpEndpointConfiguration" ),
+                        Configurable( "Drawn.AuthCenter", "PartyFeature", "AuthCenter", model: "Drawn.AuthCenterConfiguration" )
+                    ]
+                }
+            }
+        ] );
+        const string sql = "AppContexts:Back:SqlServer";
+        const string one = "AppContexts:Back:Apps:$One";
+        const string two = "AppContexts:Back:Apps:$Two";
+        // A real object, a feature written true or as a section: not the ones that are false.
+        var models = ConfigurationChecker.SectionModels( ConfiguratorEditorService.ReadNodes( text ), catalog, null );
+        models.Keys.Where( k => !k.Contains( ":Defaults:" ) )
+                   .Where( k => k.EndsWith( "SqlServer" ) || k.EndsWith( "AuthCenter" ) || k.EndsWith( "HttpEndpoint" ) )
+                   .ShouldBe( [sql, one + ":AppIdentity:Local:AuthCenter", one + ":AppIdentity:Local:HttpEndpoint"], ignoreOrder: true );
+
+        await using var catalogs = new ConfiguratorCatalogService( new ConfiguratorConfiguration { CacheRoot = System.IO.Path.Combine( TestHelper.TestProjectFolder, "bin", "Cache" ) } );
+        var database = new ReportDrawing( "Database", "SQL Server", "Medium", [new ReportDrawingItem( "Database", "db", null, null )] );
+        var key = new ReportDrawing( "Key", "AuthCenter", "Medium", [] );
+        var opened = catalogs.AddOpened( ConfiguratorCommandsTests.CreateStack(), "2026.12.23", catalog,
+                                         pluginModels: models.Values.Distinct().ToList(),
+                                         analyze: r => new AnalyzeResult
+                                         {
+                                             // As the worker does: the sections of the App and the real objects that it has.
+                                             Reports = r.Sections.Where( s => s.Path == sql || s.Path.StartsWith( r.AppPath ) )
+                                                                 .Select( s => new SectionReport { Path = s.Path, Drawing = s.Path == sql ? database : s.Path.EndsWith( "AuthCenter" ) ? key : null } )
+                                                                 .ToList()
+                                         } );
+        EditorAppSet Set( string path, string name ) => new( path, name, "App.csproj", [], ["Acme"], [], ["Acme"],
+                                                             new System.Collections.Generic.Dictionary<string, System.Collections.Generic.IReadOnlyList<string>>(),
+                                                             [], [], [] );
+        var reports = new EditorPluginReports();
+        await reports.UpdateAsync( TestHelper.Monitor, opened, catalog, "C:/Solution/ckonf.jsonc", text, [Set( one, "$One" ), Set( two, "$Two" )], new EditorLocalCode() );
+        // The real object is analyzed for each App: one report, and the Apps that have it.
+        reports.Reports.Count( r => r.Path == sql ).ShouldBe( 1 );
+        reports.RealObjectApps[sql].ShouldBe( [one, two] );
+
+        var central = CK.Setup.CentralConfiguration.Parse( TestHelper.Monitor, "C:/Solution/ckonf.jsonc", text ).ShouldNotBeNull();
+        var nodes = ConfigurationChecker.Check( ConfiguratorEditorService.ReadNodes( text ), catalog ).Nodes;
+        var a = EditorPartytecture.Compute( central, nodes, EditorParties.Compute( central, null, nodes ), _ => null, reports.Reports, reports.RealObjectApps );
+        var c = a.AppContexts.ShouldHaveSingleItem();
+        var o = c.RealObjects.ShouldHaveSingleItem();
+        o.Drawing.ShouldBeSameAs( database );
+        o.AppPaths.ShouldBe( [one, two] );
+        // The section of a "Defaults" is not a section of the party.
+        models.ShouldContainKey( one + ":AppIdentity:Defaults:AuthCenter" );
+        c.Parties[0].Badges.ShouldBe( [new PartytectureBadgeData( one + ":AppIdentity:Local:AuthCenter", key )] );
+        c.Parties[1].Badges.ShouldBeEmpty();
+    }
+
+    [Test]
     public async System.Threading.Tasks.Task an_App_is_analyzed_by_the_worker_of_its_local_code_or_by_the_worker_of_the_catalog_Async()
     {
         var request = new AnalyzeRequest { AppSet = new AppSetRequest(), CentralFile = "C:/Solution/ckonf.jsonc", Configuration = "{}",

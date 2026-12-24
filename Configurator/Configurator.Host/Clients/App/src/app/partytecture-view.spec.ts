@@ -1,5 +1,5 @@
 import {
-    AppCommands, commandsByPackage, drawnPathOf, layoutPartytecture, Partytecture, PartytectureBox, PartytectureConnection, PartytectureFrontier, PartytectureParty
+    AppCommands, commandsByPackage, drawnPathOf, hasIcon, layoutPartytecture, shapePath, Partytecture, PartytectureBox, PartytectureConnection, PartytectureFrontier, PartytectureParty
 } from '@local/ck-gen';
 
 // The Partytecture: the layout of the parties, their clients and their connections.
@@ -12,11 +12,11 @@ function frontier( path: string ): PartytectureFrontier {
 }
 
 function party( name: string, more: Partial<PartytectureParty> = {} ): PartytectureParty {
-    return { appPath: app( name ), name: '$' + name, isFleet: false, clients: [], tenants: [], ...more } as unknown as PartytectureParty;
+    return { appPath: app( name ), name: '$' + name, isFleet: false, clients: [], tenants: [], badges: [], ...more } as unknown as PartytectureParty;
 }
 
 function clients( name: string, ...names: string[] ): Partial<PartytectureParty> {
-    return { clients: names.map( n => ( { path: `${app( name )}:AppIdentity:Local:PartyClient:${n}`, name: n, frontier: frontier( n ) } ) ) } as unknown as Partial<PartytectureParty>;
+    return { clients: names.map( n => ( { path: `${app( name )}:AppIdentity:Local:PartyClient:${n}`, name: n, frontier: frontier( n ), badges: [] } ) ) } as unknown as Partial<PartytectureParty>;
 }
 
 function connection( from: string, to: string, more: Partial<PartytectureConnection> = {} ): PartytectureConnection {
@@ -31,7 +31,7 @@ function architecture( parties: PartytectureParty[], connections: PartytectureCo
     return {
         appContexts: parties.map( ( p, i ) => {
             const path = p.appPath.replace( /:App$/, '' );
-            return { path, name: p.name.substring( 1 ), parties: [p], realObjects: i === 0 ? realObjects.map( name => ( { path: `${path}:${name}`, name } ) ) : [] };
+            return { path, name: p.name.substring( 1 ), parties: [p], realObjects: i === 0 ? realObjects.map( name => ( { path: `${path}:${name}`, name, appPaths: [] } ) ) : [] };
         } ),
         connections
     } as unknown as Partytecture;
@@ -80,7 +80,7 @@ describe( 'the Partytecture', () => {
     it( 'draws any system without overlap', () => {
         expectDrawable( architecture( [], [] ) );
         expectDrawable( architecture( [party( 'Alone', clients( 'Alone', 'A', 'B', 'C' ) )], [] ) );
-        const tenants = { tenants: [{ path: app( 'Hub' ) + ':AppIdentity:Tenants:Paris', name: 'Paris', isTemplate: false, clients: [] }] } as unknown as Partial<PartytectureParty>;
+        const tenants = { tenants: [{ path: app( 'Hub' ) + ':AppIdentity:Tenants:Paris', name: 'Paris', isTemplate: false, clients: [], badges: [] }] } as unknown as Partial<PartytectureParty>;
         const paris = connection( 'Hub', 'Back' );
         paris.from.partyPath = app( 'Hub' ) + ':AppIdentity:Tenants:Paris';
         const external = connection( 'Hub', 'Mailer', { externalName: 'Mailer' } );
@@ -94,6 +94,43 @@ describe( 'the Partytecture', () => {
         const [jobs] = a.appContexts.splice( 2, 1 );
         a.appContexts[1].parties.push( jobs.parties[0] );
         expectDrawable( a );
+    } );
+
+    it( 'draws the sections as their plugins say', () => {
+        const drawing = ( shape: string, text: string, size = 'Medium', items: object[] = [] ) => ( { shape, text, size, items } );
+        const a = sample();
+        const [auth3, front] = a.appContexts;
+        Object.assign( auth3.realObjects[0], { drawing: drawing( 'Database', 'SQL Server', 'Medium', [
+            { shape: 'Database', text: 'db', path: 'AppContexts:Auth3:SqlServer:DefaultDatabaseConnectionString' }, { shape: 'Database', text: 'histoDB' }] ), appPaths: [app( 'Auth3' )] } );
+        auth3.parties[0].badges.push( { path: `${app( 'Auth3' )}:AppIdentity:Local:AuthCenter`, drawing: drawing( 'Key', 'AuthCenter' ) } as never );
+        front.parties[0].clients[0].badges.push( { path: 'x', drawing: drawing( 'Generic', 'No icon' ) } as never, { path: 'y', drawing: drawing( 'Web', 'Hosted' ) } as never );
+        const l = layoutPartytecture( a );
+        const sql = l.realObjects[0];
+        expect( [sql.name, sql.shape, sql.links] ).toEqual( ['SQL Server', undefined, []] );
+        // An item without a path selects its section.
+        expect( sql.items.map( i => [i.name, i.path] ) ).toEqual( [['db', 'AppContexts:Auth3:SqlServer:DefaultDatabaseConnectionString'], ['histoDB', 'AppContexts:Auth3:SqlServer']] );
+        sql.items.forEach( i => expect( i.x >= sql.x && i.x + i.width <= sql.x + sql.width && i.y + i.height <= sql.y + sql.height ).toBe( true ) );
+        const party = l.parties.find( p => p.name === '$Auth3' )!;
+        expect( party.badges.map( b => b.name ) ).toEqual( ['AuthCenter'] );
+        expect( party.badges[0].y + party.badges[0].height ).toBeLessThanOrEqual( party.y + party.height );
+        expect( l.clients[0].badges.map( b => b.name ) ).toEqual( ['Hosted'] );
+        expectDrawable( a );
+
+        // A bigger size is a bigger shape; a container with other shapes shows its own one in its title; a real object without
+        // plugin is a simple box.
+        Object.assign( auth3.realObjects[0], { drawing: drawing( 'Cloud', 'Azure', 'Big', ['a', 'b', 'c', 'd'].map( text => ( { shape: 'Queue', text } ) ) ) } );
+        auth3.realObjects.push( { path: 'AppContexts:Auth3:Other', name: 'Other', appPaths: [] } as never );
+        // Two Apps in the AppContext: the real object is linked to the ones that have it.
+        auth3.parties.push( front.parties[0] );
+        a.appContexts.splice( 1, 1 );
+        const big = layoutPartytecture( a );
+        expect( big.realObjects.map( r => [r.name, r.shape, r.items.length, r.links.length] ) ).toEqual( [['Azure', 'Cloud', 4, 1], ['Other', undefined, 0, 0]] );
+        expect( big.realObjects[0].items[0].glyph ).toBeGreaterThan( sql.items[0].glyph );
+        expectDrawable( a );
+
+        // A shape of a more recent profile.
+        expect( shapePath( 'Quantum' ) ).toBe( shapePath( 'Generic' ) );
+        expect( hasIcon( 'Quantum' ) ).toBe( false );
     } );
 
     it( 'highlights what the selected property belongs to', () => {

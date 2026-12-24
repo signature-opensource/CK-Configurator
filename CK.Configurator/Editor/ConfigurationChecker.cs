@@ -183,7 +183,7 @@ public static class ConfigurationChecker
     }
 
     /// <summary>
-    /// Gets the models of the sections of a view, by their path: the configurable types written as a section (their
+    /// Gets the models of the sections of a view, by their path: the configurable types written as a section or as true (their
     /// configuration model), the sections of nested models and the entries of dictionaries of models. The CKonf plugins
     /// analyze the sections of the models that they know (<see cref="EditorPluginReports"/>).
     /// </summary>
@@ -302,6 +302,9 @@ public static class ConfigurationChecker
             Models[section.Path] = modelName;
             if( modelName == CrisFrontierModel ) Frontiers[section.Path] = (section, isEntry);
         }
+
+        // A configurable type that is written as a section, or as true: its section with its default values.
+        static bool IsSection( EditorNodeData n ) => n.Kind == "Object" || (n.Kind == "Boolean" && n.Value == "true");
 
         // The entries of the list of type names at a path.
         public List<string> Entries( string path ) => ReadEntries( _byPath.GetValueOrDefault( path ) );
@@ -502,7 +505,7 @@ public static class ConfigurationChecker
         {
             var name = declaring.Configurable?.Name ?? n.Name;
             Roles[n.Path] = (role, name);
-            if( n.Kind == "Object" && declaring.ConfigurationModel != null ) Models[n.Path] = declaring.ConfigurationModel;
+            if( IsSection( n ) && declaring.ConfigurationModel != null ) Models[n.Path] = declaring.ConfigurationModel;
             // True, or not written (the set of an App holds it): its defaults are its configuration, its required keys
             // must come from the levels ("Defaults").
             bool defaults = (n.Kind == "Boolean" && n.Value == "true") || n.Kind == EditorAppSets.ImplicitKind;
@@ -670,7 +673,7 @@ public static class ConfigurationChecker
         void Typed( EditorNodeData n, string role, TypeAnalysis t )
         {
             Roles[n.Path] = (role, t.Configurable!.Name);
-            if( n.Kind == "Object" && t.ConfigurationModel != null ) Models[n.Path] = t.ConfigurationModel;
+            if( IsSection( n ) && t.ConfigurationModel != null ) Models[n.Path] = t.ConfigurationModel;
             if( n.Kind is not ("Object" or "Boolean" or "Null") )
             {
                 Error( n.Path, $"'{n.Name}' must be true, false or a section." );

@@ -115,15 +115,15 @@ sealed class WorkerPlugins
             using( monitor.OpenInfo( $"Analyzing {request.Sections.Count} section(s) of the App '{request.App}'." ) )
             using( monitor.CollectEntries( out var errors, LogLevelFilter.Error ) )
             {
-                var app = Configure( monitor, request, assemblyNames, out var appSection );
-                if( app == null || appSection == null )
+                var app = Configure( monitor, request, assemblyNames, out var appSection, out var appContextSection );
+                if( app == null || appSection == null || appContextSection == null )
                 {
                     return new AnalyzeResult { Skipped = errors.Count > 0 ? errors[0].Text : "The App can't be configured." };
                 }
                 var reports = new List<SectionReport>();
                 foreach( var s in request.Sections )
                 {
-                    var section = CreateSection( app, appSection, request.AppPath, s );
+                    var section = CreateSection( app, appSection, request.AppPath, s ) ?? CreateRealObjectSection( app, appContextSection, s );
                     if( section != null ) reports.Add( ToReport( s.Path, _host.Analyze( monitor, section ) ) );
                 }
                 return new AnalyzeResult { Reports = reports };
@@ -139,9 +139,11 @@ sealed class WorkerPlugins
     ICKonfApp? Configure( IActivityMonitor monitor,
                           AnalyzeRequest request,
                           IEnumerable<string> assemblyNames,
-                          out ImmutableConfigurationSection? appSection )
+                          out ImmutableConfigurationSection? appSection,
+                          out ImmutableConfigurationSection? appContextSection )
     {
         appSection = null;
+        appContextSection = null;
         var central = CentralConfiguration.Parse( monitor, request.CentralFile, request.Configuration );
         if( central == null ) return null;
         var app = central.AllApps.FirstOrDefault( a => a.Name.Equals( request.App, StringComparison.OrdinalIgnoreCase ) );
@@ -168,6 +170,8 @@ sealed class WorkerPlugins
         appSection = split < 0
                         ? ImmutableConfigurationSection.CreateFromJson( null, request.AppPath, appNode.ToJsonString() )
                         : ImmutableConfigurationSection.CreateFromJson( request.AppPath[..split], request.AppPath[(split + 1)..], appNode.ToJsonString() );
+
+        appContextSection = ImmutableConfigurationSection.CreateFromJson( CentralConfiguration.AppContextsKey, app.AppContext.Name, projected.ToJsonString() );
 
         var engine = CreateEngineConfiguration( request, app, assemblyNames );
         var configurableTypes = GetConfigurableTypes( monitor, request, app, assemblyNames );
@@ -255,8 +259,50 @@ sealed class WorkerPlugins
         }
     }
 
+    // The section of a configurable real object (a root key of the AppContext), null when the App doesn't have it: the
+    // build gives it only to the Apps whose types have it.
+    CKonfSection? CreateRealObjectSection( ICKonfApp app, ImmutableConfigurationSection appContextSection, AnalyzedSection s )
+    {
+        var prefix = appContextSection.Path + ":";
+        if( !_models.TryGetValue( s.Model, out var model )
+            || !s.Path.StartsWith( prefix, StringComparison.OrdinalIgnoreCase )
+            || s.Path.IndexOf( ':', prefix.Length ) >= 0
+            || !app.Types.Any( t => model.IsAssignableFrom( t.Type ) ) )
+        {
+            return null;
+        }
+        var value = appContextSection.TryGetSection( s.Path[prefix.Length..] );
+        return value == null ? null : new CKonfSection( value, model, null, app );
+    }
+
+    // The drawing of a report, null for a profile whose contract predates it: its analyzers draw nothing.
+    static ReportDrawing? TryGetDrawing( CKonfReport r )
+    {
+        try
+        {
+            return GetDrawing( r );
+        }
+        catch( Exception ex ) when( IsPredating( ex ) )
+        {
+            return null;
+        }
+    }
+
+    // Not inlined: the missing member of an older contract is found when this method is compiled.
+    [MethodImpl( MethodImplOptions.NoInlining )]
+    static ReportDrawing? GetDrawing( CKonfReport r )
+    {
+        return r.Drawing is { } d
+                ? new ReportDrawing( d.Shape.ToString(),
+                                     d.Text,
+                                     d.Size.ToString(),
+                                     d.Items.Select( i => new ReportDrawingItem( i.Shape.ToString(), i.Text, i.Detail, i.Path ) ).ToList() )
+                : null;
+    }
+
     static SectionReport ToReport( string path, CKonfReport r ) => new SectionReport
     {
+        Drawing = TryGetDrawing( r ),
         Path = path,
         Entries = r.Entries.Select( e => new ReportEntry( e.Path, e.Kind, e.Detail, e.State.ToString() ) ).ToList(),
         Problems = r.Problems.Select( p => new ReportProblem( p.Path, Severity( p.Level ), p.Message, p.Fix, p.FixArgument ) ).ToList(),

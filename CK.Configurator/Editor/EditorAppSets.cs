@@ -360,6 +360,22 @@ sealed class EditorAppSets
                                                                                                          string centralText,
                                                                                                          IReadOnlyList<string> layers )
     {
+        var root = MergeDeployment( centralText, layers );
+        if( root == null ) return null;
+        var configuration = CentralConfiguration.Parse( monitor, centralFile, root.ToJsonString() );
+        if( configuration == null ) return null;
+        var settings = CentralDeploymentSettings.Read( monitor, root[CentralDeployment.SettingsKey], configuration, "the deployment" );
+        return settings == null ? null : (configuration, settings);
+    }
+
+    /// <summary>
+    /// Merges the overlays of a deployment into the central configuration, as the build does.
+    /// </summary>
+    /// <param name="centralText">The central configuration.</param>
+    /// <param name="layers">The overlays, from the farthest base to the deployment.</param>
+    /// <returns>The merged configuration, null when a text is not a valid JSON object (while it is edited).</returns>
+    internal static System.Text.Json.Nodes.JsonObject? MergeDeployment( string centralText, IReadOnlyList<string> layers )
+    {
         try
         {
             var options = new System.Text.Json.Nodes.JsonNodeOptions { PropertyNameCaseInsensitive = true };
@@ -371,11 +387,7 @@ sealed class EditorAppSets
                 overlay.Remove( CentralDeployment.BaseKey );
                 merged = CentralDeployment.MergePatch( merged, overlay );
             }
-            if( merged is not System.Text.Json.Nodes.JsonObject root ) return null;
-            var configuration = CentralConfiguration.Parse( monitor, centralFile, root.ToJsonString() );
-            if( configuration == null ) return null;
-            var settings = CentralDeploymentSettings.Read( monitor, root[CentralDeployment.SettingsKey], configuration, "the deployment" );
-            return settings == null ? null : (configuration, settings);
+            return merged as System.Text.Json.Nodes.JsonObject;
         }
         catch( System.Text.Json.JsonException )
         {

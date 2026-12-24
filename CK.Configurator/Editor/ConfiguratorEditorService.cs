@@ -52,6 +52,8 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     // The sets of the Apps, computed by the worker of the catalog.
     readonly EditorAppSets _appSets = new();
     readonly EditorPluginReports _pluginReports = new();
+    // The reports on the merged configuration of a deployment, for its drawings: updated when its architecture is read.
+    readonly EditorPluginReports _deploymentReports = new();
     // The local code of the Apps, analyzed by the check of the builders: in the catalog of the solution.
     readonly EditorLocalCode _localCode = new();
     // The commands of the Apps, as their last build describes them (read on demand).
@@ -167,6 +169,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             _checkedTexts = null;
             _appSets.Clear();
             _pluginReports.Clear();
+            _deploymentReports.Clear();
             _localCode.Clear();
             return null;
         } );
@@ -368,11 +371,17 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             var (catalog, world, version) = GetCatalog( monitor, centralTree );
             var (nodes, _) = CreateView( d, centralTree, catalog, world, version );
             var isDirty = d.IsDirty || centralDocument.IsDirty;
+            var reports = _pluginReports;
+            if( d.Name != null )
+            {
+                reports = _deploymentReports;
+                await UpdateDeploymentReportsAsync( monitor, d, catalog, world, version ).ConfigureAwait( false );
+            }
             return EditorPartytecture.Compute( central, nodes, EditorParties.Compute( central, d.Name, nodes ), app =>
             {
                 var description = _appCommands.Read( GetHostFolder( d, app ) );
                 return description == null ? null : (description, isDirty || HasChangedSince( description.Date, d, centralDocument, app ));
-            } );
+            }, reports.Reports, reports.RealObjectApps );
         }
         finally
         {
@@ -2678,6 +2687,24 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         var (catalog, world, version) = GetCatalog( monitor, EditorTree.Parse( central.Text ) );
         var opened = world != null && version != null ? _catalogs.TryGetOpened( world, version ) : null;
         return _pluginReports.UpdateAsync( monitor, opened, catalog, central.FilePath, central.Text, _appSets.Current, _localCode );
+    }
+
+    // The analysis of the merged configuration of a deployment: nothing when it is invalid (its checker says why). The same
+    // configuration is not analyzed again.
+    Task UpdateDeploymentReportsAsync( IActivityMonitor monitor, Document d, Catalog.Catalog? catalog, string? world, string? version )
+    {
+        var central = GetCentral();
+        var opened = world != null && version != null ? _catalogs.TryGetOpened( world, version ) : null;
+        var merged = GetBases( d, null ) is { } bases
+                        ? EditorAppSets.MergeDeployment( central.Text, bases.Select( b => b.Base.Text ).Append( d.Text ).ToList() )
+                        : null;
+        return _deploymentReports.UpdateAsync( monitor,
+                                               opened,
+                                               catalog,
+                                               central.FilePath,
+                                               merged?.ToJsonString() ?? "{}",
+                                               merged == null ? [] : _appSets.For( d.Name ),
+                                               _localCode );
     }
 
     // A project file: the text of its document when a command loaded it, otherwise the file.

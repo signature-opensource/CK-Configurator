@@ -326,6 +326,13 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   - An arrow enters the node that executes the commands. Its label is the frontier: what the other end can send, its
     name ("All" for `AllExchangeable`; none for several types) then its number of commands. The name is the one of the configuration, the number is the one
     of the last build of the App: dimmed when the configuration changed since, absent when it was never built.
+  - The CKonf plugins of the profile draw the sections that they know
+    ([CKonfReport.Draw](https://github.com/signature-opensource/CK-Engine/blob/stable/CK.CKonf.Abstractions/README.md#the-drawing)):
+    a plugin names a shape, a text, a size and items, this component has the shapes (`shapePath`: an unknown one is a simple
+    box). A real object is a node in its AppContext, with its items (the databases of the "SQL Server"); when the
+    AppContext has several Apps, it is linked to the ones that have it. A section of a party is a badge under its name
+    ("AuthCenter", its URL), one of a client or of a tenant domain is an icon in it. Without a plugin, a real object is a
+    simple box and there is no badge.
   - A connection with a missing side is dashed, with "Missing" at this side.
   - A click selects what the panes edit (a party: its `"Local"`), and the selected property highlights what it belongs to. A click on a label shows
     the commands by package, with links to the frontier and to the "Cris Handling" page.

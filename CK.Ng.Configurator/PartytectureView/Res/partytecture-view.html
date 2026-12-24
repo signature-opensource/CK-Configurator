@@ -41,6 +41,7 @@
                         <g (click)="selectPath.emit( c.path )">
                             <rect [attr.x]="c.x" [attr.y]="c.y" [attr.width]="c.width" [attr.height]="c.height" rx="11" />
                             <text [attr.x]="c.x + c.width / 2" [attr.y]="c.y + 15" text-anchor="middle">{{ c.name }}</text>
+                            <ng-container [ngTemplateOutlet]="icons" [ngTemplateOutletContext]="{ $implicit: c.badges }" />
                         </g>
                     </g>
                 }
@@ -59,10 +60,22 @@
                                 <text class="ck-pty-errors" [attr.x]="p.x + p.width - 14" [attr.y]="p.y + 18" text-anchor="middle">{{ n }}</text>
                             }
                         </g>
+                        <!-- The sections drawn by the CKonf plugins. -->
+                        @for ( b of p.badges; track b.path ) {
+                            <g class="ck-pty-badge" (click)="select( b.path, $event )">
+                                <title>{{ describe( b.badge.drawing ) }}</title>
+                                <rect [attr.x]="b.x" [attr.y]="b.y" [attr.width]="b.width" [attr.height]="b.height" rx="3" />
+                                @if ( hasIcon( b.badge.drawing.shape ) ) {
+                                    <path class="ck-pty-shape" [attr.d]="shapePath( b.badge.drawing.shape )" [attr.transform]="place( b.x + 2, b.y + 2, iconSize )" />
+                                }
+                                <text [attr.x]="b.x + (hasIcon( b.badge.drawing.shape ) ? iconSize + 7 : 2)" [attr.y]="b.y + 13">{{ cut( b.name, 27 ) }}</text>
+                            </g>
+                        }
                         @for ( t of p.tenants; track t.path ) {
                             <g class="ck-pty-tenant" [class.ck-pty-selected]="isSelected( t.path )" (click)="selectPath.emit( t.path )">
                                 <rect [attr.x]="t.x + 6" [attr.y]="t.y" [attr.width]="t.width - 12" [attr.height]="t.height - 4" rx="3" />
                                 <text [attr.x]="t.x + 14" [attr.y]="t.y + 14">{{ t.name }}</text>
+                                <ng-container [ngTemplateOutlet]="icons" [ngTemplateOutletContext]="{ $implicit: t.badges }" />
                             </g>
                         }
                     </g>
@@ -76,11 +89,32 @@
                 }
                 @for ( r of l.realObjects; track r.path ) {
                     <g class="ck-pty-real-object" [class.ck-pty-selected]="isSelected( r.path )" (click)="selectPath.emit( r.path )">
-                        <rect [attr.x]="r.x" [attr.y]="r.y" [attr.width]="r.width" [attr.height]="r.height" rx="12" />
-                        <text [attr.x]="r.x + r.width / 2" [attr.y]="r.y + 16" text-anchor="middle">{{ r.name }}</text>
+                        @for ( d of r.links; track $index ) { <path class="ck-pty-stroke" [attr.d]="d" /> }
+                        <rect [attr.x]="r.x" [attr.y]="r.y" [attr.width]="r.width" [attr.height]="r.height" [attr.rx]="r.hasItems ? 8 : 12" />
+                        @if ( r.shape; as s ) {
+                            <path class="ck-pty-shape" [attr.d]="shapePath( s )" [attr.transform]="place( r.x + 8, r.y + 3, 18 )" />
+                        }
+                        <text [class.ck-pty-name]="r.hasItems" [attr.x]="r.x + r.width / 2" [attr.y]="r.y + 16" text-anchor="middle">{{ cut( r.name, 24 ) }}</text>
+                        @for ( i of r.items; track $index ) {
+                            <g class="ck-pty-item" (click)="select( i.path, $event )">
+                                <title>{{ i.detail ? i.name + ' - ' + i.detail : i.name }}</title>
+                                <path class="ck-pty-shape" [attr.d]="shapePath( i.shape )" [attr.transform]="place( i.x + (i.width - i.glyph) / 2, i.y, i.glyph )" />
+                                @if ( i.name ) {
+                                    <text [attr.x]="i.x + i.width / 2" [attr.y]="i.y + i.glyph + 11" text-anchor="middle">{{ cut( i.name, i.width > 90 ? 26 : i.width > 70 ? 14 : 9 ) }}</text>
+                                }
+                            </g>
+                        }
                     </g>
                 }
             </svg>
+            <ng-template #icons let-badges>
+                @for ( b of badges; track b.path ) {
+                    <svg:g class="ck-pty-badge" (click)="select( b.path, $event )">
+                        <svg:title>{{ describe( b.badge.drawing ) }}</svg:title>
+                        <svg:path class="ck-pty-shape" [attr.d]="shapePath( b.badge.drawing.shape )" [attr.transform]="place( b.x, b.y, iconSize )" />
+                    </svg:g>
+                }
+            </ng-template>
         } @else if ( architecture() ) {
             <span class="sub">{{ 'CK.Configurator.Partytecture.Empty' | translate }}</span>
         }

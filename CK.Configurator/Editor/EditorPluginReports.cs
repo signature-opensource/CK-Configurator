@@ -14,8 +14,9 @@ namespace CK.Configurator;
 /// (<see cref="AnalyzeRequest"/>). Their problems join the ones of the view (the layer "Plugin"), their entries and
 /// previews are the state of the sections (<see cref="Reports"/>): the editors of the sections show them.
 /// <para>
-/// The central view only: the sections of an App are the ones of the central configuration (a deployment changes no
-/// compile time choice).
+/// The problems and the reports are the ones of the central view only: the sections of an App are the ones of the central
+/// configuration (a deployment changes no compile time choice). The merged configuration of a deployment is analyzed for
+/// its drawings (its URLs are its own ones), when its architecture is read (<see cref="EditorPartytecture"/>).
 /// </para>
 /// <para>
 /// An App whose AppContext has a running worker of its local code (<see cref="EditorLocalCode.FindServer"/>) is analyzed
@@ -35,6 +36,8 @@ sealed class EditorPluginReports
     sealed record Plugins( ConfiguratorCatalogService.OpenedCatalog Catalog, IReadOnlySet<string> Models, IReadOnlyList<string> Packages );
     volatile Plugins? _plugins;
     IReadOnlyList<SectionReport> _reports = [];
+    // The Apps that have a configurable real object, by the path of its section.
+    IReadOnlyDictionary<string, IReadOnlyList<string>> _realObjectApps = new Dictionary<string, IReadOnlyList<string>>();
     IReadOnlyList<(string AppPath, string Reason)> _skipped = [];
     IReadOnlyList<(string AppContextPath, string Reason)> _fallbacks = [];
     // The entries of the local code that no worker of the local code checked, by App.
@@ -63,6 +66,12 @@ sealed class EditorPluginReports
     public IReadOnlyList<SectionReport> Reports => _reports;
 
     /// <summary>
+    /// Gets the paths of the Apps whose types have a configurable real object, by the path of its section: a section that
+    /// the plugins don't analyze is not here.
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> RealObjectApps => _realObjectApps;
+
+    /// <summary>
     /// The preview group of all the Poco types of a frontier (CK.Cris.CKonf). It is long: the state of the editor has only
     /// its count, <see cref="GetFrontierTypes"/> gets it.
     /// </summary>
@@ -86,6 +95,7 @@ sealed class EditorPluginReports
         _cache.Clear();
         _plugins = null;
         _reports = [];
+        _realObjectApps = new Dictionary<string, IReadOnlyList<string>>();
         _skipped = [];
         _fallbacks = [];
         _unchecked = [];
@@ -111,6 +121,7 @@ sealed class EditorPluginReports
                                    EditorLocalCode localCode )
     {
         _reports = [];
+        _realObjectApps = new Dictionary<string, IReadOnlyList<string>>();
         _skipped = [];
         _fallbacks = [];
         _unchecked = [];
@@ -122,6 +133,7 @@ sealed class EditorPluginReports
         var sectionModels = ConfigurationChecker.SectionModels( nodes, catalog, EditorAppSets.ImplicitFeatures( nodes, sets, catalog ) );
         var cache = new Dictionary<string, (AnalyzeResult?, string?)>( StringComparer.Ordinal );
         var reports = new List<SectionReport>();
+        var realObjectApps = new Dictionary<string, IReadOnlyList<string>>( StringComparer.OrdinalIgnoreCase );
         var skipped = new List<(string, string)>();
         var fallbacks = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
         var notChecked = new List<(string, IReadOnlyList<string>)>();
@@ -158,18 +170,31 @@ sealed class EditorPluginReports
             var result = cached.Result;
             if( result == null ) continue;
             if( result.Skipped != null ) skipped.Add( (set.AppPath, result.Skipped) );
+            // A real object is analyzed for each App that has it: one report, the one of the first App.
+            var own = new List<SectionReport>();
+            foreach( var r in result.Reports )
+            {
+                if( r.Path.StartsWith( set.AppPath + ":", _comparison ) ) own.Add( r );
+                else if( realObjectApps.TryGetValue( r.Path, out var apps ) ) ((List<string>)apps).Add( set.AppPath );
+                else
+                {
+                    realObjectApps.Add( r.Path, new List<string> { set.AppPath } );
+                    own.Add( r );
+                }
+            }
             if( local != null && cached.Fallback == null )
             {
-                reports.AddRange( result.Reports );
+                reports.AddRange( own );
                 continue;
             }
             var localEntries = new List<string>();
-            reports.AddRange( result.Reports.Select( r => WithoutLocalEntries( r, byPath, set.LocalProjects, localEntries ) ) );
+            reports.AddRange( own.Select( r => WithoutLocalEntries( r, byPath, set.LocalProjects, localEntries ) ) );
             // The information of a fallback already says that the local types are unknown.
             if( localEntries.Count > 0 && cached.Fallback == null ) notChecked.Add( (set.AppPath, localEntries) );
         }
         _cache = cache;
         _reports = reports;
+        _realObjectApps = realObjectApps;
         _skipped = skipped;
         _fallbacks = fallbacks.Select( kv => (kv.Key, kv.Value) ).ToList();
         _unchecked = notChecked;
@@ -194,7 +219,8 @@ sealed class EditorPluginReports
             Path = report.Path,
             Entries = report.Entries.Where( e => !IsLocal( e.Path ) ).ToList(),
             Problems = report.Problems.Where( p => !IsLocal( p.Path ) ).ToList(),
-            Previews = report.Previews
+            Previews = report.Previews,
+            Drawing = report.Drawing
         };
     }
 
@@ -309,14 +335,22 @@ sealed class EditorPluginReports
     }
 
     // The sections of an App whose models have analyzers, with their owner: the nearest section of the App above them
-    // that has a model (the client feature of a frontier).
+    // that has a model (the client feature of a frontier). And the configurable real objects of its AppContext (its root
+    // keys): the worker skips the ones that the App doesn't have.
     static List<AnalyzedSection> GetSections( string appPath, IReadOnlyDictionary<string, string> sectionModels, IReadOnlySet<string> models )
     {
         var prefix = appPath + ":";
+        var appContextPrefix = appPath[..(appPath.IndexOf( ':', "AppContexts:".Length ) + 1)];
         var sections = new List<AnalyzedSection>();
         foreach( var (path, model) in sectionModels )
         {
-            if( !path.StartsWith( prefix, _comparison ) || !models.Contains( model ) ) continue;
+            if( !models.Contains( model ) ) continue;
+            if( path.StartsWith( appContextPrefix, _comparison ) && path.IndexOf( ':', appContextPrefix.Length ) < 0 )
+            {
+                sections.Add( new AnalyzedSection { Path = path, Model = model } );
+                continue;
+            }
+            if( !path.StartsWith( prefix, _comparison ) ) continue;
             string? ownerPath = null;
             string? ownerModel = null;
             for( int i = path.LastIndexOf( ':' ); i > appPath.Length; i = path.LastIndexOf( ':', i - 1 ) )

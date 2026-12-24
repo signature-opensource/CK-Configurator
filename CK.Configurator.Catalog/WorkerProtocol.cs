@@ -258,7 +258,8 @@ public sealed class AnalyzeRequest
 }
 
 /// <summary>
-/// A section to analyze: a section of a model that has analyzers.
+/// A section to analyze: a section of a model that has analyzers, in the App or a configurable real object of its AppContext
+/// ("AppContexts:Auth3:SqlServer": it is skipped when the types of the App don't have it).
 /// </summary>
 public sealed class AnalyzedSection
 {
@@ -329,7 +330,30 @@ public sealed class SectionReport
     /// Gets the preview items, by group.
     /// </summary>
     public IReadOnlyList<ReportPreview> Previews { get => field ?? []; init; }
+
+    /// <summary>
+    /// Gets how the section is drawn in the architecture of the System, null when no analyzer draws it.
+    /// </summary>
+    public ReportDrawing? Drawing { get; init; }
 }
+
+/// <summary>
+/// How a section is drawn (<c>CK.Setup.CKonfDrawing</c>).
+/// </summary>
+/// <param name="Shape">Its shape: the name of a <c>CK.Setup.CKonfShape</c> ("Database"), possibly an unknown one (a more recent profile).</param>
+/// <param name="Text">Its text.</param>
+/// <param name="Size">Its size: "Small", "Medium" or "Big".</param>
+/// <param name="Items">Its items.</param>
+public sealed record ReportDrawing( string Shape, string Text, string Size, IReadOnlyList<ReportDrawingItem> Items );
+
+/// <summary>
+/// An item of a <see cref="ReportDrawing"/>.
+/// </summary>
+/// <param name="Shape">Its shape.</param>
+/// <param name="Text">Its text.</param>
+/// <param name="Detail">Its detail, or null.</param>
+/// <param name="Path">The path that it selects, or null.</param>
+public sealed record ReportDrawingItem( string Shape, string Text, string? Detail, string? Path );
 
 /// <summary>
 /// An entry of a <see cref="SectionReport"/>: what a value of the section is.

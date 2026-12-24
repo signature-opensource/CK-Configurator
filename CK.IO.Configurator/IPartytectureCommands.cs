@@ -68,6 +68,84 @@ public partial interface IPartytectureRealObject : IPoco
     /// Gets or sets its name.
     /// </summary>
     string Name { get; set; }
+
+    /// <summary>
+    /// Gets or sets how its CKonf plugin draws it, null without a plugin.
+    /// </summary>
+    IPartytectureDrawing? Drawing { get; set; }
+
+    /// <summary>
+    /// Gets the paths of the Apps that have it, empty when it is unknown (no plugin analyzes it).
+    /// </summary>
+    IList<string> AppPaths { get; }
+}
+
+/// <summary>
+/// A section of a party, of a client or of a tenant domain that a CKonf plugin draws.
+/// </summary>
+public partial interface IPartytectureBadge : IPoco
+{
+    /// <summary>
+    /// Gets or sets the path of the section.
+    /// </summary>
+    string Path { get; set; }
+
+    /// <summary>
+    /// Gets or sets its drawing.
+    /// </summary>
+    IPartytectureDrawing Drawing { get; set; }
+}
+
+/// <summary>
+/// What a CKonf plugin draws (CK.CKonf.Abstractions): the page draws the shapes.
+/// </summary>
+public partial interface IPartytectureDrawing : IPoco
+{
+    /// <summary>
+    /// Gets or sets the name of its shape ("Database"): an unknown one is drawn as "Generic".
+    /// </summary>
+    string Shape { get; set; }
+
+    /// <summary>
+    /// Gets or sets its text.
+    /// </summary>
+    string Text { get; set; }
+
+    /// <summary>
+    /// Gets or sets its size: "Small", "Medium" or "Big" (a badge ignores it).
+    /// </summary>
+    string Size { get; set; }
+
+    /// <summary>
+    /// Gets its items.
+    /// </summary>
+    IList<IPartytectureDrawingItem> Items { get; }
+}
+
+/// <summary>
+/// An item of a drawing.
+/// </summary>
+public partial interface IPartytectureDrawingItem : IPoco
+{
+    /// <summary>
+    /// Gets or sets the name of its shape.
+    /// </summary>
+    string Shape { get; set; }
+
+    /// <summary>
+    /// Gets or sets its text.
+    /// </summary>
+    string Text { get; set; }
+
+    /// <summary>
+    /// Gets or sets its optional detail.
+    /// </summary>
+    string? Detail { get; set; }
+
+    /// <summary>
+    /// Gets or sets the path that it selects, null for the one of its section.
+    /// </summary>
+    string? Path { get; set; }
 }
 
 /// <summary>
@@ -120,6 +198,11 @@ public partial interface IPartytectureParty : IPoco
     /// Gets its tenant domains.
     /// </summary>
     IList<IPartytectureTenant> Tenants { get; }
+
+    /// <summary>
+    /// Gets its sections that the CKonf plugins draw (not the ones of its clients and of its tenant domains).
+    /// </summary>
+    IList<IPartytectureBadge> Badges { get; }
 }
 
 /// <summary>
@@ -141,6 +224,11 @@ public partial interface IPartytectureClient : IPoco
     /// Gets or sets what its code can send, null when it has no Cris.
     /// </summary>
     IPartytectureFrontier? Frontier { get; set; }
+
+    /// <summary>
+    /// Gets its sections that the CKonf plugins draw.
+    /// </summary>
+    IList<IPartytectureBadge> Badges { get; }
 }
 
 /// <summary>
@@ -172,6 +260,11 @@ public partial interface IPartytectureTenant : IPoco
     /// Gets its clients.
     /// </summary>
     IList<IPartytectureClient> Clients { get; }
+
+    /// <summary>
+    /// Gets its sections that the CKonf plugins draw (not the ones of its clients).
+    /// </summary>
+    IList<IPartytectureBadge> Badges { get; }
 }
 
 /// <summary>

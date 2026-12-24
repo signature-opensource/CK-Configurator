@@ -11,7 +11,7 @@
     <!-- The JSON Schema of the configuration models (ConfigurationModelSchema). -->
     <PackageReference Include="CK.ConfigurationReader" Version="0.1.2-0.configurator" />
     <!-- The CKonf plugins of the profile (CKonfHost) and the App builder contributors that configure an App as its build does. -->
-    <PackageReference Include="CK.CKonf" Version="36.0.4-0.configurator" />
+    <PackageReference Include="CK.CKonf" Version="36.0.4-0.configurator.0.ci.22" />
     <!-- The library only: its build files make a Builder (an executable that runs after its build), here and in the
          generated worker that references this one. -->
     <PackageReference Include="CK.AppBuilder" Version="37.0.3-0.configurator" ExcludeAssets="build;buildTransitive" PrivateAssets="build;buildTransitive" />
