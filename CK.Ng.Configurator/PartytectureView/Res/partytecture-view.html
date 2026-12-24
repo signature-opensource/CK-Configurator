@@ -1,0 +1,116 @@
+<div class="ck-partytecture" #host (keydown.escape)="closeFrontier()">
+    @if ( error() ) {
+        <nz-alert nzType="error" [nzMessage]="error()!" nzShowIcon />
+    }
+    <div class="ck-partytecture-scroll" (click)="closeFrontier()">
+        @if ( layout(); as l ) {
+            <svg [attr.width]="l.width * scale()" [attr.height]="l.height * scale()" [attr.viewBox]="'0 0 ' + l.width + ' ' + l.height">
+                @for ( c of l.appContexts; track c.path ) {
+                    <g class="ck-pty-context" [class.ck-pty-selected]="isSelected( c.path )" (click)="selectPath.emit( c.path )">
+                        <rect [attr.x]="c.x" [attr.y]="c.y" [attr.width]="c.width" [attr.height]="c.height" rx="8" />
+                        <text [attr.x]="c.x + 10" [attr.y]="c.y + 16">{{ c.name }}</text>
+                    </g>
+                }
+                <!-- The connections: a click on the line selects the remote of its first party, on a label shows the commands. -->
+                @for ( e of l.lines; track $index ) {
+                    <g class="ck-pty-line" [class.ck-pty-one-sided]="e.isOneSided" [class.ck-pty-selected]="isSelected( ...e.paths )">
+                        <path class="ck-pty-hit" [attr.d]="e.d" (click)="selectPath.emit( e.paths[0] )" />
+                        <path class="ck-pty-stroke" [attr.d]="e.d" />
+                        @for ( end of [e.from, e.to]; track $index ) {
+                            @if ( end.owner; as o ) {
+                                <path class="ck-pty-arrow" [attr.d]="arrow( end )" />
+                                <text class="ck-pty-frontier" [class.ck-pty-all]="o.frontier.isAll" [class.ck-pty-outdated]="o.frontier.isOutdated"
+                                      [attr.x]="end.x + end.side * 14" [attr.y]="end.y - 5" [attr.text-anchor]="end.side === 1 ? 'start' : 'end'"
+                                      (click)="openFrontierAsync( o, $event, host )">{{ label( o.frontier, 16 ) }}<title>{{ o.frontier.text }}</title></text>
+                            } @else if ( e.isOneSided && $index === 1 ) {
+                                <text class="ck-pty-missing" [attr.x]="end.x + end.side * 14" [attr.y]="end.y - 5"
+                                      [attr.text-anchor]="end.side === 1 ? 'start' : 'end'">{{ 'CK.Configurator.Partytecture.Missing' | translate }}</text>
+                            }
+                        }
+                    </g>
+                }
+                @for ( c of l.clients; track c.path ) {
+                    <g class="ck-pty-client" [class.ck-pty-selected]="isSelected( c.path )">
+                        <path class="ck-pty-stroke" [attr.d]="c.d" />
+                        @if ( c.end.owner; as o ) {
+                            <path class="ck-pty-arrow" [attr.d]="isBelow( c ) ? arrowUp( c.end ) : arrow( c.end )" />
+                            <text class="ck-pty-frontier" [class.ck-pty-all]="o.frontier.isAll" [class.ck-pty-outdated]="o.frontier.isOutdated"
+                                  [attr.x]="c.labelX" [attr.y]="c.labelY" [attr.text-anchor]="isBelow( c ) ? 'start' : 'middle'"
+                                  (click)="openFrontierAsync( o, $event, host )">{{ label( o.frontier, isBelow( c ) ? 7 : 14 ) }}<title>{{ o.frontier.text }}</title></text>
+                        }
+                        <g (click)="selectPath.emit( c.path )">
+                            <rect [attr.x]="c.x" [attr.y]="c.y" [attr.width]="c.width" [attr.height]="c.height" rx="11" />
+                            <text [attr.x]="c.x + c.width / 2" [attr.y]="c.y + 15" text-anchor="middle">{{ c.name }}</text>
+                        </g>
+                    </g>
+                }
+                @for ( p of l.parties; track p.path ) {
+                    <g class="ck-pty-party" [class.ck-pty-selected]="isSelected( p.path )">
+                        <g (click)="selectPath.emit( p.path )">
+                            @if ( p.party.isFleet ) {
+                                <rect [attr.x]="p.x + 6" [attr.y]="p.y - 6" [attr.width]="p.width" [attr.height]="p.height" rx="4" />
+                                <rect [attr.x]="p.x + 3" [attr.y]="p.y - 3" [attr.width]="p.width" [attr.height]="p.height" rx="4" />
+                            }
+                            <rect class="ck-pty-body" [attr.x]="p.x" [attr.y]="p.y" [attr.width]="p.width" [attr.height]="p.height" rx="4" />
+                            <text class="ck-pty-name" [attr.x]="p.x + 12" [attr.y]="p.y + 18">{{ p.name }}@if ( p.party.isFleet ) { × {{ instances( p.party ) }}}</text>
+                            <text class="ck-pty-sub" [attr.x]="p.x + 12" [attr.y]="p.y + 33">{{ p.party.domain }}@if ( !p.party.builtAt ) { · {{ 'CK.Configurator.Partytecture.NotBuilt' | translate }}}</text>
+                            @if ( errorCount( p.path ); as n ) {
+                                <circle class="ck-pty-errors" [attr.cx]="p.x + p.width - 14" [attr.cy]="p.y + 14" r="8" />
+                                <text class="ck-pty-errors" [attr.x]="p.x + p.width - 14" [attr.y]="p.y + 18" text-anchor="middle">{{ n }}</text>
+                            }
+                        </g>
+                        @for ( t of p.tenants; track t.path ) {
+                            <g class="ck-pty-tenant" [class.ck-pty-selected]="isSelected( t.path )" (click)="selectPath.emit( t.path )">
+                                <rect [attr.x]="t.x + 6" [attr.y]="t.y" [attr.width]="t.width - 12" [attr.height]="t.height - 4" rx="3" />
+                                <text [attr.x]="t.x + 14" [attr.y]="t.y + 14">{{ t.name }}</text>
+                            </g>
+                        }
+                    </g>
+                }
+                @for ( x of l.externals; track x.path ) {
+                    <g class="ck-pty-external" [class.ck-pty-selected]="isSelected( x.path )" (click)="selectPath.emit( x.path )">
+                        <rect [attr.x]="x.x" [attr.y]="x.y" [attr.width]="x.width" [attr.height]="x.height" rx="4" />
+                        <text class="ck-pty-name" [attr.x]="x.x + 12" [attr.y]="x.y + 18">{{ x.name }}</text>
+                        <text class="ck-pty-sub" [attr.x]="x.x + 12" [attr.y]="x.y + 33">{{ 'CK.Configurator.Partytecture.External' | translate }}</text>
+                    </g>
+                }
+                @for ( r of l.realObjects; track r.path ) {
+                    <g class="ck-pty-real-object" [class.ck-pty-selected]="isSelected( r.path )" (click)="selectPath.emit( r.path )">
+                        <rect [attr.x]="r.x" [attr.y]="r.y" [attr.width]="r.width" [attr.height]="r.height" rx="12" />
+                        <text [attr.x]="r.x + r.width / 2" [attr.y]="r.y + 16" text-anchor="middle">{{ r.name }}</text>
+                    </g>
+                }
+            </svg>
+        } @else if ( architecture() ) {
+            <span class="sub">{{ 'CK.Configurator.Partytecture.Empty' | translate }}</span>
+        }
+    </div>
+
+    <!-- The commands of a frontier, by package: the panel is too low to expand them in place. -->
+    @if ( opened(); as o ) {
+        <div class="ck-partytecture-commands" [style.left.px]="o.left" [style.width.px]="popoverWidth">
+            <div class="ck-partytecture-commands-head">
+                <b>{{ o.owner.frontier.name ?? ('CK.Configurator.Partytecture.Frontier' | translate) }}</b>
+                @if ( o.owner.frontier.count != null ) {
+                    <span class="sub">{{ 'CK.Configurator.Partytecture.Count' | translate: { count: o.owner.frontier.count } }}</span>
+                }
+                <a (click)="closeFrontier()"><fa-icon [icon]="closeIcon" /></a>
+            </div>
+            <div class="ck-partytecture-links">
+                <a (click)="selectPath.emit( o.owner.frontier.path )">{{ 'CK.Configurator.Partytecture.Select' | translate }}</a>
+                <a (click)="selectCrisHandling.emit( o.owner.appPath )">{{ 'CK.Configurator.Partytecture.CrisHandling' | translate }}</a>
+            </div>
+            @if ( o.owner.frontier.isOutdated ) {
+                <span class="ck-explanation">{{ 'CK.Configurator.Partytecture.Outdated' | translate }}</span>
+            }
+            @if ( o.owner.frontier.count == null ) {
+                <span class="ck-explanation">{{ 'CK.Configurator.Partytecture.NoCount' | translate }}</span>
+            } @else {
+                @for ( p of o.packages ?? []; track $index ) {
+                    <div class="ck-partytecture-package">{{ p.name ?? ('CK.Configurator.Partytecture.OtherPackage' | translate) }} ({{ p.commands.length }})</div>
+                    @for ( c of p.commands; track c ) { <div class="ck-partytecture-command">{{ c }}</div> }
+                }
+            }
+        </div>
+    }
+</div>

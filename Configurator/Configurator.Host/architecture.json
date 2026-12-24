@@ -817,6 +817,26 @@
         "Route": "/.cris"
       },
       {
+        "Name": "CK.IO.Configurator.IGetPartytectureQCommand",
+        "Kind": "CommandWithResult",
+        "Exposure": "Public",
+        "Result": "CK.IO.Configurator.IPartytecture",
+        "Sensitive": false,
+        "AmbientValues": [],
+        "Handler": {
+          "Type": "CK.Configurator.ConfiguratorEditorHandlers",
+          "Method": "HandleAsync",
+          "Assembly": "CK.Configurator",
+          "Parameter": "CK.IO.Configurator.IGetPartytectureQCommand"
+        },
+        "IncomingValidators": [],
+        "HandlingValidators": [],
+        "Configurators": [],
+        "Restorers": [],
+        "PostHandlers": [],
+        "Route": "/.cris"
+      },
+      {
         "Name": "CK.IO.Configurator.IGetPlugImpactQCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
@@ -1677,6 +1697,7 @@
           "CK.IO.Configurator.IGetLevelItemsQCommand",
           "CK.IO.Configurator.IGetPackageQCommand",
           "CK.IO.Configurator.IGetPackagesQCommand",
+          "CK.IO.Configurator.IGetPartytectureQCommand",
           "CK.IO.Configurator.IGetPlugImpactQCommand",
           "CK.IO.Configurator.IGetProfileChangeImpactQCommand",
           "CK.IO.Configurator.IGetProfilesQCommand",

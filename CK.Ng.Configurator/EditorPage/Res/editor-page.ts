@@ -2,7 +2,7 @@ import { Component, computed, DestroyRef, effect, ElementRef, HostListener, inje
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
-import { faBars, faHouse, faLink, faPen, faPlus, faThumbtack, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { faBars, faDiagramProject, faDownLeftAndUpRightToCenter, faHouse, faLink, faPen, faPlus, faThumbtack, faUpRightAndDownLeftFromCenter, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { NzAlertModule } from 'ng-zorro-antd/alert';
 import { NzBadgeModule } from 'ng-zorro-antd/badge';
@@ -20,6 +20,7 @@ import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
 import {
     AddAppCommand, AddAppContextCommand, AddRemoteCommand, AddReverseRemoteCommand, AlignPackageVersionsCommand, ChangeProfileCommand, GetProfileChangeImpactQCommand, ProfileImpact, ProfileChange, AddAppPackageCommand, SyncBuilderEnginesCommand, AddPropertyCommand, CKliStacks, CKliWorld, CreateCKliSolutionCommand, CreateSolutionCommand,
+    PartytectureView,
     AppCommands, CrisHandling, GetAppCommandsQCommand, FrontierBuild,
     GetCKliStacksQCommand, GetCKliWorldQCommand, RemoveAppCommand, RemoveAppContextCommand, EditorAppProjects, GetRenameImpactQCommand, GetDomainRenameImpactQCommand, GetValueTextQCommand, OpenSolutionItemCommand, RenameCommand, RenameDomainCommand, RenameImpact, AppPackageCandidate, AppPackageImpact, AddAppPackagesCommand, GetAppPackagesImpactQCommand, CatalogSource,
     ActivityIndicator, Breadcrumb, BreadcrumbItem, CatalogSourcePicker, CheckSolutionCommand, CloseSolutionCommand, ConfigurableTypeInfo, CreateDeploymentCommand, EditorApp,
@@ -150,6 +151,8 @@ interface StructureItem {
 const lastFolderKey = 'ck-configurator-editor-folder';
 /** The local storage key of the sizes of the panes (percentages) and of the width of the tree before it was collapsed. */
 const panesKey = 'ck-configurator-editor-panes';
+/** The local storage key of the "Partytecture" panel: whether it is shown and its height. */
+const partytectureKey = 'ck-configurator-editor-partytecture';
 /** The levels of a lock, the lowest first. */
 const levels = ['Compile', 'Init', 'Run'];
 
@@ -475,6 +478,20 @@ function readPanes(): PanesState | undefined {
     } catch { return undefined; }
 }
 
+/** The "Partytecture" panel above the panes: whether it is shown and its height, in percent. */
+interface PartytecturePanel {
+    readonly isOpen: boolean;
+    readonly height: number;
+}
+
+function readPartytecturePanel(): PartytecturePanel {
+    try {
+        const p = JSON.parse( localStorage.getItem( partytectureKey ) ?? 'null' ) as PartytecturePanel | null;
+        if( p && typeof p.isOpen === 'boolean' && p.height >= 10 && p.height <= 90 ) return p;
+    } catch { }
+    return { isOpen: false, height: 40 };
+}
+
 /**
  * The editor of the central configuration of a solution: the document is held by the backend, every edit is a command
  * that returns its whole state (see CK.IO.Configurator).
@@ -505,7 +522,8 @@ function readPanes(): PanesState | undefined {
         CatalogSourcePicker,
         MarkdownComponent,
         CrisHandling,
-        ModelForm
+        ModelForm,
+        PartytectureView
     ],
     templateUrl: './editor-page.html'
 } )
@@ -543,6 +561,16 @@ export class EditorPage {
     readonly treeCollapsed = computed( () => this.paneSizes()?.[0] === '0%' );
     #treeBeforeCollapse = readPanes()?.treeBeforeCollapse ?? 30;
     readonly treeToggleIcon = faBars;
+    /** The "Partytecture" panel above the panes: collapsed until it is asked for. */
+    readonly partytecture = signal( readPartytecturePanel() );
+    /** Whether the panel takes the whole height (not remembered). */
+    readonly partytectureMaximized = signal( false );
+    readonly partytectureSizes = computed( () => {
+        const p = this.partytecture();
+        return !p.isOpen ? ['0%', '100%'] : this.partytectureMaximized() ? ['100%', '0%'] : [`${p.height}%`, `${100 - p.height}%`];
+    } );
+    readonly partytectureIcon = faDiagramProject;
+    readonly partytectureSizeIcon = computed( () => this.partytectureMaximized() ? faDownLeftAndUpRightToCenter : faUpRightAndDownLeftFromCenter );
     /** The icons of a package of an App: a head (a reference of its App project), a transitive one (brought by a head). */
     readonly packageIcons = { head: faThumbtack, transitive: faLink };
     /** The (+) of "Add an App" in the packages of an AppContext. */
@@ -2193,6 +2221,41 @@ export class EditorPage {
         }
         this.paneSizes.set( s.map( v => `${v}%` ) );
         this.savePanes();
+    }
+
+    /** Shows or hides the "Partytecture" panel. */
+    togglePartytecture(): void {
+        this.partytectureMaximized.set( false );
+        this.partytecture.update( p => ( { ...p, isOpen: !p.isOpen } ) );
+        this.savePartytecture();
+    }
+
+    /** The splitter resized the "Partytecture" panel (a drag or its collapse arrow). */
+    onPartytectureResize( px: number[] ): void {
+        const total = px.reduce( ( a, v ) => a + v, 0 );
+        if( total <= 0 || px.length !== 2 ) return;
+        const height = px[0] * 100 / total;
+        this.partytectureMaximized.set( false );
+        this.partytecture.update( p => ( { isOpen: height > 0, height: height > 0 ? Math.max( 10, Math.min( 90, height ) ) : p.height } ) );
+    }
+
+    /** Remembers the "Partytecture" panel. */
+    savePartytecture(): void {
+        try { localStorage.setItem( partytectureKey, JSON.stringify( this.partytecture() ) ); } catch { }
+    }
+
+    /** Selects what a click in the "Partytecture" designates: an App is its party. */
+    selectInPartytecture( path: string ): void {
+        const party = this.state()?.parties.find( p => p.appPath === path );
+        this.partytectureMaximized.set( false );
+        if( party ) this.selectParty( party );
+        else this.select( path );
+    }
+
+    /** Selects the "Cris Handling" page of an App. */
+    selectCrisHandling( appPath: string ): void {
+        this.partytectureMaximized.set( false );
+        this.select( `${appPath}:${crisHandlingKey}` );
     }
 
     /** Remembers the sizes of the panes. */

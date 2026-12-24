@@ -573,6 +573,80 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     }
 
     /// <summary>
+    /// Gets the architecture of the System in a view.
+    /// </summary>
+    [CommandHandler]
+    public async Task<IPartytecture> HandleAsync( IActivityMonitor monitor, IGetPartytectureQCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+    {
+        var d = await editor.GetPartytectureAsync( monitor, command.Deployment ).ConfigureAwait( false );
+        return pocos.Create<IPartytecture>( r =>
+        {
+            r.AppContexts.AddRange( d.AppContexts.Select( x => pocos.Create<IPartytectureAppContext>( c =>
+            {
+                c.Path = x.Path;
+                c.Name = x.Name;
+                c.RealObjects.AddRange( x.RealObjects.Select( o => pocos.Create<IPartytectureRealObject>( p =>
+                {
+                    p.Path = o.Path;
+                    p.Name = o.Name;
+                } ) ) );
+                c.Parties.AddRange( x.Parties.Select( ToParty ) );
+            } ) ) );
+            r.Connections.AddRange( d.Connections.Select( x => pocos.Create<IPartytectureConnection>( c =>
+            {
+                c.From = ToEnd( x.From );
+                c.To = ToEnd( x.To );
+                c.ExternalName = x.ExternalName;
+                c.IsOneSided = x.IsOneSided;
+            } ) ) );
+        } );
+
+        IPartytectureParty ToParty( PartytecturePartyData x ) => pocos.Create<IPartytectureParty>( p =>
+        {
+            p.AppPath = x.AppPath;
+            p.Name = x.Name;
+            p.Domain = x.Domain;
+            p.IsFleet = x.IsFleet;
+            p.InstanceCount = x.InstanceCount;
+            p.MaxInstanceCount = x.MaxInstanceCount;
+            p.BuiltAt = x.BuiltAt?.ToString( "o", System.Globalization.CultureInfo.InvariantCulture );
+            p.Clients.AddRange( x.Clients.Select( ToClient ) );
+            p.Tenants.AddRange( x.Tenants.Select( t => pocos.Create<IPartytectureTenant>( o =>
+            {
+                o.Path = t.Path;
+                o.Name = t.Name;
+                o.IsTemplate = t.IsTemplate;
+                o.MaxInstanceCount = t.MaxInstanceCount;
+                o.Clients.AddRange( t.Clients.Select( ToClient ) );
+            } ) ) );
+        } );
+
+        IPartytectureClient ToClient( PartytectureClientData x ) => pocos.Create<IPartytectureClient>( c =>
+        {
+            c.Path = x.Path;
+            c.Name = x.Name;
+            c.Frontier = ToFrontier( x.Frontier );
+        } );
+
+        IPartytectureEnd ToEnd( PartytectureEndData x ) => pocos.Create<IPartytectureEnd>( e =>
+        {
+            e.PartyPath = x.PartyPath;
+            e.RemotePath = x.RemotePath;
+            e.Frontier = ToFrontier( x.Frontier );
+        } );
+
+        IPartytectureFrontier? ToFrontier( PartytectureFrontierData? x ) => x == null ? null : pocos.Create<IPartytectureFrontier>( f =>
+        {
+            f.Path = x.Path;
+            f.Name = x.Name;
+            f.IsAll = x.IsAll;
+            f.Text = x.Text;
+            f.Count = x.Count;
+            f.IsOutdated = x.IsOutdated;
+        } );
+    }
+
+    /// <summary>
     /// Gets the source files of the handlers of an App.
     /// </summary>
     [CommandHandler]

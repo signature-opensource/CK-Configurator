@@ -123,7 +123,10 @@ into the standard result of the command (`IEditorState` is an `IStandardResultPa
   `"Remotes"` (the App, or the tenant domain with its `"DomainName"`; the remotes of an Opened tenant template are not
   concerned: its run-time tenants have free names). A missing side is an error, as in the build, with the fix
   `EditorProblemData.AddReverseRemoteFix` (`AddReverseRemoteAsync`). `EditorSnapshot.Connections` lists these remotes
-  with their other side: `AddRemoteAsync` adds both sides, `RemovePropertyAsync` removes both, in one edit. Without its catalog, a document has an Info
+  with their other side: `AddRemoteAsync` adds both sides, `RemovePropertyAsync` removes both, in one edit.
+  `GetPartytectureAsync` gives the architecture of the System in a view (`EditorPartytecture`): the AppContexts with their
+  configured real objects, the parties with their clients and tenant domains, their connections with the Cris frontier of
+  each end (written or taken from a `"Defaults"`) and its number of commands in the last build (`EditorAppCommands`). Without its catalog, a document has an Info
   problem that says so. The keys of a section are free.
 - **The structure of an "AppIdentity" and a party feature active in a party have their page,** written or not
   (`EditorAppSets.AddImplicitParties`, after the check: the checker checks what is written, and the features active

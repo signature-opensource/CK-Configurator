@@ -198,6 +198,7 @@ static class EditorParties
             var isFree = !Remotes( remotes ).Any( o => o.Name.Equals( key, _comparison ) );
             connections.Add( new EditorConnectionData( r.Path, target.AppPath, [] )
             {
+                IsReverseMissing = true,
                 MissingPath = isFree ? path : null,
                 MissingJson = isFree ? ReverseJson( target, levelDomain, tenant ) : null
             } );
@@ -333,6 +334,9 @@ public sealed record EditorPartyData( string AppPath,
 /// </param>
 public sealed record EditorConnectionData( string Path, string AppPath, IReadOnlyList<string> ReversePaths )
 {
+    // Whether the App that the remote is should have the other side.
+    internal bool IsReverseMissing { get; init; }
+
     // The entry that adds the missing side; null when it is not missing or when another party has its key.
     internal string? MissingPath { get; init; }
     internal string? MissingJson { get; init; }

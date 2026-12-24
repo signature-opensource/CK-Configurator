@@ -1,0 +1,510 @@
+import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, input, output, signal, untracked } from '@angular/core';
+import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
+import { faXmark } from '@fortawesome/free-solid-svg-icons';
+import { TranslatePipe } from '@ngx-translate/core';
+import { NzAlertModule } from 'ng-zorro-antd/alert';
+import {
+    AppCommands, EditorProblem, GetAppCommandsQCommand, GetPartytectureQCommand, HttpCrisEndpoint,
+    Partytecture, PartytectureAppContext, PartytectureClient, PartytectureEnd, PartytectureFrontier, PartytectureParty
+} from '@local/ck-gen';
+
+/** A box of the drawing. */
+export interface PartytectureBox {
+    /** The path that a click selects. */
+    readonly path: string;
+    readonly name: string;
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+}
+
+/** The party of an App: its header, then the rows of its tenant domains. */
+export interface PartytecturePartyBox extends PartytectureBox {
+    readonly party: PartytectureParty;
+    readonly tenants: ReadonlyArray<PartytectureBox>;
+}
+
+/** What a frontier belongs to: the remote or the client of an App. */
+export interface PartytectureFrontierOwner {
+    readonly frontier: PartytectureFrontier;
+    readonly appPath: string;
+    /** The path of the remote or of the client. */
+    readonly path: string;
+    readonly isClient: boolean;
+}
+
+/** The end of a line at a node: the arrow points to the node. */
+export interface PartytectureLineEnd {
+    readonly x: number;
+    readonly y: number;
+    /** The side of the node: -1 on its left, 1 on its right. */
+    readonly side: -1 | 1;
+    readonly owner?: PartytectureFrontierOwner;
+}
+
+/** A connection between two parties. */
+export interface PartytectureLine {
+    /** The paths of its remotes: a click selects the first one. */
+    readonly paths: ReadonlyArray<string>;
+    readonly d: string;
+    readonly isOneSided: boolean;
+    readonly from: PartytectureLineEnd;
+    readonly to: PartytectureLineEnd;
+}
+
+/** A client, linked to its party. */
+export interface PartytectureClientBox extends PartytectureBox {
+    readonly d: string;
+    /** The end of its link at its party. */
+    readonly end: PartytectureLineEnd;
+    /** The position of the label of its frontier. */
+    readonly labelX: number;
+    readonly labelY: number;
+}
+
+/** The drawing: the position of everything. */
+export interface PartytectureLayout {
+    readonly width: number;
+    readonly height: number;
+    /** The AppContexts that are drawn: more than one App, or a configured real object. */
+    readonly appContexts: ReadonlyArray<PartytectureBox>;
+    readonly realObjects: ReadonlyArray<PartytectureBox>;
+    readonly parties: ReadonlyArray<PartytecturePartyBox>;
+    readonly externals: ReadonlyArray<PartytectureBox>;
+    readonly clients: ReadonlyArray<PartytectureClientBox>;
+    readonly lines: ReadonlyArray<PartytectureLine>;
+}
+
+const partyWidth = 190;
+const headerHeight = 42;
+const rowHeight = 24;
+/** The distance between two lines on the side of a node: their labels don't overlap. */
+const lineHeight = 24;
+const clientWidth = 104;
+const clientHeight = 22;
+const clientStep = 28;
+const clientGap = 130;
+const columnGap = 270;
+const pad = 10;
+const titleHeight = 20;
+const unitGap = 18;
+
+type Column = -1 | 0 | 1;
+
+/** What a column stacks: an AppContext with its parties, or a party outside the solution. */
+interface Unit {
+    readonly appContext?: PartytectureAppContext;
+    readonly external?: { readonly path: string, readonly name: string };
+    column: Column;
+}
+
+/** A client with the App that serves it. */
+interface OwnedClient {
+    readonly client: PartytectureClient;
+    readonly name: string;
+}
+
+function clientsOf( p: PartytectureParty ): ReadonlyArray<OwnedClient> {
+    return [...p.clients.map( client => ( { client, name: client.name } ) ),
+            ...p.tenants.flatMap( t => t.clients.map( client => ( { client, name: `${t.name}/${client.name}` } ) ) )];
+}
+
+function isBoxed( c: PartytectureAppContext ): boolean {
+    return c.parties.length > 1 || c.realObjects.length > 0;
+}
+
+/**
+ * Computes the layout: the most connected party is in the center column, the other AppContexts on its left then on its
+ * right, in document order; the clients are on the outer side of their party (below it in the center). It depends on the
+ * parties and their connections only: another edit moves nothing.
+ */
+export function layoutPartytecture( a: Partytecture ): PartytectureLayout {
+    // The App of a party or of a tenant domain.
+    const appOf = new Map<string, string>();
+    for( const p of a.appContexts.flatMap( c => c.parties ) ) {
+        appOf.set( p.appPath, p.appPath );
+        for( const t of p.tenants ) appOf.set( t.path, p.appPath );
+    }
+    const degrees = new Map<string, number>();
+    for( const c of a.connections ) {
+        for( const e of [c.from, c.to] ) {
+            const app = e.partyPath && appOf.get( e.partyPath );
+            if( app ) degrees.set( app, ( degrees.get( app ) ?? 0 ) + 1 );
+        }
+    }
+
+    // The columns.
+    const units: Unit[] = a.appContexts.map( appContext => ( { appContext, column: 0 as Column } ) );
+    const degreeOf = ( u: Unit ) => Math.max( 0, ...u.appContext!.parties.map( p => degrees.get( p.appPath ) ?? 0 ) );
+    const center = units.reduce<Unit | undefined>( ( best, u ) => !best || degreeOf( u ) > degreeOf( best ) ? u : best, undefined );
+    // An estimation is enough to balance the two sides.
+    const estimate = ( u: Unit ) => unitGap + u.appContext!.parties.reduce( ( h, p ) => h + Math.max( headerHeight + p.tenants.length * rowHeight, clientsOf( p ).length * clientStep ), 0 );
+    const others = units.filter( u => u !== center );
+    const total = others.reduce( ( h, u ) => h + estimate( u ), 0 );
+    let before = 0;
+    for( const u of others ) {
+        const h = estimate( u );
+        u.column = before + h / 2 <= total / 2 ? -1 : 1;
+        before += h;
+    }
+    // A party outside the solution follows its party, or goes to the emptier side when this one is in the center.
+    const columns = new Map<Column, Unit[]>( [[-1, others.filter( u => u.column === -1 )], [0, center ? [center] : []], [1, others.filter( u => u.column === 1 )]] );
+    const columnOf = new Map<string, Column>();
+    for( const u of units ) for( const p of u.appContext!.parties ) columnOf.set( p.appPath, u.column );
+    for( const c of a.connections ) {
+        if( c.externalName == null || !c.from.remotePath ) continue;
+        let column = columnOf.get( appOf.get( c.from.partyPath ?? '' ) ?? '' ) ?? 0;
+        if( column === 0 ) column = columns.get( -1 )!.length < columns.get( 1 )!.length ? -1 : 1;
+        columnOf.set( c.from.remotePath, column );
+        columns.get( column )!.push( { external: { path: c.from.remotePath, name: c.externalName }, column } );
+    }
+
+    // The ends of the connections on each side of the nodes: a node is as high as its lines.
+    const ends = a.connections.map( c => {
+        const from = c.from.partyPath!;
+        const to = c.externalName != null ? c.from.remotePath! : c.to.partyPath!;
+        const cf = columnOf.get( appOf.get( from ) ?? from ) ?? 0;
+        const ct = columnOf.get( appOf.get( to ) ?? to ) ?? 0;
+        // In the same column, the line goes round by the inner side.
+        const inner: -1 | 1 = cf === 1 ? -1 : 1;
+        return { c, from, to, fromSide: cf === ct ? inner : cf < ct ? 1 as const : -1 as const, toSide: cf === ct ? inner : cf < ct ? -1 as const : 1 as const };
+    } );
+    const lineCount = ( node: string ) => {
+        const count = ( side: number ) => ends.filter( e => e.from === node && e.fromSide === side ).length + ends.filter( e => e.to === node && e.toSide === side ).length;
+        return Math.max( count( -1 ), count( 1 ) );
+    };
+    const headerOf = ( p: PartytectureParty ) => Math.max( headerHeight, lineCount( p.appPath ) * lineHeight + 8 );
+    const rowOf = ( path: string ) => Math.max( rowHeight, lineCount( path ) * lineHeight );
+    const partyHeight = ( p: PartytectureParty ) => headerOf( p ) + p.tenants.reduce( ( h, t ) => h + rowOf( t.path ), 0 );
+    const blockHeight = ( p: PartytectureParty, column: Column ) => {
+        const h = partyHeight( p );
+        const clients = clientsOf( p ).length * clientStep;
+        return column === 0 ? h + ( clients ? clients + 8 : 0 ) : Math.max( h, clients );
+    };
+    const unitHeight = ( u: Unit ) => {
+        const c = u.appContext;
+        if( !c ) return headerHeight;
+        const h = c.parties.reduce( ( s, p ) => s + blockHeight( p, u.column ), 0 ) + ( c.parties.length - 1 ) * unitGap;
+        return isBoxed( c ) ? titleHeight + h + c.realObjects.length * ( clientStep + 4 ) + 2 * pad : h;
+    };
+    const columnHeight = ( units: Unit[] ) => units.reduce( ( h, u ) => h + unitHeight( u ), 0 ) + Math.max( 0, units.length - 1 ) * unitGap;
+    const height = Math.max( 0, ...[...columns.values()].map( columnHeight ) ) + 2 * pad;
+
+    const hasClients = ( column: Column ) => columns.get( column )!.some( u => u.appContext?.parties.some( p => clientsOf( p ).length > 0 ) );
+    const outer = ( column: Column ) => hasClients( column ) ? clientWidth + clientGap : 0;
+    let x = 2 * pad;
+    const xOf = new Map<Column, number>();
+    if( columns.get( -1 )!.length > 0 ) {
+        xOf.set( -1, x + outer( -1 ) );
+        x += outer( -1 ) + partyWidth + columnGap;
+    }
+    xOf.set( 0, x );
+    x += partyWidth;
+    if( columns.get( 1 )!.length > 0 ) {
+        xOf.set( 1, x + columnGap );
+        x += columnGap + partyWidth + outer( 1 );
+    }
+    const width = x + 2 * pad;
+
+    // The boxes.
+    const appContexts: PartytectureBox[] = [];
+    const realObjects: PartytectureBox[] = [];
+    const parties: PartytecturePartyBox[] = [];
+    const externals: PartytectureBox[] = [];
+    const clients: PartytectureClientBox[] = [];
+    const nodes = new Map<string, { x: number, y: number, height: number }>();
+    for( const [column, stack] of columns ) {
+        const left = xOf.get( column )!;
+        let y = ( height - columnHeight( stack ) ) / 2;
+        for( const u of stack ) {
+            const top = y;
+            if( u.external ) {
+                externals.push( { ...u.external, x: left, y, width: partyWidth, height: headerHeight } );
+                nodes.set( u.external.path, { x: left, y, height: headerHeight } );
+            } else if( u.appContext ) {
+                const c = u.appContext;
+                const boxed = isBoxed( c );
+                if( boxed ) y += titleHeight + pad;
+                for( const p of c.parties ) {
+                    const h = partyHeight( p );
+                    const partyTop = column === 0 ? y : y + ( blockHeight( p, column ) - h ) / 2;
+                    const header = headerOf( p );
+                    nodes.set( p.appPath, { x: left, y: partyTop, height: header } );
+                    let row = partyTop + header;
+                    const tenants = p.tenants.map( t => {
+                        const box = { path: t.path, name: t.name, x: left, y: row, width: partyWidth, height: rowOf( t.path ) };
+                        nodes.set( t.path, box );
+                        row += box.height;
+                        return box;
+                    } );
+                    parties.push( { path: p.appPath, name: p.name, party: p, tenants, x: left, y: partyTop, width: partyWidth, height: h } );
+                    layoutClients( p, column, left, partyTop, h );
+                    y += blockHeight( p, column ) + unitGap;
+                }
+                y -= unitGap;
+                if( boxed ) {
+                    for( const r of c.realObjects ) {
+                        realObjects.push( { path: r.path, name: r.name, x: left, y: y + 8, width: partyWidth, height: clientStep - 4 } );
+                        y += clientStep + 4;
+                    }
+                    y += pad;
+                    const extra = c.parties.some( p => clientsOf( p ).length > 0 ) && column !== 0 ? clientWidth + clientGap : 0;
+                    appContexts.push( { path: c.path, name: c.name, x: left - pad - ( column === -1 ? extra : 0 ), y: top, width: partyWidth + 2 * pad + extra, height: y - top } );
+                }
+            }
+            y = top + unitHeight( u ) + unitGap;
+        }
+    }
+
+    // The lines: the ends of a side of a node are ordered as the nodes that they reach, they cross less.
+    const middle = ( node: string ) => { const n = nodes.get( node ); return n ? n.y + n.height / 2 : 0; };
+    const anchors = new Map<string, number>();
+    for( const [path, n] of nodes ) {
+        for( const side of [-1, 1] ) {
+            const atSide = ends.flatMap( ( e, i ) => [
+                ...( e.from === path && e.fromSide === side ? [{ key: `${i}|from`, other: middle( e.to ) }] : [] ),
+                ...( e.to === path && e.toSide === side ? [{ key: `${i}|to`, other: middle( e.from ) }] : [] )] );
+            atSide.sort( ( l, r ) => l.other - r.other );
+            const first = n.y + n.height / 2 - ( atSide.length - 1 ) * lineHeight / 2;
+            atSide.forEach( ( e, i ) => anchors.set( e.key, first + i * lineHeight ) );
+        }
+    }
+    const lines = ends.flatMap( ( e, i ): PartytectureLine[] => {
+        const f = nodes.get( e.from );
+        const t = nodes.get( e.to );
+        if( !f || !t ) return [];
+        const from = { x: f.x + ( e.fromSide === 1 ? partyWidth : 0 ), y: anchors.get( `${i}|from` )!, side: e.fromSide, owner: ownerOf( e.c.from ) };
+        const to = { x: t.x + ( e.toSide === 1 ? partyWidth : 0 ), y: anchors.get( `${i}|to` )!, side: e.toSide, owner: ownerOf( e.c.to ) };
+        const bend = Math.max( 90, Math.abs( to.x - from.x ) * 0.5 );
+        return [{
+            paths: [e.c.from.remotePath, e.c.to.remotePath].filter( ( p ): p is string => !!p ),
+            d: `M ${from.x} ${from.y} C ${from.x + from.side * bend} ${from.y}, ${to.x + to.side * bend} ${to.y}, ${to.x} ${to.y}`,
+            isOneSided: e.c.isOneSided,
+            from,
+            to
+        }];
+    } );
+    return { width, height, appContexts, realObjects, parties, externals, clients, lines };
+
+    function ownerOf( e: PartytectureEnd ): PartytectureFrontierOwner | undefined {
+        const appPath = e.partyPath && appOf.get( e.partyPath );
+        return e.frontier && e.remotePath && appPath ? { frontier: e.frontier, appPath, path: e.remotePath, isClient: false } : undefined;
+    }
+
+    function layoutClients( p: PartytectureParty, column: Column, left: number, partyTop: number, h: number ): void {
+        const all = clientsOf( p );
+        const first = column === 0 ? partyTop + h + 14 : partyTop + ( h - all.length * clientStep ) / 2 + ( clientStep - clientHeight ) / 2;
+        all.forEach( ( { client, name }, i ) => {
+            const y = first + i * clientStep;
+            const my = y + clientHeight / 2;
+            const box = { path: client.path, name, y, width: clientWidth, height: clientHeight };
+            const owner = client.frontier ? { frontier: client.frontier, appPath: p.appPath, path: client.path, isClient: true } : undefined;
+            if( column === 0 ) {
+                // Below its party: linked to the bottom of the party.
+                const trunk = left + 12;
+                const cx = left + partyWidth - clientWidth;
+                clients.push( { ...box, x: cx, d: `M ${trunk} ${partyTop + h} V ${my} H ${cx}`, end: { x: trunk, y: partyTop + h, side: 1 , owner }, labelX: trunk + 6, labelY: my - 4 } );
+            } else {
+                const cx = column === -1 ? left - clientGap - clientWidth : left + partyWidth + clientGap;
+                const px = column === -1 ? left : left + partyWidth;
+                // More clients than the height of the party: the links converge.
+                const py = Math.min( partyTop + h - 8, Math.max( partyTop + 8, my ) );
+                const from = column === -1 ? cx + clientWidth : cx;
+                clients.push( { ...box, x: cx, d: `M ${from} ${my} L ${px} ${py}`, end: { x: px, y: py, side: column, owner }, labelX: ( from + px ) / 2, labelY: ( my + py ) / 2 - 5 } );
+            }
+        } );
+    }
+}
+
+/** The path of the drawing that a selected property belongs to: the longest one that contains it. */
+export function drawnPathOf( layout: PartytectureLayout, selected: string | undefined ): string | undefined {
+    if( !selected ) return undefined;
+    const s = selected.toLowerCase();
+    const paths = [
+        ...layout.appContexts, ...layout.realObjects, ...layout.clients, ...layout.parties.flatMap( p => [p, ...p.tenants] )
+    ].map( b => b.path ).concat( layout.lines.flatMap( l => l.paths ) );
+    let best: string | undefined;
+    for( const p of paths ) {
+        const lower = p.toLowerCase();
+        if( ( s === lower || s.startsWith( lower + ':' ) ) && p.length > ( best?.length ?? 0 ) ) best = p;
+    }
+    return best;
+}
+
+/** The commands of a package that a frontier lets through. */
+export interface PartytecturePackage {
+    /** Undefined for the commands that the App doesn't describe (its host relays them) or that the catalog doesn't know. */
+    readonly name?: string;
+    readonly commands: ReadonlyArray<string>;
+}
+
+/** The commands that a frontier lets through in the last build of its App, by package. */
+export function commandsByPackage( commands: AppCommands, owner: PartytectureFrontierOwner ): ReadonlyArray<PartytecturePackage> {
+    const relative = owner.path.substring( owner.appPath.length + 1 ).toLowerCase();
+    const names = owner.isClient
+                    ? commands.clients.find( c => relative.endsWith( ':' + c.name.toLowerCase() ) )?.commands
+                    : commands.remotes.find( r => r.path.toLowerCase() === relative )?.commands;
+    const packages = new Map( commands.commands.map( c => [c.name, c.package] ) );
+    const groups = new Map<string, string[]>();
+    for( const n of names ?? [] ) {
+        const key = packages.get( n ) ?? '';
+        let g = groups.get( key );
+        if( !g ) groups.set( key, g = [] );
+        g.push( n );
+    }
+    return [...groups].sort( ( [l], [r] ) => !l ? 1 : !r ? -1 : l.localeCompare( r ) ).map( ( [name, commands] ) => ( { name: name || undefined, commands } ) );
+}
+
+/** The frontier whose commands are shown over the drawing. */
+interface OpenedFrontier {
+    readonly owner: PartytectureFrontierOwner;
+    readonly left: number;
+    readonly packages?: ReadonlyArray<PartytecturePackage>;
+}
+
+const popoverWidth = 380;
+
+/**
+ * The "Partytecture": the architecture of the System in the view of the editor. It is read when it is shown and each time
+ * the state of the editor changes. Read-only: a click selects what the pages of the editor edit.
+ */
+@Component( {
+    selector: 'ck-partytecture-view',
+    imports: [FontAwesomeModule, NzAlertModule, TranslatePipe],
+    templateUrl: './partytecture-view.html'
+} )
+export class PartytectureView {
+    readonly #cris = inject( HttpCrisEndpoint );
+
+    /** The deployment of the view, undefined for the central configuration. */
+    readonly deployment = input<string>();
+    /** The state of the editor: the architecture is read again when it changes. */
+    readonly state = input<unknown>();
+    /** The path of the selected property: what it belongs to is highlighted. */
+    readonly selectedPath = input<string>();
+    /** The problems of the view: the ones of a party are counted on it. */
+    readonly problems = input<ReadonlyArray<EditorProblem>>( [] );
+    /** Emits the path of a property to select. */
+    readonly selectPath = output<string>();
+    /** Emits the path of an App whose "Cris Handling" page must be shown. */
+    readonly selectCrisHandling = output<string>();
+
+    readonly architecture = signal<Partytecture | undefined>( undefined );
+    readonly error = signal<string | undefined>( undefined );
+    readonly layout = computed( () => { const a = this.architecture(); return a && a.appContexts.length > 0 ? layoutPartytecture( a ) : undefined; } );
+    readonly drawnPath = computed( () => { const l = this.layout(); return l && drawnPathOf( l, this.selectedPath() ); } );
+    readonly opened = signal<OpenedFrontier | undefined>( undefined );
+    readonly closeIcon = faXmark;
+    readonly popoverWidth = popoverWidth;
+
+    readonly #size = signal<{ width: number, height: number } | undefined>( undefined );
+    /** The drawing fits the panel as long as its text is readable (the panel scrolls below), and is never enlarged. */
+    readonly scale = computed( () => {
+        const l = this.layout();
+        const s = this.#size();
+        return l && s ? Math.min( 1, Math.max( 0.65, Math.min( s.width / l.width, s.height / l.height ) ) ) : 1;
+    } );
+    #request = 0;
+    #commandsRequest = 0;
+
+    constructor() {
+        const host = inject<ElementRef<HTMLElement>>( ElementRef );
+        const destroyRef = inject( DestroyRef );
+        afterNextRender( () => {
+            if( typeof ResizeObserver === 'undefined' ) return;
+            const o = new ResizeObserver( () => {
+                // Without its scroll bars: they would make the size oscillate.
+                const { offsetWidth: width, offsetHeight: height } = host.nativeElement;
+                if( width > 0 && height > 0 ) this.#size.set( { width: width - 2, height: height - 2 } );
+            } );
+            o.observe( host.nativeElement );
+            destroyRef.onDestroy( () => o.disconnect() );
+        } );
+        effect( () => {
+            const deployment = this.deployment();
+            this.state();
+            untracked( () => void this.#readAsync( deployment ) );
+        } );
+        effect( () => {
+            this.deployment();
+            untracked( () => this.opened.set( undefined ) );
+        } );
+    }
+
+    async #readAsync( deployment: string | undefined ): Promise<void> {
+        const request = ++this.#request;
+        const c = new GetPartytectureQCommand();
+        c.deployment = deployment;
+        try {
+            const r = await this.#cris.sendOrThrowAsync( c ) as Partytecture;
+            if( request !== this.#request ) return;
+            this.architecture.set( r );
+            this.error.set( undefined );
+        } catch( e ) {
+            if( request === this.#request ) this.error.set( String( e ) );
+        }
+    }
+
+    /** Whether something is what the selected property belongs to. */
+    isSelected( ...paths: ReadonlyArray<string> ): boolean {
+        const d = this.drawnPath();
+        return !!d && paths.includes( d );
+    }
+
+    errorCount( path: string ): number {
+        const p = path.toLowerCase();
+        return this.problems().filter( x => x.severity === 'Error' && ( x.path.toLowerCase() === p || x.path.toLowerCase().startsWith( p + ':' ) ) ).length;
+    }
+
+    /** The label of a frontier: its name ("All" for AllExchangeable), cut to its place, then its number of commands. */
+    label( f: PartytectureFrontier, max: number ): string {
+        const name = f.isAll ? 'All' : f.name;
+        const count = f.count?.toString();
+        if( !name ) return count ?? '…';
+        const cut = name.length > max ? name.substring( 0, max - 1 ) + '…' : name;
+        return count ? `${cut} ${count}` : cut;
+    }
+
+    /** The configured instances of a fleet and its bound: "2", "2..4". */
+    instances( p: PartytectureParty ): string {
+        const count = p.instanceCount ?? 0;
+        return p.maxInstanceCount != null && p.maxInstanceCount !== count ? `${count}..${p.maxInstanceCount}` : `${count}`;
+    }
+
+    /** An arrow that enters a node: from the side of a line, or from below for a client of the center column. */
+    arrow( e: PartytectureLineEnd ): string {
+        return `M ${e.x} ${e.y} l ${e.side * 9} -4.5 v 9 z`;
+    }
+
+    arrowUp( e: PartytectureLineEnd ): string {
+        return `M ${e.x} ${e.y} l -4.5 9 h 9 z`;
+    }
+
+    isBelow( c: PartytectureClientBox ): boolean {
+        return c.labelX > c.end.x && c.y > c.end.y;
+    }
+
+    /** Shows the commands of a frontier over the drawing, near the click. */
+    async openFrontierAsync( owner: PartytectureFrontierOwner, event: MouseEvent, host: HTMLElement ): Promise<void> {
+        event.stopPropagation();
+        const request = ++this.#commandsRequest;
+        const r = host.getBoundingClientRect();
+        const left = Math.max( 0, Math.min( event.clientX - r.left + 12, r.width - popoverWidth - 8 ) );
+        this.opened.set( { owner, left } );
+        const c = new GetAppCommandsQCommand();
+        c.appPath = owner.appPath;
+        c.deployment = this.deployment();
+        try {
+            const commands = await this.#cris.sendOrThrowAsync( c ) as AppCommands;
+            if( request === this.#commandsRequest && this.opened() ) this.opened.set( { owner, left, packages: commandsByPackage( commands, owner ) } );
+        } catch( e ) {
+            if( request === this.#commandsRequest ) this.error.set( String( e ) );
+        }
+    }
+
+    closeFrontier(): void {
+        ++this.#commandsRequest;
+        this.opened.set( undefined );
+    }
+}

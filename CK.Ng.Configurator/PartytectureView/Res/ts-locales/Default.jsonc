@@ -1,0 +1,13 @@
+{
+    "CK.Configurator.Partytecture.Missing": "Missing",
+    "CK.Configurator.Partytecture.External": "Outside the solution",
+    "CK.Configurator.Partytecture.NotBuilt": "not built",
+    "CK.Configurator.Partytecture.Empty": "The configuration has no App.",
+    "CK.Configurator.Partytecture.Frontier": "Frontier",
+    "CK.Configurator.Partytecture.Count": "{{count}} commands in the last build",
+    "CK.Configurator.Partytecture.Select": "Show it in the configuration",
+    "CK.Configurator.Partytecture.CrisHandling": "Cris Handling",
+    "CK.Configurator.Partytecture.Outdated": "The configuration changed since the last build: the commands may have changed.",
+    "CK.Configurator.Partytecture.NoCount": "The last build doesn't describe it: its commands are known after a build of the App.",
+    "CK.Configurator.Partytecture.OtherPackage": "Unknown package"
+}

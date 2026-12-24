@@ -1,0 +1,65 @@
+// The "Partytecture": the drawing of the parties, in a panel that is wide and low.
+ck-partytecture-view { display: block; height: 100%; }
+.ck-partytecture {
+    @coral: #e8590c;
+    @blue: #1890ff;
+    position: relative;
+    height: 100%;
+    .ck-partytecture-scroll { height: 100%; overflow: auto; }
+    svg { display: block; margin: 0 auto; font-size: 12px; user-select: none; }
+    svg g, .ck-pty-hit { cursor: pointer; }
+    svg text { fill: currentColor; }
+    svg rect { fill: rgba(128, 128, 128, 0.06); stroke: rgba(128, 128, 128, 0.7); }
+
+    .ck-pty-context > rect { fill: rgba(128, 128, 128, 0.05); stroke: rgba(128, 128, 128, 0.45); }
+    .ck-pty-context > text { font-size: 11px; opacity: 0.7; }
+    // Opaque: the lines that cross a column pass behind the parties.
+    .ck-pty-party rect { fill: #f0f7ff; stroke: #69a8e6; }
+    .ck-pty-party .ck-pty-tenant rect { fill: #ffffff; stroke: #a9c9ea; }
+    .ck-pty-party text, .ck-pty-external text { fill: rgba(0, 0, 0, 0.85); }
+    .ck-pty-name { font-weight: 600; }
+    .ck-pty-sub { font-size: 10px; opacity: 0.65; }
+    .ck-pty-tenant text { font-size: 11px; }
+    .ck-pty-external rect { fill: #fafafa; stroke: rgba(128, 128, 128, 0.7); stroke-dasharray: 5 3; }
+    .ck-pty-party text.ck-pty-errors { fill: #ffffff; font-size: 11px; }
+    circle.ck-pty-errors { fill: #ff4d4f; }
+    .ck-pty-client text { font-size: 11px; }
+
+    .ck-pty-stroke { fill: none; stroke: rgba(128, 128, 128, 0.8); stroke-width: 1.3; }
+    .ck-pty-hit { fill: none; stroke: transparent; stroke-width: 12; }
+    .ck-pty-arrow { fill: #7a7a7a; }
+    svg text.ck-pty-frontier { font-size: 11px; font-weight: 600;
+        // The label stays readable over a line.
+        paint-order: stroke; stroke: rgba(255, 255, 255, 0.9); stroke-width: 3px;
+        &:hover { text-decoration: underline; }
+    }
+    svg text.ck-pty-all { fill: @coral; }
+    svg text.ck-pty-outdated { opacity: 0.5; }
+    .ck-pty-one-sided .ck-pty-stroke { stroke: @coral; stroke-dasharray: 6 4; stroke-width: 1.8; }
+    svg text.ck-pty-missing { fill: @coral; font-size: 11px; font-weight: 600; }
+
+    .ck-pty-context.ck-pty-selected > rect, .ck-pty-party.ck-pty-selected .ck-pty-body, .ck-pty-tenant.ck-pty-selected rect,
+    .ck-pty-client.ck-pty-selected rect, .ck-pty-external.ck-pty-selected rect, .ck-pty-real-object.ck-pty-selected rect { stroke: @blue; stroke-width: 2.5; }
+    .ck-pty-line.ck-pty-selected .ck-pty-stroke { stroke: @blue; stroke-width: 2.5; }
+
+    .ck-partytecture-commands {
+        position: absolute;
+        top: 4px;
+        max-height: calc(100% - 8px);
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 8px 12px;
+        font-size: 12px;
+        background: #ffffff;
+        color: rgba(0, 0, 0, 0.85);
+        border: 1px solid rgba(128, 128, 128, 0.4);
+        border-radius: 6px;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+        .ck-partytecture-commands-head { display: flex; gap: 8px; align-items: baseline; > a { margin-left: auto; } }
+        .ck-partytecture-links { display: flex; gap: 12px; }
+        .ck-partytecture-package { font-weight: 600; margin-top: 6px; }
+        .ck-partytecture-command { padding-left: 12px; overflow-wrap: anywhere; }
+    }
+}

@@ -323,9 +323,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             var centralDocument = GetCentral();
             var (app, file, description) = ReadAppDescription( d, centralDocument, appPath );
             if( description == null ) return new AppCommandsData( file, null, false, null, [], [], [], [] );
-            // What its build read and that changed since: the saved configuration of the view, the App project.
-            var sources = new[] { centralDocument.FilePath, d.FilePath, ProjectFile( app.AppProjectFolder ) };
-            var changedSince = sources.Any( f => File.Exists( f ) && File.GetLastWriteTimeUtc( f ) > description.Date );
+            var changedSince = HasChangedSince( description.Date, d, centralDocument, app );
             var catalog = GetCatalog( monitor, EditorTree.Parse( centralDocument.Text ) ).Catalog;
             var commands = description.Commands
                                       .Select( c =>
@@ -343,6 +341,49 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         }
     }
 
+    // What the build of an App read and that changed since: the saved configuration of the view, the App project.
+    bool HasChangedSince( DateTime built, Document d, Document centralDocument, CentralApp app )
+        => new[] { centralDocument.FilePath, d.FilePath, ProjectFile( app.AppProjectFolder ) }
+           .Any( f => File.Exists( f ) && File.GetLastWriteTimeUtc( f ) > built );
+
+    /// <summary>
+    /// Gets the architecture of the System in a view (<see cref="EditorPartytecture"/>): the AppContexts, the parties with
+    /// their clients and their tenant domains, their connections with the Cris frontier of each end. The frontiers are the
+    /// ones of the edited configuration, their number of commands is the one of the last build of their App.
+    /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
+    /// <param name="view">The deployment of the view, null for the central configuration.</param>
+    /// <returns>The architecture.</returns>
+    public async Task<PartytectureData> GetPartytectureAsync( IActivityMonitor monitor, string? view )
+    {
+        await _lock.WaitAsync().ConfigureAwait( false );
+        try
+        {
+            var d = GetDocument( view );
+            var centralDocument = GetCentral();
+            // An invalid central configuration has its own problem.
+            var central = TryParseCentral( centralDocument.Text, out _ );
+            if( central == null ) return new PartytectureData( [], [] );
+            var centralTree = EditorTree.Parse( centralDocument.Text );
+            var (catalog, world, version) = GetCatalog( monitor, centralTree );
+            var (nodes, _) = CreateView( d, centralTree, catalog, world, version );
+            var isDirty = d.IsDirty || centralDocument.IsDirty;
+            return EditorPartytecture.Compute( central, nodes, EditorParties.Compute( central, d.Name, nodes ), app =>
+            {
+                var description = _appCommands.Read( GetHostFolder( d, app ) );
+                return description == null ? null : (description, isDirty || HasChangedSince( description.Date, d, centralDocument, app ));
+            } );
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    // The folder of the host of an App in a view: a deployment generates its own.
+    string GetHostFolder( Document d, CentralApp app )
+        => Full( d.Name == null ? app.HostProjectFolder : CentralDeployment.GetGeneratedHostFolder( d.Name, app ) );
+
     // The description of an App by its last build in a view.
     (CentralApp App, string File, EditorAppCommands.Description? Description) ReadAppDescription( Document d, Document centralDocument, string appPath )
     {
@@ -350,7 +391,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                       ?? Throw.CKException<CentralConfiguration>( $"The central configuration is invalid: {error}" );
         var app = central.AllApps.FirstOrDefault( a => DocumentPath( a ).Equals( appPath, _comparison ) )
                   ?? Throw.CKException<CentralApp>( $"'{appPath}' is not an App of the solution." );
-        var hostFolder = Full( d.Name == null ? app.HostProjectFolder : CentralDeployment.GetGeneratedHostFolder( d.Name, app ) );
+        var hostFolder = GetHostFolder( d, app );
         return (app, Path.Combine( hostFolder, EditorAppCommands.FileName ), _appCommands.Read( hostFolder ));
     }
 

@@ -83,6 +83,16 @@
                         nz-tooltip [nzTooltipTitle]="(treeCollapsed() ? 'CK.Configurator.Editor.ShowTree' : 'CK.Configurator.Editor.HideTree') | translate">
                     <fa-icon [icon]="treeToggleIcon" />
                 </button>
+                <button nz-button nzType="text" nzSize="small" (click)="togglePartytecture()"
+                        nz-tooltip [nzTooltipTitle]="(partytecture().isOpen ? 'CK.Configurator.Editor.HidePartytecture' : 'CK.Configurator.Editor.ShowPartytecture') | translate">
+                    <fa-icon [icon]="partytectureIcon" />
+                </button>
+                @if ( partytecture().isOpen ) {
+                    <button nz-button nzType="text" nzSize="small" (click)="partytectureMaximized.set( !partytectureMaximized() )"
+                            nz-tooltip [nzTooltipTitle]="(partytectureMaximized() ? 'CK.Configurator.Editor.RestorePartytecture' : 'CK.Configurator.Editor.MaximizePartytecture') | translate">
+                        <fa-icon [icon]="partytectureSizeIcon()" />
+                    </button>
+                }
                 <ck-backoffice-breadcrumb [breadcrumbItems]="breadcrumb()" />
                 @if ( selected(); as sn ) {
                     <!-- N4: the items of the contextual menu of the tree, for the selected page. -->
@@ -91,6 +101,15 @@
                 }
             </div>
 
+            <!-- The "Partytecture" (collapsible, collapsed by default) above the panes. -->
+            <nz-splitter class="ck-editor-body" nzLayout="vertical" (nzResize)="onPartytectureResize( $event )" (nzResizeEnd)="savePartytecture()">
+                <nz-splitter-panel [nzSize]="partytectureSizes()[0]" [nzMin]="120" [nzCollapsible]="{ end: true }">
+                    @if ( partytecture().isOpen ) {
+                        <ck-partytecture-view [deployment]="view() ?? undefined" [state]="s" [selectedPath]="selectedPath()" [problems]="problems()"
+                                              (selectPath)="selectInPartytecture( $event )" (selectCrisHandling)="selectCrisHandling( $event )" />
+                    }
+                </nz-splitter-panel>
+                <nz-splitter-panel [nzSize]="partytectureSizes()[1]">
             <!-- The panes: the tree (resizable, collapsible), the selected property and the problems. -->
             <nz-splitter class="ck-editor-panes" (nzResize)="onPanesResize( $event )" (nzResizeEnd)="savePanes()">
                 <nz-splitter-panel [nzDefaultSize]="defaultPaneSizes[0]" [nzSize]="paneSizes()?.[0]" [nzMin]="160" [nzCollapsible]="{ end: true }">
@@ -902,6 +921,8 @@
                             </div>
                         }
                     </div>
+                </nz-splitter-panel>
+            </nz-splitter>
                 </nz-splitter-panel>
             </nz-splitter>
 
