@@ -39,6 +39,8 @@
         align-items: center;
         flex-wrap: wrap;
         > input, > textarea { flex: 1; min-width: 160px; }
+        // The host element of the component is the flex item: it takes the width, not its content's.
+        > ck-frontier-editor { flex: 1; min-width: 0; }
     }
     .ck-model-form-select { min-width: 220px; }
     .ck-model-form-effective { font-size: 12px; font-style: italic; opacity: 0.75; }
