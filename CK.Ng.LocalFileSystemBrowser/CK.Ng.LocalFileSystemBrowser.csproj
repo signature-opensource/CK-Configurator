@@ -4,7 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="CK.Ng.Cris.AspNet" Version="5.0.0-0.configurator.5" />
-    <PackageReference Include="CK.Ng.Zorro" Version="4.0.2-0.configurator" />
+    <PackageReference Include="CK.Ng.Zorro" Version="4.0.2-0.configurator.1" />
   </ItemGroup>
   <ItemGroup>
     <!-- The commands only: the App that uses the browser references CK.LocalFileSystem (their handlers). -->
