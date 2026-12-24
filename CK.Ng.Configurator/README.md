@@ -327,7 +327,7 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
     name ("All" for `AllExchangeable`; none for several types) then its number of commands. The name is the one of the configuration, the number is the one
     of the last build of the App: dimmed when the configuration changed since, absent when it was never built.
   - A connection with a missing side is dashed, with "Missing" at this side.
-  - A click selects what the panes edit, and the selected property highlights what it belongs to. A click on a label shows
+  - A click selects what the panes edit (a party: its `"Local"`), and the selected property highlights what it belongs to. A click on a label shows
     the commands by package, with links to the frontier and to the "Cris Handling" page.
 - **The "Cris Handling" page of an App** (`ck-cris-handling`, `CrisHandlingComponent`, in any view): a virtual node, the last
   child of each App (but the ones whose computed set has no `CK.Cris`; the catalog is not needed). It is no property: never written, without menu, comment nor lock.

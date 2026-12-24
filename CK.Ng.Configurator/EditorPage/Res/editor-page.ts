@@ -2244,12 +2244,13 @@ export class EditorPage {
         try { localStorage.setItem( partytectureKey, JSON.stringify( this.partytecture() ) ); } catch { }
     }
 
-    /** Selects what a click in the "Partytecture" designates: an App is its party. */
+    /**
+     * Selects what a click in the "Partytecture" designates: the party of an App is its "Local" (the nearest page above it
+     * when the view doesn't have it: the catalog is not opened and it is not written).
+     */
     selectInPartytecture( path: string ): void {
-        const party = this.state()?.parties.find( p => p.appPath === path );
         this.partytectureMaximized.set( false );
-        if( party ) this.selectParty( party );
-        else this.select( path );
+        this.select( this.state()?.parties.some( p => p.appPath === path ) ? path + ':AppIdentity:Local' : path );
     }
 
     /** Selects the "Cris Handling" page of an App. */
