@@ -480,15 +480,15 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
 
     /// <summary>
     /// Adds a remote to an App of the central configuration: its entry <c>"AppIdentity:Remotes:{name}": {}</c>. A remote
-    /// whose key is the <see cref="EditorPartyData.RemoteKey"/> of another App is that App (<see cref="EditorParties"/>): with
-    /// <paramref name="reverse"/>, this App gets the App as a remote too (when it doesn't have it), in the same edit.
+    /// whose key is the <see cref="EditorPartyData.RemoteKey"/> of another App is that App (<see cref="EditorParties"/>):
+    /// this App gets the App as a remote too (when it doesn't have it), in the same edit: a connection between two Apps has
+    /// two sides.
     /// </summary>
     /// <param name="monitor">The monitor.</param>
     /// <param name="appPath">The path of the App ("AppContexts:Front:App").</param>
     /// <param name="name">The key of the remote.</param>
-    /// <param name="reverse">Whether the App that the remote is gets this App as a remote too.</param>
     /// <returns>The state of the central view.</returns>
-    public Task<EditorSnapshot> AddRemoteAsync( IActivityMonitor monitor, string appPath, string name, bool reverse )
+    public Task<EditorSnapshot> AddRemoteAsync( IActivityMonitor monitor, string appPath, string name )
     {
         Throw.CheckNotNullOrWhiteSpaceArgument( appPath );
         Throw.CheckNotNullOrWhiteSpaceArgument( name );
@@ -511,15 +511,46 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             var path = $"{appPath}:AppIdentity:Remotes:{name}";
             if( tree.Find( path ) != null ) Throw.CKException( $"The App already has the remote '{name}'." );
             if( !WriteInOverlay( monitor, e, path, "{}" ) ) return false;
-            if( !reverse || parties.FirstOrDefault( p => p.RemoteKey.Equals( name, _comparison ) ) is not { } target ) return true;
-            var reversePath = $"{target.AppPath}:AppIdentity:Remotes:{app.RemoteKey}";
-            return tree.Find( reversePath ) != null || WriteInOverlay( monitor, e, reversePath, "{}" );
+            var connection = FindConnection( d, e.Code.ToString(), path );
+            return connection?.MissingPath == null || WriteInOverlay( monitor, e, connection.MissingPath, connection.MissingJson! );
         } );
     }
 
     /// <summary>
+    /// Adds the missing side of a connection between two Apps (<see cref="EditorProblemData.AddReverseRemoteFix"/>): the App
+    /// that the remote is gets the party that declares it (the App, or its tenant domain with its <c>"DomainName"</c>) as a
+    /// remote.
+    /// </summary>
+    /// <param name="monitor">The monitor.</param>
+    /// <param name="view">The deployment of the view, null for the central configuration.</param>
+    /// <param name="path">The path of the remote whose other side is missing.</param>
+    /// <returns>The state.</returns>
+    public Task<EditorSnapshot> AddReverseRemoteAsync( IActivityMonitor monitor, string? view, string path )
+    {
+        Throw.CheckNotNullOrWhiteSpaceArgument( path );
+        return EditAsync( monitor, view, ( d, e ) =>
+        {
+            var connection = FindConnection( d, d.Text, path );
+            if( connection?.MissingPath == null ) Throw.CKException( $"The remote '{path}' has no missing side to add." );
+            return WriteInOverlay( monitor, e, connection.MissingPath, connection.MissingJson! );
+        } );
+    }
+
+    // The connection of a remote that is an App in the view of a document with this text, null when it is not one (or when
+    // the central configuration can't be read).
+    EditorConnectionData? FindConnection( Document d, string text, string remotePath )
+    {
+        var central = TryParseCentral( d.Name == null ? text : GetCentral().Text, out _ );
+        if( central == null ) return null;
+        var tree = d.Name == null ? EditorTree.Parse( text ) : GetMergedTree( d, text );
+        return EditorParties.Compute( central, d.Name, tree.Flatten( withOrigin: d.Name != null ) )
+                            .Connections.FirstOrDefault( c => c.Path.Equals( remotePath, _comparison ) );
+    }
+
+    /// <summary>
     /// Removes a property. In the view of a deployment, an inherited property is removed by a <c>null</c> in its overlay;
-    /// a property that only the overlay writes is removed from it.
+    /// a property that only the overlay writes is removed from it. A remote that is an App is removed with its other side
+    /// (<see cref="EditorConnectionData.ReversePaths"/>), in the same edit.
     /// </summary>
     /// <param name="monitor">The monitor.</param>
     /// <param name="view">The deployment of the view, null for the central configuration.</param>
@@ -527,12 +558,18 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
     /// <returns>The state.</returns>
     public Task<EditorSnapshot> RemovePropertyAsync( IActivityMonitor monitor, string? view, string path )
     {
-        if( view == null ) return EditAsync( monitor, view, ( d, e ) => e.RemoveJsonProperty( monitor, path, _comparison ) );
         return EditAsync( monitor, view, ( d, e ) =>
         {
-            if( GetInheritedTree( d ).Find( path ) != null ) return WriteInOverlay( monitor, e, path, "null" );
-            return RevertInOverlay( monitor, d, e, path );
+            var reverses = FindConnection( d, d.Text, path )?.ReversePaths ?? [];
+            return Remove( d, e, path ) && reverses.All( r => Remove( d, e, r ) );
         } );
+
+        bool Remove( Document d, SourceCodeEditor e, string p )
+        {
+            if( d.Name == null ) return e.RemoveJsonProperty( monitor, p, _comparison );
+            if( GetInheritedTree( d ).Find( p ) != null ) return WriteInOverlay( monitor, e, p, "null" );
+            return RevertInOverlay( monitor, d, e, p );
+        }
     }
 
     /// <summary>
@@ -2691,6 +2728,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             SectionReports = current.Name == null ? _pluginReports.Reports : [],
             AppContexts = CreateAppContexts( centralTree, central ),
             Parties = parties?.Parties ?? [],
+            Connections = parties?.Connections ?? [],
             Files = (_secrets is { IsEdited: true } ? _projects.Prepend( _secrets ) : _projects)
                     .Select( d => new EditorFileData( d.Name!,
                                                       d.FilePath,
@@ -2962,6 +3000,11 @@ public sealed record EditorSnapshot( string? Folder,
     /// Gets the parties of the Apps of the view (<see cref="EditorParties"/>): their party name and their full name.
     /// </summary>
     public IReadOnlyList<EditorPartyData> Parties { get; init; } = [];
+
+    /// <summary>
+    /// Gets the remotes of the view that are Apps of the solution, with their other side (<see cref="EditorParties"/>).
+    /// </summary>
+    public IReadOnlyList<EditorConnectionData> Connections { get; init; } = [];
 }
 
 /// <summary>
@@ -3365,4 +3408,11 @@ public sealed record EditorProblemData( string Path, string Severity, string Mes
     /// is written at the path of the <see cref="FixArgument"/> (with the missing objects of its path).
     /// </summary>
     public const string ConfigureSecretFix = "ConfigureSecret";
+
+    /// <summary>
+    /// The fix of a remote that is an App without its other side (the remote is the <see cref="EditorProblemData.Path"/>):
+    /// the App that it is gets the missing remote, whose key is the <see cref="FixArgument"/>
+    /// (<see cref="ConfiguratorEditorService.AddReverseRemoteAsync"/>).
+    /// </summary>
+    public const string AddReverseRemoteFix = "AddReverseRemote";
 }

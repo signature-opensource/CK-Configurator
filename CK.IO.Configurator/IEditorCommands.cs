@@ -551,7 +551,8 @@ public partial interface IAddPropertyCommand : ICommand<IEditorState>, ICommandE
 /// <summary>
 /// Removes a property with its comma, the comments above it and the comment that follows it on its line. In the view of
 /// a deployment, an inherited property is removed by a <c>null</c> in the overlay ("Remove here"); a property that only
-/// the overlay writes is removed from it.
+/// the overlay writes is removed from it. A remote that is an App is removed with its other side
+/// (<see cref="IEditorConnection.ReversePaths"/>).
 /// </summary>
 public partial interface IRemovePropertyCommand : ICommand<IEditorState>, ICommandEditorView
 {
@@ -1256,9 +1257,9 @@ public partial interface IAddAppCommand : ICommand<IEditorState>
 
 /// <summary>
 /// Adds a remote to an App of the central configuration: its entry <c>"AppIdentity:Remotes:{Name}": {}</c>. A remote whose
-/// key is the <see cref="IEditorParty.RemoteKey"/> of another App is that App: with <see cref="Reverse"/>, this App gets the
-/// App as a remote too (when it doesn't have it), the two sides of a connection in one edit (one undo). Each side is a remote
-/// of its own: a connection with one side is valid.
+/// key is the <see cref="IEditorParty.RemoteKey"/> of another App is that App: this App gets the App as a remote too (when
+/// it doesn't have it), the two sides of a connection in one edit (one undo). A connection between two Apps with one side is
+/// an error.
 /// </summary>
 public partial interface IAddRemoteCommand : ICommand<IEditorState>
 {
@@ -1271,11 +1272,18 @@ public partial interface IAddRemoteCommand : ICommand<IEditorState>
     /// Gets or sets the key of the remote ("Auth3", the party name of an App without its '$', or the name of another party).
     /// </summary>
     string Name { get; set; }
+}
 
+/// <summary>
+/// Adds the missing side of a connection between two Apps (the fix "AddReverseRemote"): the App that the remote is gets the
+/// party that declares it (the App, or its tenant domain with its "DomainName") as a remote.
+/// </summary>
+public partial interface IAddReverseRemoteCommand : ICommand<IEditorState>, ICommandEditorView
+{
     /// <summary>
-    /// Gets or sets whether the App that the remote is gets this App as a remote too. Ignored when the remote is not an App.
+    /// Gets or sets the path of the remote whose other side is missing.
     /// </summary>
-    bool Reverse { get; set; }
+    string Path { get; set; }
 }
 
 /// <summary>
@@ -1615,6 +1623,11 @@ public partial interface IEditorState : IStandardResultPart
     /// path).
     /// </summary>
     IList<IEditorParty> Parties { get; }
+
+    /// <summary>
+    /// Gets the remotes of the view that are Apps of the solution, with their other side.
+    /// </summary>
+    IList<IEditorConnection> Connections { get; }
 }
 
 /// <summary>
@@ -2523,6 +2536,29 @@ public partial interface IEditorNode : IPoco
 }
 
 /// <summary>
+/// A remote of the view that is an App of the solution (<see cref="IEditorState.Connections"/>), seen from the party that
+/// declares it.
+/// </summary>
+public partial interface IEditorConnection : IPoco
+{
+    /// <summary>
+    /// Gets or sets the path of the remote, in the "Remotes" of an App or of one of its tenant domains.
+    /// </summary>
+    string Path { get; set; }
+
+    /// <summary>
+    /// Gets or sets the path of the App that the remote is.
+    /// </summary>
+    string AppPath { get; set; }
+
+    /// <summary>
+    /// Gets the paths of the other side: the remotes of this App that are the party that declares the remote. Empty when the
+    /// side is missing (an error on the <see cref="Path"/>), or for a remote of an Opened tenant template (it has none).
+    /// </summary>
+    IList<string> ReversePaths { get; }
+}
+
+/// <summary>
 /// The party of an App in the view (<see cref="IEditorState.Parties"/>).
 /// </summary>
 public partial interface IEditorParty : IPoco
@@ -2642,6 +2678,8 @@ public partial interface IEditorProblem : IPoco
     /// names, the catalog is the one of that profile; it is named (<see cref="ISetCatalogSourceCommand"/> with the World
     /// of the solution, the argument is the version). "RemoveEntry": the entry (the argument) is removed from the list of
     /// type names at the <see cref="Path"/>, the "Types" or "ExcludedTypes" of a client (<see cref="IRemoveEntryCommand"/>).
+    /// "AddReverseRemote": the App that the remote (the <see cref="Path"/>) is gets the missing side of the connection
+    /// (<see cref="IAddReverseRemoteCommand"/>, the argument is the key of the remote to add).
     /// The fixes of the CKonf plugins: "AddEntry" (the argument is added to the list of type names at the <see cref="Path"/>)
     /// and "SetValue" (the argument is the JSON value written at the <see cref="Path"/>, <see cref="ISetValueCommand"/>).
     /// </summary>

@@ -68,7 +68,9 @@ analyzed assemblies with the short C# names of their CKomposable Types (`LocalAs
 from a `Defaults` level (`IEditorDefaultedValue`: path, value, the property that gives it), the parties of the Apps
 (`IEditorParty`: the App, its party name, its domain, its environment, its full name, whether it is derived, whether
 the App is a fleet: the name of an App is its party name, its full name is `{Domain}[/{segments}]/{Party}/{Environment}`,
-the domain and the environment of a deployment come from its path), and the sets of the Apps of
+the domain and the environment of a deployment come from its path), the remotes that are Apps of the solution with their
+other side (`Connections`: `IEditorConnection` `Path`, `AppPath`, `ReversePaths`; a missing side is an error with the fix
+"AddReverseRemote", an `IAddReverseRemoteCommand`), and the sets of the Apps of
 the view once the catalog is opened (in the view of a deployment, with the packages that it adds) (`IEditorApp`: its project file, local code, references, written
 packages and exclusions, the kept (`IEditorKeptPackage`: a head, the heads that bring it, or the local code), cut and unreached Model packages that the worker of the catalog computes, the
 configurable types of the set and the excluded ones with the entry that excludes them, `IEditorExcludedType`), and the
@@ -88,7 +90,8 @@ configuration: without the catalog).
 | `IOpenHandlerSourceCommand` (`AppPath`, `Assembly`, `Type`, `Method`, `Parameter`) | Opens the source file of a handler of the local code with the operating system of the backend: a file of the folder of the solution only. |
 | `IGetValueTextQCommand` (`Path`) | The comments above a property then the source text of its value (comments included), with a zero base indentation: "Edit as JSON" (an object node has no value, a node's comment is not its source text). In a deployment, the text that its overlay writes; null when the document doesn't write it. |
 | `IAddPropertyCommand` (`ObjectPath`, `Name`, `Json`) | Adds a property at the end of an object, with the indentation of its siblings (enabling an option or a feature). |
-| `IRemovePropertyCommand` (`Path`) | Removes a property with its comma and its comments; in a deployment, an inherited one is removed by a `null`. |
+| `IRemovePropertyCommand` (`Path`) | Removes a property with its comma and its comments; in a deployment, an inherited one is removed by a `null`. A remote that is an App is removed with its other side. |
+| `IAddReverseRemoteCommand` (`Path`, on a view) | Adds the missing side of a connection between two Apps: the App that the remote is gets the party that declares it as a remote. |
 | `IRevertPropertyCommand` (`Path`) | In a deployment, removes a property from its overlay: it is inherited again. |
 | `IRenamePropertyCommand` (`Path`, `NewName`) | Renames a property (an entry of a dictionary), its value and its comments kept; in a deployment, only one that its overlay writes and doesn't inherit. |
 | `ILockPropertyCommand` (`Path`, `Level`) | In the central configuration, locks a property: an entry of the `"$LOCK"` of its App or configurable real object, at a level that lowers its level (below the capability of the code, "Init" by default for a value; never "Run"). |

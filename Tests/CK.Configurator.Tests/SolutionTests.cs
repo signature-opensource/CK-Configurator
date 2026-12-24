@@ -353,7 +353,7 @@ public class SolutionTests
             // be free. Its impact is computed with unsaved edits: on the documents of the editor, what the save writes.
             s = await editor.SetValueAsync( TestHelper.Monitor, null, "AppContexts:Front:Apps:$Front:Peer", "\"$Jobs\"", createPath: true );
             // A remote that is the App (its key is its party name) follows it; another party with the same name doesn't.
-            s = await editor.AddRemoteAsync( TestHelper.Monitor, "AppContexts:Front:Apps:$Front", "Jobs", reverse: false );
+            s = await editor.AddRemoteAsync( TestHelper.Monitor, "AppContexts:Front:Apps:$Front", "Jobs" );
             s = await editor.SetValueAsync( TestHelper.Monitor, null, "AppContexts:Front:Apps:$Front:AppIdentity:Tenants:Paris:Remotes:Jobs:DomainName", "\"External\"", createPath: true );
             (await editor.GetRenameImpactAsync( TestHelper.Monitor, "AppContexts:Front:Apps:$Jobs", "Batch", false )).Error.ShouldBeNull();
             (await Should.ThrowAsync<CKException>( () => editor.RenameAsync( TestHelper.Monitor, "AppContexts:Front:Apps:$Jobs", "Batch", false ) ))

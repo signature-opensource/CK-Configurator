@@ -107,6 +107,15 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
                     party.RemotePaths.AddRange( p.RemotePaths );
                 } ) );
             }
+            foreach( var c in s.Connections )
+            {
+                state.Connections.Add( pocos.Create<IEditorConnection>( connection =>
+                {
+                    connection.Path = c.Path;
+                    connection.AppPath = c.AppPath;
+                    connection.ReversePaths.AddRange( c.ReversePaths );
+                } ) );
+            }
             foreach( var f in s.Files )
             {
                 state.Files.Add( pocos.Create<IEditorFile>( file =>
@@ -366,7 +375,14 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     /// </summary>
     [CommandHandler]
     public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IAddRemoteCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => RunAsync( monitor, pocos, editor, command, () => editor.AddRemoteAsync( monitor, command.AppPath, command.Name, command.Reverse ) );
+        => RunAsync( monitor, pocos, editor, command, () => editor.AddRemoteAsync( monitor, command.AppPath, command.Name ) );
+
+    /// <summary>
+    /// Adds the missing side of a connection between two Apps.
+    /// </summary>
+    [CommandHandler]
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IAddReverseRemoteCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.AddReverseRemoteAsync( monitor, command.Deployment, command.Path ) );
 
     /// <summary>
     /// Adds an App to an AppContext.

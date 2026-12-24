@@ -119,8 +119,11 @@ into the standard result of the command (`IEditorState` is an `IStandardResultPa
   App, in the `"Remotes"` of the Apps and of their tenant domains. Such a remote that is the App itself, that writes a
   fleet key (`"InstanceCount"`, `"Instances"`, `"MaxInstanceCount"`: the build copies the App's, the fix removes it) or
   that is in the central `"Defaults:App"` (every App would have it, the App itself included) is an error.
-  `AddRemoteAsync` adds a remote to an App and, for a remote that is an App, its reverse (this App as a remote of the
-  other one) in the same edit. Without its catalog, a document has an Info
+  A connection between two Apps has two sides: the App that a remote is must have the party that declares it in its own
+  `"Remotes"` (the App, or the tenant domain with its `"DomainName"`; the remotes of an Opened tenant template are not
+  concerned: its run-time tenants have free names). A missing side is an error, as in the build, with the fix
+  `EditorProblemData.AddReverseRemoteFix` (`AddReverseRemoteAsync`). `EditorSnapshot.Connections` lists these remotes
+  with their other side: `AddRemoteAsync` adds both sides, `RemovePropertyAsync` removes both, in one edit. Without its catalog, a document has an Info
   problem that says so. The keys of a section are free.
 - **The structure of an "AppIdentity" and a party feature active in a party have their page,** written or not
   (`EditorAppSets.AddImplicitParties`, after the check: the checker checks what is written, and the features active

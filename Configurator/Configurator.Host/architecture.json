@@ -169,6 +169,26 @@
         "Route": "/.cris"
       },
       {
+        "Name": "CK.IO.Configurator.IAddReverseRemoteCommand",
+        "Kind": "CommandWithResult",
+        "Exposure": "Public",
+        "Result": "CK.IO.Configurator.IEditorState",
+        "Sensitive": false,
+        "AmbientValues": [],
+        "Handler": {
+          "Type": "CK.Configurator.ConfiguratorEditorHandlers",
+          "Method": "HandleAsync",
+          "Assembly": "CK.Configurator",
+          "Parameter": "CK.IO.Configurator.IAddReverseRemoteCommand"
+        },
+        "IncomingValidators": [],
+        "HandlingValidators": [],
+        "Configurators": [],
+        "Restorers": [],
+        "PostHandlers": [],
+        "Route": "/.cris"
+      },
+      {
         "Name": "CK.IO.Configurator.IAlignPackageVersionsCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
@@ -1625,6 +1645,7 @@
           "CK.IO.Configurator.IAddAppTypeCommand",
           "CK.IO.Configurator.IAddPropertyCommand",
           "CK.IO.Configurator.IAddRemoteCommand",
+          "CK.IO.Configurator.IAddReverseRemoteCommand",
           "CK.IO.Configurator.IAlignPackageVersionsCommand",
           "CK.IO.Configurator.IChangeProfileCommand",
           "CK.IO.Configurator.ICheckSolutionCommand",

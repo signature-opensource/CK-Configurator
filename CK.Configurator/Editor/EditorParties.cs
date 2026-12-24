@@ -27,6 +27,11 @@ namespace CK.Configurator;
 /// checks and completes it at build time). Such a remote can't be the App itself, can't write the fleet keys (they are
 /// the App's: the build copies them) and can't be in the central <c>"Defaults:App"</c> (every App would have it).
 /// </para>
+/// <para>
+/// A connection between two Apps has two sides: the App that a remote is must have the party that declares this remote in
+/// its own <c>"Remotes"</c>, the App or, for a remote of a tenant domain, the party of the tenant (its key, in its domain).
+/// The remotes of an Opened tenant template are not concerned: its run-time tenants have free names, no remote can be them.
+/// </para>
 /// </summary>
 static class EditorParties
 {
@@ -38,8 +43,11 @@ static class EditorParties
     /// The parties of the Apps of a view and the problems of their "AppIdentity" names that are written.
     /// </summary>
     /// <param name="Parties">The party of each App.</param>
-    /// <param name="Problems">The derived names that are written.</param>
-    public sealed record Result( IReadOnlyList<EditorPartyData> Parties, IReadOnlyList<EditorProblemData> Problems );
+    /// <param name="Problems">The derived names that are written, the invalid remotes that are Apps.</param>
+    /// <param name="Connections">The remotes that are Apps, with their other side.</param>
+    public sealed record Result( IReadOnlyList<EditorPartyData> Parties,
+                                 IReadOnlyList<EditorProblemData> Problems,
+                                 IReadOnlyList<EditorConnectionData> Connections );
 
     /// <summary>
     /// Computes the parties of the Apps of a view.
@@ -113,17 +121,18 @@ static class EditorParties
         var children = byPath.Values.Where( n => n.Path.Length > n.Name.Length )
                                     .ToLookup( n => n.Path[..^(n.Name.Length + 1)], StringComparer.OrdinalIgnoreCase );
         var remotePaths = parties.ToDictionary( p => p, _ => new List<string>() );
+        var connections = new List<EditorConnectionData>();
         foreach( var p in parties )
         {
             var identity = $"{p.AppPath}:AppIdentity";
-            CheckRemotes( identity, p.Domain, p );
+            CheckRemotes( identity, p.Domain, p, null );
             foreach( var t in Levels( $"{identity}:Tenants" ) )
             {
                 // The domain of a tenant is "{the App's domain}/{key}" unless it writes it.
                 var tenantDomain = ReadString( byPath, $"{t.Path}:DomainName" )
                                    ?? DomainOf( ReadString( byPath, $"{t.Path}:FullName" ) )
                                    ?? (p.Domain != null ? $"{p.Domain}/{t.Name}" : null);
-                CheckRemotes( t.Path, tenantDomain, p );
+                CheckRemotes( t.Path, tenantDomain, p, t );
             }
         }
         // A remote of the central "Defaults:App" is in every App, the App itself included.
@@ -137,10 +146,10 @@ static class EditorParties
                 }
             }
         }
-        return new Result( parties.Select( p => remotePaths[p].Count > 0 ? p with { RemotePaths = remotePaths[p] } : p ).ToList(), problems );
+        return new Result( parties.Select( p => remotePaths[p].Count > 0 ? p with { RemotePaths = remotePaths[p] } : p ).ToList(), problems, connections );
 
         // The remotes of a level that are Apps: their App knows them; the App itself and the fleet keys are errors.
-        void CheckRemotes( string level, string? levelDomain, EditorPartyData app )
+        void CheckRemotes( string level, string? levelDomain, EditorPartyData app, EditorNodeData? tenant )
         {
             foreach( var r in Remotes( level ) )
             {
@@ -151,6 +160,7 @@ static class EditorParties
                     continue;
                 }
                 remotePaths[target].Add( r.Path );
+                CheckReverse( r, target, levelDomain, app, tenant );
                 foreach( var k in _fleetKeys )
                 {
                     if( byPath.TryGetValue( $"{r.Path}:{k}", out var n ) )
@@ -159,6 +169,58 @@ static class EditorParties
                     }
                 }
             }
+        }
+
+        // The other side of a remote that is an App: this App has the party of the level (the App or its tenant domain) in
+        // its "Remotes" (the build checks the same rule, CK.AppIdentity.Engine).
+        void CheckReverse( EditorNodeData r, EditorPartyData target, string? levelDomain, EditorPartyData app, EditorNodeData? tenant )
+        {
+            if( tenant != null && byPath.ContainsKey( $"{tenant.Path}:MaxInstanceCount" ) )
+            {
+                connections.Add( new EditorConnectionData( r.Path, target.AppPath, [] ) );
+                return;
+            }
+            var remotes = $"{target.AppPath}:AppIdentity";
+            var reverses = Remotes( remotes ).Where( o => tenant == null
+                                                            ? FindApp( o ) == app
+                                                            : PartyNameOf( o ).Equals( tenant.Name, _comparison )
+                                                              && string.Equals( WrittenDomainOf( o ) ?? target.Domain, levelDomain, _comparison ) )
+                                             .Select( o => o.Path )
+                                             .ToList();
+            if( reverses.Count > 0 )
+            {
+                connections.Add( new EditorConnectionData( r.Path, target.AppPath, reverses ) );
+                return;
+            }
+            var key = tenant?.Name ?? app.RemoteKey;
+            var path = $"{remotes}:Remotes:{key}";
+            // An active entry with this key is another party: only the developer can name them.
+            var isFree = !Remotes( remotes ).Any( o => o.Name.Equals( key, _comparison ) );
+            connections.Add( new EditorConnectionData( r.Path, target.AppPath, [] )
+            {
+                MissingPath = isFree ? path : null,
+                MissingJson = isFree ? ReverseJson( target, levelDomain, tenant ) : null
+            } );
+            var domain = tenant != null ? $" (\"DomainName\": \"{levelDomain}\")" : "";
+            problems.Add( new EditorProblemData( r.Path,
+                                                 "Error",
+                                                 $"This remote is the App {target.Party} that doesn't have the remote \"{key}\"{domain}: a connection between two Apps is declared on both sides.",
+                                                 Fix: isFree ? EditorProblemData.AddReverseRemoteFix : null,
+                                                 FixArgument: isFree ? key : null ) );
+        }
+
+        // The entry of the missing side: the domain of a tenant when it is not the one of the App that gets it, and the
+        // instances of a tenant template.
+        string ReverseJson( EditorPartyData target, string? levelDomain, EditorNodeData? tenant )
+        {
+            if( tenant == null ) return "{}";
+            var keys = new List<string>();
+            if( levelDomain != null && !levelDomain.Equals( target.Domain, _comparison ) ) keys.Add( $"\"DomainName\": {JsonSerializer.Serialize( levelDomain )}" );
+            foreach( var k in _fleetKeys )
+            {
+                if( byPath.TryGetValue( $"{tenant.Path}:{k}", out var n ) && n.Value != null ) keys.Add( $"\"{k}\": {n.Value}" );
+            }
+            return keys.Count == 0 ? "{}" : $"{{ {string.Join( ", ", keys )} }}";
         }
 
         // The entries of a dictionary of levels or remotes: its "Defaults" and its "$" keys are not entries.
@@ -172,15 +234,22 @@ static class EditorParties
         // The App that a remote is: its party name is the one of the App, and it doesn't write another domain.
         EditorPartyData? FindApp( EditorNodeData r )
         {
-            var fullName = ReadString( byPath, $"{r.Path}:FullName" );
-            var partyName = ReadString( byPath, $"{r.Path}:PartyName" ) is string n && !string.IsNullOrWhiteSpace( n )
-                                ? n.TrimStart( '$' )
-                                : PartyOf( fullName )?[1..] ?? r.Name;
+            var partyName = PartyNameOf( r );
             var target = parties.FirstOrDefault( p => p.RemoteKey.Equals( partyName, _comparison ) );
             if( target == null ) return null;
-            var written = ReadString( byPath, $"{r.Path}:DomainName" ) ?? DomainOf( fullName );
+            var written = WrittenDomainOf( r );
             return written == null || written.Equals( target.Domain, _comparison ) ? target : null;
         }
+
+        // The party name of a remote without its '$': its "PartyName", the party of its "FullName" or its key.
+        string PartyNameOf( EditorNodeData r )
+            => ReadString( byPath, $"{r.Path}:PartyName" ) is string n && !string.IsNullOrWhiteSpace( n )
+                ? n.TrimStart( '$' )
+                : PartyOf( ReadString( byPath, $"{r.Path}:FullName" ) )?[1..] ?? r.Name;
+
+        // The domain that a remote writes, null when it is in the domain of its level (or of the App it is).
+        string? WrittenDomainOf( EditorNodeData r )
+            => ReadString( byPath, $"{r.Path}:DomainName" ) ?? DomainOf( ReadString( byPath, $"{r.Path}:FullName" ) );
     }
 
     // The party of a full name ("$Front"), null when it has none.
@@ -251,4 +320,20 @@ public sealed record EditorPartyData( string AppPath,
     /// Gets the paths of the remotes of the view that are this App (the ones of the other Apps and of their tenant domains).
     /// </summary>
     public IReadOnlyList<string> RemotePaths { get; init; } = [];
+}
+
+/// <summary>
+/// A remote of a view that is an App of the solution, seen from the party that declares it (<see cref="EditorParties"/>).
+/// </summary>
+/// <param name="Path">The path of the remote, in the "Remotes" of an App or of one of its tenant domains.</param>
+/// <param name="AppPath">The path of the App that the remote is.</param>
+/// <param name="ReversePaths">
+/// The paths of the other side: the remotes of this App that are the party that declares the remote. Empty when the side is
+/// missing (a problem on the <paramref name="Path"/>), or for a remote of an Opened tenant template (it has none).
+/// </param>
+public sealed record EditorConnectionData( string Path, string AppPath, IReadOnlyList<string> ReversePaths )
+{
+    // The entry that adds the missing side; null when it is not missing or when another party has its key.
+    internal string? MissingPath { get; init; }
+    internal string? MissingJson { get; init; }
 }

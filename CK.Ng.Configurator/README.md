@@ -192,9 +192,10 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   tenant" or "+ Add a remote" that writes `"{Name}": {}` (the sections above it when they are implicit) and selects it.
   A remote that is an App of the solution (`IEditorParty.RemotePaths`) has a tag "The App $X" that selects the App;
   "+ Add a remote" of an App writes `"Remotes:{Name}": {}` (`IAddRemoteCommand`): it lists the Apps that the App
-  doesn't have as remotes yet (their `RemoteKey`), and for a remote that is an App, "$Y also gets $X as a remote"
-  (checked by default) writes the other side of the connection in the same edit, unless $Y has it already (a
-  one-sided connection is valid). Then its problems, its value (a switch for a boolean, but a feature or an option
+  doesn't have as remotes yet (their `RemoteKey`), and for a remote that is an App, the
+  other side of the connection is written in the same edit, unless $Y has it already (the dialog says it). A connection
+  with one side is an error, with the fix "Add the remote X to $Y" (`IAddReverseRemoteCommand`); removing a remote that is
+  an App removes its two sides, the confirmation names the other one (`IEditorConnection.ReversePaths`). Then its problems, its value (a switch for a boolean, but a feature or an option
   written `true` or `false`: its bottom plugs it; a text for a string, JSON text otherwise; "Edit as JSON" replaces it by
   any value, for a boolean, a string or an object: the comment above the property then the source text of the value with
   its comments, read when the section opens, `IGetValueTextQCommand`; Apply writes both, the comment of the text

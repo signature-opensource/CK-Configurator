@@ -426,7 +426,7 @@
                             @for ( p of selectedProblems(); track $index ) {
                                 <nz-alert [nzType]="p.severity === 'Error' ? 'error' : p.severity === 'Warning' ? 'warning' : 'info'" [nzMessage]="problemMessage( p )" nzShowIcon />
                                 @if ( isAppFix( p ) ) {
-                                    <div><button nz-button nzSize="small" (click)="applyFixAsync( p )" [disabled]="busy()">{{ ('CK.Configurator.Editor.Fix.' + p.fix) | translate: { arg: p.fixArgument } }}</button></div>
+                                    <div><button nz-button nzSize="small" (click)="applyFixAsync( p )" [disabled]="busy()">{{ ('CK.Configurator.Editor.Fix.' + p.fix) | translate: { arg: p.fixArgument, app: connectedParty( p.path ) } }}</button></div>
                                 } @else if ( p.fix === 'Remove' ) {
                                     <div><button nz-button nzSize="small" (click)="removeAsync( p.path )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Fix.Remove' | translate }}</button></div>
                                 } @else if ( p.fix === 'RemoveEntry' && p.fixArgument ) {
@@ -897,7 +897,7 @@
                                 } @else if ( p.fix === 'ConfigureSecret' ) {
                                     <a (click)="configureSecretAsync( p ); $event.stopPropagation()">{{ 'CK.Configurator.Editor.Fix.ConfigureSecret' | translate: { arg: declaredName( p ) } }}</a>
                                 } @else if ( isAppFix( p ) ) {
-                                    <a (click)="applyFixAsync( p ); $event.stopPropagation()">{{ ('CK.Configurator.Editor.Fix.' + p.fix) | translate: { arg: p.fixArgument } }}</a>
+                                    <a (click)="applyFixAsync( p ); $event.stopPropagation()">{{ ('CK.Configurator.Editor.Fix.' + p.fix) | translate: { arg: p.fixArgument, app: connectedParty( p.path ) } }}</a>
                                 }
                             </div>
                         }
@@ -1503,32 +1503,26 @@
         </ng-template>
     </nz-modal>
 
-    <!-- "Add a remote..." of the "AppIdentity" of an App: "Remotes:{Name}"; a remote that is an App can get its reverse (LK6). -->
+    <!-- "Add a remote..." of the "AppIdentity" of an App: "Remotes:{Name}"; a remote that is an App gets its reverse (OS3). -->
     <nz-modal [nzVisible]="!!addRemoteDialog()" [nzTitle]="'CK.Configurator.Editor.Identity.AddRemoteTitle' | translate"
               (nzOnCancel)="addRemoteDialog.set( null )" [nzFooter]="addRemoteFooter">
         <ng-container *nzModalContent>
             <ng-container [ngTemplateOutlet]="modalError" />
             @if ( addRemoteDialog(); as d ) {
                 <div class="ck-editor-structure">
-                    <input nz-input [ngModel]="d.name" (ngModelChange)="addRemoteDialog.set( { identity: d.identity, name: $event, reverse: d.reverse } )"
+                    <input nz-input [ngModel]="d.name" (ngModelChange)="addRemoteDialog.set( { identity: d.identity, name: $event } )"
                            [placeholder]="'CK.Configurator.Editor.Identity.RemoteName' | translate" (keyup.enter)="confirmAddRemoteAsync()" />
                     <span class="ck-explanation">{{ 'CK.Configurator.Editor.Identity.RemoteNameInfo' | translate }}</span>
                     @if ( addRemoteApps().length > 0 ) {
                         <div class="ck-editor-party">
                             <span class="sub">{{ 'CK.Configurator.Editor.Identity.RemoteApps' | translate }}</span>
                             @for ( p of addRemoteApps(); track p.appPath ) {
-                                <a (click)="addRemoteDialog.set( { identity: d.identity, name: p.remoteKey, reverse: d.reverse } )">{{ p.remoteKey }}</a>
+                                <a (click)="addRemoteDialog.set( { identity: d.identity, name: p.remoteKey } )">{{ p.remoteKey }}</a>
                             }
                         </div>
                     }
                     @if ( addRemoteTarget(); as t ) {
-                        @if ( addRemoteHasReverse() ) {
-                            <span class="sub">{{ 'CK.Configurator.Editor.Identity.ReverseExists' | translate: { app: t.party, party: d.identity.party.party } }}</span>
-                        } @else {
-                            <label nz-checkbox [ngModel]="d.reverse" (ngModelChange)="addRemoteDialog.set( { identity: d.identity, name: d.name, reverse: $event } )">
-                                {{ 'CK.Configurator.Editor.Identity.Reverse' | translate: { app: t.party, party: d.identity.party.party } }}
-                            </label>
-                        }
+                        <span class="sub">{{ (addRemoteHasReverse() ? 'CK.Configurator.Editor.Identity.ReverseExists' : 'CK.Configurator.Editor.Identity.Reverse') | translate: { app: t.party, party: d.identity.party.party } }}</span>
                     }
                 </div>
             }
@@ -1548,6 +1542,9 @@
             @if ( destroyConfirm(); as d ) {
                 <div class="ck-editor-structure">
                     <span>{{ (isDeploymentView() ? 'CK.Configurator.Editor.Destroy.HereText' : 'CK.Configurator.Editor.RemoveThis.Text') | translate: { name: shortPath( d.path ) } }}</span>
+                    @for ( r of connection( d.path )?.reversePaths ?? []; track r ) {
+                        <span>{{ 'CK.Configurator.Editor.Destroy.BothSides' | translate: { app: connectedParty( d.path ), name: shortPath( r ) } }}</span>
+                    }
                     <span class="ck-explanation">{{ 'CK.Configurator.Editor.Destroy.Undo' | translate }}</span>
                 </div>
             }

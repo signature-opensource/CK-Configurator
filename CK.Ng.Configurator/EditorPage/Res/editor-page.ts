@@ -19,11 +19,11 @@ import { NzSwitchModule } from 'ng-zorro-antd/switch';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
 import {
-    AddAppCommand, AddAppContextCommand, AddRemoteCommand, AlignPackageVersionsCommand, ChangeProfileCommand, GetProfileChangeImpactQCommand, ProfileImpact, ProfileChange, AddAppPackageCommand, SyncBuilderEnginesCommand, AddPropertyCommand, CKliStacks, CKliWorld, CreateCKliSolutionCommand, CreateSolutionCommand,
+    AddAppCommand, AddAppContextCommand, AddRemoteCommand, AddReverseRemoteCommand, AlignPackageVersionsCommand, ChangeProfileCommand, GetProfileChangeImpactQCommand, ProfileImpact, ProfileChange, AddAppPackageCommand, SyncBuilderEnginesCommand, AddPropertyCommand, CKliStacks, CKliWorld, CreateCKliSolutionCommand, CreateSolutionCommand,
     AppCommands, CrisHandling, GetAppCommandsQCommand, FrontierBuild,
     GetCKliStacksQCommand, GetCKliWorldQCommand, RemoveAppCommand, RemoveAppContextCommand, EditorAppProjects, GetRenameImpactQCommand, GetDomainRenameImpactQCommand, GetValueTextQCommand, OpenSolutionItemCommand, RenameCommand, RenameDomainCommand, RenameImpact, AppPackageCandidate, AppPackageImpact, AddAppPackagesCommand, GetAppPackagesImpactQCommand, CatalogSource,
     ActivityIndicator, Breadcrumb, BreadcrumbItem, CatalogSourcePicker, CheckSolutionCommand, CloseSolutionCommand, ConfigurableTypeInfo, CreateDeploymentCommand, EditorApp,
-    EditorDocument, EditorNode, EditorParty, EditorProblem, EditorSectionReport, EditorState, GetAppPackageCandidatesQCommand, GetLevelItemsQCommand, EditorLevelItem,
+    EditorConnection, EditorDocument, EditorNode, EditorParty, EditorProblem, EditorSectionReport, EditorState, GetAppPackageCandidatesQCommand, GetLevelItemsQCommand, EditorLevelItem,
     GetAppPackageImpactQCommand, GetEditorStateQCommand, HttpCrisEndpoint, LockPropertyCommand,
     MarkdownComponent, ModelForm, OpenSolutionCommand, pickFolderAsync, RedoCommand, ReloadCommand, RemoveAppPackageCommand,
     RemoveAppTypeCommand, RemoveEntryCommand, RemoveLockEntryCommand, RemovePropertyCommand, RevertPropertyCommand, SaveCommand, SetCatalogSourceCommand, SetCommentCommand, SetValueCommand, SetValuesCommand, PropertyValue, GetPlugImpactQCommand, PlugImpact, PlugEdit, PlugChoice, PlugCandidate, UndoCommand,
@@ -445,7 +445,9 @@ export interface LevelItem {
 // refactoring of the engine.
 const appFixes = ['AddPackage', 'MakeReference', 'OptimizeOut', 'RemoveReference', 'RemoveTypesEntry', 'SyncEngines', 'AlignVersions', 'UseProfile', 'ChangeProfile',
                   // The fixes of the CKonf plugins: an entry added to the list of type names at the path, a JSON value written there.
-                  'AddEntry', 'SetValue'];
+                  'AddEntry', 'SetValue',
+                  // The missing side of a connection between two Apps.
+                  'AddReverseRemote'];
 
 /**
  * The files that mark the folder of a solution in the folder browser: its central configuration (or its former name,
@@ -658,7 +660,7 @@ export class EditorPage {
     readonly namesDialog = signal<{ identity: SelectedIdentity, fullName: string } | null>( null );
     /** The "Add a client..." dialog of the "PartyClient" feature of a local party (shown when not null): its path. */
     readonly addEntryDialog = signal<AddEntryDialog | null>( null );
-    readonly addRemoteDialog = signal<{ identity: SelectedIdentity, name: string, reverse: boolean } | null>( null );
+    readonly addRemoteDialog = signal<{ identity: SelectedIdentity, name: string } | null>( null );
     readonly renameImpact = signal<RenameImpact | null>( null );
     #renameQuery = 0;
     #renameTimer: ReturnType<typeof setTimeout> | undefined;
@@ -3476,7 +3478,7 @@ export class EditorPage {
 
     /** Opens the "Add a remote..." dialog of the selected "AppIdentity" of an App. */
     startAddRemote( identity: SelectedIdentity ): void {
-        this.addRemoteDialog.set( { identity, name: '', reverse: true } );
+        this.addRemoteDialog.set( { identity, name: '' } );
     }
 
     /** The Apps that the App of the "Add a remote..." dialog can add as remotes: the other ones, that it doesn't have yet. */
@@ -3517,7 +3519,7 @@ export class EditorPage {
 
     /**
      * Adds the remote of the "Add a remote..." dialog ("AppIdentity:Remotes:{Name}": {}) and selects it. A remote that is
-     * an App gets its reverse when it is checked: the App of the dialog becomes a remote of this App (one undo).
+     * an App gets its reverse: the App of the dialog becomes a remote of this App (one undo).
      */
     async confirmAddRemoteAsync(): Promise<void> {
         const d = this.addRemoteDialog();
@@ -3525,7 +3527,6 @@ export class EditorPage {
         const c = new AddRemoteCommand();
         c.appPath = d.identity.party.appPath;
         c.name = d.name.trim();
-        c.reverse = d.reverse && !this.addRemoteHasReverse();
         await this.runAsync( c );
         if( !this.error() ) {
             this.addRemoteDialog.set( null );
@@ -3559,6 +3560,25 @@ export class EditorPage {
         return !!p.fix && !!p.fixArgument && appFixes.includes( p.fix );
     }
 
+    /** Adds the missing side of the connection of a remote that is an App. */
+    addReverseRemoteAsync( path: string ): Promise<void> {
+        const c = new AddReverseRemoteCommand();
+        c.path = path;
+        return this.runAsync( c );
+    }
+
+    /** The connection of a remote that is an App, undefined for any other property. */
+    connection( path: string ): EditorConnection | undefined {
+        const lower = path.toLowerCase();
+        return this.state()?.connections.find( c => c.path.toLowerCase() === lower );
+    }
+
+    /** The party name of the App that a remote is ("$Auth3"), empty when it is not an App. */
+    connectedParty( path: string ): string {
+        const c = this.connection( path );
+        return (c && this.state()?.parties.find( p => p.appPath === c.appPath )?.party) ?? '';
+    }
+
     /** Applies the fix of a problem of the set of an App: the path of the problem designates the App. */
     applyFixAsync( p: EditorProblem ): Promise<void> {
         const arg = p.fixArgument!;
@@ -3574,6 +3594,7 @@ export class EditorPage {
             case 'ChangeProfile': return this.startUpgradeProfileAsync( arg );
             case 'AddEntry': return this.addEntryAsync( p.path, arg );
             case 'SetValue': return this.writeKeyAsync( { path: p.path, json: arg } );
+            case 'AddReverseRemote': return this.addReverseRemoteAsync( p.path );
         }
         return Promise.resolve();
     }
