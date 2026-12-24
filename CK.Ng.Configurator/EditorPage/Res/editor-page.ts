@@ -709,10 +709,17 @@ export class EditorPage {
         return rows;
     } );
 
-    /** The paths (lower case) of the Apps that have Cris: "CK.Cris" is in the packages that they reference or that these ones bring. */
-    readonly #crisApps = computed<ReadonlySet<string>>( () => new Set( ( this.state()?.apps ?? [] )
-                                                                            .filter( a => a.references.some( r => r.toLowerCase() === 'ck.cris' ) )
-                                                                            .map( a => a.appPath.toLowerCase() ) ) );
+    /**
+     * The paths (lower case) of the Apps that have a "Cris Handling" page: all of them but the ones known to have no Cris
+     * (their set is computed and "CK.Cris" is not in the packages that they reference or that these ones bring). Without
+     * the catalog, no set is computed: the last build still describes the commands.
+     */
+    readonly #crisApps = computed<ReadonlySet<string>>( () => {
+        const s = this.state();
+        const without = new Set( ( s?.apps ?? [] ).filter( a => a.isComputed && !a.references.some( r => r.toLowerCase() === 'ck.cris' ) )
+                                                  .map( a => a.appPath.toLowerCase() ) );
+        return new Set( ( s?.appContexts ?? [] ).flatMap( c => c.apps ).map( a => a.path.toLowerCase() ).filter( p => !without.has( p ) ) );
+    } );
 
     /** The path of the App whose "Cris Handling" page is selected. */
     readonly crisHandlingApp = computed( () => this.#crisHandlingAppOf( this.selectedPath() ) );
@@ -1584,7 +1591,7 @@ export class EditorPage {
      */
     readonly commandsReadPath = computed( () => {
         const p = this.selectedPath();
-        return p ? this.appOf( p )?.appPath : undefined;
+        return p ? this.crisHandlingApp() ?? this.appOf( p )?.appPath : undefined;
     } );
     /** The commands of the App as its last build describes them (IGetAppCommandsQCommand), null until they are read. */
     readonly appCommands = signal<AppCommands | null>( null );

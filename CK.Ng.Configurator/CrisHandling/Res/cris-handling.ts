@@ -67,6 +67,11 @@ export class CrisHandling {
     readonly deployment = input<string>();
     /** The commands of the App, null while they are read. */
     readonly commands = input.required<AppCommands | null>();
+    /**
+     * The state of the editor: when it changes, the sources that are still missing are asked again (the catalog has been
+     * opened, the builders have checked the solution: their workers know more).
+     */
+    readonly state = input<unknown>();
     /** Emits the path of a property to select (a remote that can send a command). */
     readonly selectPath = output<string>();
 
@@ -80,6 +85,7 @@ export class CrisHandling {
     readonly error = signal<string | undefined>( undefined );
     readonly sourcesLoading = signal( false );
     #request = 0;
+    #sourcesOf: AppCommands | null = null;
 
     readonly handledCount = computed( () => this.commands()?.commands.filter( c => c.handler ).length ?? 0 );
 
@@ -92,15 +98,22 @@ export class CrisHandling {
             const commands = this.commands();
             const app = this.appPath();
             const deployment = this.deployment();
+            this.state();
             untracked( () => void this.#readSourcesAsync( commands, app, deployment ) );
         } );
     }
 
     async #readSourcesAsync( commands: AppCommands | null, app: string, deployment: string | undefined ): Promise<void> {
+        const isNew = commands !== this.#sourcesOf;
+        // The state changed, not the commands: nothing to do when no source is missing.
+        if( !isNew && !this.sourcesLoading() && !this.#hasMissingSource() ) return;
         const request = ++this.#request;
+        this.#sourcesOf = commands;
         this.error.set( undefined );
-        this.localUnavailable.set( false );
-        this.sources.set( new Map() );
+        if( isNew ) {
+            this.localUnavailable.set( false );
+            this.sources.set( new Map() );
+        }
         const read = !!commands?.builtAt && !commands.error && commands.commands.length > 0;
         this.sourcesLoading.set( read );
         if( !read ) return;
@@ -117,6 +130,11 @@ export class CrisHandling {
         } finally {
             if( request === this.#request ) this.sourcesLoading.set( false );
         }
+    }
+
+    /** Whether a handler that has its assembly (an older build doesn't describe it) has no source. */
+    #hasMissingSource(): boolean {
+        return ( this.#sourcesOf?.commands ?? [] ).some( c => crisStepsOf( c ).some( s => s.handlers.some( h => h.assembly && !this.sourceOf( h ) ) ) );
     }
 
     /** The source of a handler, undefined when it is unknown. */

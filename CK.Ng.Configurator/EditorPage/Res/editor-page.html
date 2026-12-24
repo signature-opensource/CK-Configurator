@@ -758,7 +758,7 @@
                                 </details>
                             }
                         } @else if ( crisHandlingApp(); as app ) {
-                            <ck-cris-handling [appPath]="app" [deployment]="view() ?? undefined" [commands]="appCommands()" (selectPath)="select( $event )" />
+                            <ck-cris-handling [appPath]="app" [deployment]="view() ?? undefined" [commands]="appCommands()" [state]="state()" (selectPath)="select( $event )" />
                         } @else if ( devSecretsSelected() ) {
                             <!-- The development secrets: every name that the handles use, its status, its uses and its value
                                  (hidden until it is asked for); then the names that no handle uses. -->

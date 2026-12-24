@@ -71,4 +71,30 @@ describe( 'CrisHandling', () => {
         links[2].click();
         expect( selected ).toEqual( ['AppContexts:A:App:AppIdentity:Remotes:Worker'] );
     } );
+
+    it( 'asks again for the missing sources when the state of the editor changes', async () => {
+        // The catalog is not opened yet: no source. Then its worker knows all of them.
+        const source = ( h: AppHandler ) => ( { ...h, line: 1, url: 'https://github.com/o/r/blob/abc/A.cs#L1' } );
+        const answers = [[], [one.handler!, one.incomingValidators[0]].map( source )];
+        let count = 0;
+        await TestBed.configureTestingModule( {
+            imports: [CrisHandling],
+            providers: [...appConfig.providers, { provide: HttpCrisEndpoint, useValue: { ambientValuesOverride: {}, sendOrThrowAsync: () => Promise.resolve( { localUnavailable: false, sources: answers[count++] ?? [] } ) } }]
+        } ).compileComponents();
+        const f = TestBed.createComponent( CrisHandling );
+        const updateAsync = async () => { f.detectChanges(); await new Promise( r => setTimeout( r ) ); f.detectChanges(); };
+        f.componentRef.setInput( 'appPath', 'AppContexts:A:App' );
+        f.componentRef.setInput( 'commands', { builtAt: '2026-12-24T10:00:00Z', changedSince: false, commands: [one], events: [], remotes: [], clients: [] } as unknown as AppCommands );
+        f.componentRef.setInput( 'state', {} );
+        await updateAsync();
+        const links = () => ( f.nativeElement as HTMLElement ).querySelectorAll( 'dd a[href]' ).length;
+        expect( [count, links()] ).toEqual( [1, 0] );
+        f.componentRef.setInput( 'state', {} );
+        await updateAsync();
+        expect( [count, links()] ).toEqual( [2, 2] );
+        // Nothing is missing (the handlers of an older build, without assembly, have no source): nothing is asked.
+        f.componentRef.setInput( 'state', {} );
+        await updateAsync();
+        expect( count ).toBe( 2 );
+    } );
 } );

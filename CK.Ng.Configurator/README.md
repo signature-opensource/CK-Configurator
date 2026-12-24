@@ -313,7 +313,7 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   checkbox): its name selects its configuration (written or not), its package follows in parentheses. The AppContext panel has the same structure, "Configurable Real Objects" (the ones in the computed set of
   one of its Apps, "in $X" when not all its Apps hold it) then "Packages".
 - **The "Cris Handling" page of an App** (`ck-cris-handling`, `CrisHandlingComponent`, in any view): a virtual node, the last
-  child of each App that has `CK.Cris` in its packages. It is no property: never written, without menu, comment nor lock.
+  child of each App (but the ones whose computed set has no `CK.Cris`; the catalog is not needed). It is no property: never written, without menu, comment nor lock.
   The page shows the `architecture.json` of its host as its last build wrote it (`IGetAppCommandsQCommand`; in a deployment
   view, the one of the host that the build of the deployment generates), "as of its last build (date)", and a note when
   the configuration changed since. The configurator never computes whether a command is handled: the Cris engine says it.
