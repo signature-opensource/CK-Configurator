@@ -57,7 +57,8 @@ the projection of the central configuration (`CentralConfiguration.Project` of C
 contributors), its BinPath (the Model assemblies of its references, without the engines and the plugins, its
 `ExcludedPackages`, its `ExcludedTypes` and its `Types`: its configurable types, cached by the engine configuration),
 then the contributors (`AppBuilderContributors.Run`). The App is created by the host (`CKonfHost.CreateApp`, that keeps
-its types per engine configuration) and the analyzers of the model of each requested section run on it. The errors of
+its types per engine configuration) and the analyzers of the model of each requested section run on it: a section of the
+App, or a configurable real object of its AppContext when its types have it. The errors of
 the configuration skip the App (`AnalyzeResult.Skipped`): they are not the problems of a section; a load error (the
 packages don't load together) is `AnalyzeResult.IsLoadError`, another worker may analyze the App. `PluginsResult.Packages`
 gives the packages of the plugins with their versions. The worker of the local code of an AppContext hosts the plugins

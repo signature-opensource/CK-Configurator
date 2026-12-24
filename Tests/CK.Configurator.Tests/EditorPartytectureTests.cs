@@ -1,4 +1,5 @@
 using CK.Core;
+using CK.Packaging.Abstractions;
 using CK.Setup;
 using NUnit.Framework;
 using Shouldly;
@@ -149,5 +150,85 @@ public class EditorPartytectureTests
         a = await editor.GetPartytectureAsync( TestHelper.Monitor, "#Production" );
         a.Connections.Count.ShouldBe( 2 );
         a.AppContexts[1].Parties[0].BuiltAt.ShouldBeNull();
+    }
+
+    /// <summary>
+    /// The drawings of a deployment are the ones of its merged configuration: analyzed only when its architecture is read.
+    /// </summary>
+    [Test]
+    public async Task a_deployment_has_its_own_drawings_Async()
+    {
+        var folder = CreateSolution( "drawings" );
+        var stack = ConfiguratorCommandsTests.CreateStack();
+        File.WriteAllText( Path.Combine( folder, "ckonf.jsonc" ), $$"""
+            {
+              "Domain": "Sample",
+              "$configurator": { "World": {{System.Text.Json.JsonSerializer.Serialize( stack )}}, "Version": "2026.12.24" },
+              "AppContexts": { "Front": { "App": { "AppIdentity": { "Local": { "HttpEndpoint": { "Urls": "http://dev" } } } } } }
+            }
+            """ );
+        var source = new Catalog.CatalogSource( PublishedProfile.Parse( """
+            {
+              "StackUrl": "https://github.com/signature-opensource/CK-Stack",
+              "World": "CK",
+              "Version": "2026.12.24",
+              "IsDeprecated": false,
+              "Repositories": [],
+              "Feeds": [ { "Name": "Local", "Url": "C:/Feed" } ]
+            }
+            """u8.ToArray() ) );
+        var catalog = Catalog.Catalog.Create( TestHelper.Monitor, source,
+        [
+            new Catalog.PackageAnalysis
+            {
+                PackageId = "Sample",
+                Version = "1.0.0",
+                Assembly = new Catalog.AssemblyAnalysis
+                {
+                    Name = "Sample",
+                    Types =
+                    [
+                        TestAppIdentity.Type,
+                        new Catalog.TypeAnalysis
+                        {
+                            FullName = "Sample.HttpEndpoint",
+                            CSharpName = "HttpEndpoint",
+                            Configurable = new Catalog.ConfigurableType( "PartyFeature", "HttpEndpoint", false, "Party" ),
+                            ConfigurationModel = "Sample.HttpEndpointConfiguration"
+                        }
+                    ]
+                }
+            }
+        ] );
+        const string path = _front + ":AppIdentity:Local:HttpEndpoint";
+        int analyzed = 0;
+        var catalogs = new ConfiguratorCatalogService( new ConfiguratorConfiguration() );
+        catalogs.AddOpened( stack, "2026.12.24", catalog, pluginModels: ["Sample.HttpEndpointConfiguration"], analyze: r =>
+        {
+            ++analyzed;
+            var url = (string?)System.Text.Json.Nodes.JsonNode.Parse( r.Configuration )!["AppContexts"]!["Front"]!["App"]!["AppIdentity"]!["Local"]!["HttpEndpoint"]!["Urls"];
+            return new Catalog.AnalyzeResult { Reports = [new Catalog.SectionReport { Path = path, Drawing = new Catalog.ReportDrawing( "Web", url!, "Medium", [] ) }] };
+        } );
+        var editor = new ConfiguratorEditorService( catalogs );
+        await editor.OpenAsync( TestHelper.Monitor, folder );
+        await editor.CreateDeploymentAsync( TestHelper.Monitor, "#Production", null );
+        await editor.SetValueAsync( TestHelper.Monitor, "#Production", path + ":Urls", "\"https://prod\"", createPath: true );
+        // The deployment is not analyzed yet.
+        (await GetBadgeAsync( null )).ShouldBe( "http://dev" );
+        analyzed.ShouldBe( 1 );
+        (await GetBadgeAsync( "#Production" )).ShouldBe( "https://prod" );
+        analyzed.ShouldBe( 2 );
+        // Reading it again asks nothing, and the central view keeps its own drawings.
+        (await GetBadgeAsync( "#Production" )).ShouldBe( "https://prod" );
+        (await GetBadgeAsync( null )).ShouldBe( "http://dev" );
+        analyzed.ShouldBe( 2 );
+
+        async Task<string> GetBadgeAsync( string? view )
+        {
+            var a = await editor.GetPartytectureAsync( TestHelper.Monitor, view );
+            var badge = a.AppContexts.ShouldHaveSingleItem().Parties.ShouldHaveSingleItem().Badges.ShouldHaveSingleItem();
+            badge.Path.ShouldBe( path );
+            return badge.Drawing.Text;
+        }
     }
 }
