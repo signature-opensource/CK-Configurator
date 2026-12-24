@@ -325,7 +325,7 @@ public partial interface IPartytectureEnd : IPoco
 public partial interface IPartytectureFrontier : IPoco
 {
     /// <summary>
-    /// Gets or sets the path to select: the frontier when its owner writes it, otherwise its owner (it is inherited).
+    /// Gets or sets its path in its owner, written or not (inherited): the editor selects the page of the feature, that shows it.
     /// </summary>
     string Path { get; set; }
 

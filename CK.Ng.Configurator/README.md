@@ -336,7 +336,8 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
     simple box and there is no badge.
   - A connection with a missing side is dashed, with "Missing" at this side.
   - A click selects what the panes edit (a party: its `"Local"`), and the selected property highlights what it belongs to. A click on a label shows
-    the commands by package, with links to the frontier and to the "Cris Handling" page.
+    the commands by package, with links to the frontier (in the page of the `"CrisChannel"` of the remote or of the `"Cris"` of the client,
+    written or inherited) and to the "Cris Handling" page.
 - **The "Cris Handling" page of an App** (`ck-cris-handling`, `CrisHandlingComponent`, in any view): a virtual node, the last
   child of each App (but the ones whose computed set has no `CK.Cris`; the catalog is not needed). It is no property: never written, without menu, comment nor lock.
   The page shows the `architecture.json` of its host as its last build wrote it (`IGetAppCommandsQCommand`; in a deployment

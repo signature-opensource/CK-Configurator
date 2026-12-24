@@ -160,7 +160,6 @@ static class EditorPartytecture
             var section = Nearest( $"{owner}:{feature}" );
             if( section?.Value == "false" || (section == null && count == null) ) return null;
             var written = $"{owner}:{feature}:Frontier";
-            var path = byPath.TryGetValue( written, out var own ) && own.Kind != "Null" ? own.Path : owner;
             string? name = null;
             string? text = null;
             if( Nearest( written ) is { } frontier )
@@ -170,7 +169,7 @@ static class EditorPartytecture
                 text = string.Join( '\n', types.Concat( excluded.Select( e => $"- {e}" ) ) );
                 if( types.Count == 1 && excluded.Count == 0 ) name = ShortName( types[0] );
             }
-            return new PartytectureFrontierData( path, name, name == _allExchangeable, text, count, count != null && isOutdated );
+            return new PartytectureFrontierData( written, name, name == _allExchangeable, text, count, count != null && isOutdated );
         }
 
         // The nearest level that has a property (a "Defaults").
@@ -317,7 +316,7 @@ public sealed record PartytectureEndData( string? PartyPath, string? RemotePath,
 /// <summary>
 /// A Cris frontier.
 /// </summary>
-/// <param name="Path">The path to select: the frontier when its owner writes it, otherwise its owner (it is inherited).</param>
+/// <param name="Path">Its path in its owner, written or not (inherited): the editor selects the page of the feature, that shows it.</param>
 /// <param name="Name">Its short name when it has a single type or named frontier, null otherwise.</param>
 /// <param name="IsAll">Whether it is "AllExchangeable".</param>
 /// <param name="Text">Its types, one per line (the excluded ones after a "- "), null when it is not configured.</param>

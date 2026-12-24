@@ -88,11 +88,11 @@ public class EditorPartytectureTests
         clients[2].Frontier.ShouldBeNull();
 
         a.Connections.Count.ShouldBe( 3 );
-        // Two sides, one connection: each end has its remote and its frontier (inherited: its path is the one of the remote).
+        // Two sides, one connection: each end has its remote and its frontier (inherited: its path is still in the remote, where its page shows it).
         var front = a.Connections[0];
         front.IsOneSided.ShouldBeFalse();
         front.From.ShouldBe( new PartytectureEndData( _auth3, $"{_auth3}:AppIdentity:Remotes:Front",
-                                                      new PartytectureFrontierData( $"{_auth3}:AppIdentity:Remotes:Front", "AllExchangeable", true, "AllExchangeable", null, false ) ) );
+                                                      new PartytectureFrontierData( $"{_auth3}:AppIdentity:Remotes:Front:CrisChannel:Frontier", "AllExchangeable", true, "AllExchangeable", null, false ) ) );
         front.To.PartyPath.ShouldBe( _front );
         front.To.RemotePath.ShouldBe( $"{_front}:AppIdentity:Remotes:Auth3" );
         // The Worker has no reverse: one-sided.
