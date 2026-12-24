@@ -317,6 +317,8 @@ public sealed class ConfiguratorCatalogService : ISingletonAutoService, IAsyncDi
 
         internal Func<AnalyzeRequest, AnalyzeResult?>? Analyze { get; init; }
 
+        internal Func<HandlerSourcesRequest, HandlerSourcesResult?>? HandlerSources { get; init; }
+
         /// <summary>
         /// Gets the activities of the backend (<see cref="ConfiguratorCatalogService.Activity"/>).
         /// </summary>
@@ -380,9 +382,10 @@ public sealed class ConfiguratorCatalogService : ISingletonAutoService, IAsyncDi
                                       CatalogModel catalog,
                                       Func<AppSetRequest, (AppSetResult? Result, string? Error)>? computeSet = null,
                                       IReadOnlyList<string>? pluginModels = null,
-                                      Func<AnalyzeRequest, AnalyzeResult?>? analyze = null )
+                                      Func<AnalyzeRequest, AnalyzeResult?>? analyze = null,
+                                      Func<HandlerSourcesRequest, HandlerSourcesResult?>? handlerSources = null )
     {
-        var opened = new OpenedCatalog( this, catalog, "", _analyzer! ) { ComputeSet = computeSet, PluginModels = pluginModels, Analyze = analyze };
+        var opened = new OpenedCatalog( this, catalog, "", _analyzer! ) { ComputeSet = computeSet, PluginModels = pluginModels, Analyze = analyze, HandlerSources = handlerSources };
         _catalogs[$"{CatalogWorld.Parse( world )}|{TimeVersion.Parse( version )}"] = opened;
         return opened;
     }

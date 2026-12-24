@@ -404,6 +404,20 @@ public class CatalogTests
         plugins.Unavailable.ShouldBeNull();
         plugins.Models.ShouldContain( "CK.Cris.CrisFrontierConfiguration" );
 
+        // The source of a handler of a package: the file and the line of its attribute, by the SourceLink of the package. The
+        // parameter identifies the overload; an unknown handler is not found.
+        var handler = new HandlerIdentity( "CK.AppIdentity.Cris", "CK.AppIdentity.Cris.KeyEventsHandler", "Handle", "CK.AppIdentity.Cris.IGetKeyEventsQCommand" );
+        var sources = (await server.GetHandlerSourcesAsync( TestHelper.Monitor, new HandlerSourcesRequest
+        {
+            Handlers = [handler, handler with { Parameter = "CK.AppIdentity.Cris.INope" }, handler with { Assembly = "Nope" }]
+        } )).ShouldNotBeNull();
+        var handlerSource = sources.Sources.ShouldHaveSingleItem();
+        handlerSource.Handler.ShouldBe( handler );
+        handlerSource.Line.ShouldBeGreaterThan( 1 );
+        handlerSource.Path.ShouldBeNull();
+        SourceFileUrl.TryParse( handlerSource.Url, out var handlerFile ).ShouldBeTrue();
+        handlerFile!.Path.ShouldBe( "CK.AppIdentity.Cris/AnchoredKeyDirectory.cs" );
+
         // The references of the App: the packages of the worker (the backend sends the closure of its App project).
         var assets = System.Text.Json.Nodes.JsonNode.Parse( File.ReadAllText( Path.Combine( workerFolder, "obj", "project.assets.json" ) ) )!;
         var references = assets["libraries"]!.AsObject().Select( kv => kv.Key[..kv.Key.IndexOf( '/' )] ).ToList();
@@ -660,6 +674,11 @@ public class CatalogTests
             public partial interface ILocalCommand : ICommand { }
             [Internal]
             public partial interface ILocalInternalCommand : ICommand { }
+            public class LocalHandler : CK.Core.IAutoService
+            {
+                [CommandHandler]
+                public void Handle( ILocalCommand command ) { }
+            }
             """ );
         // The Builder of the AppContext: the App project and the engines (the contributor of the Angular engine builds the client).
         var builder = Path.Combine( solution, "Local.Builder", "Local.Builder.csproj" );
@@ -696,6 +715,13 @@ public class CatalogTests
             report.Problems.ShouldHaveSingleItem().Fix.ShouldBe( "RemoveEntry" );
             report.Previews.Where( p => p.Group == "Commands" ).Select( p => p.Text ).ShouldContain( t => t.Contains( "ILocalCommand" ) );
             report.Previews.Where( p => p.Group == "Commands" ).Select( p => p.Text ).ShouldNotContain( t => t.Contains( "ILocalInternalCommand" ) );
+
+            // The source of a local handler is its local file, at the line of its attribute.
+            var localHandler = new HandlerIdentity( "LocalApp", "LocalApp.LocalHandler", "Handle", "LocalApp.ILocalCommand" );
+            var localSource = (await server.Server.GetHandlerSourcesAsync( TestHelper.Monitor, new HandlerSourcesRequest { Handlers = [localHandler], LocalAssemblies = local } ))
+                            .ShouldNotBeNull().Sources.ShouldHaveSingleItem();
+            localSource.Path.ShouldBe( Path.GetFullPath( Path.Combine( solution, "LocalApp", "Commands.cs" ) ) );
+            localSource.Line.ShouldBe( 8 );
 
             // Nothing changed: the running worker is kept.
             (await CatalogWorker.StartLocalServerAsync( TestHelper.Monitor, source, solution, [builder], pluginPackages, local, workerFolder, analyzer, server ))

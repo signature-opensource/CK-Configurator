@@ -1,4 +1,5 @@
 using CK.Core;
+using CK.Packaging.Abstractions;
 using CK.Setup;
 using NUnit.Framework;
 using Shouldly;
@@ -24,13 +25,14 @@ public class AppCommandsTests
 
     // The "architecture.json" that the build writes (CK.AppBuilder, the "Cris" section of CK.Cris, the "CrisChannel" section of
     // CK.AppIdentity.Cris.Engine, the "CrisClients" section of CK.Cris.AspNet.Engine), with an unknown section.
+    // An older build describes a validator or an event handler by its "Type.Method" ("V.Check").
     const string _description = """
         {
           "Cris": {
             "Commands": [
               { "Name": "Sample.IWhoAmIQCommand", "Kind": "CommandWithResult", "Exposure": "Public", "Result": "string", "Sensitive": false,
-                "AmbientValues": [ "ActorId" ], "Handler": { "Type": "Sample.WhoAmIService", "Method": "HandleAsync" },
-                "IncomingValidators": [ "V.Check" ], "HandlingValidators": [], "Configurators": [], "Restorers": [ "R.RestoreAsync" ],
+                "AmbientValues": [ "ActorId" ], "Handler": { "Type": "Sample.WhoAmIService", "Method": "HandleAsync", "Assembly": "Sample", "Parameter": "Sample.IWhoAmIQCommand" },
+                "IncomingValidators": [ "V.Check" ], "HandlingValidators": [], "Configurators": [], "Restorers": [ { "Type": "Front.R", "Method": "RestoreAsync", "Assembly": "Front.App", "Parameter": "Sample.IPart" } ],
                 "PostHandlers": [], "Route": "/.cris" },
               { "Name": "Other.IAddCommand", "Kind": "Command", "Exposure": "Internal", "Result": null, "Sensitive": true,
                 "AmbientValues": [], "Handler": null, "IncomingValidators": [], "HandlingValidators": [], "Configurators": [],
@@ -111,10 +113,10 @@ public class AppCommandsTests
         // Ordered by name; an unknown field or section is ignored.
         r.Commands.Select( c => c.Command.Name ).ShouldBe( ["Other.IAddCommand", "Sample.IWhoAmIQCommand"] );
         var whoAmI = r.Commands[1].Command;
-        whoAmI.Handler.ShouldBe( "Sample.WhoAmIService.HandleAsync" );
+        whoAmI.Handler.ShouldBe( new EditorAppCommands.Handler( "Sample.WhoAmIService", "HandleAsync", "Sample", "Sample.IWhoAmIQCommand" ) );
         whoAmI.AmbientValues.ShouldBe( ["ActorId"] );
-        whoAmI.IncomingValidators.ShouldBe( ["V.Check"] );
-        whoAmI.Restorers.ShouldBe( ["R.RestoreAsync"] );
+        whoAmI.IncomingValidators.ShouldBe( [new EditorAppCommands.Handler( "V", "Check" )] );
+        whoAmI.Restorers.ShouldBe( [new EditorAppCommands.Handler( "Front.R", "RestoreAsync", "Front.App", "Sample.IPart" )] );
         whoAmI.Route.ShouldBe( "/.cris" );
         var add = r.Commands[0].Command;
         add.Handler.ShouldBeNull();
@@ -123,7 +125,7 @@ public class AppCommandsTests
         add.Route.ShouldBeNull();
         // The catalog is not opened: no summary, no package.
         r.Commands.ShouldAllBe( c => c.Summary == null && c.Package == null );
-        r.Events.ShouldHaveSingleItem().Handlers.ShouldBe( ["Sample.Audit.OnChanged"] );
+        r.Events.ShouldHaveSingleItem().Handlers.ShouldBe( [new EditorAppCommands.Handler( "Sample.Audit", "OnChanged" )] );
         // The remotes, ordered by path: their commands are the ones that their frontier accepts from inside the System or
         // from outside (a template counts as inside). Each command knows the remotes that can send it.
         r.Remotes.Select( x => x.Path ).ShouldBe( ["AppIdentity:Remotes:Fleet", "AppIdentity:Remotes:Partner", "AppIdentity:Remotes:Worker"] );
@@ -162,6 +164,80 @@ public class AppCommandsTests
         (await editor.GetAppCommandsAsync( TestHelper.Monitor, null, _app )).Error.ShouldNotBeNull().ShouldContain( "The frontier 'Nope' of the remote 'R' is not described." );
 
         await Should.ThrowAsync<CKException>( () => editor.GetAppCommandsAsync( TestHelper.Monitor, null, "AppContexts:Front:Nope" ) );
+    }
+
+    [Test]
+    public async Task the_handlers_have_their_source_Async()
+    {
+        var folder = CreateSolution( "sources" );
+        var stack = ConfiguratorCommandsTests.CreateStack();
+        var centralFile = Path.Combine( folder, "ckonf.jsonc" );
+        File.WriteAllText( centralFile, $$"""
+            {
+              "Domain": "CK",
+              "$configurator": { "World": {{System.Text.Json.JsonSerializer.Serialize( stack )}}, "Version": "2026.12.24" },
+              "AppContexts": { "Front": { "App": {} } }
+            }
+            """ );
+        var app = ParseApp( folder );
+        Directory.CreateDirectory( app.AppProjectFolder );
+        File.WriteAllText( Path.Combine( app.AppProjectFolder, app.AppProjectFolder.LastPart + ".csproj" ), """<Project Sdk="Microsoft.NET.Sdk" />""" );
+        var localAssembly = app.AppProjectFolder.LastPart;
+        var description = _description.Replace( "Front.App", localAssembly );
+
+        // The worker of the catalog knows the package only: it is not asked for the local code. Its answer has a local path
+        // outside of the solution: it is never given.
+        var requests = new System.Collections.Generic.List<Catalog.HandlerSourcesRequest>();
+        var outside = Path.Combine( TestHelper.TestProjectFolder, "bin", "AppCommands", "Outside.cs" );
+        var inside = Path.Combine( folder, "Inside.cs" );
+        var path = outside;
+        var catalogs = new ConfiguratorCatalogService( new ConfiguratorConfiguration() );
+        var source = new Catalog.CatalogSource( PublishedProfile.Parse( """
+            {
+              "StackUrl": "https://github.com/signature-opensource/CK-Stack",
+              "World": "CK",
+              "Version": "2026.12.24",
+              "IsDeprecated": false,
+              "Repositories": [],
+              "Feeds": [ { "Name": "Local", "Url": "C:/Feed" } ]
+            }
+            """u8.ToArray() ) );
+        catalogs.AddOpened( stack, "2026.12.24", Catalog.Catalog.Create( TestHelper.Monitor, source, [] ), handlerSources: r =>
+        {
+            requests.Add( r );
+            return new Catalog.HandlerSourcesResult { Sources = [new Catalog.HandlerSource( r.Handlers[0], 12, path, "https://raw.githubusercontent.com/o/r/0123456789012345678901234567890123456789/A.cs" )] };
+        } );
+        var editor = new ConfiguratorEditorService( catalogs );
+        await editor.OpenAsync( TestHelper.Monitor, folder );
+        var opened = new System.Collections.Generic.List<string>();
+        editor.SystemOpen = opened.Add;
+
+        // Never built: nothing is asked.
+        (await editor.GetHandlerSourcesAsync( TestHelper.Monitor, null, _app )).ShouldSatisfyAllConditions( r => r.Sources.ShouldBeEmpty(), r => r.LocalUnavailable.ShouldBeFalse() );
+        requests.ShouldBeEmpty();
+
+        WriteDescription( app.HostProjectFolder, description, DateTime.UtcNow.AddMinutes( 1 ) );
+        var sources = await editor.GetHandlerSourcesAsync( TestHelper.Monitor, null, _app );
+        // The handlers of an older build (no assembly) are not asked.
+        var handler = new Catalog.HandlerIdentity( "Sample", "Sample.WhoAmIService", "HandleAsync", "Sample.IWhoAmIQCommand" );
+        requests.ShouldHaveSingleItem().Handlers.ShouldBe( [handler] );
+        var s = sources.Sources.ShouldHaveSingleItem();
+        s.Handler.ShouldBe( handler );
+        s.Line.ShouldBe( 12 );
+        s.Path.ShouldBeNull();
+        s.Url.ShouldNotBeNull();
+        // The local code has no worker (no check): its sources are unavailable.
+        sources.LocalUnavailable.ShouldBeTrue();
+
+        // Only a file of the folder of the solution is opened, for a handler that the build describes.
+        await Should.ThrowAsync<CKException>( () => editor.OpenHandlerSourceAsync( TestHelper.Monitor, null, _app, handler ) );
+        path = inside;
+        await Should.ThrowAsync<CKException>( () => editor.OpenHandlerSourceAsync( TestHelper.Monitor, null, _app, handler ) );
+        File.WriteAllText( inside, "// The source." );
+        await Should.ThrowAsync<CKException>( () => editor.OpenHandlerSourceAsync( TestHelper.Monitor, null, _app, handler with { Method = "Other" } ) );
+        opened.ShouldBeEmpty();
+        await editor.OpenHandlerSourceAsync( TestHelper.Monitor, null, _app, handler );
+        opened.ShouldBe( [inside] );
     }
 
     [Test]

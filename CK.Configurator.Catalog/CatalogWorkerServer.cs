@@ -129,7 +129,8 @@ public sealed class CatalogWorkerServer : IAsyncDisposable
                 PublicTypes = request.PublicTypes,
                 Plugins = request.Plugins,
                 Analyze = request.Analyze,
-                Local = request.Local
+                Local = request.Local,
+                HandlerSources = request.HandlerSources
             } );
             await _process.StandardInput.WriteLineAsync( line.AsMemory(), cancel ).ConfigureAwait( false );
             await _process.StandardInput.FlushAsync( cancel ).ConfigureAwait( false );
@@ -227,6 +228,19 @@ public sealed class CatalogWorkerServer : IAsyncDisposable
     {
         var r = await SendAsync( monitor, new WorkerRequest { Analyze = request }, cancel ).ConfigureAwait( false );
         return r == null || r.Errors.Count > 0 ? null : r.Analyze;
+    }
+
+    /// <summary>
+    /// Finds the source files of handler methods (see <see cref="HandlerSourcesRequest"/>).
+    /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
+    /// <param name="request">The request.</param>
+    /// <param name="cancel">Optional cancellation token.</param>
+    /// <returns>The sources that are found or null on error.</returns>
+    public async Task<HandlerSourcesResult?> GetHandlerSourcesAsync( IActivityMonitor monitor, HandlerSourcesRequest request, CancellationToken cancel = default )
+    {
+        var r = await SendAsync( monitor, new WorkerRequest { HandlerSources = request }, cancel ).ConfigureAwait( false );
+        return r == null || r.Errors.Count > 0 ? null : r.HandlerSources;
     }
 
     void RelayLogs( IActivityMonitor monitor )

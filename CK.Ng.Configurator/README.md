@@ -312,19 +312,20 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   sections, "Configurable Singletons" (the ones of the set) then "Packages". A singleton comes with its package (no
   checkbox): its name selects its configuration (written or not), its package follows in parentheses. The AppContext panel has the same structure, "Configurable Real Objects" (the ones in the computed set of
   one of its Apps, "in $X" when not all its Apps hold it) then "Packages".
-- **The commands of an App** (an App selected, in any view): "Its commands", closed by default, read when the App is
-  selected (`IGetAppCommandsQCommand`): the `architecture.json` of its host as its last build wrote it (in a deployment
+- **The "Cris Handling" page of an App** (`ck-cris-handling`, `CrisHandlingComponent`, in any view): a virtual node, the last
+  child of each App that has `CK.Cris` in its packages. It is no property: never written, without menu, comment nor lock.
+  The page shows the `architecture.json` of its host as its last build wrote it (`IGetAppCommandsQCommand`; in a deployment
   view, the one of the host that the build of the deployment generates), "as of its last build (date)", and a note when
-  its configuration changed since. The commands handled here first (their handler `Type.Method`), then the others, each
-  with its exposure, its package and its summary (from the catalog); a command opens on the rest of what the build says
-  (result, ambient values, validators, restorers, post handlers, route, the remotes that can send it); a filter; the
-  events when the App has some; "Its remotes": the remotes of its parties that have the Cris channel, each with its
-  frontier, inside or outside the System (or a template), the commands that it can send and the ones that its frontier
-  names and that it can't send, with the reason (the "CrisChannel" section of the `architecture.json`); "Its client
-  applications": the client applications that send Cris commands to its "/.cris" endpoint, each with its frontier, its
-  filter and the commands that it can send (the "CrisClients" section; no verdict: its host may relay a command that
-  the App doesn't handle), and an opened command lists the client applications that can send it. The configurator never
-  computes whether a command is handled or accepted: not built, it says so.
+  the configuration changed since. The configurator never computes whether a command is handled: the Cris engine says it.
+  A block per command: its exposure, its result, its package and its summary (from the catalog), then the methods that
+  handle it in the order of their execution (incoming validators, configurators, restorers, handling validators, handler,
+  post handlers), its ambient values, its route and who can send it (the client applications, the remotes). A filter
+  (commands and handlers) and "Handled here only" (on by default).
+
+  A method links to its source, at the line of its attribute (`IGetHandlerSourcesQCommand`, read after the commands: it may
+  start a worker): the page of the file in the commit of its package, or the local file, opened by the backend
+  (`IOpenHandlerSourceCommand`: the page never sends a path). The links to the local code need a "Check" (its worker runs
+  after it). An App built before its engine described the assembly of the handlers has no links until its next build.
 - **An AppContext** (the AppContext selected) starts with the folder of its Builder ("{RootPath}/{Name}.Builder",
   `IEditorState.AppContexts`; "not found" when it doesn't exist) and its project file, links too.
 - **"Rename..."** (central view: on an AppContext, on an App, and in their contextual menu) opens a dialog: the name

@@ -42,6 +42,7 @@ static class WorkerServer
                 PluginsResult? pluginsResult = null;
                 AnalyzeResult? analyze = null;
                 LocalResult? local = null;
+                HandlerSourcesResult? handlerSources = null;
                 try
                 {
                     var request = WorkerProtocol.ReadRequest( line );
@@ -100,6 +101,10 @@ static class WorkerServer
                             local = new LocalResult { Output = request.Local.Output };
                         }
                     }
+                    else if( request.HandlerSources != null )
+                    {
+                        handlerSources = HandlerLocator.Locate( monitor, result, request.HandlerSources );
+                    }
                     else
                     {
                         monitor.Error( "Empty request." );
@@ -111,7 +116,7 @@ static class WorkerServer
                 }
                 response = errors.Count > 0
                             ? new WorkerResponse { Id = id, Errors = errors.Select( e => e.Text ).ToList() }
-                            : new WorkerResponse { Id = id, Closure = closure, AppSet = appSet, PublicTypes = publicTypes, Plugins = pluginsResult, Analyze = analyze, Local = local };
+                            : new WorkerResponse { Id = id, Closure = closure, AppSet = appSet, PublicTypes = publicTypes, Plugins = pluginsResult, Analyze = analyze, Local = local, HandlerSources = handlerSources };
             }
             Console.Out.WriteLine( WorkerProtocol.Write( response ) );
             Console.Out.Flush();

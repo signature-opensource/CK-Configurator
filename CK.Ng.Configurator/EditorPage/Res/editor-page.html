@@ -96,46 +96,54 @@
                 <nz-splitter-panel [nzDefaultSize]="defaultPaneSizes[0]" [nzSize]="paneSizes()?.[0]" [nzMin]="160" [nzCollapsible]="{ end: true }">
                     <!-- The tree. -->
                     <div class="ck-editor-tree" tabindex="0" (keydown)="onTreeKeydown( $event, rowMenu )">
-                        @for ( r of rows(); track r.node.path ) {
-                            <div class="ck-editor-row" [class.ck-editor-selected]="selectedPath() === r.node.path"
-                                 [class.ck-editor-inherited]="isInherited( r.node )" [class.ck-editor-written]="r.node.origin === 'Deployment'"
-                                 [class.ck-editor-removed]="r.node.origin === 'Removed'" [class.ck-editor-absent]="isAbsent( r.node )"
-                                 [style.padding-left.px]="4 + r.level * 16" (click)="select( r.node.path )"
-                                 (contextmenu)="openMenu( $event, r.node, rowMenu )">
-                                @if ( canCollapse( r.node ) ) {
-                                    <span class="ck-editor-toggle" (click)="toggleCollapsed( r.node ); $event.stopPropagation()">{{ collapsed().has( r.node.path ) ? '▸' : '▾' }}</span>
-                                } @else {
+                        @for ( r of rows(); track r.crisPath ?? r.node.path ) {
+                            @if ( r.crisPath ) {
+                                <!-- CH1: the "Cris Handling" page of an App: no property, the last child of the App. -->
+                                <div class="ck-editor-row" [class.ck-editor-selected]="selectedPath() === r.crisPath" [style.padding-left.px]="4 + r.level * 16" (click)="select( r.crisPath )">
                                     <span class="ck-editor-toggle"></span>
-                                }
-                                <span class="ck-editor-name" [class.ck-editor-typed]="!!r.node.role">{{ displayName( r.node ) }}</span>
-                                @if ( r.node.role ) {
-                                    <span class="ck-editor-role">{{ ('CK.Configurator.Editor.Role.' + r.node.role) | translate }}</span>
-                                }
-                                @if ( !isObject( r.node ) ) {
-                                    <span class="ck-editor-value">{{ r.node.value }}</span>
-                                }
-                                @if ( r.node.secretName ) {
-                                    <span class="ck-editor-secret" nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.SecretOf' | translate: { name: r.node.secretName }">&#128273;</span>
-                                }
-                                @if ( isAbsent( r.node ) ) {
-                                    <span class="ck-editor-value">{{ 'CK.Configurator.Editor.Absent' | translate }}</span>
-                                }
-                                @if ( r.node.lockLevel ) {
-                                    <span class="ck-editor-lock" nz-tooltip [nzTooltipTitle]="lockTitle( r.node )">&#128274;</span>
-                                }
-                                @if ( lockEntries().get( r.node.path ); as entries ) {
-                                    <span class="ck-editor-lock-count" nz-tooltip [nzTooltipTitle]="lockEntriesTitle( r.node.path )">&#128274; {{ entries.length }}</span>
-                                }
-                                @if ( r.node.origin && r.node.origin !== 'Deployment' && r.node.origin !== 'Removed' && r.node.origin !== 'Central' ) {
-                                    <span class="ck-editor-origin">{{ r.node.origin }}</span>
-                                }
-                                @if ( r.errors > 0 ) {
-                                    <nz-badge nzStandalone [nzCount]="r.errors" />
-                                }
-                                @if ( r.warnings > 0 ) {
-                                    <nz-badge nzStandalone [nzCount]="r.warnings" [nzStyle]="{ backgroundColor: '#faad14' }" />
-                                }
-                            </div>
+                                    <span class="ck-editor-name ck-editor-typed">{{ 'CK.Configurator.Editor.CrisHandling.Node' | translate }}</span>
+                                </div>
+                            } @else {
+                                <div class="ck-editor-row" [class.ck-editor-selected]="selectedPath() === r.node.path"
+                                     [class.ck-editor-inherited]="isInherited( r.node )" [class.ck-editor-written]="r.node.origin === 'Deployment'"
+                                     [class.ck-editor-removed]="r.node.origin === 'Removed'" [class.ck-editor-absent]="isAbsent( r.node )"
+                                     [style.padding-left.px]="4 + r.level * 16" (click)="select( r.node.path )"
+                                     (contextmenu)="openMenu( $event, r.node, rowMenu )">
+                                    @if ( canCollapse( r.node ) ) {
+                                        <span class="ck-editor-toggle" (click)="toggleCollapsed( r.node ); $event.stopPropagation()">{{ collapsed().has( r.node.path ) ? '▸' : '▾' }}</span>
+                                    } @else {
+                                        <span class="ck-editor-toggle"></span>
+                                    }
+                                    <span class="ck-editor-name" [class.ck-editor-typed]="!!r.node.role">{{ displayName( r.node ) }}</span>
+                                    @if ( r.node.role ) {
+                                        <span class="ck-editor-role">{{ ('CK.Configurator.Editor.Role.' + r.node.role) | translate }}</span>
+                                    }
+                                    @if ( !isObject( r.node ) ) {
+                                        <span class="ck-editor-value">{{ r.node.value }}</span>
+                                    }
+                                    @if ( r.node.secretName ) {
+                                        <span class="ck-editor-secret" nz-tooltip [nzTooltipTitle]="'CK.Configurator.Editor.SecretOf' | translate: { name: r.node.secretName }">&#128273;</span>
+                                    }
+                                    @if ( isAbsent( r.node ) ) {
+                                        <span class="ck-editor-value">{{ 'CK.Configurator.Editor.Absent' | translate }}</span>
+                                    }
+                                    @if ( r.node.lockLevel ) {
+                                        <span class="ck-editor-lock" nz-tooltip [nzTooltipTitle]="lockTitle( r.node )">&#128274;</span>
+                                    }
+                                    @if ( lockEntries().get( r.node.path ); as entries ) {
+                                        <span class="ck-editor-lock-count" nz-tooltip [nzTooltipTitle]="lockEntriesTitle( r.node.path )">&#128274; {{ entries.length }}</span>
+                                    }
+                                    @if ( r.node.origin && r.node.origin !== 'Deployment' && r.node.origin !== 'Removed' && r.node.origin !== 'Central' ) {
+                                        <span class="ck-editor-origin">{{ r.node.origin }}</span>
+                                    }
+                                    @if ( r.errors > 0 ) {
+                                        <nz-badge nzStandalone [nzCount]="r.errors" />
+                                    }
+                                    @if ( r.warnings > 0 ) {
+                                        <nz-badge nzStandalone [nzCount]="r.warnings" [nzStyle]="{ backgroundColor: '#faad14' }" />
+                                    }
+                                </div>
+                            }
                         }
                         @if ( !isDeploymentView() ) {
                             <!-- The development secrets of the solution (#Dev/Secrets.json): no property, a root node. -->
@@ -676,116 +684,6 @@
                                     }
                                 </div>
                             }
-                            @if ( commandsAppPath() ) {
-                                <!-- D1: the commands of the App as its last build describes them (its architecture.json): the Cris
-                                     engine says whether the App handles each one, the configurator never computes it. -->
-                                <details class="ck-editor-commands" [open]="commandsOpen()" (toggle)="commandsOpen.set( $any( $event.target ).open )">
-                                    <summary>{{ commandsTitle().key | translate: commandsTitle() }}</summary>
-                                    @if ( appCommands(); as ac ) {
-                                        @if ( ac.error ) {
-                                            <nz-alert nzType="warning" nzShowIcon [nzMessage]="ac.error" />
-                                        } @else if ( !ac.builtAt ) {
-                                            <span class="ck-explanation">{{ 'CK.Configurator.Editor.Commands.NotBuilt' | translate }}</span>
-                                        } @else {
-                                            <span class="sub">{{ 'CK.Configurator.Editor.Commands.AsOf' | translate: { date: buildDate( ac.builtAt ) } }}</span>
-                                            @if ( ac.changedSince ) {
-                                                <nz-alert nzType="info" nzShowIcon [nzMessage]="'CK.Configurator.Editor.Commands.ChangedSince' | translate" />
-                                            }
-                                            <input nz-input nzSize="small" [placeholder]="'CK.Configurator.Editor.Commands.Filter' | translate" [ngModel]="commandsFilter()" (ngModelChange)="commandsFilter.set( $event )" />
-                                            @for ( g of commandGroups(); track g.key ) {
-                                                <span class="header">{{ g.key | translate: { count: g.commands.length } }}</span>
-                                                @for ( c of g.commands; track c.name ) {
-                                                    <details class="ck-editor-command">
-                                                        <summary>
-                                                            <span [title]="c.name">{{ shortName( c.name ) }}</span>
-                                                            <nz-tag>{{ c.exposure }}</nz-tag>
-                                                            @if ( c.handler ) { <code>{{ c.handler }}</code> }
-                                                            @if ( c.package ) {
-                                                                <span class="sub">{{ c.isLocal ? ( 'CK.Configurator.Editor.LocalCode' | translate: { assembly: c.package } ) : c.package }}</span>
-                                                            }
-                                                        </summary>
-                                                        @if ( c.summary ) { <ck-markdown class="sub" [text]="c.summary" /> }
-                                                        <dl>
-                                                            @for ( f of commandFacts( c ); track f.key ) {
-                                                                <dt>{{ f.key | translate }}</dt>
-                                                                @if ( f.value ) { <dd><code>{{ f.value }}</code></dd> }
-                                                            }
-                                                        </dl>
-                                                    </details>
-                                                }
-                                            }
-                                            @if ( ac.events.length > 0 ) {
-                                                <span class="header">{{ 'CK.Configurator.Editor.Commands.Events' | translate: { count: ac.events.length } }}</span>
-                                                @for ( e of ac.events; track e.name ) {
-                                                    <div class="ck-editor-command">
-                                                        <span [title]="e.name">{{ shortName( e.name ) }}</span> <nz-tag>{{ e.exposure }}</nz-tag>
-                                                        @if ( e.handlers.length > 0 ) { <code>{{ e.handlers.join( ', ' ) }}</code> }
-                                                    </div>
-                                                }
-                                            }
-                                            <!-- FR10: the remotes that have the Cris channel, their frontier and what it lets them send (the
-                                                 "CrisChannel" section of the architecture.json). -->
-                                            @if ( shownRemotes().length > 0 ) {
-                                                <span class="header">{{ 'CK.Configurator.Editor.Remotes.Title' | translate: { count: shownRemotes().length } }}</span>
-                                                @for ( r of shownRemotes(); track r.path ) {
-                                                    <details class="ck-editor-command">
-                                                        <summary>
-                                                            <code>{{ r.path }}</code>
-                                                            <nz-tag [title]="'CK.Configurator.Editor.Remotes.Frontier' | translate">{{ r.frontier }}</nz-tag>
-                                                            <span class="sub" [title]="r.isTemplate ? ( 'CK.Configurator.Editor.Remotes.TemplateHint' | translate ) : ''">{{ remoteSystemKey( r ) | translate }}</span>
-                                                            <span class="sub">{{ 'CK.Configurator.Editor.Remotes.Count' | translate: { count: r.commands.length } }}</span>
-                                                        </summary>
-                                                        <dl>
-                                                            <dt>{{ 'CK.Configurator.Editor.Remotes.Commands' | translate }}</dt>
-                                                            <dd>
-                                                                @for ( c of r.commands; track c; let last = $last ) {
-                                                                    <code [title]="c">{{ shortName( c ) }}</code>@if ( !last ) {, }
-                                                                } @empty {
-                                                                    <span class="ck-explanation">{{ 'CK.Configurator.Editor.Remotes.NoCommand' | translate }}</span>
-                                                                }
-                                                            </dd>
-                                                            @if ( r.refused.length > 0 ) {
-                                                                <dt>{{ 'CK.Configurator.Editor.Remotes.Refused' | translate }}</dt>
-                                                                <dd>
-                                                                    @for ( x of r.refused; track x ) { <div><code>{{ x }}</code></div> }
-                                                                </dd>
-                                                            }
-                                                        </dl>
-                                                    </details>
-                                                }
-                                            }
-                                            <!-- D3: the client applications that send Cris commands, their frontier and its commands (the
-                                                 "CrisClients" section of the architecture.json). No verdict: the host may relay a command. -->
-                                            @if ( shownClients().length > 0 ) {
-                                                <span class="header">{{ 'CK.Configurator.Editor.Clients.Title' | translate: { count: shownClients().length } }}</span>
-                                                @for ( cl of shownClients(); track cl.name ) {
-                                                    <details class="ck-editor-command">
-                                                        <summary>
-                                                            <code>{{ cl.name }}</code>
-                                                            <nz-tag [title]="'CK.Configurator.Editor.Clients.Frontier' | translate">{{ cl.frontier }}</nz-tag>
-                                                            <span class="sub">{{ 'CK.Configurator.Editor.Remotes.Count' | translate: { count: cl.commands.length } }}</span>
-                                                        </summary>
-                                                        <dl>
-                                                            <dt>{{ 'CK.Configurator.Editor.Clients.Filter' | translate }}</dt>
-                                                            <dd><code>{{ cl.filter }}</code></dd>
-                                                            <dt>{{ 'CK.Configurator.Editor.Clients.Commands' | translate }}</dt>
-                                                            <dd>
-                                                                @for ( c of cl.commands; track c; let last = $last ) {
-                                                                    <code [title]="c">{{ shortName( c ) }}</code>@if ( !last ) {, }
-                                                                } @empty {
-                                                                    <span class="ck-explanation">{{ 'CK.Configurator.Editor.Clients.NoCommand' | translate }}</span>
-                                                                }
-                                                            </dd>
-                                                        </dl>
-                                                    </details>
-                                                }
-                                            }
-                                        }
-                                    } @else {
-                                        <span class="sub">{{ 'CK.Configurator.Editor.Commands.Loading' | translate }}</span>
-                                    }
-                                </details>
-                            }
                             @if ( selectedForm(); as f ) {
                                 <ck-model-form [schema]="f.schema" [submodel]="f.submodel" [path]="n.path" [nodes]="s.nodes" [defaulted]="s.defaultedValues" [hidden]="f.hidden"
                                                [deploymentView]="isDeploymentView()" [disabled]="busy()" [frontierCandidates]="frontierCandidates()" [clientApplication]="f.clientApplication"
@@ -859,6 +757,8 @@
                                             [disabled]="busy() || !jsonText().trim() || jsonSource() === null || jsonText() === jsonSource()">{{ 'CK.Configurator.Editor.Apply' | translate }}</button>
                                 </details>
                             }
+                        } @else if ( crisHandlingApp(); as app ) {
+                            <ck-cris-handling [appPath]="app" [deployment]="view() ?? undefined" [commands]="appCommands()" (selectPath)="select( $event )" />
                         } @else if ( devSecretsSelected() ) {
                             <!-- The development secrets: every name that the handles use, its status, its uses and its value
                                  (hidden until it is asked for); then the names that no handle uses. -->

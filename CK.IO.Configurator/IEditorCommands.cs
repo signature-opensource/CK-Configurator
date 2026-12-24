@@ -241,34 +241,34 @@ public partial interface IAppCommand : IPoco
     IList<string> AmbientValues { get; }
 
     /// <summary>
-    /// Gets or sets its handler in the App ("Type.Method"), null when the App doesn't handle it.
+    /// Gets or sets its handler in the App, null when the App doesn't handle it.
     /// </summary>
-    string? Handler { get; set; }
+    IAppHandler? Handler { get; set; }
 
     /// <summary>
-    /// Gets its incoming validators ("Type.Method").
+    /// Gets its incoming validators.
     /// </summary>
-    IList<string> IncomingValidators { get; }
+    IList<IAppHandler> IncomingValidators { get; }
 
     /// <summary>
-    /// Gets its handling validators ("Type.Method").
+    /// Gets its handling validators.
     /// </summary>
-    IList<string> HandlingValidators { get; }
+    IList<IAppHandler> HandlingValidators { get; }
 
     /// <summary>
-    /// Gets its ambient service configurators ("Type.Method").
+    /// Gets its ambient service configurators.
     /// </summary>
-    IList<string> Configurators { get; }
+    IList<IAppHandler> Configurators { get; }
 
     /// <summary>
-    /// Gets its ambient service restorers ("Type.Method").
+    /// Gets its ambient service restorers.
     /// </summary>
-    IList<string> Restorers { get; }
+    IList<IAppHandler> Restorers { get; }
 
     /// <summary>
-    /// Gets its post handlers ("Type.Method").
+    /// Gets its post handlers.
     /// </summary>
-    IList<string> PostHandlers { get; }
+    IList<IAppHandler> PostHandlers { get; }
 
     /// <summary>
     /// Gets or sets the route that receives it from the clients, null when the App has none.
@@ -299,6 +299,139 @@ public partial interface IAppCommand : IPoco
     /// Gets or sets whether its package is the local code of an App.
     /// </summary>
     bool IsLocal { get; set; }
+}
+
+/// <summary>
+/// A handler, a validator, a configurator, a restorer or a post handler of a command or of an event of an App: a method.
+/// </summary>
+public partial interface IAppHandler : IPoco
+{
+    /// <summary>
+    /// Gets or sets the C# name of its owner class.
+    /// </summary>
+    string Type { get; set; }
+
+    /// <summary>
+    /// Gets or sets the name of the method.
+    /// </summary>
+    string Method { get; set; }
+
+    /// <summary>
+    /// Gets or sets the name of the assembly of its owner class, null when the build of the App predates it.
+    /// </summary>
+    string? Assembly { get; set; }
+
+    /// <summary>
+    /// Gets or sets the C# name of the type of its command, event or part parameter (it identifies an overload), null
+    /// when the build of the App predates it.
+    /// </summary>
+    string? Parameter { get; set; }
+}
+
+/// <summary>
+/// Gets the source files of the handlers of an App (<see cref="IAppHandler"/>): the file and the line that the attribute
+/// of the method captured. The workers of the configurator read them (the first call may start one):
+/// <see cref="IGetAppCommandsQCommand"/> doesn't wait for them.
+/// </summary>
+public partial interface IGetHandlerSourcesQCommand : ICommand<IAppHandlerSources>, ICommandEditorView
+{
+    /// <summary>
+    /// Gets or sets the path of the App ("AppContexts:Front:App").
+    /// </summary>
+    string AppPath { get; set; }
+}
+
+/// <summary>
+/// The source files of the handlers of an App (<see cref="IGetHandlerSourcesQCommand"/>).
+/// </summary>
+public partial interface IAppHandlerSources : IPoco
+{
+    /// <summary>
+    /// Gets the sources that are found.
+    /// </summary>
+    IList<IAppHandlerSource> Sources { get; }
+
+    /// <summary>
+    /// Gets or sets whether a handler of the local code has no source: the worker of the local code runs after a check of
+    /// the builders (<see cref="ICheckSolutionCommand"/>).
+    /// </summary>
+    bool LocalUnavailable { get; set; }
+}
+
+/// <summary>
+/// The source of a handler (<see cref="IAppHandlerSources.Sources"/>).
+/// </summary>
+public partial interface IAppHandlerSource : IPoco
+{
+    /// <summary>
+    /// Gets or sets the <see cref="IAppHandler.Assembly"/>.
+    /// </summary>
+    string Assembly { get; set; }
+
+    /// <summary>
+    /// Gets or sets the <see cref="IAppHandler.Type"/>.
+    /// </summary>
+    string Type { get; set; }
+
+    /// <summary>
+    /// Gets or sets the <see cref="IAppHandler.Method"/>.
+    /// </summary>
+    string Method { get; set; }
+
+    /// <summary>
+    /// Gets or sets the <see cref="IAppHandler.Parameter"/>.
+    /// </summary>
+    string Parameter { get; set; }
+
+    /// <summary>
+    /// Gets or sets the line of the attribute of the method.
+    /// </summary>
+    int Line { get; set; }
+
+    /// <summary>
+    /// Gets or sets the local file of a handler of the local code (<see cref="IOpenHandlerSourceCommand"/> opens it), null
+    /// for a handler of a package.
+    /// </summary>
+    string? Path { get; set; }
+
+    /// <summary>
+    /// Gets or sets the URL of the page of the file at the line, in the commit of the build of its assembly, null when it
+    /// is unknown.
+    /// </summary>
+    string? Url { get; set; }
+}
+
+/// <summary>
+/// Opens the source file of a handler of the local code of an App (<see cref="IAppHandlerSource.Path"/>) with the
+/// operating system of the backend: a handler that the last build of the App describes, a file of the folder of the
+/// solution only.
+/// </summary>
+public partial interface IOpenHandlerSourceCommand : ICommand, ICommandLocalCallerOnly, ICommandEditorView
+{
+    /// <summary>
+    /// Gets or sets the path of the App ("AppContexts:Front:App").
+    /// </summary>
+    string AppPath { get; set; }
+
+    /// <summary>
+    /// Gets or sets the <see cref="IAppHandler.Assembly"/>.
+    /// </summary>
+    string Assembly { get; set; }
+
+    /// <summary>
+    /// Gets or sets the <see cref="IAppHandler.Type"/>.
+    /// </summary>
+    string Type { get; set; }
+
+    /// <summary>
+    /// Gets or sets the <see cref="IAppHandler.Method"/>.
+    /// </summary>
+    string Method { get; set; }
+
+    /// <summary>
+    /// Gets or sets the <see cref="IAppHandler.Parameter"/>.
+    /// </summary>
+    string Parameter { get; set; }
 }
 
 /// <summary>
@@ -387,9 +520,9 @@ public partial interface IAppEvent : IPoco
     string Exposure { get; set; }
 
     /// <summary>
-    /// Gets its handlers ("Type.Method").
+    /// Gets its handlers.
     /// </summary>
-    IList<string> Handlers { get; }
+    IList<IAppHandler> Handlers { get; }
 }
 
 /// <summary>

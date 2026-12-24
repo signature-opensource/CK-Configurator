@@ -1,0 +1,14 @@
+// The "Cris Handling" page of an App: a block per command, its steps in the order of their execution.
+.ck-cris-handling {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 12px;
+    .ck-cris-handling-filter { display: flex; gap: 12px; align-items: center; > input { flex: 1; } > label { white-space: nowrap; } }
+    .ck-cris-handling-command { padding: 6px 0; border-top: 1px solid rgba(128, 128, 128, 0.25); }
+    .ck-cris-handling-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+    dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 4px 0 0 16px; }
+    dt { font-weight: normal; opacity: 0.75; }
+    dd { margin: 0; overflow-wrap: anywhere; }
+    .ck-cris-handling-senders { display: flex; gap: 8px; flex-wrap: wrap; }
+}

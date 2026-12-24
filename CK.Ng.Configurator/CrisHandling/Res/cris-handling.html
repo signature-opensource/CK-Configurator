@@ -1,0 +1,80 @@
+<div class="ck-cris-handling">
+    @if ( error(); as e ) { <nz-alert nzType="error" nzShowIcon [nzMessage]="e" /> }
+    @if ( commands(); as ac ) {
+        @if ( ac.error ) {
+            <nz-alert nzType="warning" nzShowIcon [nzMessage]="ac.error" />
+        } @else if ( !ac.builtAt ) {
+            <span class="ck-explanation">{{ 'CK.Configurator.CrisHandling.NotBuilt' | translate }}</span>
+        } @else {
+            <span class="sub">{{ 'CK.Configurator.CrisHandling.AsOf' | translate: { date: buildDate( ac.builtAt ), count: ac.commands.length, handled: handledCount() } }}</span>
+            @if ( ac.changedSince ) {
+                <nz-alert nzType="info" nzShowIcon [nzMessage]="'CK.Configurator.CrisHandling.ChangedSince' | translate" />
+            }
+            @if ( localUnavailable() ) {
+                <span class="ck-explanation">{{ 'CK.Configurator.CrisHandling.LocalUnavailable' | translate }}</span>
+            }
+            <div class="ck-cris-handling-filter">
+                <input nz-input nzSize="small" [placeholder]="'CK.Configurator.CrisHandling.Filter' | translate" [ngModel]="filter()" (ngModelChange)="filter.set( $event )" />
+                <label nz-checkbox [ngModel]="handledOnly()" (ngModelChange)="handledOnly.set( $event )">{{ 'CK.Configurator.CrisHandling.HandledOnly' | translate }}</label>
+            </div>
+            @if ( sourcesLoading() ) { <span class="sub">{{ 'CK.Configurator.CrisHandling.LoadingSources' | translate }}</span> }
+            @for ( r of rows(); track r.command.name ) {
+                @let c = r.command;
+                <div class="ck-cris-handling-command">
+                    <div class="ck-cris-handling-head">
+                        <b [title]="c.name">{{ shortName( c.name ) }}</b>
+                        <nz-tag>{{ c.exposure }}</nz-tag>
+                        @if ( c.sensitive ) { <nz-tag nzColor="orange">{{ 'CK.Configurator.CrisHandling.Sensitive' | translate }}</nz-tag> }
+                        @if ( c.result ) { <code [title]="'CK.Configurator.CrisHandling.Result' | translate">{{ c.result }}</code> }
+                        @if ( c.package ) {
+                            <span class="sub">{{ c.isLocal ? ( 'CK.Configurator.Editor.LocalCode' | translate: { assembly: c.package } ) : c.package }}</span>
+                        }
+                    </div>
+                    @if ( c.summary ) { <ck-markdown class="sub" [text]="c.summary" /> }
+                    <dl>
+                        @for ( s of r.steps; track s.kind ) {
+                            <dt>{{ 'CK.Configurator.CrisHandling.' + s.kind | translate }}</dt>
+                            <dd>
+                                @for ( h of s.handlers; track $index ) {
+                                    @let source = sourceOf( h );
+                                    <div>
+                                        @if ( source?.path ) {
+                                            <a (click)="openAsync( source! )" [title]="handlerTip( h, source )"><code>{{ handlerText( h ) }}</code></a>
+                                        } @else if ( source?.url ) {
+                                            <a [href]="source!.url" target="_blank" rel="noopener" [title]="handlerTip( h, source )"><code>{{ handlerText( h ) }}</code></a>
+                                        } @else {
+                                            <code [title]="handlerTip( h )">{{ handlerText( h ) }}</code>
+                                        }
+                                    </div>
+                                }
+                            </dd>
+                        }
+                        @if ( !c.handler ) {
+                            <dt>{{ 'CK.Configurator.CrisHandling.Handler' | translate }}</dt>
+                            <dd class="sub">{{ 'CK.Configurator.CrisHandling.NotHandled' | translate }}</dd>
+                        }
+                        @if ( c.ambientValues.length > 0 ) {
+                            <dt>{{ 'CK.Configurator.CrisHandling.AmbientValues' | translate }}</dt>
+                            <dd><code>{{ c.ambientValues.join( ', ' ) }}</code></dd>
+                        }
+                        @if ( c.route ) {
+                            <dt>{{ 'CK.Configurator.CrisHandling.Route' | translate }}</dt>
+                            <dd><code>{{ c.route }}</code></dd>
+                        }
+                        @if ( c.clients.length > 0 || c.remotes.length > 0 ) {
+                            <dt>{{ 'CK.Configurator.CrisHandling.SentBy' | translate }}</dt>
+                            <dd class="ck-cris-handling-senders">
+                                @for ( x of c.clients; track x ) { <span [title]="'CK.Configurator.CrisHandling.Client' | translate"><code>{{ x }}</code></span> }
+                                @for ( x of c.remotes; track x ) { <a (click)="selectPath.emit( appPath() + ':' + x )" [title]="'CK.Configurator.CrisHandling.Remote' | translate"><code>{{ x }}</code></a> }
+                            </dd>
+                        }
+                    </dl>
+                </div>
+            } @empty {
+                <span class="ck-explanation">{{ 'CK.Configurator.CrisHandling.None' | translate }}</span>
+            }
+        }
+    } @else {
+        <span class="sub">{{ 'CK.Configurator.CrisHandling.Loading' | translate }}</span>
+    }
+</div>

@@ -28,6 +28,18 @@ public sealed class EditorAppCommands
     readonly Dictionary<string, (DateTime Date, Description Description)> _cache = new( StringComparer.OrdinalIgnoreCase );
 
     /// <summary>
+    /// A handler, a validator, a configurator... of a command or of an event: a method of the App.
+    /// </summary>
+    /// <param name="Type">The C# name of its owner class.</param>
+    /// <param name="Method">The name of the method.</param>
+    /// <param name="Assembly">The name of the assembly of its owner class, null in the description of an older build.</param>
+    /// <param name="Parameter">
+    /// The C# name of the type of its command, event or part parameter (it identifies an overload), null in the
+    /// description of an older build.
+    /// </param>
+    public sealed record Handler( string Type, string Method, string? Assembly = null, string? Parameter = null );
+
+    /// <summary>
     /// A command of the App.
     /// </summary>
     /// <param name="Name">Its name.</param>
@@ -36,7 +48,7 @@ public sealed class EditorAppCommands
     /// <param name="Result">The C# name of its result type, null for a command without result.</param>
     /// <param name="Sensitive">Whether it carries sensitive data.</param>
     /// <param name="AmbientValues">Its ambient value fields.</param>
-    /// <param name="Handler">Its handler ("Type.Method"), null when the App doesn't handle it.</param>
+    /// <param name="Handler">Its handler, null when the App doesn't handle it.</param>
     /// <param name="IncomingValidators">Its incoming validators.</param>
     /// <param name="HandlingValidators">Its handling validators.</param>
     /// <param name="Configurators">Its ambient service configurators.</param>
@@ -51,12 +63,12 @@ public sealed class EditorAppCommands
                                   string? Result,
                                   bool Sensitive,
                                   IReadOnlyList<string> AmbientValues,
-                                  string? Handler,
-                                  IReadOnlyList<string> IncomingValidators,
-                                  IReadOnlyList<string> HandlingValidators,
-                                  IReadOnlyList<string> Configurators,
-                                  IReadOnlyList<string> Restorers,
-                                  IReadOnlyList<string> PostHandlers,
+                                  Handler? Handler,
+                                  IReadOnlyList<Handler> IncomingValidators,
+                                  IReadOnlyList<Handler> HandlingValidators,
+                                  IReadOnlyList<Handler> Configurators,
+                                  IReadOnlyList<Handler> Restorers,
+                                  IReadOnlyList<Handler> PostHandlers,
                                   string? Route,
                                   IReadOnlyList<string> Remotes,
                                   IReadOnlyList<string> Clients );
@@ -67,8 +79,8 @@ public sealed class EditorAppCommands
     /// <param name="Name">Its name.</param>
     /// <param name="Kind">"LocalEvent", "RoutedEvent"...</param>
     /// <param name="Exposure">"Public", "Internal" or "Private".</param>
-    /// <param name="Handlers">Its handlers ("Type.Method").</param>
-    public sealed record Event( string Name, string Kind, string Exposure, IReadOnlyList<string> Handlers );
+    /// <param name="Handlers">Its handlers.</param>
+    public sealed record Event( string Name, string Kind, string Exposure, IReadOnlyList<Handler> Handlers );
 
     /// <summary>
     /// A remote of a party of the App that has the Cris channel: what its frontier lets it make the App execute.
@@ -203,12 +215,12 @@ public sealed class EditorAppCommands
                                                       Text( c["Result"] ),
                                                       c["Sensitive"]?.GetValue<bool>() ?? false,
                                                       Texts( c["AmbientValues"] ),
-                                                      c["Handler"] is JsonObject h ? $"{Text( h["Type"] )}.{Text( h["Method"] )}" : null,
-                                                      Texts( c["IncomingValidators"] ),
-                                                      Texts( c["HandlingValidators"] ),
-                                                      Texts( c["Configurators"] ),
-                                                      Texts( c["Restorers"] ),
-                                                      Texts( c["PostHandlers"] ),
+                                                      ReadHandler( c["Handler"] ),
+                                                      Handlers( c["IncomingValidators"] ),
+                                                      Handlers( c["HandlingValidators"] ),
+                                                      Handlers( c["Configurators"] ),
+                                                      Handlers( c["Restorers"] ),
+                                                      Handlers( c["PostHandlers"] ),
                                                       Text( c["Route"] ),
                                                       senders[Text( c["Name"] )!].ToList(),
                                                       clientSenders[Text( c["Name"] )!].ToList() ) )
@@ -218,7 +230,7 @@ public sealed class EditorAppCommands
                          .Select( e => new Event( Text( e["Name"] ) ?? Throw.CKException<string>( "An event has no name." ),
                                                   Text( e["Kind"] ) ?? "",
                                                   Text( e["Exposure"] ) ?? "",
-                                                  Texts( e["Handlers"] ) ) )
+                                                  Handlers( e["Handlers"] ) ) )
                          .OrderBy( e => e.Name, StringComparer.Ordinal )
                          .ToList();
             return new Description( date, commands, events, remotes, clients, null );
@@ -229,6 +241,17 @@ public sealed class EditorAppCommands
         }
 
         static IEnumerable<JsonObject> Items( JsonNode? n ) => n is JsonArray a ? a.OfType<JsonObject>() : [];
+
+        // An older build describes the validators and the other methods by their "Type.Method".
+        static Handler? ReadHandler( JsonNode? n )
+        {
+            if( n is JsonObject h ) return new Handler( Text( h["Type"] ) ?? "", Text( h["Method"] ) ?? "", Text( h["Assembly"] ), Text( h["Parameter"] ) );
+            if( Text( n ) is not string s ) return null;
+            int dot = s.LastIndexOf( '.' );
+            return dot < 0 ? new Handler( "", s ) : new Handler( s[..dot], s[(dot + 1)..] );
+        }
+
+        static IReadOnlyList<Handler> Handlers( JsonNode? n ) => n is JsonArray a ? a.Select( ReadHandler ).OfType<Handler>().ToList() : [];
 
         static string? Text( JsonNode? n ) => n is JsonValue v && v.TryGetValue<string>( out var s ) ? s : null;
 

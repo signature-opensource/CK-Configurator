@@ -45,6 +45,11 @@ public sealed class WorkerRequest
     /// Gets the request of the analysis of the local code of an AppContext (the worker of its local code only).
     /// </summary>
     public LocalRequest? Local { get; init; }
+
+    /// <summary>
+    /// Gets the request of the source files of handler methods.
+    /// </summary>
+    public HandlerSourcesRequest? HandlerSources { get; init; }
 }
 
 /// <summary>
@@ -91,7 +96,58 @@ public sealed class WorkerResponse
     /// Gets the result of a <see cref="WorkerRequest.Local"/>.
     /// </summary>
     public LocalResult? Local { get; init; }
+
+    /// <summary>
+    /// Gets the result of a <see cref="WorkerRequest.HandlerSources"/>.
+    /// </summary>
+    public HandlerSourcesResult? HandlerSources { get; init; }
 }
+
+/// <summary>
+/// A handler method, as the <c>architecture.json</c> of an App identifies it.
+/// </summary>
+/// <param name="Assembly">The name of the assembly of its owner class.</param>
+/// <param name="Type">The C# name of its owner class.</param>
+/// <param name="Method">The name of the method.</param>
+/// <param name="Parameter">The C# name of the type of its command, event or part parameter (it identifies an overload).</param>
+public sealed record HandlerIdentity( string Assembly, string Type, string Method, string Parameter );
+
+/// <summary>
+/// Finds the source file and the line of handler methods: the ones that their attribute captured
+/// (<c>[CallerFilePath]</c> and <c>[CallerLineNumber]</c>), mapped by the SourceLink of the assembly.
+/// </summary>
+public sealed class HandlerSourcesRequest
+{
+    /// <summary>
+    /// Gets the handlers.
+    /// </summary>
+    public IReadOnlyList<HandlerIdentity> Handlers { get => field ?? []; init; }
+
+    /// <summary>
+    /// Gets the names of the local assemblies: their handlers have their local path.
+    /// </summary>
+    public IReadOnlyList<string> LocalAssemblies { get => field ?? []; init; }
+}
+
+/// <summary>
+/// The result of a <see cref="HandlerSourcesRequest"/>.
+/// </summary>
+public sealed class HandlerSourcesResult
+{
+    /// <summary>
+    /// Gets the sources of the handlers that are found.
+    /// </summary>
+    public IReadOnlyList<HandlerSource> Sources { get => field ?? []; init; }
+}
+
+/// <summary>
+/// The source of a handler method.
+/// </summary>
+/// <param name="Handler">The handler.</param>
+/// <param name="Line">The line of its attribute.</param>
+/// <param name="Path">The local path of its file (a handler of a local assembly), null when it is unknown.</param>
+/// <param name="Url">The raw URL of its file (see <see cref="SourceFileUrl"/>), null when it is unknown.</param>
+public sealed record HandlerSource( HandlerIdentity Handler, int Line, string? Path, string? Url );
 
 /// <summary>
 /// Analyzes the local assemblies of the worker of the local code of an AppContext (LW4): their

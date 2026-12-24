@@ -20,7 +20,7 @@ import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
 import {
     AddAppCommand, AddAppContextCommand, AddRemoteCommand, AlignPackageVersionsCommand, ChangeProfileCommand, GetProfileChangeImpactQCommand, ProfileImpact, ProfileChange, AddAppPackageCommand, SyncBuilderEnginesCommand, AddPropertyCommand, CKliStacks, CKliWorld, CreateCKliSolutionCommand, CreateSolutionCommand,
-    AppCommand, AppCommands, AppRemote, GetAppCommandsQCommand, FrontierBuild,
+    AppCommands, CrisHandling, GetAppCommandsQCommand, FrontierBuild,
     GetCKliStacksQCommand, GetCKliWorldQCommand, RemoveAppCommand, RemoveAppContextCommand, EditorAppProjects, GetRenameImpactQCommand, GetDomainRenameImpactQCommand, GetValueTextQCommand, OpenSolutionItemCommand, RenameCommand, RenameDomainCommand, RenameImpact, AppPackageCandidate, AppPackageImpact, AddAppPackagesCommand, GetAppPackagesImpactQCommand, CatalogSource,
     ActivityIndicator, Breadcrumb, BreadcrumbItem, CatalogSourcePicker, CheckSolutionCommand, CloseSolutionCommand, ConfigurableTypeInfo, CreateDeploymentCommand, EditorApp,
     EditorDocument, EditorNode, EditorParty, EditorProblem, EditorSectionReport, EditorState, GetAppPackageCandidatesQCommand, GetLevelItemsQCommand, EditorLevelItem,
@@ -67,6 +67,12 @@ export interface NodeShape {
  */
 export const devSecretsPath = '#Dev secrets';
 
+/**
+ * The key of the "Cris Handling" node (CH1): the last child of an App that has Cris, that is no property (it is never
+ * written).
+ */
+export const crisHandlingKey = '#Cris Handling';
+
 /** A secret of the "#Dev secrets" page: its name, its status and the properties that use it. */
 export interface DevSecret {
     readonly name: string;
@@ -78,7 +84,10 @@ export interface DevSecret {
 
 /** A row of the tree: a property, its level and its problems (its own and the ones below it). */
 export interface EditorRow {
+    /** The property, or the App of the "Cris Handling" node. */
     readonly node: EditorNode;
+    /** The path of the "Cris Handling" node (crisHandlingKey), undefined for a property. */
+    readonly crisPath?: string;
     /** Its indentation: its depth, minus one below the hidden "Apps" of an AppContext (levelOf). */
     readonly level: number;
     readonly errors: number;
@@ -493,6 +502,7 @@ function readPanes(): PanesState | undefined {
         ActivityIndicator,
         CatalogSourcePicker,
         MarkdownComponent,
+        CrisHandling,
         ModelForm
     ],
     templateUrl: './editor-page.html'
@@ -674,7 +684,17 @@ export class EditorPage {
         const collapsed = this.collapsed();
         const shapes = this.shapes();
         const rows: EditorRow[] = [];
+        const crisApps = this.#crisApps();
+        // The Apps being read whose "Cris Handling" node follows their last property.
+        const pending: EditorNode[] = [];
+        const closeApps = ( next?: EditorNode ) => {
+            while( pending.length > 0 && !next?.path.startsWith( pending[pending.length - 1].path + ':' ) ) {
+                const app = pending.pop()!;
+                rows.push( { node: app, crisPath: `${app.path}:${crisHandlingKey}`, level: levelOf( app ) + 1, errors: 0, warnings: 0 } );
+            }
+        };
         for( const n of nodes ) {
+            closeApps( n );
             if( isHiddenNode( n ) || shapes.get( n.path.toLowerCase() )?.folded ) continue;
             let hidden = false;
             for( const c of collapsed ) {
@@ -683,9 +703,23 @@ export class EditorPage {
             if( hidden ) continue;
             const mine = problems.filter( p => p.path === n.path || p.path.startsWith( n.path + ':' ) );
             rows.push( { node: n, level: levelOf( n ), errors: mine.filter( p => p.severity === 'Error' ).length, warnings: mine.filter( p => p.severity === 'Warning' ).length } );
+            if( crisApps.has( n.path.toLowerCase() ) && !collapsed.has( n.path ) ) pending.push( n );
         }
+        closeApps();
         return rows;
     } );
+
+    /** The paths (lower case) of the Apps that have Cris: "CK.Cris" is in the packages that they reference or that these ones bring. */
+    readonly #crisApps = computed<ReadonlySet<string>>( () => new Set( ( this.state()?.apps ?? [] )
+                                                                            .filter( a => a.references.some( r => r.toLowerCase() === 'ck.cris' ) )
+                                                                            .map( a => a.appPath.toLowerCase() ) ) );
+
+    /** The path of the App whose "Cris Handling" page is selected. */
+    readonly crisHandlingApp = computed( () => this.#crisHandlingAppOf( this.selectedPath() ) );
+
+    #crisHandlingAppOf( path: string | undefined ): string | undefined {
+        return path?.endsWith( ':' + crisHandlingKey ) ? path.substring( 0, path.length - crisHandlingKey.length - 1 ) : undefined;
+    }
 
     readonly selected = computed( () => {
         const path = this.selectedPath();
@@ -717,7 +751,8 @@ export class EditorPage {
             { name: '', icon: faHouse, onClick: () => this.goHome(), children: views },
             { name: this.view() ?? developmentName, onClick: () => this.goHome(), children: top.length > 0 ? top : undefined }
         ];
-        const n = this.selected();
+        const crisApp = this.crisHandlingApp();
+        const n = crisApp ? nodes.find( x => x.path === crisApp ) : this.selected();
         if( !n ) return items;
         const byPath = new Map( nodes.map( x => [x.path, x] ) );
         const segments = n.path.split( ':' );
@@ -729,6 +764,7 @@ export class EditorPage {
             const children = childrenOf( a ).map( toItem );
             items.push( { ...toItem( a ), children: children.length > 0 ? children : undefined } );
         }
+        if( crisApp ) items.push( { name: this.#translate.instant( 'CK.Configurator.Editor.CrisHandling.Node' ) } );
         return items;
     } );
 
@@ -898,7 +934,7 @@ export class EditorPage {
     } );
 
     /** The paths (lower case) of the properties that are a page: the rows of the tree. */
-    readonly pagePaths = computed<ReadonlySet<string>>( () => new Set( this.rows().map( r => r.node.path.toLowerCase() ) ) );
+    readonly pagePaths = computed<ReadonlySet<string>>( () => new Set( this.rows().filter( r => !r.crisPath ).map( r => r.node.path.toLowerCase() ) ) );
 
     /** Whether a property is folded: it leaves the tree and is edited in the page of its owner (D3). */
     isFolded( n: EditorNode ): boolean {
@@ -972,7 +1008,7 @@ export class EditorPage {
         const shapes = this.shapes();
         const entries = this.selectedEntries();
         const prefix = n.path.toLowerCase() + ':';
-        return this.rows().map( r => r.node ).filter( c => c.depth === n.depth + 1 && c.path.toLowerCase().startsWith( prefix ) && !c.role
+        return this.rows().filter( r => !r.crisPath ).map( r => r.node ).filter( c => c.depth === n.depth + 1 && c.path.toLowerCase().startsWith( prefix ) && !c.role
                                                         && !shapes.get( c.path.toLowerCase() )?.property
                                                         && !entries?.entries.some( e => e.path === c.path )
                                                         && c.name.toLowerCase() !== 'defaults' );
@@ -1542,15 +1578,9 @@ export class EditorPage {
                                   .sort( ( x, y ) => x.name.localeCompare( y.name ) );
     } );
 
-    /** The App whose commands are shown (D1): the selected App, in any view. */
-    readonly commandsAppPath = computed( () => {
-        const p = this.selectedPath()?.toLowerCase();
-        if( !p ) return undefined;
-        return this.state()?.appContexts.flatMap( c => c.apps ).find( a => a.path.toLowerCase() === p )?.path;
-    } );
     /**
      * The App whose commands are read: the App of the selected node (FE4-d: the preview of a frontier compares it with the
-     * build's list of its owner). The commands section is shown for the selected App only (commandsAppPath).
+     * build's list of its owner). Its "Cris Handling" page shows them.
      */
     readonly commandsReadPath = computed( () => {
         const p = this.selectedPath();
@@ -1581,48 +1611,7 @@ export class EditorPage {
                             .sort( ( a, b ) => b.path.length - a.path.length )[0];
         return r || relative.toLowerCase().startsWith( 'appidentity:remotes:' ) ? { ...build, commands: r?.commands } : undefined;
     };
-    /** Whether the commands section is opened (closed by default). */
-    readonly commandsOpen = signal( false );
-    /** The text filter of the commands (on their name, their handler, their package). */
-    readonly commandsFilter = signal( '' );
     #commandsRequest = 0;
-
-    /** The title of the commands section: with the counts once they are read. */
-    readonly commandsTitle = computed( () => {
-        const c = this.appCommands();
-        if( !c?.builtAt || c.error ) return { key: 'CK.Configurator.Editor.Commands.Title', count: 0, handled: 0 };
-        return { key: 'CK.Configurator.Editor.Commands.TitleCounts', count: c.commands.length, handled: c.commands.filter( x => x.handler ).length };
-    } );
-
-    /** The commands that pass the filter, handled here first. */
-    readonly commandGroups = computed( () => {
-        const all = this.appCommands()?.commands ?? [];
-        const f = this.commandsFilter().trim().toLowerCase();
-        const shown = f ? all.filter( c => [c.name, c.handler, c.package].some( s => s?.toLowerCase().includes( f ) ) ) : all;
-        return [
-            { key: 'CK.Configurator.Editor.Commands.HandledHere', commands: shown.filter( c => c.handler ) },
-            { key: 'CK.Configurator.Editor.Commands.NotHandledHere', commands: shown.filter( c => !c.handler ) }
-        ].filter( g => g.commands.length > 0 );
-    } );
-
-    /** The remotes that have the Cris channel (FR10) that pass the filter (on their path, their frontier, their commands). */
-    readonly shownRemotes = computed( () => {
-        const all = this.appCommands()?.remotes ?? [];
-        const f = this.commandsFilter().trim().toLowerCase();
-        return f ? all.filter( r => [r.path, r.frontier, ...r.commands].some( s => s.toLowerCase().includes( f ) ) ) : all;
-    } );
-
-    /** The client applications that send Cris commands (D3) that pass the filter (on their name, their frontier, their commands). */
-    readonly shownClients = computed( () => {
-        const all = this.appCommands()?.clients ?? [];
-        const f = this.commandsFilter().trim().toLowerCase();
-        return f ? all.filter( c => [c.name, c.frontier, ...c.commands].some( s => s.toLowerCase().includes( f ) ) ) : all;
-    } );
-
-    /** Where a remote is: inside the System, outside, or unknown (a template). */
-    remoteSystemKey( r: AppRemote ): string {
-        return 'CK.Configurator.Editor.Remotes.' + ( r.isTemplate ? 'Template' : r.insideSystem ? 'InsideSystem' : 'OutsideSystem' );
-    }
 
     async #readAppCommandsAsync( appPath: string ): Promise<void> {
         const request = ++this.#commandsRequest;
@@ -1648,32 +1637,6 @@ export class EditorPage {
     /** The short name of a command (its namespace is in its tooltip). */
     shortName( name: string ): string {
         return name.substring( name.lastIndexOf( '.' ) + 1 );
-    }
-
-    /** The date of a build, in the culture of the browser. */
-    buildDate( iso: string ): string {
-        return new Date( iso ).toLocaleString();
-    }
-
-    /** What the build says of a command beyond its handler: its non-empty facts (translation key, value). */
-    commandFacts( c: AppCommand ): ReadonlyArray<{ key: string, value: string }> {
-        const facts: Array<{ key: string, value: string }> = [];
-        const add = ( key: string, value: string | readonly string[] | null | undefined ) => {
-            const v = typeof value === 'string' ? value : value?.join( ', ' );
-            if( v ) facts.push( { key: 'CK.Configurator.Editor.Commands.' + key, value: v } );
-        };
-        add( 'Result', c.result );
-        add( 'AmbientValues', c.ambientValues );
-        if( c.sensitive ) facts.push( { key: 'CK.Configurator.Editor.Commands.Sensitive', value: '' } );
-        add( 'IncomingValidators', c.incomingValidators );
-        add( 'HandlingValidators', c.handlingValidators );
-        add( 'Configurators', c.configurators );
-        add( 'Restorers', c.restorers );
-        add( 'PostHandlers', c.postHandlers );
-        add( 'Route', c.route );
-        add( 'Remotes', c.remotes );
-        add( 'Clients', c.clients );
-        return facts;
     }
 
     // The items of a level (IGetLevelItemsQCommand), undefined on error (reported when the request is still the last one).
@@ -2017,19 +1980,18 @@ export class EditorPage {
                 if( open && n && jsonKinds.has( n.kind ) ) void this.#readJsonSourceAsync( n );
             } );
         } );
-        // The commands of the selected App (D1): read when it is selected (the counts of the title), again when the view
-        // changes and when the section opens (a build may have written them since).
+        // The commands of the selected App (D1): read when it is selected, again when the view changes and
+        // when its "Cris Handling" page opens (a build may have written them since).
         let commandsOf: string | undefined;
         effect( () => {
             const p = this.commandsReadPath();
             const view = this.view();
-            this.commandsOpen();
+            this.crisHandlingApp();
             untracked( () => {
                 const key = p ? `${view ?? ''}|${p}` : undefined;
                 if( key !== commandsOf ) {
                     commandsOf = key;
                     this.appCommands.set( null );
-                    this.commandsFilter.set( '' );
                 }
                 if( p ) void this.#readAppCommandsAsync( p );
             } );
@@ -2106,7 +2068,7 @@ export class EditorPage {
 
     /** Whether a property can be collapsed: it has children in the tree (the keys folded into its page are not). */
     canCollapse( n: EditorNode ): boolean {
-        return this.#parents().has( n.path );
+        return this.#parents().has( n.path ) || this.#crisApps().has( n.path.toLowerCase() );
     }
 
     toggleCollapsed( n: EditorNode ): void {
@@ -2120,7 +2082,7 @@ export class EditorPage {
      * scrolled to its row (D3).
      */
     select( path: string ): void {
-        const page = this.pageOf( path );
+        const page = this.#crisHandlingAppOf( path ) ? path : this.pageOf( path );
         this.selectedPath.set( page );
         if( page !== path ) this.#scrollToRow( path );
     }
@@ -2337,7 +2299,12 @@ export class EditorPage {
         this.state.set( s );
         this.view.set( s.view ?? null );
         const selected = this.selectedPath();
-        if( selected && !(selected === devSecretsPath ? !s.view : s.nodes.some( n => n.path === selected )) ) this.selectedPath.set( undefined );
+        if( !selected ) return;
+        const crisApp = this.#crisHandlingAppOf( selected );
+        const exists = selected === devSecretsPath ? !s.view
+                       : crisApp ? this.#crisApps().has( crisApp.toLowerCase() )
+                       : s.nodes.some( n => n.path === selected );
+        if( !exists ) this.selectedPath.set( undefined );
     }
 
     /** Shows another view (the central configuration: null). */

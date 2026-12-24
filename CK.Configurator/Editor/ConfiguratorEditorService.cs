@@ -321,13 +321,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         {
             var d = GetDocument( view );
             var centralDocument = GetCentral();
-            var central = TryParseCentral( centralDocument.Text, out var error )
-                          ?? Throw.CKException<CentralConfiguration>( $"The central configuration is invalid: {error}" );
-            var app = central.AllApps.FirstOrDefault( a => DocumentPath( a ).Equals( appPath, _comparison ) )
-                      ?? Throw.CKException<CentralApp>( $"'{appPath}' is not an App of the solution." );
-            var hostFolder = Full( d.Name == null ? app.HostProjectFolder : CentralDeployment.GetGeneratedHostFolder( d.Name, app ) );
-            var file = Path.Combine( hostFolder, EditorAppCommands.FileName );
-            var description = _appCommands.Read( hostFolder );
+            var (app, file, description) = ReadAppDescription( d, centralDocument, appPath );
             if( description == null ) return new AppCommandsData( file, null, false, null, [], [], [], [] );
             // What its build read and that changed since: the saved configuration of the view, the App project.
             var sources = new[] { centralDocument.FilePath, d.FilePath, ProjectFile( app.AppProjectFolder ) };
@@ -347,6 +341,116 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         {
             _lock.Release();
         }
+    }
+
+    // The description of an App by its last build in a view.
+    (CentralApp App, string File, EditorAppCommands.Description? Description) ReadAppDescription( Document d, Document centralDocument, string appPath )
+    {
+        var central = TryParseCentral( centralDocument.Text, out var error )
+                      ?? Throw.CKException<CentralConfiguration>( $"The central configuration is invalid: {error}" );
+        var app = central.AllApps.FirstOrDefault( a => DocumentPath( a ).Equals( appPath, _comparison ) )
+                  ?? Throw.CKException<CentralApp>( $"'{appPath}' is not an App of the solution." );
+        var hostFolder = Full( d.Name == null ? app.HostProjectFolder : CentralDeployment.GetGeneratedHostFolder( d.Name, app ) );
+        return (app, Path.Combine( hostFolder, EditorAppCommands.FileName ), _appCommands.Read( hostFolder ));
+    }
+
+    /// <summary>
+    /// Finds the source files of the handlers of an App (the methods that <see cref="GetAppCommandsAsync"/> describes): the
+    /// worker of the local code of its AppContext when it runs (it has the packages of the App and its local code), the
+    /// worker of the catalog for the packages otherwise. A handler that an older build describes (without its assembly) has
+    /// no source.
+    /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
+    /// <param name="view">The deployment of the view, null for the central configuration.</param>
+    /// <param name="appPath">The path of the App ("AppContexts:Front:App").</param>
+    /// <returns>The sources that are found.</returns>
+    public async Task<AppHandlerSourcesData> GetHandlerSourcesAsync( IActivityMonitor monitor, string? view, string appPath )
+    {
+        List<Catalog.HandlerIdentity> handlers;
+        List<string> localAssemblies;
+        Catalog.CatalogWorkerServer? localServer;
+        ConfiguratorCatalogService.OpenedCatalog? opened;
+        string folder;
+        await _lock.WaitAsync().ConfigureAwait( false );
+        try
+        {
+            var centralDocument = GetCentral();
+            var (app, _, description) = ReadAppDescription( GetDocument( view ), centralDocument, appPath );
+            if( description == null ) return new AppHandlerSourcesData( [], false );
+            folder = _folder!;
+            handlers = description.Commands
+                                  .SelectMany( c => c.IncomingValidators.Concat( c.HandlingValidators )
+                                                                        .Concat( c.Configurators )
+                                                                        .Concat( c.Restorers )
+                                                                        .Concat( c.PostHandlers )
+                                                                        .Append( c.Handler ) )
+                                  .Concat( description.Events.SelectMany( e => e.Handlers ) )
+                                  .Where( h => h?.Assembly != null && h.Parameter != null )
+                                  .Select( h => new Catalog.HandlerIdentity( h!.Assembly!, h.Type, h.Method, h.Parameter! ) )
+                                  .Distinct()
+                                  .ToList();
+            var appContext = app.AppContext.Name;
+            localAssemblies = _appSets.Current.Where( s => appContext.Equals( EditorLocalCode.AppContextOf( s ), _comparison ) )
+                                              .SelectMany( s => s.LocalProjects )
+                                              .Distinct( StringComparer.OrdinalIgnoreCase )
+                                              .ToList();
+            localServer = _localCode.FindServer( appContext ).Server?.Server;
+            var (_, world, version) = GetCatalog( monitor, EditorTree.Parse( centralDocument.Text ) );
+            opened = world != null && version != null ? _catalogs.TryGetOpened( world, version ) : null;
+        }
+        finally
+        {
+            _lock.Release();
+        }
+        // The workers are called without the lock: starting the one of the catalog takes seconds.
+        var found = new Dictionary<Catalog.HandlerIdentity, Catalog.HandlerSource>();
+        if( localServer != null && handlers.Count > 0 )
+        {
+            Add( await localServer.GetHandlerSourcesAsync( monitor, new Catalog.HandlerSourcesRequest { Handlers = handlers, LocalAssemblies = localAssemblies } )
+                                  .ConfigureAwait( false ) );
+        }
+        var remaining = handlers.Where( h => !found.ContainsKey( h ) && !IsLocal( h ) ).ToList();
+        if( remaining.Count > 0 && opened != null )
+        {
+            var request = new Catalog.HandlerSourcesRequest { Handlers = remaining };
+            if( opened.HandlerSources != null ) Add( opened.HandlerSources( request ) );
+            else if( await opened.GetServerAsync( monitor ).ConfigureAwait( false ) is { } server )
+            {
+                Add( await server.GetHandlerSourcesAsync( monitor, request ).ConfigureAwait( false ) );
+            }
+        }
+        return new AppHandlerSourcesData( handlers.Where( found.ContainsKey ).Select( h => found[h] ).ToList(),
+                                          handlers.Any( h => IsLocal( h ) && !found.ContainsKey( h ) ) );
+
+        bool IsLocal( Catalog.HandlerIdentity h ) => localAssemblies.Contains( h.Assembly, StringComparer.OrdinalIgnoreCase );
+
+        // A local file is a file of the folder of the solution.
+        void Add( Catalog.HandlerSourcesResult? r )
+        {
+            foreach( var s in r?.Sources ?? [] )
+            {
+                found[s.Handler] = s.Path != null && !IsInFolder( s.Path, folder ) ? s with { Path = null } : s;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Opens the source file of a handler of the local code of an App with the operating system. The path is never given:
+    /// the handler must be described by the last build of the App and its file be in the folder of the solution.
+    /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
+    /// <param name="view">The deployment of the view, null for the central configuration.</param>
+    /// <param name="appPath">The path of the App ("AppContexts:Front:App").</param>
+    /// <param name="handler">The handler.</param>
+    /// <returns>The awaitable.</returns>
+    public async Task OpenHandlerSourceAsync( IActivityMonitor monitor, string? view, string appPath, Catalog.HandlerIdentity handler )
+    {
+        var sources = (await GetHandlerSourcesAsync( monitor, view, appPath ).ConfigureAwait( false )).Sources;
+        var path = sources.FirstOrDefault( s => s.Handler == handler )?.Path
+                   ?? Throw.CKException<string>( $"'{handler.Type}.{handler.Method}' has no source file in the folder of the solution." );
+        if( !File.Exists( path ) ) Throw.CKException( $"'{path}' doesn't exist." );
+        monitor.Info( $"Opening '{path}'." );
+        SystemOpen( path );
     }
 
     /// <summary>
@@ -2897,6 +3001,15 @@ public sealed record AppCommandsData( string File,
                                       IReadOnlyList<EditorAppCommands.Event> Events,
                                       IReadOnlyList<EditorAppCommands.Remote> Remotes,
                                       IReadOnlyList<EditorAppCommands.Client> Clients );
+
+/// <summary>
+/// The source files of the handlers of an App (<see cref="ConfiguratorEditorService.GetHandlerSourcesAsync"/>).
+/// </summary>
+/// <param name="Sources">The sources that are found.</param>
+/// <param name="LocalUnavailable">
+/// Whether a handler of the local code has no source: the worker of the local code runs after a check of the builders.
+/// </param>
+public sealed record AppHandlerSourcesData( IReadOnlyList<Catalog.HandlerSource> Sources, bool LocalUnavailable );
 
 /// <summary>
 /// A command of an App (<see cref="AppCommandsData.Commands"/>): its description and what the catalog says of it.

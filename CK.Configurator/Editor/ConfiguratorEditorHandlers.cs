@@ -509,12 +509,12 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
                 c.Result = x.Command.Result;
                 c.Sensitive = x.Command.Sensitive;
                 c.AmbientValues.AddRange( x.Command.AmbientValues );
-                c.Handler = x.Command.Handler;
-                c.IncomingValidators.AddRange( x.Command.IncomingValidators );
-                c.HandlingValidators.AddRange( x.Command.HandlingValidators );
-                c.Configurators.AddRange( x.Command.Configurators );
-                c.Restorers.AddRange( x.Command.Restorers );
-                c.PostHandlers.AddRange( x.Command.PostHandlers );
+                c.Handler = x.Command.Handler != null ? ToPoco( x.Command.Handler ) : null;
+                c.IncomingValidators.AddRange( x.Command.IncomingValidators.Select( ToPoco ) );
+                c.HandlingValidators.AddRange( x.Command.HandlingValidators.Select( ToPoco ) );
+                c.Configurators.AddRange( x.Command.Configurators.Select( ToPoco ) );
+                c.Restorers.AddRange( x.Command.Restorers.Select( ToPoco ) );
+                c.PostHandlers.AddRange( x.Command.PostHandlers.Select( ToPoco ) );
                 c.Route = x.Command.Route;
                 c.Remotes.AddRange( x.Command.Remotes );
                 c.Clients.AddRange( x.Command.Clients );
@@ -527,7 +527,7 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
                 e.Name = x.Name;
                 e.Kind = x.Kind;
                 e.Exposure = x.Exposure;
-                e.Handlers.AddRange( x.Handlers );
+                e.Handlers.AddRange( x.Handlers.Select( ToPoco ) );
             } ) ) );
             r.Remotes.AddRange( d.Remotes.Select( x => pocos.Create<IAppRemote>( m =>
             {
@@ -546,7 +546,46 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
                 m.Commands.AddRange( x.Commands );
             } ) ) );
         } );
+
+        IAppHandler ToPoco( EditorAppCommands.Handler h ) => pocos.Create<IAppHandler>( p =>
+        {
+            p.Type = h.Type;
+            p.Method = h.Method;
+            p.Assembly = h.Assembly;
+            p.Parameter = h.Parameter;
+        } );
     }
+
+    /// <summary>
+    /// Gets the source files of the handlers of an App.
+    /// </summary>
+    [CommandHandler]
+    public async Task<IAppHandlerSources> HandleAsync( IActivityMonitor monitor, IGetHandlerSourcesQCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+    {
+        var d = await editor.GetHandlerSourcesAsync( monitor, command.Deployment, command.AppPath ).ConfigureAwait( false );
+        return pocos.Create<IAppHandlerSources>( r =>
+        {
+            r.LocalUnavailable = d.LocalUnavailable;
+            r.Sources.AddRange( d.Sources.Select( x => pocos.Create<IAppHandlerSource>( s =>
+            {
+                s.Assembly = x.Handler.Assembly;
+                s.Type = x.Handler.Type;
+                s.Method = x.Handler.Method;
+                s.Parameter = x.Handler.Parameter;
+                s.Line = x.Line;
+                s.Path = x.Path;
+                // The commit of the build (the lines are the ones of this commit).
+                s.Url = Catalog.SourceFileUrl.TryParse( x.Url, out var file ) ? $"{file.GetPageUrl()}#L{x.Line}" : null;
+            } ) ) );
+        } );
+    }
+
+    /// <summary>
+    /// Opens the source file of a handler of the local code with the operating system.
+    /// </summary>
+    [CommandHandler]
+    public Task HandleAsync( IActivityMonitor monitor, IOpenHandlerSourceCommand command, ConfiguratorEditorService editor )
+        => editor.OpenHandlerSourceAsync( monitor, command.Deployment, command.AppPath, new Catalog.HandlerIdentity( command.Assembly, command.Type, command.Method, command.Parameter ) );
 
     /// <summary>
     /// Adds a property.

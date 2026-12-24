@@ -637,6 +637,24 @@
         "Route": "/.cris"
       },
       {
+        "Name": "CK.IO.Configurator.IGetHandlerSourcesQCommand",
+        "Kind": "CommandWithResult",
+        "Exposure": "Public",
+        "Result": "CK.IO.Configurator.IAppHandlerSources",
+        "Sensitive": false,
+        "AmbientValues": [],
+        "Handler": {
+          "Type": "CK.Configurator.ConfiguratorEditorHandlers",
+          "Method": "HandleAsync"
+        },
+        "IncomingValidators": [],
+        "HandlingValidators": [],
+        "Configurators": [],
+        "Restorers": [],
+        "PostHandlers": [],
+        "Route": "/.cris"
+      },
+      {
         "Name": "CK.IO.Configurator.IGetLevelItemsQCommand",
         "Kind": "CommandWithResult",
         "Exposure": "Public",
@@ -864,6 +882,26 @@
           "Method": "HandleAsync"
         },
         "IncomingValidators": [],
+        "HandlingValidators": [],
+        "Configurators": [],
+        "Restorers": [],
+        "PostHandlers": [],
+        "Route": "/.cris"
+      },
+      {
+        "Name": "CK.IO.Configurator.IOpenHandlerSourceCommand",
+        "Kind": "Command",
+        "Exposure": "Public",
+        "Target": "EndpointOnly",
+        "Sensitive": false,
+        "AmbientValues": [],
+        "Handler": {
+          "Type": "CK.Configurator.ConfiguratorEditorHandlers",
+          "Method": "HandleAsync"
+        },
+        "IncomingValidators": [
+          "CK.LocalFileSystem.LocalFileSystemHandlers.ValidateLocalCaller"
+        ],
         "HandlingValidators": [],
         "Configurators": [],
         "Restorers": [],
@@ -1415,6 +1453,7 @@
           "CK.IO.Configurator.IGetExclusionImpactQCommand",
           "CK.IO.Configurator.IGetFrontierCandidatesQCommand",
           "CK.IO.Configurator.IGetFrontierTypesQCommand",
+          "CK.IO.Configurator.IGetHandlerSourcesQCommand",
           "CK.IO.Configurator.IGetLevelItemsQCommand",
           "CK.IO.Configurator.IGetPackageQCommand",
           "CK.IO.Configurator.IGetPackagesQCommand",
@@ -1428,6 +1467,7 @@
           "CK.IO.Configurator.IIncludeAgainCommand",
           "CK.IO.Configurator.ILockPropertyCommand",
           "CK.IO.Configurator.IOpenCatalogCommand",
+          "CK.IO.Configurator.IOpenHandlerSourceCommand",
           "CK.IO.Configurator.IOpenSolutionCommand",
           "CK.IO.Configurator.IOpenSolutionItemCommand",
           "CK.IO.Configurator.IRedoCommand",

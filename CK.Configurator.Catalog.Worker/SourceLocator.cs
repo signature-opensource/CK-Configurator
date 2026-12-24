@@ -27,6 +27,9 @@ sealed class SourceLocator
     // not local).
     readonly Dictionary<Assembly, Dictionary<int, (string? Path, string? Url)>?> _assemblies = new();
 
+    // The SourceLink map per assembly, for the captured file names.
+    readonly Dictionary<Assembly, List<(string Key, bool Prefix, string Url)>> _maps = new();
+
     /// <summary>
     /// Initializes a new locator.
     /// </summary>
@@ -51,6 +54,38 @@ sealed class SourceLocator
             _assemblies.Add( type.Assembly, sources = Read( monitor, type.Assembly ) );
         }
         return sources != null && sources.TryGetValue( type.MetadataToken, out var source ) ? source : default;
+    }
+
+    /// <summary>
+    /// Gets the source of a file name that the compiler captured in an assembly (a <c>[CallerFilePath]</c>): its local
+    /// path (a local assembly, when it is a full path) and its raw URL (from the SourceLink of the PDB).
+    /// </summary>
+    /// <param name="monitor">The monitor (an unreadable PDB is a warning).</param>
+    /// <param name="assembly">The assembly.</param>
+    /// <param name="fileName">The captured file name.</param>
+    /// <returns>The local path and the raw URL, each null when it is unknown.</returns>
+    public (string? Path, string? Url) GetSource( IActivityMonitor monitor, Assembly assembly, string fileName )
+    {
+        if( !_maps.TryGetValue( assembly, out var map ) )
+        {
+            map = [];
+            try
+            {
+                if( !string.IsNullOrEmpty( assembly.Location ) )
+                {
+                    using var pe = new PEReader( File.OpenRead( assembly.Location ) );
+                    using var provider = OpenPdb( pe, assembly.Location );
+                    if( provider != null ) map = ReadSourceLink( provider.GetMetadataReader() );
+                }
+            }
+            catch( Exception ex )
+            {
+                monitor.Warn( $"Unable to read the source files of '{assembly.GetName().Name}'.", ex );
+            }
+            _maps.Add( assembly, map );
+        }
+        bool isLocal = _localAssemblies.Contains( assembly.GetName().Name ?? "" );
+        return (isLocal && Path.IsPathFullyQualified( fileName ) ? fileName : null, Map( map, fileName ));
     }
 
     Dictionary<int, (string? Path, string? Url)>? Read( IActivityMonitor monitor, Assembly assembly )
