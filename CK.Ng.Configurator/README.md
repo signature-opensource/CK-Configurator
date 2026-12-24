@@ -254,7 +254,10 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   in the frontier of a client application: "/.cris" receives the public commands only). The other problems of the
   plugins are under the rows, their fixes on the lists applied there ("AddEntry": a type that a TypeScript package of
   the client needs). Without the plugins (the catalog is not opened, a profile that has none, an inherited frontier),
-  the rows say what the candidates know. "Add..." and "Exclude..." take a typed entry or an option of the candidates of
+  the rows say what the candidates know. A type shows its short name and the first sentence of its summary, a click
+  unfolds its full name and its whole summary; an assembly unfolds to its commands, each with its summary and why the
+  owner of the frontier doesn't get it (excluded, internal, private, or not in the compiled frontier). The summaries are
+  the ones of the candidates (`IFrontierCommand.Summary`: the catalog and the local code), also shown by the options. "Add..." and "Exclude..." take a typed entry or an option of the candidates of
   the App (`IGetFrontierCandidatesQCommand`, FE3, loaded by the page for the App of a page whose model has a frontier:
   its named frontiers, the assemblies and the commands of the packages of its set, never a private command). The
   frontier of a client application (the owner of the form is a client feature: the page knows it) offers the public

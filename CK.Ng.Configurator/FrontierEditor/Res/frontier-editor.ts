@@ -7,7 +7,7 @@ import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
-import { EditorProblem, EditorReportPreview, EditorSectionReport, FrontierBuild, FrontierCandidates, FrontierValue } from '@local/ck-gen';
+import { EditorProblem, EditorReportPreview, EditorSectionReport, FrontierBuild, FrontierCandidates, FrontierCommand, FrontierValue, MarkdownComponent } from '@local/ck-gen';
 
 /** The two lists of a frontier. */
 export type FrontierList = 'Types' | 'ExcludedTypes';
@@ -37,6 +37,24 @@ export interface FrontierOption {
     readonly entry: string;
     readonly label: string;
     readonly detail?: string;
+    /** The first sentence of the summary of the command. */
+    readonly summary?: string;
+}
+
+/**
+ * Whether an entry brings a command to the owner of the frontier: "Included", "Excluded" (by the "ExcludedTypes"),
+ * "Internal" or "Private" (its exposure: the owner can't send it), or "Dropped" (the plugins compiled the frontier and
+ * the command is not in it).
+ */
+export type FrontierCommandState = 'Included' | 'Excluded' | 'Internal' | 'Private' | 'Dropped';
+
+/** A command of an assembly, under the row of its glob. */
+export interface FrontierAssemblyCommand {
+    readonly typeName: string;
+    readonly name: string;
+    readonly summary?: string;
+    /** Undefined in the "ExcludedTypes": they are all excluded. */
+    readonly state?: FrontierCommandState;
 }
 
 /** The options of "Add...", by group. */
@@ -87,6 +105,25 @@ function keyOf( typeName: string ): string {
 /** A full name compared to another one: '.' for the '+' of a nested type. */
 function fullNameKey( fullName: string ): string {
     return fullName.trim().replace( /\+/g, '.' );
+}
+
+/** The short name of a type entry: "Namespace.Outer+IFoo, Assembly" is "IFoo". */
+export function shortNameOf( entry: string ): string {
+    const comma = entry.indexOf( ',' );
+    const fullName = fullNameKey( comma < 0 ? entry : entry.substring( 0, comma ) );
+    return fullName.substring( fullName.lastIndexOf( '.' ) + 1 );
+}
+
+/**
+ * The first sentence of a summary (Markdown), as a plain text on one line.
+ * @param summary The summary.
+ */
+export function firstSentenceOf( summary: string | null | undefined ): string | undefined {
+    const paragraph = summary?.trim().split( /\r?\n\s*\r?\n/ )[0].replace( /\s+/g, ' ' ).replace( /[`*]/g, '' );
+    if( !paragraph ) return undefined;
+    // The end of a sentence: "e.g. this" or "(OAuth...) that" is not one.
+    const end = /[.!?] (?=[A-Z("'])/.exec( paragraph );
+    return end ? paragraph.substring( 0, end.index + 1 ) : paragraph;
 }
 
 /** The list of a path of the frontier ("...:Types"), if it is one. */
@@ -169,6 +206,10 @@ export function compareWithBuild( report: EditorSectionReport | undefined, build
  * opened, a profile without them, an inherited frontier), the rows say what the candidates know.
  * </p>
  * <p>
+ * A type is shown by its short name and the first sentence of its summary, an assembly unfolds to its commands: they come
+ * from the candidates (the catalog and the local code), with or without the plugins.
+ * </p>
+ * <p>
  * The frontier of a client application only offers the public commands in "Add...": a client application reaches
  * "/.cris", that receives the public commands only.
  * </p>
@@ -177,6 +218,7 @@ export function compareWithBuild( report: EditorSectionReport | undefined, build
     selector: 'ck-frontier-editor',
     imports: [
         FormsModule,
+        MarkdownComponent,
         NgTemplateOutlet,
         TranslatePipe,
         NzAutocompleteModule,
@@ -253,10 +295,75 @@ export class FrontierEditor {
 
     /** What the candidates say of each command, by its entry (its assembly qualified name, spaces removed). */
     readonly #commands = computed( () => {
-        const m = new Map<string, { name: string, exposure: string }>();
-        for( const c of this.candidates()?.commands ?? [] ) m.set( keyOf( c.typeName ), { name: c.name, exposure: c.exposure } );
+        const m = new Map<string, FrontierCommand>();
+        for( const c of this.candidates()?.commands ?? [] ) m.set( keyOf( c.typeName ), c );
         return m;
     } );
+
+    /** The full names of the commands that the plugins found in the frontier, undefined without the plugins. */
+    readonly #compiled = computed( () => {
+        const r = this.report();
+        if( !r ) return undefined;
+        return new Set( r.previews.filter( p => p.group === commandsPreview ).map( p => previewCommandOf( p )?.fullName ) );
+    } );
+
+    /** The unfolded rows, by list and entry. */
+    readonly #unfolded = signal<ReadonlySet<string>>( new Set() );
+
+    isUnfolded( list: FrontierList, entry: string ): boolean {
+        return this.#unfolded().has( `${list}|${entry}` );
+    }
+
+    /** Folds or unfolds a row: the full name and the summary of a type, the commands of an assembly. */
+    toggle( list: FrontierList, entry: string ): void {
+        const key = `${list}|${entry}`;
+        const u = new Set( this.#unfolded() );
+        if( !u.delete( key ) ) u.add( key );
+        this.#unfolded.set( u );
+    }
+
+    /** The short name of a type entry. */
+    shortName( entry: string ): string {
+        return shortNameOf( entry );
+    }
+
+    /** The summary of the command of an entry (Markdown), undefined when the candidates don't know it. */
+    summary( entry: string ): string | undefined {
+        return this.#commands().get( keyOf( entry ) )?.summary ?? undefined;
+    }
+
+    /** The first sentence of the summary of the command of an entry. */
+    shortSummary( entry: string ): string | undefined {
+        return firstSentenceOf( this.summary( entry ) );
+    }
+
+    /**
+     * The commands of the assembly of a "*, Assembly" entry, ordered by name, with whether the owner of the frontier gets
+     * them.
+     * @param list The list of the entry.
+     * @param entry The entry.
+     */
+    assemblyCommands( list: FrontierList, entry: string ): ReadonlyArray<FrontierAssemblyCommand> {
+        const assembly = entry.substring( entry.indexOf( ',' ) + 1 ).trim().toLowerCase();
+        const excluded = new Set( this.value().excluded.map( e => keyOf( e ).toLowerCase() ) );
+        const allExcluded = excluded.has( `*,${assembly}` );
+        // An entry that the plugins didn't analyze (the local code, before the check) says nothing of its commands.
+        const i = this.value().types.indexOf( entry );
+        const r = this.report();
+        const compiled = r && this.#reportEntries().has( `${r.path}:Types:${i}`.toLowerCase() ) ? this.#compiled() : undefined;
+        const stateOf = ( c: FrontierCommand ): FrontierCommandState => {
+            if( !this.#offered( c.exposure ) ) return c.exposure === 'Private' ? 'Private' : 'Internal';
+            if( allExcluded || excluded.has( keyOf( c.typeName ).toLowerCase() ) ) return 'Excluded';
+            return compiled && !compiled.has( fullNameKey( c.typeName.substring( 0, c.typeName.indexOf( ',' ) ) ) ) ? 'Dropped' : 'Included';
+        };
+        return (this.candidates()?.commands ?? []).filter( c => c.assembly.toLowerCase() === assembly )
+                                                  .map( c => ( {
+                                                      typeName: c.typeName,
+                                                      name: shortNameOf( c.typeName ),
+                                                      summary: firstSentenceOf( c.summary ),
+                                                      state: list === 'Types' ? stateOf( c ) : undefined
+                                                  } ) );
+    }
 
     /**
      * The counts of the commands of each assembly, by exposure: the private ones are never in a frontier, the internal
@@ -352,7 +459,7 @@ export class FrontierEditor {
                                                   .filter( matches );
         if( assemblies.length > 0 ) groups.push( { group: 'Assemblies', options: assemblies.slice( 0, maxOptions ) } );
         const commands = (this.candidates()?.commands ?? []).filter( c => this.#offered( c.exposure ) )
-                                                             .map( c => ( { entry: c.typeName, label: c.name } ) )
+                                                             .map( c => ( { entry: c.typeName, label: c.name, summary: firstSentenceOf( c.summary ) } ) )
                                                              .filter( matches );
         if( commands.length > 0 ) groups.push( { group: 'Commands', options: commands.slice( 0, maxOptions ) } );
         return groups;

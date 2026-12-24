@@ -735,6 +735,11 @@ public partial interface IFrontierCommand : IPoco
     /// one is never sent by a client application).
     /// </summary>
     string Exposure { get; set; }
+
+    /// <summary>
+    /// Gets or sets the summary of its primary interface (Markdown), null when it has none.
+    /// </summary>
+    string? Summary { get; set; }
 }
 
 /// <summary>

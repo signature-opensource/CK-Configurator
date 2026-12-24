@@ -270,7 +270,8 @@ public class ConfigurationCheckerTests
                     {
                         FullName = $"{id}.{c.Name}",
                         CSharpName = c.Name,
-                        Command = new CommandDeclaration( false, [], c.Exposure, null )
+                        Command = new CommandDeclaration( false, [], c.Exposure, null ),
+                        Summary = c.Name == "IOne" ? "Does one thing." : null
                     } ).ToList()
                 }
             };
@@ -287,7 +288,7 @@ public class ConfigurationCheckerTests
                                     new System.Collections.Generic.Dictionary<string, System.Collections.Generic.IReadOnlyList<string>>(),
                                     [], ["*, Acme.Gone"], ["Acme.ITwo,Acme"] );
         ConfiguratorEditorService.GetFrontierCommands( set, catalog ).ShouldBe( [
-            new EditorFrontierCommand( "IOne", "Acme.IOne, Acme", "Acme", "Public" ),
+            new EditorFrontierCommand( "IOne", "Acme.IOne, Acme", "Acme", "Public", "Does one thing." ),
             new EditorFrontierCommand( "IReport", "Acme.Reports.IReport, Acme.Reports", "Acme.Reports", "Public" ),
             new EditorFrontierCommand( "IThree", "Acme.IThree, Acme", "Acme", "Private" )] );
     }

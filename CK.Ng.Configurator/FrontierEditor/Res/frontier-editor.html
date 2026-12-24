@@ -101,7 +101,14 @@
                 <nz-tag [nzColor]="tagColor( e )" nz-tooltip [nzTooltipTitle]="('CK.Configurator.Frontier.KindInfo.' + e.kind) | translate">
                     {{ ('CK.Configurator.Frontier.Kind.' + e.kind) | translate }}
                 </nz-tag>
-                <span class="ck-frontier-editor-entry">{{ e.entry }}</span>
+                @if ( e.kind === 'Type' ) {
+                    <!-- Its short name says what it is: its full name and its whole summary are unfolded. -->
+                    <a class="ck-frontier-editor-entry" (click)="toggle( list, e.entry )" [title]="e.entry">{{ shortName( e.entry ) }}</a>
+                } @else if ( e.kind === 'Assembly' ) {
+                    <a class="ck-frontier-editor-entry" (click)="toggle( list, e.entry )" [title]="'CK.Configurator.Frontier.ShowCommands' | translate">{{ e.entry }}</a>
+                } @else {
+                    <span class="ck-frontier-editor-entry">{{ e.entry }}</span>
+                }
                 @if ( e.message ) {
                     <!-- The problem of the plugins on the entry (its fix is the removal of the row). -->
                     <span class="ck-frontier-editor-error">{{ e.message }}</span>
@@ -114,6 +121,31 @@
                     <a class="ck-frontier-editor-remove" (click)="remove( list, e.entry )" [title]="'CK.Configurator.Frontier.Remove' | translate">&#10005;</a>
                 }
             </div>
+            @if ( e.kind === 'Type' ) {
+                @if ( isUnfolded( list, e.entry ) ) {
+                    <div class="ck-frontier-editor-unfolded">
+                        <span class="ck-frontier-editor-entry">{{ e.entry }}</span>
+                        @if ( summary( e.entry ); as s ) { <ck-markdown [text]="s" /> }
+                        @else { <span class="ck-explanation">{{ 'CK.Configurator.Frontier.NoSummary' | translate }}</span> }
+                    </div>
+                } @else if ( shortSummary( e.entry ); as s ) {
+                    <div class="ck-frontier-editor-summary">{{ s }}</div>
+                }
+            } @else if ( e.kind === 'Assembly' && isUnfolded( list, e.entry ) ) {
+                <div class="ck-frontier-editor-unfolded">
+                    @for ( c of assemblyCommands( list, e.entry ); track c.typeName ) {
+                        <div class="ck-frontier-editor-command">
+                            <span class="ck-frontier-editor-entry" [title]="c.typeName">{{ c.name }}</span>
+                            @if ( c.state && c.state !== 'Included' ) {
+                                <nz-tag nzColor="orange">{{ ('CK.Configurator.Frontier.State.' + c.state) | translate }}</nz-tag>
+                            }
+                            @if ( c.summary ) { <span class="ck-frontier-editor-summary">{{ c.summary }}</span> }
+                        </div>
+                    } @empty {
+                        <span class="ck-explanation">{{ 'CK.Configurator.Frontier.NoCommands' | translate }}</span>
+                    }
+                </div>
+            }
         }
         @if ( !disabled() ) {
             <div class="ck-frontier-editor-add">
@@ -127,6 +159,7 @@
                                 <nz-auto-option [nzValue]="o.entry" [nzLabel]="o.entry">
                                     {{ o.label }}
                                     @if ( o.detail ) { <span class="ck-explanation">{{ o.detail }}</span> }
+                                    @if ( o.summary ) { <span class="ck-explanation" [title]="o.summary">{{ o.summary }}</span> }
                                 </nz-auto-option>
                             }
                         </nz-auto-optgroup>

@@ -15,6 +15,21 @@
         padding: 1px 0;
         .ck-frontier-editor-entry { font-family: monospace; overflow-wrap: anywhere; }
     }
+    a.ck-frontier-editor-entry { cursor: pointer; }
+    .ck-frontier-editor-summary { font-size: 12px; opacity: 0.75; }
+    // Under a row: the summary of a type, the full name and the whole summary, or the commands of an assembly.
+    .ck-frontier-editor-list > .ck-frontier-editor-summary { margin: 0 0 4px 12px; }
+    .ck-frontier-editor-unfolded {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        margin: 0 0 6px 12px;
+        padding-left: 8px;
+        border-left: 2px solid rgba(0, 0, 0, 0.08);
+        font-size: 12px;
+        .ck-frontier-editor-entry { font-family: monospace; overflow-wrap: anywhere; }
+    }
+    .ck-frontier-editor-command { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
     .ck-frontier-editor-remove { margin-left: auto; cursor: pointer; opacity: 0.6; &:hover { opacity: 1; } }
     .ck-frontier-editor-add { max-width: 480px; > input { width: 100%; } }
     .ck-frontier-editor-inherited { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }

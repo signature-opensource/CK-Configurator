@@ -1499,7 +1499,7 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
                       .Select( c =>
                       {
                           var assembly = c.Primary.Package.Assembly!.Name;
-                          return new EditorFrontierCommand( c.Name, $"{c.Primary.Type.FullName}, {assembly}", assembly, c.Exposure );
+                          return new EditorFrontierCommand( c.Name, $"{c.Primary.Type.FullName}, {assembly}", assembly, c.Exposure, c.Primary.Type.Summary );
                       } )
                       .Where( c => !excluded.Contains( $"*,{c.Assembly}" ) && !excluded.Contains( c.TypeName.Replace( " ", "" ) ) )
                       .OrderBy( c => c.Name, StringComparer.Ordinal )
@@ -3102,7 +3102,8 @@ public sealed record EditorNodeData( string Path,
 /// <param name="TypeName">The assembly qualified name of its primary interface.</param>
 /// <param name="Assembly">The assembly of its primary interface.</param>
 /// <param name="Exposure">"Public", "Internal" or "Private".</param>
-public sealed record EditorFrontierCommand( string Name, string TypeName, string Assembly, string Exposure );
+/// <param name="Summary">The summary of its primary interface (Markdown), or null.</param>
+public sealed record EditorFrontierCommand( string Name, string TypeName, string Assembly, string Exposure, string? Summary = null );
 
 /// <summary>
 /// A named frontier of an App (<see cref="ConfiguratorEditorService.GetFrontierCandidatesAsync"/>): its entries, so that

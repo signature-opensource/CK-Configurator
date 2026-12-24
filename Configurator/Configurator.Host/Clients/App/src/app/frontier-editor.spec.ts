@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { compareWithBuild, EditorProblem, EditorSectionReport, FrontierEditor, FrontierValue, previewGroups } from '@local/ck-gen';
+import { compareWithBuild, EditorProblem, EditorSectionReport, firstSentenceOf, FrontierCandidates, FrontierEditor, FrontierValue, previewGroups, shortNameOf } from '@local/ck-gen';
 import { appConfig } from './app.config';
 
 // KW7: what the frontier editor shows comes from the report of the CKonf plugins on its section.
@@ -91,6 +91,48 @@ describe( 'FrontierEditor', () => {
             { Types: ['*, Acme', 'Acme.ITwoCommand, Acme', 'Workers', 'Acme.IThing, Acme'] },
             { Types: ['*, Acme', 'Workers'] }
         ] );
+    } );
+
+    it( 'a type shows its summary, an assembly unfolds to its commands and says which ones the client gets', () => {
+        const command = ( name: string, exposure: string, summary?: string ) => ( { name, typeName: `Acme.${name}, Acme`, assembly: 'Acme', exposure, summary } );
+        const candidates = { namedFrontiers: [], commands: [
+            command( 'IOneCommand', 'Public', 'Does one thing. And more.' ),
+            command( 'IDroppedCommand', 'Public' ),
+            command( 'IHiddenCommand', 'Public' ),
+            command( 'ITwoCommand', 'Internal', 'Completes it.\n\nA client never sends it.' )
+        ] } as unknown as FrontierCandidates;
+        const fixture = TestBed.createComponent( FrontierEditor );
+        fixture.componentRef.setInput( 'value', { ...value, excluded: ['Acme.IHiddenCommand,Acme'] } );
+        fixture.componentRef.setInput( 'candidates', candidates );
+        fixture.componentRef.setInput( 'clientApplication', true );
+        fixture.detectChanges();
+        const editor = fixture.componentInstance;
+        const element = fixture.nativeElement as HTMLElement;
+        const states = () => editor.assemblyCommands( 'Types', '*, Acme' ).map( c => [c.name, c.state] );
+        // Without the plugins, nothing is said to be dropped.
+        expect( states() ).toEqual( [['IOneCommand', 'Included'], ['IDroppedCommand', 'Included'], ['IHiddenCommand', 'Excluded'], ['ITwoCommand', 'Internal']] );
+        expect( element.textContent ).toContain( 'Completes it.' );
+        expect( element.textContent ).not.toContain( 'A client never sends it.' );
+        expect( element.textContent ).not.toContain( 'Does one thing.' );
+        editor.toggle( 'Types', '*, Acme' );
+        editor.toggle( 'Types', 'Acme.ITwoCommand, Acme' );
+        fixture.detectChanges();
+        expect( element.textContent ).toContain( 'Does one thing.' );
+        expect( element.textContent ).toContain( 'Acme.ITwoCommand, Acme' );
+        expect( editor.options( 'Types' ).find( g => g.group === 'Commands' )!.options.map( o => [o.label, o.summary] ) )
+            .toEqual( [['IOneCommand', 'Does one thing.'], ['IDroppedCommand', undefined]] );
+        // The plugins compiled the frontier: IDroppedCommand is not in it.
+        fixture.componentRef.setInput( 'report', report() );
+        expect( states()[1] ).toEqual( ['IDroppedCommand', 'Dropped'] );
+        expect( states()[0] ).toEqual( ['IOneCommand', 'Included'] );
+    } );
+
+    it( 'the short name of an entry and the first sentence of a summary', () => {
+        expect( shortNameOf( 'Acme.Outer+INested, Acme' ) ).toBe( 'INested' );
+        expect( firstSentenceOf( 'Completes a login (OAuth...) started\r\nby an `IStart`: it ends, e.g. here. Then it stops.' ) )
+            .toBe( 'Completes a login (OAuth...) started by an IStart: it ends, e.g. here.' );
+        expect( firstSentenceOf( ' ' ) ).toBeUndefined();
+        expect( firstSentenceOf( null ) ).toBeUndefined();
     } );
 
     it( 'without the plugins, the rows say what the candidates know and there is no preview', () => {

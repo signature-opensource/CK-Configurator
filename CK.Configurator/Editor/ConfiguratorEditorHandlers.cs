@@ -809,6 +809,7 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
                 c.TypeName = x.TypeName;
                 c.Assembly = x.Assembly;
                 c.Exposure = x.Exposure;
+                c.Summary = x.Summary;
             } ) ) );
         } );
     }
