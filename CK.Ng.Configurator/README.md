@@ -269,7 +269,9 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   Under the rows, the **previews** of the plugins (FE4), closed, one per group: "Commands" (the commands that the
   frontier lets its owner send, as the build compiles it: its closure, minus its exclusions; for a client application,
   its public commands), by assembly with the full name as tooltip, and the other groups of the plugins ("Needed by its
-  packages", with their fixes). The page reads the commands of the App of the selected node (`IGetAppCommandsQCommand`,
+  packages", with their fixes). "All types" lists every Poco type of the frontier with its kind, for the diagnosis: a
+  filter box is above the list (every word is in the name, the kind or "protocol"), and the types that every client
+  application has, whatever its frontier is, have the tag "protocol". The page reads the commands of the App of the selected node (`IGetAppCommandsQCommand`,
   the App's last build) and gives each editor the build's list of its owner (a client by its name, a remote by its
   path; none for a named frontier): the preview "Commands" says "the build (date): M commands", the commands of the
   preview that are not in the build and the ones of the build that are not in the preview (changed since the build),

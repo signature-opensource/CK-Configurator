@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { compareWithBuild, EditorProblem, EditorSectionReport, firstSentenceOf, FrontierCandidates, FrontierEditor, FrontierValue, previewGroups, shortNameOf } from '@local/ck-gen';
+import { compareWithBuild, EditorProblem, EditorSectionReport, firstSentenceOf, FrontierCandidates, FrontierEditor, frontierTypes, FrontierValue, previewGroups, shortNameOf } from '@local/ck-gen';
 import { appConfig } from './app.config';
 
 // KW7: what the frontier editor shows comes from the report of the CKonf plugins on its section.
@@ -125,6 +125,39 @@ describe( 'FrontierEditor', () => {
         fixture.componentRef.setInput( 'report', report() );
         expect( states()[1] ).toEqual( ['IDroppedCommand', 'Dropped'] );
         expect( states()[0] ).toEqual( ['IOneCommand', 'Included'] );
+    } );
+
+    it( 'all the types are rendered once opened, with the protocol tag, and filtered', () => {
+        const r = { path, entries: [], previews: [
+            { group: 'All types', text: 'Acme.IOneCommand', detail: 'Command' },
+            { group: 'All types', text: 'CK.Cris.ICrisCallResult', detail: 'PrimaryPoco (protocol)' },
+            { group: 'All types', text: 'List<string>', detail: 'List' }
+        ] } as unknown as EditorSectionReport;
+        const names = ( filter?: string ) => frontierTypes( r, filter ).map( t => t.name );
+        expect( names() ).toEqual( ['Acme.IOneCommand', 'CK.Cris.ICrisCallResult', 'List<string>'] );
+        expect( names( ' protocol ' ) ).toEqual( ['CK.Cris.ICrisCallResult'] );
+        expect( names( 'COMMAND acme' ) ).toEqual( ['Acme.IOneCommand'] );
+        expect( frontierTypes( r )[1] ).toEqual( { name: 'CK.Cris.ICrisCallResult', kind: 'PrimaryPoco', protocol: true } );
+        expect( frontierTypes( undefined ) ).toEqual( [] );
+
+        const fixture = TestBed.createComponent( FrontierEditor );
+        fixture.componentRef.setInput( 'value', value );
+        fixture.componentRef.setInput( 'report', r );
+        fixture.detectChanges();
+        const element = fixture.nativeElement as HTMLElement;
+        const rows = () => element.querySelectorAll( '.ck-frontier-editor-types .ck-frontier-editor-command' ).length;
+        expect( rows() ).toBe( 0 );
+        const details = element.querySelector( 'details' )!;
+        details.open = true;
+        details.dispatchEvent( new Event( 'toggle' ) );
+        fixture.detectChanges();
+        expect( rows() ).toBe( 3 );
+        expect( element.querySelectorAll( '.ck-frontier-editor-types nz-tag' ).length ).toBe( 1 );
+        const box = element.querySelector( '.ck-frontier-editor-types-filter input' ) as HTMLInputElement;
+        box.value = 'list<';
+        box.dispatchEvent( new Event( 'input' ) );
+        fixture.detectChanges();
+        expect( rows() ).toBe( 1 );
     } );
 
     it( 'the short name of an entry and the first sentence of a summary', () => {

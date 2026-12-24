@@ -42,4 +42,12 @@
         > .ck-explanation { display: block; }
         .ck-frontier-editor-preview-assembly { display: flex; flex-direction: column; gap: 2px; margin: 4px 0; }
     }
+    // The preview "All types": the filter stays above its scrolled list.
+    .ck-frontier-editor-types-filter { display: flex; gap: 6px; align-items: center; margin: 4px 0; > input { max-width: 480px; } }
+    .ck-frontier-editor-types {
+        max-height: 320px;
+        overflow: auto;
+        font-size: 12px;
+        .ck-frontier-editor-entry { font-family: monospace; overflow-wrap: anywhere; }
+    }
 }

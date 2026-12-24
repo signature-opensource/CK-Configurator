@@ -86,6 +86,18 @@ export interface FrontierPreviewGroup {
 /** The preview group of the commands of a frontier (CK.Cris.CKonf's CrisFrontierAnalyzer). */
 export const commandsPreview = 'Commands';
 
+/** The preview group of all the Poco types of a frontier (CK.Cris.CKonf's CrisFrontierAnalyzer). */
+export const typesPreview = 'All types';
+
+/** A type of the preview "All types". */
+export interface FrontierType {
+    readonly name: string;
+    /** Its kind: "Command", "Event", "PrimaryPoco", "List"... */
+    readonly kind: string;
+    /** Whether the protocol of a client application brings it: it is there whatever the frontier is. */
+    readonly protocol: boolean;
+}
+
 /** The names that every App knows. */
 const builtInNames: ReadonlyArray<string> = ['AllExchangeable', 'None'];
 
@@ -169,6 +181,26 @@ export function previewGroups( report: EditorSectionReport | undefined ): Readon
         }
         return { group, count: items.length, parts };
     } );
+}
+
+/**
+ * The types of the preview "All types" that match a filter: every word of the filter is in the name, the kind or the
+ * "protocol" tag of the type (the case is ignored).
+ * @param report The report of the CKonf plugins on the frontier.
+ * @param filter The text of the filter box.
+ */
+export function frontierTypes( report: EditorSectionReport | undefined, filter = '' ): ReadonlyArray<FrontierType> {
+    const words = filter.toLowerCase().split( /\s+/ ).filter( w => w !== '' );
+    return (report?.previews ?? []).filter( p => p.group === typesPreview )
+                                   .filter( p => {
+                                       const text = `${p.text} ${p.detail ?? ''}`.toLowerCase();
+                                       return words.every( w => text.includes( w ) );
+                                   } )
+                                   .map( p => {
+                                       const detail = p.detail ?? '';
+                                       const protocol = detail.endsWith( ' (protocol)' );
+                                       return { name: p.text, kind: protocol ? detail.slice( 0, -' (protocol)'.length ) : detail, protocol };
+                                   } );
 }
 
 /**
@@ -267,6 +299,13 @@ export class FrontierEditor {
 
     /** The preview groups of the report (FE4). */
     readonly previews = computed( () => previewGroups( this.report() ) );
+
+    /** Whether the preview "All types" is opened: its long list is rendered only then. */
+    readonly typesOpened = signal( false );
+    /** The filter of the preview "All types". */
+    readonly typesFilter = signal( '' );
+    /** The types that the preview "All types" shows. */
+    readonly types = computed( () => this.typesOpened() ? frontierTypes( this.report(), this.typesFilter() ) : [] );
 
     /** The preview against the build's list of the owner (FE4-d). */
     readonly buildComparison = computed( () => compareWithBuild( this.report(), this.build() ) );
