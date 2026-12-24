@@ -120,6 +120,56 @@ public class ConfiguratorFormsTests
         return ConfigurationChecker.Check( ConfiguratorEditorService.ReadNodes( text ), _catalog ).Problems.ToArray();
     }
 
+    // DefaultsMode.Nearest: a required key of a written section can't come from the "Defaults".
+    [Test]
+    public void a_required_key_of_a_section_taken_whole_is_not_looked_up_in_the_Defaults()
+    {
+        foreach( var (onModel, onProperty) in new[] { (false, false), (true, false), (false, true) } )
+        {
+            var schema = (JsonObject)JsonNode.Parse( """
+                {
+                  "type": ["object", "boolean"],
+                  "properties": { "Set": { "$ref": "#/$defs/Set" } },
+                  "additionalProperties": false,
+                  "$defs": {
+                    "Set": { "type": ["object", "boolean"], "properties": { "Types": { "type": "string" }, "In": { "$ref": "#/$defs/In" } }, "required": [ "Types" ], "additionalProperties": false },
+                    "In": { "type": ["object", "boolean"], "properties": { "Key": { "type": "string" } }, "required": [ "Key" ], "additionalProperties": false }
+                  }
+                }
+                """ )!;
+            if( onModel ) schema["$defs"]!["Set"]!["x-ck-nearestDefaults"] = true;
+            if( onProperty ) schema["properties"]!["Set"]!["x-ck-nearestDefaults"] = true;
+            var catalog = CatalogModel.Create( TestHelper.Monitor, null!, [new PackageAnalysis
+            {
+                PackageId = "W",
+                Version = "1.0.0",
+                Assembly = new AssemblyAnalysis
+                {
+                    Name = "W",
+                    Types = [new TypeAnalysis
+                    {
+                        FullName = "W.Settings",
+                        CSharpName = "W.Settings",
+                        Singleton = "Settings",
+                        Configurable = new ConfigurableType( "ConfigurableSingleton", "Settings", false ),
+                        ConfigurationModel = "W.Settings",
+                        ConfigurationSchema = schema
+                    }]
+                }
+            }] ).ShouldNotBeNull();
+            string[] Run( string set ) => ConfigurationChecker.Check( ConfiguratorEditorService.ReadNodes( $$"""
+                {
+                  "Defaults": { "App": { "Settings": { "Set": { "Types": "D", "In": { "Key": "D" } } } } },
+                  "AppContexts": { "B": { "App": { "Settings": { {{set}} } } } }
+                }
+                """ ), catalog ).Problems.Select( p => p.Message ).ToArray();
+            Run( "" ).ShouldBeEmpty();
+            Run( "\"Set\": { \"Types\": \"L\" }" ).ShouldBeEmpty();
+            string[] expected = onModel || onProperty ? ["'Key' is required in 'Settings'.", "'Types' is required in 'Settings'."] : [];
+            Run( "\"Set\": { \"In\": {} }" ).ShouldBe( expected );
+        }
+    }
+
     [Test]
     public void a_valid_section_has_no_problem()
     {

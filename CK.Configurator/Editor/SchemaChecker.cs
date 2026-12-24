@@ -118,6 +118,8 @@ sealed class SchemaChecker
 
     bool _checkRequired;
     bool _isDefaults;
+    // In a written section that is taken whole (x-ck-nearestDefaults): the levels above don't complete it, nor its nested ones.
+    bool _isWhole;
 
     /// <summary>
     /// Gets the names of the properties of a model's schema (empty for a null schema).
@@ -133,6 +135,8 @@ sealed class SchemaChecker
 
     void CheckModel( string path, bool isObject, JsonObject model, JsonObject? defs, string typeName, IReadOnlySet<string> reserved, bool isRoot )
     {
+        bool wasWhole = _isWhole;
+        _isWhole |= IsNearestDefaults( model ) && _find( path ) is { Kind: not ("Null" or EditorAppSets.ImplicitKind) };
         var properties = model["properties"] as JsonObject ?? new JsonObject();
         var slotKinds = model["x-ck-slots"] is JsonArray k ? k.Select( x => x!.GetValue<string>() ).ToList() : null;
         var entries = model["x-ck-entries"]?.GetValue<bool>() == true ? model["additionalProperties"] as JsonObject : null;
@@ -169,7 +173,13 @@ sealed class SchemaChecker
                 if( p.Value is JsonObject ps )
                 {
                     if( ps["x-ck-defaults"]?.GetValue<bool>() == true ) CheckDefaults( c, model, defs );
-                    else CheckValue( c, ps, defs, typeName );
+                    else
+                    {
+                        bool w = _isWhole;
+                        _isWhole |= IsNearestDefaults( ps );
+                        CheckValue( c, ps, defs, typeName );
+                        _isWhole = w;
+                    }
                 }
             }
         }
@@ -177,7 +187,7 @@ sealed class SchemaChecker
         {
             foreach( var name in required.Select( r => r?.GetValue<string>() ).Where( r => r != null ) )
             {
-                if( !EditorLevels.Of( path ).Any( l => _find( $"{l}:{name}" ) is { Kind: not "Null" } ) )
+                if( !(_isWhole ? [path] : EditorLevels.Of( path )).Any( l => _find( $"{l}:{name}" ) is { Kind: not "Null" } ) )
                 {
                     if( _missingSecret != null && model["properties"]?[name!]?["x-ck-secret"]?.GetValue<bool>() == true )
                     {
@@ -190,7 +200,11 @@ sealed class SchemaChecker
                 }
             }
         }
+        _isWhole = wasWhole;
     }
+
+    // A model or a property whose section is the one of the nearest level that has it (DefaultsMode.Nearest).
+    static bool IsNearestDefaults( JsonObject schema ) => schema["x-ck-nearestDefaults"]?.GetValue<bool>() == true;
 
     // An entry of a model with entries (or of a dictionary of models): a section of the entry model, true (the entry with
     // its defaults) or false (no entry).
