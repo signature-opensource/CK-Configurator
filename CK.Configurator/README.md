@@ -366,7 +366,10 @@ into the standard result of the command (`IEditorState` is an `IStandardResultPa
   time choice. An App whose AppContext has a running worker of its local code (below) is analyzed by it, with its
   local code (`AnalyzeRequest.LocalAssemblies`: a local command in a frontier is known); the worker of the catalog
   analyzes it when that worker has no plugins or doesn't load them, with an Info on the AppContext that says why (the
-  versions of the solution that are not the ones of the profile: the fixes "SyncEngines" and "AlignVersions").
+  versions of the solution that are not the ones of the profile: the fixes "SyncEngines" and "AlignVersions"). Without a
+  worker of the local code (the solution is opened, not checked yet), the entries of the local assemblies are not judged
+  (the worker of the catalog doesn't know them): no error, an Info on the App lists them, and the frontier editor shows
+  what the last analysis of the local code says of them.
 - **Once saved, the Builders check the configuration** ([`SolutionCheckRunner`](Editor/SolutionCheckRunner.cs)): the
   Builder of each of the `"AppContexts"` (`{RootPath}/{Name}.Builder`) is restored, built without running it
   (`-p:CKAppBuilderRunAfterBuild=false`) and run with `--check <file>` (CK.AppBuilder: the run stops before the engine),

@@ -20,7 +20,8 @@ namespace CK.Configurator;
 /// <para>
 /// An App whose AppContext has a running worker of its local code (<see cref="EditorLocalCode.FindServer"/>) is analyzed
 /// by it, with its local code (LW5, LW6). The worker of the catalog analyzes it otherwise, or when the plugins can't run
-/// with the local code (LW8): an information on the AppContext says why.
+/// with the local code (LW8): an information on the AppContext says why. The worker of the catalog doesn't know the types
+/// of the local code: what it says of their entries is ignored.
 /// </para>
 /// </summary>
 sealed class EditorPluginReports
@@ -36,6 +37,8 @@ sealed class EditorPluginReports
     IReadOnlyList<SectionReport> _reports = [];
     IReadOnlyList<(string AppPath, string Reason)> _skipped = [];
     IReadOnlyList<(string AppContextPath, string Reason)> _fallbacks = [];
+    // The entries of the local code that no worker of the local code checked, by App.
+    IReadOnlyList<(string AppPath, IReadOnlyList<string> Entries)> _unchecked = [];
 
     /// <summary>
     /// The layer of the problems of the plugins.
@@ -69,6 +72,7 @@ sealed class EditorPluginReports
         _reports = [];
         _skipped = [];
         _fallbacks = [];
+        _unchecked = [];
     }
 
     /// <summary>
@@ -93,6 +97,7 @@ sealed class EditorPluginReports
         _reports = [];
         _skipped = [];
         _fallbacks = [];
+        _unchecked = [];
         if( opened == null || catalog == null || sets.Count == 0 ) return;
         var models = (await GetPluginsAsync( monitor, opened ).ConfigureAwait( false )).Models;
         if( models.Count == 0 ) return;
@@ -103,6 +108,8 @@ sealed class EditorPluginReports
         var reports = new List<SectionReport>();
         var skipped = new List<(string, string)>();
         var fallbacks = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
+        var notChecked = new List<(string, IReadOnlyList<string>)>();
+        var byPath = ByPath( nodes );
         foreach( var set in sets )
         {
             var sections = GetSections( set.AppPath, sectionModels, models );
@@ -135,12 +142,58 @@ sealed class EditorPluginReports
             var result = cached.Result;
             if( result == null ) continue;
             if( result.Skipped != null ) skipped.Add( (set.AppPath, result.Skipped) );
-            reports.AddRange( result.Reports );
+            if( local != null && cached.Fallback == null )
+            {
+                reports.AddRange( result.Reports );
+                continue;
+            }
+            var localEntries = new List<string>();
+            reports.AddRange( result.Reports.Select( r => WithoutLocalEntries( r, byPath, set.LocalProjects, localEntries ) ) );
+            // The information of a fallback already says that the local types are unknown.
+            if( localEntries.Count > 0 && cached.Fallback == null ) notChecked.Add( (set.AppPath, localEntries) );
         }
         _cache = cache;
         _reports = reports;
         _skipped = skipped;
         _fallbacks = fallbacks.Select( kv => (kv.Key, kv.Value) ).ToList();
+        _unchecked = notChecked;
+    }
+
+    // Removes what the worker of the catalog says of the entries of the local assemblies ("Type, Assembly" or
+    // "*, Assembly"): it doesn't have them, "is not a Poco type" would be a false error (and its fix would remove a valid
+    // entry).
+    static SectionReport WithoutLocalEntries( SectionReport report,
+                                              Dictionary<string, EditorNodeData> byPath,
+                                              IReadOnlyList<string> localAssemblies,
+                                              List<string> localEntries )
+    {
+        bool IsLocal( string path )
+        {
+            if( EntryOf( byPath, path ) is not { } e || !IsOfAssembly( e.Entry, localAssemblies ) ) return false;
+            if( !localEntries.Contains( e.Entry ) ) localEntries.Add( e.Entry );
+            return true;
+        }
+        return new SectionReport
+        {
+            Path = report.Path,
+            Entries = report.Entries.Where( e => !IsLocal( e.Path ) ).ToList(),
+            Problems = report.Problems.Where( p => !IsLocal( p.Path ) ).ToList(),
+            Previews = report.Previews
+        };
+    }
+
+    // The assembly name follows the first comma after the type arguments; a version may follow it.
+    static bool IsOfAssembly( string entry, IReadOnlyList<string> assemblies )
+    {
+        var parts = entry[(entry.LastIndexOf( ']' ) + 1)..].Split( ',' );
+        return parts.Length > 1 && assemblies.Contains( parts[1].Trim(), StringComparer.OrdinalIgnoreCase );
+    }
+
+    static Dictionary<string, EditorNodeData> ByPath( IReadOnlyList<EditorNodeData> nodes )
+    {
+        var byPath = new Dictionary<string, EditorNodeData>( StringComparer.OrdinalIgnoreCase );
+        foreach( var n in nodes ) byPath.TryAdd( n.Path, n );
+        return byPath;
     }
 
     /// <summary>
@@ -272,9 +325,9 @@ sealed class EditorPluginReports
     /// <param name="problems">The problems of the view.</param>
     public void AddProblems( IReadOnlyList<EditorNodeData> nodes, List<EditorProblemData> problems )
     {
+        // The unchecked entries come from a report.
         if( _reports.Count == 0 && _skipped.Count == 0 && _fallbacks.Count == 0 ) return;
-        var byPath = new Dictionary<string, EditorNodeData>( StringComparer.OrdinalIgnoreCase );
-        foreach( var n in nodes ) byPath.TryAdd( n.Path, n );
+        var byPath = ByPath( nodes );
         foreach( var (appContextPath, reason) in _fallbacks )
         {
             problems.Add( new EditorProblemData( appContextPath,
@@ -285,6 +338,13 @@ sealed class EditorPluginReports
         foreach( var (appPath, reason) in _skipped )
         {
             problems.Add( new EditorProblemData( Deepest( byPath, appPath ), "Info", $"The plugins of the profile don't analyze this App: {reason}", Layer ) );
+        }
+        foreach( var (appPath, entries) in _unchecked )
+        {
+            problems.Add( new EditorProblemData( Deepest( byPath, appPath ),
+                                                 "Info",
+                                                 $"The entries of the local code of this App ('{string.Join( "', '", entries )}') are not checked yet, and the previews don't have its types: the check by the builders loads it.",
+                                                 Layer ) );
         }
         foreach( var r in _reports )
         {

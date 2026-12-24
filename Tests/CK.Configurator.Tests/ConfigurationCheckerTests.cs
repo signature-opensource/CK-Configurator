@@ -431,6 +431,50 @@ public class ConfigurationCheckerTests
     }
 
     [Test]
+    public async System.Threading.Tasks.Task the_worker_of_the_catalog_does_not_judge_the_entries_of_the_local_code_Async()
+    {
+        await using var catalogs = new ConfiguratorCatalogService( new ConfiguratorConfiguration { CacheRoot = System.IO.Path.Combine( TestHelper.TestProjectFolder, "bin", "Cache" ) } );
+        const string client = _app + ":AppIdentity:Local:PartyClient:App:Cris:Frontier";
+        var configuration = _frontiers.Replace( "\"Acme.IOne, Acme\", \"Acme.ITwo,Acme\"",
+                                                "\"App.ILocal, App.App\", \"*, app.app\", \"Acme.IGone, Acme\"" );
+        var opened = catalogs.AddOpened( ConfiguratorCommandsTests.CreateStack(), "2026.12.23", _cris,
+                                         pluginModels: ["CK.Cris.CrisFrontierConfiguration"],
+                                         analyze: r => new AnalyzeResult
+                                         {
+                                             Reports = [new SectionReport
+                                             {
+                                                 Path = client,
+                                                 Entries = [new ReportEntry( client + ":Types:0", "Type", null, "Unknown" ),
+                                                            new ReportEntry( client + ":Types:1", "Glob", "0 types", "Known" ),
+                                                            new ReportEntry( client + ":Types:2", "Type", null, "Unknown" )],
+                                                 Problems = [new ReportProblem( client + ":Types:0", "Error", "'App.ILocal, App.App' is not a Poco type of the App.", "RemoveEntry", null ),
+                                                             new ReportProblem( client + ":Types:1", "Warning", "'*, app.app' matches nothing.", null, null ),
+                                                             new ReportProblem( client + ":Types:2", "Error", "'Acme.IGone, Acme' is not a Poco type of the App.", "RemoveEntry", null )],
+                                                 Previews = [new ReportPreview( "Commands", "Acme.IOne", null, null, null, null )]
+                                             }]
+                                         } );
+        var set = new EditorAppSet( _app, "$App", "App.App.csproj", ["App.App"], ["Acme"], [], ["Acme"],
+                                    new System.Collections.Generic.Dictionary<string, System.Collections.Generic.IReadOnlyList<string>>(),
+                                    [], [], [] );
+        var reports = new EditorPluginReports();
+        // No worker of the local code runs (the solution has just been opened): the local types are unknown to the worker
+        // of the catalog, this is not an error, and "RemoveEntry" would remove a valid entry.
+        // The second update uses the kept result.
+        for( int i = 0; i < 2; ++i )
+        {
+            await reports.UpdateAsync( TestHelper.Monitor, opened, _cris, "C:/Solution/ckonf.jsonc", configuration, [set], new EditorLocalCode() );
+            var report = reports.Reports.ShouldHaveSingleItem();
+            report.Entries.Select( e => e.Path ).ShouldBe( [client + ":Types:2"] );
+            report.Previews.Count.ShouldBe( 1 );
+            var problems = new System.Collections.Generic.List<EditorProblemData>();
+            reports.AddProblems( ConfiguratorEditorService.ReadNodes( configuration ), problems );
+            problems.ShouldBe( [
+                new EditorProblemData( _app, "Info", "The entries of the local code of this App ('App.ILocal, App.App', '*, app.app') are not checked yet, and the previews don't have its types: the check by the builders loads it.", "Plugin" ),
+                new EditorProblemData( client + ":Types", "Error", "'Acme.IGone, Acme' is not a Poco type of the App.", "Plugin", EditorProblemData.RemoveEntryFix, "Acme.IGone, Acme" )] );
+        }
+    }
+
+    [Test]
     public async System.Threading.Tasks.Task an_App_that_the_plugins_skip_has_an_information_Async()
     {
         await using var catalogs = new ConfiguratorCatalogService( new ConfiguratorConfiguration { CacheRoot = System.IO.Path.Combine( TestHelper.TestProjectFolder, "bin", "Cache" ) } );
