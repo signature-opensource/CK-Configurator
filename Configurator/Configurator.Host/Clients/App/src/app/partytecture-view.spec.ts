@@ -55,7 +55,7 @@ function expectDrawable( a: Partytecture ): void {
     } );
     l.appContexts.forEach( ( b, i ) => l.appContexts.slice( i + 1 ).forEach( o => expect( overlap( b, o ) ).toBe( false ) ) );
     // Two lines never end at the same place: their labels would overlap.
-    const ends = l.lines.flatMap( e => [e.from, e.to] ).map( e => `${e.x}|${Math.round( e.y )}` );
+    const ends = l.lines.flatMap( e => [e.from, e.to] ).concat( l.clients.filter( c => !c.isBelow ).map( c => c.end ) ).map( e => `${e.x}|${Math.round( e.y )}` );
     expect( new Set( ends ).size ).toBe( ends.length );
 }
 
@@ -70,6 +70,8 @@ describe( 'the Partytecture', () => {
         // The clients are on the outer side; only an AppContext with a real object (or several Apps) is drawn.
         expect( l.clients.map( c => c.name ) ).toEqual( ['App', 'MiniApp', 'App'] );
         l.clients.forEach( c => expect( c.x ).toBeLessThan( x( 'Front' ) ) );
+        // The label of a client is at its arrow, as the ones of the connections.
+        l.clients.forEach( c => expect( [c.labelX, c.labelY] ).toEqual( [x( 'Front' ) - 14, c.end.y - 5] ) );
         expect( l.appContexts.map( c => c.name ) ).toEqual( ['Auth3'] );
         expect( l.lines.length ).toBe( 4 );
         expectDrawable( sample() );

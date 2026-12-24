@@ -33,10 +33,10 @@
                     <g class="ck-pty-client" [class.ck-pty-selected]="isSelected( c.path )">
                         <path class="ck-pty-stroke" [attr.d]="c.d" />
                         @if ( c.end.owner; as o ) {
-                            <path class="ck-pty-arrow" [attr.d]="isBelow( c ) ? arrowUp( c.end ) : arrow( c.end )" />
+                            <path class="ck-pty-arrow" [attr.d]="c.isBelow ? arrowUp( c.end ) : arrow( c.end )" />
                             <text class="ck-pty-frontier" [class.ck-pty-all]="o.frontier.isAll" [class.ck-pty-outdated]="o.frontier.isOutdated"
-                                  [attr.x]="c.labelX" [attr.y]="c.labelY" [attr.text-anchor]="isBelow( c ) ? 'start' : 'middle'"
-                                  (click)="openFrontierAsync( o, $event, host )">{{ label( o.frontier, isBelow( c ) ? 7 : 14 ) }}<title>{{ o.frontier.text }}</title></text>
+                                  [attr.x]="c.labelX" [attr.y]="c.labelY" [attr.text-anchor]="c.isBelow || c.end.side === 1 ? 'start' : 'end'"
+                                  (click)="openFrontierAsync( o, $event, host )">{{ label( o.frontier, c.isBelow ? 7 : 14 ) }}<title>{{ o.frontier.text }}</title></text>
                         }
                         <g (click)="selectPath.emit( c.path )">
                             <rect [attr.x]="c.x" [attr.y]="c.y" [attr.width]="c.width" [attr.height]="c.height" rx="11" />

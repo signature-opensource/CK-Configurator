@@ -58,7 +58,9 @@ export interface PartytectureClientBox extends PartytectureBox {
     readonly d: string;
     /** The end of its link at its party. */
     readonly end: PartytectureLineEnd;
-    /** The position of the label of its frontier. */
+    /** Whether it is below its party (the center column). */
+    readonly isBelow: boolean;
+    /** The position of the label of its frontier: at the arrow, as the ones of the connections (at the client when it is below: the arrow is shared). */
     readonly labelX: number;
     readonly labelY: number;
 }
@@ -174,13 +176,16 @@ export function layoutPartytecture( a: Partytecture ): PartytectureLayout {
         const count = ( side: number ) => ends.filter( e => e.from === node && e.fromSide === side ).length + ends.filter( e => e.to === node && e.toSide === side ).length;
         return Math.max( count( -1 ), count( 1 ) );
     };
-    const headerOf = ( p: PartytectureParty ) => Math.max( headerHeight, lineCount( p.appPath ) * lineHeight + 8 );
     const rowOf = ( path: string ) => Math.max( rowHeight, lineCount( path ) * lineHeight );
+    // A party is as high as its clients beside it: each one has its arrow, with its label.
+    const headerOf = ( p: PartytectureParty ) => Math.max( headerHeight,
+                                                           lineCount( p.appPath ) * lineHeight + 8,
+                                                           columnOf.get( p.appPath ) === 0 ? 0 : clientsOf( p ).length * clientStep - p.tenants.reduce( ( h, t ) => h + rowOf( t.path ), 0 ) );
     const partyHeight = ( p: PartytectureParty ) => headerOf( p ) + p.tenants.reduce( ( h, t ) => h + rowOf( t.path ), 0 );
     const blockHeight = ( p: PartytectureParty, column: Column ) => {
         const h = partyHeight( p );
         const clients = clientsOf( p ).length * clientStep;
-        return column === 0 ? h + ( clients ? clients + 8 : 0 ) : Math.max( h, clients );
+        return column === 0 && clients ? h + clients + 8 : h;
     };
     const unitHeight = ( u: Unit ) => {
         const c = u.appContext;
@@ -228,7 +233,7 @@ export function layoutPartytecture( a: Partytecture ): PartytectureLayout {
                 if( boxed ) y += titleHeight + pad;
                 for( const p of c.parties ) {
                     const h = partyHeight( p );
-                    const partyTop = column === 0 ? y : y + ( blockHeight( p, column ) - h ) / 2;
+                    const partyTop = y;
                     const header = headerOf( p );
                     nodes.set( p.appPath, { x: left, y: partyTop, height: header } );
                     let row = partyTop + header;
@@ -304,14 +309,12 @@ export function layoutPartytecture( a: Partytecture ): PartytectureLayout {
                 // Below its party: linked to the bottom of the party.
                 const trunk = left + 12;
                 const cx = left + partyWidth - clientWidth;
-                clients.push( { ...box, x: cx, d: `M ${trunk} ${partyTop + h} V ${my} H ${cx}`, end: { x: trunk, y: partyTop + h, side: 1 , owner }, labelX: trunk + 6, labelY: my - 4 } );
+                clients.push( { ...box, x: cx, d: `M ${trunk} ${partyTop + h} V ${my} H ${cx}`, end: { x: trunk, y: partyTop + h, side: 1, owner }, isBelow: true, labelX: trunk + 6, labelY: my - 4 } );
             } else {
                 const cx = column === -1 ? left - clientGap - clientWidth : left + partyWidth + clientGap;
                 const px = column === -1 ? left : left + partyWidth;
-                // More clients than the height of the party: the links converge.
-                const py = Math.min( partyTop + h - 8, Math.max( partyTop + 8, my ) );
                 const from = column === -1 ? cx + clientWidth : cx;
-                clients.push( { ...box, x: cx, d: `M ${from} ${my} L ${px} ${py}`, end: { x: px, y: py, side: column, owner }, labelX: ( from + px ) / 2, labelY: ( my + py ) / 2 - 5 } );
+                clients.push( { ...box, x: cx, d: `M ${from} ${my} H ${px}`, end: { x: px, y: my, side: column, owner }, isBelow: false, labelX: px + column * 14, labelY: my - 5 } );
             }
         } );
     }
@@ -479,10 +482,6 @@ export class PartytectureView {
 
     arrowUp( e: PartytectureLineEnd ): string {
         return `M ${e.x} ${e.y} l -4.5 9 h 9 z`;
-    }
-
-    isBelow( c: PartytectureClientBox ): boolean {
-        return c.labelX > c.end.x && c.y > c.end.y;
     }
 
     /** Shows the commands of a frontier over the drawing, near the click. */
