@@ -747,7 +747,7 @@ public class CatalogTests
             var analysis = (await server.AnalyzeAsync( TestHelper.Monitor )).ShouldNotBeNull();
             analysis.Assemblies.Select( a => a.Analysis.Name ).ShouldBe( local );
 
-            var result = (await server.Server.AnalyzeAsync( TestHelper.Monitor, LocalFrontierRequest( workerFolder, local, "LocalApp.ILocalCommand, LocalApp", "LocalApp.ILocalInternalCommand, LocalApp" ) ))
+            var result = (await server.Server.AnalyzeAsync( TestHelper.Monitor, LocalFrontierRequest( Path.GetDirectoryName( builder )!, local, "LocalApp.ILocalCommand, LocalApp", "LocalApp.ILocalInternalCommand, LocalApp" ) ))
                             .ShouldNotBeNull();
             result.Skipped.ShouldBeNull();
             var report = result.Reports.ShouldHaveSingleItem();
@@ -781,7 +781,7 @@ public class CatalogTests
             previous.IsRunning.ShouldBeFalse();
             server.Identity.ShouldNotBe( previous.Identity );
             (await server.AnalyzeAsync( TestHelper.Monitor, analysis )).ShouldNotBeSameAs( analysis );
-            result = (await server.Server.AnalyzeAsync( TestHelper.Monitor, LocalFrontierRequest( workerFolder, local, "LocalApp.IOtherCommand, LocalApp" ) )).ShouldNotBeNull();
+            result = (await server.Server.AnalyzeAsync( TestHelper.Monitor, LocalFrontierRequest( Path.GetDirectoryName( builder )!, local, "LocalApp.IOtherCommand, LocalApp" ) )).ShouldNotBeNull();
             result.Reports.ShouldHaveSingleItem().Entries.ShouldHaveSingleItem().State.ShouldBe( "Known" );
         }
         finally
@@ -796,10 +796,11 @@ public class CatalogTests
         (await noPlugins.GetPluginsAsync( TestHelper.Monitor )).ShouldNotBeNull().Models.ShouldBeEmpty();
     }
 
-    // The analysis of the frontier of a client of an App whose local code is in the worker.
-    static AnalyzeRequest LocalFrontierRequest( string workerFolder, string[] local, params string[] types )
+    // The analysis of the frontier of a client of an App whose local code is in the worker. Its references are the ones of
+    // the Builder: the packages that only the plugins of the worker bring are not in the App.
+    static AnalyzeRequest LocalFrontierRequest( string builderFolder, string[] local, params string[] types )
     {
-        var assets = System.Text.Json.Nodes.JsonNode.Parse( File.ReadAllText( Path.Combine( workerFolder, "obj", "project.assets.json" ) ) )!;
+        var assets = System.Text.Json.Nodes.JsonNode.Parse( File.ReadAllText( Path.Combine( builderFolder, "obj", "project.assets.json" ) ) )!;
         var references = assets["libraries"]!.AsObject()
                                              .Where( kv => (string?)kv.Value!["type"] == "package" )
                                              .Select( kv => kv.Key[..kv.Key.IndexOf( '/' )] )
