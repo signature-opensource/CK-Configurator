@@ -50,8 +50,9 @@ static class EditorPartytecture
         {
             if( r.Drawing != null ) drawings.TryAdd( r.Path, r.Drawing );
         }
-        // The badges are in document order.
-        var drawnNodes = nodes.Where( n => drawings.ContainsKey( n.Path ) && byPath.ContainsKey( n.Path ) ).ToList();
+        // The badges are in document order, the ones of the inherited sections last.
+        var drawn = nodes.Where( n => drawings.ContainsKey( n.Path ) && byPath.ContainsKey( n.Path ) ).Select( n => n.Path ).ToList();
+        drawn.AddRange( drawings.Keys.Except( nodes.Select( n => n.Path ), StringComparer.OrdinalIgnoreCase ) );
         var appContexts = new List<PartytectureAppContextData>();
         var connections = new List<PartytectureConnectionData>();
         // The remotes that are the other side of a connection that is already there.
@@ -135,12 +136,20 @@ static class EditorPartytecture
         // The drawn sections at or below a path: the ones of the clients are theirs, and so are the excluded paths. The
         // section of a "Defaults" is not one of the party.
         IReadOnlyList<PartytectureBadgeData> ReadBadges( string owner, params string[] excluded )
-            => drawnNodes.Where( n => IsIn( n.Path, owner )
-                                      && !excluded.Any( e => IsIn( n.Path, e ) )
-                                      && !n.Path.AsSpan( owner.Length ).Contains( ":PartyClient:", _comparison )
-                                      && !n.Path.AsSpan( owner.Length ).Contains( ":Defaults:", _comparison ) )
-                         .Select( n => new PartytectureBadgeData( n.Path, drawings[n.Path] ) )
-                         .ToList();
+            => drawn.Where( p => IsIn( p, owner )
+                                 && !excluded.Any( e => IsIn( p, e ) )
+                                 && !p.AsSpan( owner.Length ).Contains( ":PartyClient:", _comparison )
+                                 && !p.AsSpan( owner.Length ).Contains( ":Defaults:", _comparison ) )
+                    .Select( p => new PartytectureBadgeData( p, drawings[p], InheritedFrom( p ) ) )
+                    .ToList();
+
+        // The nearest level that writes a section that is not written at its path: null when it is written there (or
+        // nowhere: a feature that is active by default).
+        string? InheritedFrom( string path )
+            => EditorLevels.Of( path ).FirstOrDefault( l => byPath.TryGetValue( l, out var n ) && n.Kind != EditorAppSets.ImplicitKind ) is { } level
+               && !level.Equals( path, _comparison )
+                    ? level
+                    : null;
 
         static bool IsIn( string path, string owner )
             => path.StartsWith( owner, _comparison ) && (path.Length == owner.Length || path[owner.Length] == ':');
@@ -236,7 +245,8 @@ public sealed record PartytectureItemData( string Path, string Name, ReportDrawi
 /// </summary>
 /// <param name="Path">The path of the section.</param>
 /// <param name="Drawing">Its drawing.</param>
-public sealed record PartytectureBadgeData( string Path, ReportDrawing Drawing );
+/// <param name="InheritedFrom">The path of the nearest section that writes it (in a "Defaults") when the owner doesn't, null otherwise.</param>
+public sealed record PartytectureBadgeData( string Path, ReportDrawing Drawing, string? InheritedFrom );
 
 /// <summary>
 /// The party of an App.

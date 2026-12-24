@@ -508,6 +508,38 @@ public class CatalogTests
         drawn = (await server.AnalyzeAsync( TestHelper.Monitor, DrawingRequest( ["CK.SqlServer.Setup.Model"] ) )).ShouldNotBeNull();
         drawn.Reports.Select( r => r.Path ).ShouldBe( [endpoint] );
 
+        // The effective section (DF1): the plugin sees the values of the "Defaults", in a section that is written, true or
+        // not written. The nearest level wins, the central "Defaults:App" is the farthest. Turned off: not analyzed.
+        (await DrawEndpointAsync( """{ "HttpEndpoint": {} }""" )).ShouldBe( "http://near" );
+        (await DrawEndpointAsync( """{ "HttpEndpoint": true }""" )).ShouldBe( "http://near" );
+        (await DrawEndpointAsync( "{}" )).ShouldBe( "http://near" );
+        (await DrawEndpointAsync( """{ "HttpEndpoint": { "Urls": "http://own" } }""" )).ShouldBe( "http://own" );
+        (await DrawEndpointAsync( "{}", nearUrls: "" )).ShouldBe( "http://central" );
+        (await DrawEndpointAsync( """{ "HttpEndpoint": false }""" )).ShouldBeNull();
+
+        async Task<string?> DrawEndpointAsync( string local, string nearUrls = "\"Urls\": \"http://near\"" )
+        {
+            var request = new AnalyzeRequest
+            {
+                AppSet = new AppSetRequest { References = references },
+                CentralFile = Path.Combine( TestHelper.TestProjectFolder, "bin", "PluginsSolution", "ckonf.jsonc" ),
+                Configuration = $$"""
+                    {
+                      "Domain": "Sample",
+                      "Defaults": { "App": { "AppIdentity": { "Defaults": { "HttpEndpoint": { "Urls": "http://central" } } } } },
+                      "AppContexts": { "Front": { "App": { "AppIdentity": { "Defaults": { "HttpEndpoint": { {{nearUrls}} } }, "Local": {{local}} } } } }
+                    }
+                    """,
+                App = "$Front",
+                AppPath = appPath,
+                Sections = [new AnalyzedSection { Path = endpoint, Model = "CK.AppIdentity.HttpEndpointConfiguration", IsInherited = true,
+                                                  Levels = [appPath + ":AppIdentity:Defaults:HttpEndpoint"] }]
+            };
+            var r = (await server.AnalyzeAsync( TestHelper.Monitor, request )).ShouldNotBeNull();
+            r.Skipped.ShouldBeNull();
+            return r.Reports.SingleOrDefault()?.Drawing.ShouldNotBeNull().Text;
+        }
+
         // A configuration that doesn't project skips the App (the checker reports why): the server goes on.
         var skipped = (await server.AnalyzeAsync( TestHelper.Monitor, new AnalyzeRequest
         {

@@ -331,7 +331,8 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
     a plugin names a shape, a text, a size and items, this component has the shapes (`shapePath`: an unknown one is a simple
     box). A real object is a node in its AppContext, with its items (the databases of the "SQL Server"); when the
     AppContext has several Apps, it is linked to the ones that have it. A section of a party is a badge under its name
-    ("AuthCenter", its URL), one of a client or of a tenant domain is an icon in it. Without a plugin, a real object is a
+    ("AuthCenter", its URL), one of a client or of a tenant domain is an icon in it. A section inherited from a `"Defaults"` has its badge too: its
+    tooltip says where it is written. Without a plugin, a real object is a
     simple box and there is no badge.
   - A connection with a missing side is dashed, with "Missing" at this side.
   - A click selects what the panes edit (a party: its `"Local"`), and the selected property highlights what it belongs to. A click on a label shows

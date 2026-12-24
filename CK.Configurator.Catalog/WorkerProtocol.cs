@@ -282,6 +282,23 @@ public sealed class AnalyzedSection
     /// Gets the full name of the model of the owner, or null.
     /// </summary>
     public string? OwnerModel { get; init; }
+
+    /// <summary>
+    /// Gets the paths of the levels above the section, the nearest first (the "Defaults" that complete it): the analyzers
+    /// have the effective section, the values that the application reads. A path that is not in the App is ignored.
+    /// </summary>
+    public IReadOnlyList<string> Levels { get => field ?? []; init; }
+
+    /// <summary>
+    /// Gets the paths of the levels above the section of the owner.
+    /// </summary>
+    public IReadOnlyList<string> OwnerLevels { get => field ?? []; init; }
+
+    /// <summary>
+    /// Gets whether the section is active without being written: its values are the ones of its <see cref="Levels"/>, or only
+    /// the defaults of its model (a feature that is active by default).
+    /// </summary>
+    public bool IsInherited { get; init; }
 }
 
 /// <summary>

@@ -605,9 +605,11 @@ export class PartytectureView {
         return `translate(${x} ${y}) scale(${size / 24})`;
     }
 
-    /** The text of a drawing and its items, for a tooltip. */
-    describe( d: PartytectureDrawing ): string {
-        return [d.text, ...d.items.map( i => i.detail ? `- ${i.text} (${i.detail})` : `- ${i.text}` )].join( '\n' );
+    /** The text of a badge, its items and the "Defaults" that gives it, for a tooltip. */
+    describe( b: PartytectureBadge ): string {
+        const lines = [b.drawing.text, ...b.drawing.items.map( i => i.detail ? `- ${i.text} (${i.detail})` : `- ${i.text}` )];
+        if( b.inheritedFrom ) lines.push( `From '${b.inheritedFrom}'` );
+        return lines.join( '\n' );
     }
 
     cut( text: string, max: number ): string {

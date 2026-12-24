@@ -127,6 +127,9 @@ into the standard result of the command (`IEditorState` is an `IStandardResultPa
   `GetPartytectureAsync` gives the architecture of the System in a view (`EditorPartytecture`): the AppContexts with their
   configured real objects, the parties with their clients and tenant domains, their connections with the Cris frontier of
   each end (written or taken from a `"Defaults"`) and its number of commands in the last build (`EditorAppCommands`).
+  The CKonf plugins analyze the sections as the application reads them: with the values of the `"Defaults"` above them, and
+  the sections that a party inherits without writing them. A problem of an inherited value is on the value where it is
+  written, once.
   The sections that the CKonf plugins draw have their drawing: the plugins analyze the merged configuration of a
   deployment only when its architecture is read. Without its catalog, a document has an Info
   problem that says so. The keys of a section are free.

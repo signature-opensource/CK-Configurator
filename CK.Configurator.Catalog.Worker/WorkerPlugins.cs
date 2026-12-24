@@ -225,21 +225,32 @@ sealed class WorkerPlugins
         return engine;
     }
 
-    // The section to analyze, null when it is not in the App (the projection doesn't have it) or its model is unknown.
+    // The section to analyze, with its effective value (the one that the application reads: its levels combined). Null when
+    // it is not in the App (the projection doesn't have it), when it is turned off or when its model is unknown.
     CKonfSection? CreateSection( ICKonfApp app, ImmutableConfigurationSection appSection, string appPath, AnalyzedSection s )
     {
         if( !_models.TryGetValue( s.Model, out var model ) ) return null;
-        var value = Find( appSection, appPath, s.Path );
-        if( value == null ) return null;
+        var value = GetEffective( model, s.Path, s.Levels );
+        if( value == null && s.IsInherited ) value = new ImmutableConfigurationSection( new MutableConfigurationSection( s.Path ) );
+        if( value == null || "false".Equals( value.Value, StringComparison.OrdinalIgnoreCase ) ) return null;
         CKonfSection? owner = null;
         if( s.OwnerPath != null
             && s.OwnerModel != null
-            && Find( appSection, appPath, s.OwnerPath ) is { } ownerValue
-            && FindType( app, s.OwnerModel ) is { } ownerModel )
+            && FindType( app, s.OwnerModel ) is { } ownerModel
+            && GetEffective( ownerModel, s.OwnerPath, s.OwnerLevels ) is { } ownerValue )
         {
             owner = new CKonfSection( ownerValue, ownerModel, null, app );
         }
         return new CKonfSection( value, model, owner, app );
+
+        ImmutableConfigurationSection? GetEffective( Type type, string path, IReadOnlyList<string> levels )
+        {
+            var layers = levels.Prepend( path ).Select( p => Find( appSection, appPath, p ) ).ToList();
+            // What is not a model (it can't be: the analyzers are the ones of models) has only its own section.
+            return ConfigurationModelDescription.TryGet( type, out var description, out _ )
+                    ? ConfigurationEffectiveSection.Get( description, layers, path )
+                    : layers[0];
+        }
 
         static ImmutableConfigurationSection? Find( ImmutableConfigurationSection appSection, string appPath, string path )
         {

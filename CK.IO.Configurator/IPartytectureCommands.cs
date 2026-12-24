@@ -94,6 +94,11 @@ public partial interface IPartytectureBadge : IPoco
     /// Gets or sets its drawing.
     /// </summary>
     IPartytectureDrawing Drawing { get; set; }
+
+    /// <summary>
+    /// Gets or sets the path of the section of a "Defaults" that gives it to its owner, null when the owner writes it.
+    /// </summary>
+    string? InheritedFrom { get; set; }
 }
 
 /// <summary>

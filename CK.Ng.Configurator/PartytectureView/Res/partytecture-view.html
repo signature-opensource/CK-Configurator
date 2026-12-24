@@ -63,7 +63,7 @@
                         <!-- The sections drawn by the CKonf plugins. -->
                         @for ( b of p.badges; track b.path ) {
                             <g class="ck-pty-badge" (click)="select( b.path, $event )">
-                                <title>{{ describe( b.badge.drawing ) }}</title>
+                                <title>{{ describe( b.badge ) }}</title>
                                 <rect [attr.x]="b.x" [attr.y]="b.y" [attr.width]="b.width" [attr.height]="b.height" rx="3" />
                                 @if ( hasIcon( b.badge.drawing.shape ) ) {
                                     <path class="ck-pty-shape" [attr.d]="shapePath( b.badge.drawing.shape )" [attr.transform]="place( b.x + 2, b.y + 2, iconSize )" />
@@ -110,7 +110,7 @@
             <ng-template #icons let-badges>
                 @for ( b of badges; track b.path ) {
                     <svg:g class="ck-pty-badge" (click)="select( b.path, $event )">
-                        <svg:title>{{ describe( b.badge.drawing ) }}</svg:title>
+                        <svg:title>{{ describe( b.badge ) }}</svg:title>
                         <svg:path class="ck-pty-shape" [attr.d]="shapePath( b.badge.drawing.shape )" [attr.transform]="place( b.x, b.y, iconSize )" />
                     </svg:g>
                 }

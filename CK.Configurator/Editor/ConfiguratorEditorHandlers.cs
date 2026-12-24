@@ -629,6 +629,7 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
         {
             b.Path = x.Path;
             b.Drawing = ToDrawing( x.Drawing );
+            b.InheritedFrom = x.InheritedFrom;
         } );
 
         IPartytectureDrawing ToDrawing( Catalog.ReportDrawing x ) => pocos.Create<IPartytectureDrawing>( d =>

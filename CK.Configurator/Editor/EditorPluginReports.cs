@@ -19,6 +19,11 @@ namespace CK.Configurator;
 /// its drawings (its URLs are its own ones), when its architecture is read (<see cref="EditorPartytecture"/>).
 /// </para>
 /// <para>
+/// A section is analyzed as the application reads it (DF1): with the values of the "Defaults" above it
+/// (<see cref="EditorLevels"/>). So is a section that a party doesn't write and that a "Defaults" gives it. A problem of an
+/// inherited value is on the value where it is written, once (DF2).
+/// </para>
+/// <para>
 /// An App whose AppContext has a running worker of its local code (<see cref="EditorLocalCode.FindServer"/>) is analyzed
 /// by it, with its local code (LW5, LW6). The worker of the catalog analyzes it otherwise, or when the plugins can't run
 /// with the local code (LW8): an information on the AppContext says why. The worker of the catalog doesn't know the types
@@ -130,17 +135,19 @@ sealed class EditorPluginReports
         if( models.Count == 0 ) return;
         IReadOnlyList<EditorNodeData> nodes = EditorTree.Parse( centralText ).Flatten( withOrigin: false );
         nodes = EditorAppSets.AddImplicit( nodes, sets, catalog );
-        var sectionModels = ConfigurationChecker.SectionModels( nodes, catalog, EditorAppSets.ImplicitFeatures( nodes, sets, catalog ) );
+        var implicitFeatures = EditorAppSets.ImplicitFeatures( nodes, sets, catalog );
+        var byPath = ByPath( nodes );
+        var written = ConfigurationChecker.SectionModels( nodes, catalog, implicitFeatures );
+        var sectionModels = WithInherited( written, implicitFeatures, byPath, catalog );
         var cache = new Dictionary<string, (AnalyzeResult?, string?)>( StringComparer.Ordinal );
         var reports = new List<SectionReport>();
         var realObjectApps = new Dictionary<string, IReadOnlyList<string>>( StringComparer.OrdinalIgnoreCase );
         var skipped = new List<(string, string)>();
         var fallbacks = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
         var notChecked = new List<(string, IReadOnlyList<string>)>();
-        var byPath = ByPath( nodes );
         foreach( var set in sets )
         {
-            var sections = GetSections( set.AppPath, sectionModels, models );
+            var sections = GetSections( set.AppPath, sectionModels, written, models );
             if( sections.Count == 0 ) continue;
             var appContext = EditorLocalCode.AppContextOf( set );
             var (local, pluginsFailure) = appContext != null ? localCode.FindServer( appContext ) : default;
@@ -210,7 +217,7 @@ sealed class EditorPluginReports
     {
         bool IsLocal( string path )
         {
-            if( EntryOf( byPath, path ) is not { } e || !IsOfAssembly( e.Entry, localAssemblies ) ) return false;
+            if( EntryOf( byPath, OriginOf( byPath, path ) ) is not { } e || !IsOfAssembly( e.Entry, localAssemblies ) ) return false;
             if( !localEntries.Contains( e.Entry ) ) localEntries.Add( e.Entry );
             return true;
         }
@@ -337,7 +344,10 @@ sealed class EditorPluginReports
     // The sections of an App whose models have analyzers, with their owner: the nearest section of the App above them
     // that has a model (the client feature of a frontier). And the configurable real objects of its AppContext (its root
     // keys): the worker skips the ones that the App doesn't have.
-    static List<AnalyzedSection> GetSections( string appPath, IReadOnlyDictionary<string, string> sectionModels, IReadOnlySet<string> models )
+    static List<AnalyzedSection> GetSections( string appPath,
+                                              IReadOnlyDictionary<string, string> sectionModels,
+                                              IReadOnlyDictionary<string, string> written,
+                                              IReadOnlySet<string> models )
     {
         var prefix = appPath + ":";
         var appContextPrefix = appPath[..(appPath.IndexOf( ':', "AppContexts:".Length ) + 1)];
@@ -362,9 +372,90 @@ sealed class EditorPluginReports
                     break;
                 }
             }
-            sections.Add( new AnalyzedSection { Path = path, Model = model, OwnerPath = ownerPath, OwnerModel = ownerModel } );
+            sections.Add( new AnalyzedSection
+            {
+                Path = path,
+                Model = model,
+                OwnerPath = ownerPath,
+                OwnerModel = ownerModel,
+                Levels = LevelsAbove( path ),
+                OwnerLevels = ownerPath != null ? LevelsAbove( ownerPath ) : [],
+                IsInherited = !written.ContainsKey( path )
+            } );
         }
         return sections.OrderBy( s => s.Path, StringComparer.OrdinalIgnoreCase ).ToList();
+
+        // The central "Defaults:App" is already in the App (the projection merges it).
+        static IReadOnlyList<string> LevelsAbove( string path )
+            => EditorLevels.Of( path ).Skip( 1 ).Where( l => !l.StartsWith( "Defaults:", _comparison ) ).ToList();
+    }
+
+    // Adds to the written sections the ones that the parties inherit: the sections of their active features that a "Defaults"
+    // above them writes (a feature, or a section of a feature that the party writes), and the features that are active by
+    // default.
+    static IReadOnlyDictionary<string, string> WithInherited( IReadOnlyDictionary<string, string> written,
+                                                              IReadOnlyDictionary<string, IReadOnlyList<string>> implicitFeatures,
+                                                              Dictionary<string, EditorNodeData> byPath,
+                                                              CatalogModel catalog )
+    {
+        var result = new Dictionary<string, string>( written, StringComparer.OrdinalIgnoreCase );
+        // The models of the party features, by their key in a party.
+        var featureModels = catalog.Packages.SelectMany( p => p.Assembly?.Types ?? [] )
+                                            .Where( t => t.Configurable?.Kind == "PartyFeature" && t.ConfigurationModel != null )
+                                            .ToLookup( t => t.Configurable!.SectionKey ?? t.Configurable.Name, t => t.ConfigurationModel!, StringComparer.OrdinalIgnoreCase );
+        foreach( var (party, features) in implicitFeatures )
+        {
+            foreach( var key in features )
+            {
+                if( featureModels[key].FirstOrDefault() is { } model ) result.TryAdd( $"{party}:{key}", model );
+            }
+            foreach( var level in EditorLevels.Of( party ).Skip( 1 ) )
+            {
+                foreach( var (path, model) in written )
+                {
+                    if( path.Length <= level.Length || path[level.Length] != ':' || !path.StartsWith( level, _comparison ) ) continue;
+                    var suffix = path[(level.Length + 1)..];
+                    int i = suffix.IndexOf( ':' );
+                    var feature = i < 0 ? suffix : suffix[..i];
+                    // A feature that is neither written nor active here is turned off, or is not one of this side.
+                    if( !features.Contains( feature, StringComparer.OrdinalIgnoreCase ) && !byPath.ContainsKey( $"{party}:{feature}" ) ) continue;
+                    if( IsOn( party, suffix ) ) result.TryAdd( $"{party}:{suffix}", model );
+                }
+            }
+        }
+        return result;
+
+        // Whether no section on the path is turned off by its nearest level.
+        bool IsOn( string party, string suffix )
+        {
+            for( int i = suffix.IndexOf( ':' ); ; i = suffix.IndexOf( ':', i + 1 ) )
+            {
+                var path = $"{party}:{(i < 0 ? suffix : suffix[..i])}";
+                if( byPath.TryGetValue( OriginOf( byPath, path ), out var n ) && (n.Kind == "Null" || (n.Kind == "Boolean" && n.Value == "false")) ) return false;
+                if( i < 0 ) return true;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets where the value at a path of the view is written: the nearest of its levels that has it (an item of a list: in the
+    /// nearest list, a list is taken whole). The path itself when no level has it (a missing key).
+    /// </summary>
+    static string OriginOf( Dictionary<string, EditorNodeData> byPath, string path )
+    {
+        int i = path.LastIndexOf( ':' );
+        var suffix = "";
+        var p = path;
+        if( i > 0 && int.TryParse( path.AsSpan( i + 1 ), out _ ) )
+        {
+            suffix = path[i..];
+            p = path[..i];
+        }
+        foreach( var level in EditorLevels.Of( p ) )
+        {
+            if( byPath.TryGetValue( level, out var n ) && n.Kind != EditorAppSets.ImplicitKind ) return n.Path + suffix;
+        }
+        return path;
     }
 
     /// <summary>
@@ -396,10 +487,25 @@ sealed class EditorPluginReports
                                                  $"The entries of the local code of this App ('{string.Join( "', '", entries )}') are not checked yet, and the previews don't have its types: the check by the builders loads it.",
                                                  Layer ) );
         }
+        // The parties that inherit the same value have the same problem: it is there once.
+        var done = new HashSet<EditorProblemData>();
         foreach( var r in _reports )
         {
-            foreach( var p in r.Problems ) problems.Add( ToProblem( byPath, p ) );
+            foreach( var p in r.Problems )
+            {
+                var problem = ToProblem( byPath, AtOrigin( byPath, r.Path, p ) );
+                if( done.Add( problem ) ) problems.Add( problem );
+            }
         }
+    }
+
+    // The problem of an inherited value is where the value is written: its message names this section.
+    static ReportProblem AtOrigin( Dictionary<string, EditorNodeData> byPath, string sectionPath, ReportProblem p )
+    {
+        var origin = OriginOf( byPath, p.Path );
+        if( origin.Equals( p.Path, _comparison ) || !p.Path.StartsWith( sectionPath, _comparison ) ) return p;
+        var originSection = origin[..^(p.Path.Length - sectionPath.Length)];
+        return p with { Path = origin, Message = p.Message.Replace( sectionPath, originSection, _comparison ) };
     }
 
     static EditorProblemData ToProblem( Dictionary<string, EditorNodeData> byPath, ReportProblem p )

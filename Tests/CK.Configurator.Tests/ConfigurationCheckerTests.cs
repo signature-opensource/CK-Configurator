@@ -380,6 +380,62 @@ public class ConfigurationCheckerTests
         reports.Reports.ShouldHaveSingleItem();
     }
 
+    // DF1, DF2: the sections of the "Defaults" are analyzed in the parties that inherit them.
+    [Test]
+    public async System.Threading.Tasks.Task the_inherited_sections_are_analyzed_and_their_problems_are_where_they_are_written_Async()
+    {
+        const string text = """
+            {
+              "Defaults": { "App": { "AppIdentity": { "Defaults": { "CrisChannel": { "Frontier": { "Types": [ "Acme.IOne, Acme", "Acme.ITwo, Acme" ] } } } } } },
+              "AppContexts": { "App": { "App": { "AppIdentity": { "Remotes": {
+                "A": {},
+                "B": { "CrisChannel": {} },
+                "C": { "CrisChannel": false },
+                "D": { "CrisChannel": { "Frontier": { "Types": [ "Acme.IOne, Acme" ] } } }
+              } } } } }
+            }
+            """;
+        await using var catalogs = new ConfiguratorCatalogService( new ConfiguratorConfiguration { CacheRoot = System.IO.Path.Combine( TestHelper.TestProjectFolder, "bin", "Cache" ) } );
+        AnalyzeRequest? sent = null;
+        const string written = "Defaults:App:AppIdentity:Defaults:CrisChannel:Frontier";
+        string Frontier( string remote ) => $"{_app}:AppIdentity:Remotes:{remote}:CrisChannel:Frontier";
+        var opened = catalogs.AddOpened( ConfiguratorCommandsTests.CreateStack(), "2026.12.23", _cris,
+                                         pluginModels: ["CK.Cris.CrisFrontierConfiguration"],
+                                         analyze: r =>
+                                         {
+                                             sent = r;
+                                             return new AnalyzeResult
+                                             {
+                                                 Reports = r.Sections.Select( s => new SectionReport
+                                                 {
+                                                     Path = s.Path,
+                                                     Problems = s.Path == Frontier( "D" )
+                                                                    ? [new ReportProblem( s.Path, "Error", $"'{s.Path}' is bad.", null, null )]
+                                                                    : [new ReportProblem( s.Path + ":Types:1", "Error", $"'{s.Path}:Types:1' is bad.", "RemoveEntry", null )]
+                                                 } ).ToList()
+                                             };
+                                         } );
+        var set = new EditorAppSet( _app, "$App", "App.App.csproj", [], ["Acme"], [], ["Acme"],
+                                    new System.Collections.Generic.Dictionary<string, System.Collections.Generic.IReadOnlyList<string>>(),
+                                    [], [], [] ) { Result = new AppSetResult { Kept = ["Sample", "Acme"] } };
+        set.ComputeTypes( _cris );
+        var reports = new EditorPluginReports();
+        await reports.UpdateAsync( TestHelper.Monitor, opened, _cris, "C:/Solution/ckonf.jsonc", text, [set], new EditorLocalCode() );
+        // Not C: it turns the feature off. The feature of this catalog is the one of any party: the local one has it too.
+        // The levels are the ones of the App: the projection merges the central "Defaults:App".
+        const string local = _app + ":AppIdentity:Local:CrisChannel:Frontier";
+        sent.ShouldNotBeNull();
+        sent.Sections.Select( s => (s.Path, s.IsInherited) ).ShouldBe( [(local, true), (Frontier( "A" ), true), (Frontier( "B" ), true), (Frontier( "D" ), false)] );
+        sent.Sections[1].Levels.ShouldBe( [_app + ":AppIdentity:Remotes:Defaults:CrisChannel:Frontier", _app + ":AppIdentity:Defaults:CrisChannel:Frontier", _app + ":Defaults:CrisChannel:Frontier"] );
+
+        // The problem of A and B is once, on the list of the "Defaults" (its fix is there too); the one of D is its own.
+        var problems = new System.Collections.Generic.List<EditorProblemData>();
+        reports.AddProblems( ConfiguratorEditorService.ReadNodes( text ), problems );
+        problems.ShouldBe( [
+            new EditorProblemData( written + ":Types", "Error", $"'{written}:Types:1' is bad.", "Plugin", EditorProblemData.RemoveEntryFix, "Acme.ITwo, Acme" ),
+            new EditorProblemData( Frontier( "D" ), "Error", $"'{Frontier( "D" )}' is bad.", "Plugin" )] );
+    }
+
     [Test]
     public async System.Threading.Tasks.Task the_drawings_of_the_plugins_are_in_the_architecture_Async()
     {
@@ -459,7 +515,7 @@ public class ConfigurationCheckerTests
         o.AppPaths.ShouldBe( [one, two] );
         // The section of a "Defaults" is not a section of the party.
         models.ShouldContainKey( one + ":AppIdentity:Defaults:AuthCenter" );
-        c.Parties[0].Badges.ShouldBe( [new PartytectureBadgeData( one + ":AppIdentity:Local:AuthCenter", key )] );
+        c.Parties[0].Badges.ShouldBe( [new PartytectureBadgeData( one + ":AppIdentity:Local:AuthCenter", key, null )] );
         c.Parties[1].Badges.ShouldBeEmpty();
     }
 
