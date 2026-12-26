@@ -549,6 +549,10 @@ export class EditorPage {
     } );
     /** True while a command runs. */
     readonly busy = signal( false );
+    /** Whether the command that is running is an edit of the form: its other fields stay editable (see ModelForm.writing). */
+    readonly formWriting = signal( false );
+    /** The path to select once the form has emitted the edits that wait for the end of a write. */
+    readonly #nextPath = signal<string | undefined>( undefined );
     readonly error = signal<string | null>( null );
     /** The path of the selected property. */
     readonly selectedPath = signal<string | undefined>( undefined );
@@ -620,6 +624,7 @@ export class EditorPage {
     readonly impactLoading = signal( false );
     #addQuery = 0;
     /** The "Add a package" panel when it is shown: a click outside it closes it. */
+    readonly modelForm = viewChild( ModelForm );
     readonly addPanel = viewChild<ElementRef<HTMLElement>>( 'addPanel' );
     /** The "Remove a head" dialog (shown when not null) and its impact. */
     readonly removeDialog = signal<RemovePackageDialog | null>( null );
@@ -2048,6 +2053,10 @@ export class EditorPage {
             clearTimeout( this.#pollTimer );
             if( running ) this.#pollTimer = setTimeout( () => void this.#pollAsync(), checkPollingMs );
         } );
+        effect( () => {
+            const next = this.#nextPath();
+            if( next !== undefined && !this.modelForm()?.hasPending() ) untracked( () => this.select( next ) );
+        } );
         inject( DestroyRef ).onDestroy( () => clearTimeout( this.#pollTimer ) );
     }
 
@@ -2119,6 +2128,11 @@ export class EditorPage {
      * scrolled to its row (D3).
      */
     select( path: string ): void {
+        if( this.modelForm()?.hasPending() ) {
+            this.#nextPath.set( path );
+            return;
+        }
+        this.#nextPath.set( undefined );
         const page = this.#crisHandlingAppOf( path ) ? path : this.pageOf( path );
         this.selectedPath.set( page );
         if( page !== path ) this.#scrollToRow( path );
@@ -2409,6 +2423,28 @@ export class EditorPage {
         const schema = this.selectedType()?.configurationSchema;
         return n && schema && (n.kind === 'Object' || n.kind === 'Implicit' || n.value === 'true') ? schema : undefined;
     } );
+
+    /** A write of the form: see {@link formWriting}. */
+    writeFormAsync( w: Parameters<EditorPage['writeKeyAsync']>[0] ): Promise<void> {
+        return this.#runFormAsync( () => this.writeKeyAsync( w ) );
+    }
+
+    /** A reset of the form: see {@link formWriting}. */
+    resetFormAsync( n: EditorNode ): Promise<void> {
+        return this.#runFormAsync( () => this.resetKeyAsync( n ) );
+    }
+
+    async #runFormAsync( edit: () => Promise<void> ): Promise<void> {
+        // An edit that waited for another one doesn't hide its error.
+        const previous = this.modelForm()?.flushing ? this.error() : null;
+        this.formWriting.set( true );
+        try {
+            await edit();
+            if( previous ) this.error.update( e => e ? `${previous} ${e}` : previous );
+        } finally {
+            this.formWriting.set( false );
+        }
+    }
 
     /** A key written by the form of a model: its section and the missing objects of its path are created. */
     writeKeyAsync( w: { path: string, json: string, also?: ReadonlyArray<{ path: string, json: string }> } ): Promise<void> {

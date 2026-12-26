@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, input, output, signal } from '@angular/core';
+import { Component, computed, effect, input, output, Signal, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe } from '@ngx-translate/core';
 import { NzButtonModule } from 'ng-zorro-antd/button';
@@ -77,6 +77,11 @@ export class ModelForm {
     /** Whether the view is a deployment (an edit is written in its overlay; "Reset" reverts to the inherited value). */
     readonly deploymentView = input( false );
     readonly disabled = input( false );
+    /**
+     * Whether a write or a reset of the form is being done: only its key is disabled, the other ones stay editable and what
+     * they write waits for its turn (see {@link hasPending}). It is the signal itself: it is read as soon as it changes.
+     */
+    readonly writing = input<Signal<boolean>>( signal( false ) );
     /** What the frontier editors offer in "Add..." (the candidates of the App of the section), when it has frontiers. */
     readonly frontierCandidates = input<FrontierCandidates | undefined>();
     /** Whether the form is the one of a client feature: its frontiers are the ones of a client application. */
@@ -91,6 +96,51 @@ export class ModelForm {
     readonly sectionProblems = input<( path: string ) => ReadonlyArray<EditorProblem>>( () => [] );
     /** What the "Types" of the form offers when the form is the one of a client (DS4). */
     readonly clientTypes = input<ClientTypeOffer | undefined>();
+
+    /** What waits for the end of the current write, by the path of its key, in order. */
+    readonly #pending = signal<ReadonlyArray<{ readonly path: string, readonly action: () => void }>>( [] );
+    /** The path of the last key that is written. */
+    readonly #writtenPath = signal( '' );
+    /** The number typed in a field, by its path, until the field is left. */
+    readonly #numbers = new Map<string, number | null>();
+
+    /** Whether some edits wait for the end of the current write: the form must not be left before they are emitted. */
+    readonly hasPending = computed( () => this.#pending().length > 0 );
+
+    /** True while an edit that waited is emitted: it follows another write, whose error must stay visible. */
+    flushing = false;
+
+    constructor() {
+        // Once a write is done, the next edit is done on the new state of the document.
+        effect( () => {
+            if( this.writing()() || this.disabled() || !this.hasPending() ) return;
+            untracked( () => {
+                const [next, ...others] = this.#pending();
+                this.#pending.set( others );
+                this.flushing = true;
+                try { this.#run( next.path, next.action ); } finally { this.flushing = false; }
+            } );
+        } );
+    }
+
+    /** Whether the control of a key is disabled: the form is, or this key (or what contains it, or is in it) is being written. */
+    isDisabled( path: string ): boolean {
+        if( this.disabled() ) return true;
+        const p = path.toLowerCase() + ':';
+        const overlaps = ( other: string ) => { const o = other.toLowerCase() + ':'; return o.startsWith( p ) || p.startsWith( o ); };
+        return ( this.writing()() && overlaps( this.#writtenPath() ) ) || this.#pending().some( e => overlaps( e.path ) );
+    }
+
+    /** Does an edit now, or once the writes before it are done: it must read the document when it runs. */
+    #edit( path: string, action: () => void ): void {
+        if( this.writing()() || this.hasPending() ) this.#pending.update( l => [...l, { path, action }] );
+        else this.#run( path, action );
+    }
+
+    #run( path: string, action: () => void ): void {
+        this.#writtenPath.set( path );
+        action();
+    }
 
     /** The offer of the "Types" of a client, when the key is the "Types" of the form of a client. */
     clientTypesAt( keyPath: string ): ClientTypeOffer | undefined {
@@ -270,22 +320,30 @@ export class ModelForm {
 
     /** Writes a handle (a deployment never writes a development default). */
     writeHandle( path: string, name: string, devDefault: string | undefined ): void {
+        this.#edit( path, () => this.#emitHandle( path, name, devDefault ) );
+    }
+
+    #emitHandle( path: string, name: string, devDefault: string | undefined ): void {
         const h: { [key: string]: string } = { '$SECRET': name };
         if( devDefault !== undefined && !this.deploymentView() ) h['$DEV_DEFAULT'] = devDefault;
-        this.emitWrite( path, JSON.stringify( h ) );
+        this.#emit( path, JSON.stringify( h ) );
     }
 
     /** The name input of a secret: empty is the automatic name. */
     writeSecretName( path: string, text: string ): void {
         const name = text.trim() || this.autoName;
-        if( name === this.handleName( path ) || (name === this.autoName && this.chosenName( path ) === '') ) return;
-        this.writeHandle( path, name, this.writtenDevDefault( path ) );
+        this.#edit( path + ':$SECRET', () => {
+            if( name === this.handleName( path ) || (name === this.autoName && this.chosenName( path ) === '') ) return;
+            this.#emitHandle( path, name, this.writtenDevDefault( path ) );
+        } );
     }
 
     /** The development default input of a secret: empty removes it (the one of the code, if any, applies). */
     writeDevDefault( path: string, text: string ): void {
-        if( text === (this.writtenDevDefault( path ) ?? '') ) return;
-        this.writeHandle( path, this.handleName( path ) ?? this.autoName, text === '' ? undefined : text );
+        this.#edit( path + ':$DEV_DEFAULT', () => {
+            if( text === (this.writtenDevDefault( path ) ?? '') ) return;
+            this.#emitHandle( path, this.handleName( path ) ?? this.autoName, text === '' ? undefined : text );
+        } );
     }
 
     secretStatusColor( status: string ): string {
@@ -352,8 +410,15 @@ export class ModelForm {
             this.emitWrite( path, json );
             return;
         }
-        const n = this.node( path );
-        if( n ) this.reset.emit( n );
+        this.#emitReset( path );
+    }
+
+    /** Resets a written key (now, or after the current write). */
+    #emitReset( path: string ): void {
+        this.#edit( path, () => {
+            const n = this.node( path );
+            if( n ) this.reset.emit( n );
+        } );
     }
 
     /** The JSON text of a key, for the JSON editor of a list or an opaque section. */
@@ -372,6 +437,10 @@ export class ModelForm {
      * deployment, the overlay writes only its own values: the write is emitted as is.
      */
     emitWrite( path: string, json: string ): void {
+        this.#edit( path, () => this.#emit( path, json ) );
+    }
+
+    #emit( path: string, json: string ): void {
         const also = this.#missingRequiredSecrets( path );
         this.write.emit( also.length > 0 ? { path, json, also } : { path, json } );
     }
@@ -392,33 +461,39 @@ export class ModelForm {
 
     /** A text input: its JSON string, or a reset when it is emptied. */
     writeText( path: string, text: string ): void {
-        const n = this.node( path );
-        if( text === '' ) {
-            if( n ) this.reset.emit( n );
-            return;
-        }
-        if( n && this.value( path ) === text ) return;
-        this.emitWrite( path, JSON.stringify( text ) );
+        if( text === '' ) this.#emitReset( path );
+        else this.#edit( path, () => {
+            if( !this.node( path ) || this.value( path ) !== text ) this.#emit( path, JSON.stringify( text ) );
+        } );
     }
 
     /** Writes the choice of a select (an enum, a list of strings): cleared (null, an empty list), the key is reset. */
     writeChoice( path: string, value: unknown ): void {
         if( value === null || value === undefined || (Array.isArray( value ) && value.length === 0) ) {
-            const n = this.node( path );
-            if( n ) this.reset.emit( n );
+            this.#emitReset( path );
             return;
         }
         this.emitWrite( path, JSON.stringify( value ) );
     }
 
+    /** A number being typed (each digit changes it) or stepped: it is written when its field is left, or on Enter. */
+    typeNumber( path: string, value: number | null ): void {
+        this.#numbers.set( path, value );
+    }
+
+    /** Writes the typed number, if any. */
+    leaveNumber( path: string ): void {
+        const value = this.#numbers.get( path );
+        if( value === undefined ) return;
+        this.#numbers.delete( path );
+        this.writeNumber( path, value );
+    }
+
     writeNumber( path: string, value: number | null ): void {
-        if( value === null || value === undefined ) {
-            const n = this.node( path );
-            if( n ) this.reset.emit( n );
-            return;
-        }
-        if( this.value( path ) === value ) return;
-        this.emitWrite( path, String( value ) );
+        if( value === null || value === undefined ) this.#emitReset( path );
+        else this.#edit( path, () => {
+            if( this.value( path ) !== value ) this.#emit( path, String( value ) );
+        } );
     }
 
     /**

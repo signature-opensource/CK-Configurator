@@ -705,9 +705,9 @@
                             }
                             @if ( selectedForm(); as f ) {
                                 <ck-model-form [schema]="f.schema" [submodel]="f.submodel" [path]="n.path" [nodes]="s.nodes" [defaulted]="s.defaultedValues" [hidden]="f.hidden"
-                                               [deploymentView]="isDeploymentView()" [disabled]="busy()" [frontierCandidates]="frontierCandidates()" [clientApplication]="f.clientApplication"
+                                               [deploymentView]="isDeploymentView()" [disabled]="busy() && !formWriting()" [writing]="formWriting" [frontierCandidates]="frontierCandidates()" [clientApplication]="f.clientApplication"
                                                [clientTypes]="selectedClientTypes()" [frontierBuild]="frontierBuild" [sectionReport]="sectionReport" [loadFrontierTypes]="loadFrontierTypes" [sectionProblems]="sectionProblems"
-                                               (write)="writeKeyAsync( $event )" (reset)="resetKeyAsync( $event )"
+                                               (write)="writeFormAsync( $event )" (reset)="resetFormAsync( $event )"
                                                (selectPath)="select( $event )" (menu)="openFormMenu( $event, rowMenu )" />
                             }
 

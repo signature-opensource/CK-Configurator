@@ -11,17 +11,17 @@
      problems say it). The development default of the code is shown as text above the input that overrides it (R3). -->
 <ng-template #secretTpl let-path="path" let-n="n" let-p="p">
     @if ( !n ) {
-        <button nz-button nzSize="small" (click)="writeHandle( path, autoName, undefined )" [disabled]="disabled()">{{ 'CK.Configurator.ModelForm.ConfigureSecret' | translate }}</button>
+        <button nz-button nzSize="small" (click)="writeHandle( path, autoName, undefined )" [disabled]="isDisabled( path )">{{ 'CK.Configurator.ModelForm.ConfigureSecret' | translate }}</button>
         @if ( p.devDefault && !deploymentView() ) {
             <span class="ck-explanation">{{ 'CK.Configurator.ModelForm.DevDefaultTemplate' | translate: { value: p.devDefault } }}</span>
         }
     } @else if ( !isHandle( path ) ) {
         <span class="ck-model-form-secret-plain">{{ 'CK.Configurator.ModelForm.SecretPlainValue' | translate }}</span>
-        <button nz-button nzSize="small" (click)="writeHandle( path, autoName, undefined )" [disabled]="disabled()">{{ 'CK.Configurator.ModelForm.UseHandle' | translate }}</button>
+        <button nz-button nzSize="small" (click)="writeHandle( path, autoName, undefined )" [disabled]="isDisabled( path )">{{ 'CK.Configurator.ModelForm.UseHandle' | translate }}</button>
     } @else {
         <div class="ck-model-form-secret">
             <span class="ck-model-form-secret-label">{{ 'CK.Configurator.ModelForm.SecretName' | translate }}</span>
-            <input nz-input #sn [ngModel]="chosenName( path )" [disabled]="disabled()"
+            <input nz-input #sn [ngModel]="chosenName( path )" [disabled]="isDisabled( path + ':$SECRET' )"
                    [placeholder]="n.secretIsAuto ? ('CK.Configurator.ModelForm.AutomaticName' | translate: { name: n.secretName ?? '?' }) : ''"
                    (keyup.enter)="writeSecretName( path, sn.value )" (blur)="writeSecretName( path, sn.value )" />
             @if ( !deploymentView() ) {
@@ -31,7 +31,7 @@
                     <span class="ck-model-form-secret-code">{{ n.secretCodeDevDefault }}</span>
                 }
                 <span class="ck-model-form-secret-label">{{ 'CK.Configurator.ModelForm.SecretDevDefault' | translate }}</span>
-                <input nz-input #dd [ngModel]="writtenDevDefault( path ) ?? ''" [disabled]="disabled()"
+                <input nz-input #dd [ngModel]="writtenDevDefault( path ) ?? ''" [disabled]="isDisabled( path + ':$DEV_DEFAULT' )"
                        [placeholder]="n.secretCodeDevDefault ? ('CK.Configurator.ModelForm.DevDefaultOverride' | translate) : ''"
                        (keyup.enter)="writeDevDefault( path, dd.value )" (blur)="writeDevDefault( path, dd.value )" />
             }
@@ -87,7 +87,7 @@
                                 }
                             </div>
                         }
-                    } @else if ( !disabled() ) {
+                    } @else if ( !isDisabled( keyPath ) ) {
                         <div class="ck-model-form-summary">
                             <a (click)="emitWrite( keyPath, newSection( p ) )">{{ 'CK.Configurator.ModelForm.Create' | translate }}</a>
                         </div>
@@ -101,18 +101,18 @@
                     } @else {
                         @switch ( p.kind ) {
                             @case ( 'boolean' ) {
-                                <nz-switch [ngModel]="value( keyPath ) === true" (ngModelChange)="emitWrite( keyPath, $event ? 'true' : 'false' )" [nzDisabled]="disabled()" />
+                                <nz-switch [ngModel]="value( keyPath ) === true" (ngModelChange)="emitWrite( keyPath, $event ? 'true' : 'false' )" [nzDisabled]="isDisabled( keyPath )" />
                             }
                             @case ( 'integer' ) {
-                                <nz-input-number [ngModel]="value( keyPath )" (ngModelChange)="writeNumber( keyPath, $event )" [nzPrecision]="0" [nzDisabled]="disabled()"
+                                <nz-input-number [ngModel]="value( keyPath )" (ngModelChange)="typeNumber( keyPath, $event )" (nzBlur)="leaveNumber( keyPath )" (keydown.enter)="leaveNumber( keyPath )" [nzPrecision]="0" [nzDisabled]="isDisabled( keyPath )"
                                                  [nzPlaceHolder]="effective( keyPath, p )?.text ?? ''" />
                             }
                             @case ( 'number' ) {
-                                <nz-input-number [ngModel]="value( keyPath )" (ngModelChange)="writeNumber( keyPath, $event )" [nzDisabled]="disabled()"
+                                <nz-input-number [ngModel]="value( keyPath )" (ngModelChange)="typeNumber( keyPath, $event )" (nzBlur)="leaveNumber( keyPath )" (keydown.enter)="leaveNumber( keyPath )" [nzDisabled]="isDisabled( keyPath )"
                                                  [nzPlaceHolder]="effective( keyPath, p )?.text ?? ''" />
                             }
                             @case ( 'enum' ) {
-                                <nz-select class="ck-model-form-select" nzAllowClear [ngModel]="value( keyPath )" (ngModelChange)="writeChoice( keyPath, $event )" [nzDisabled]="disabled()"
+                                <nz-select class="ck-model-form-select" nzAllowClear [ngModel]="value( keyPath )" (ngModelChange)="writeChoice( keyPath, $event )" [nzDisabled]="isDisabled( keyPath )"
                                            [nzPlaceHolder]="effective( keyPath, p )?.text ?? ''">
                                     @for ( v of p.enumValues; track v ) { <nz-option [nzValue]="v" [nzLabel]="v" /> }
                                 </nz-select>
@@ -121,7 +121,7 @@
                                 @if ( clientTypesAt( keyPath ); as offer ) {
                                     <!-- DS4: the types of the App in the spaces of the features of the client, by feature. -->
                                     <nz-select class="ck-model-form-select" nzMode="tags" [ngModel]="stringList( keyPath, p.typeNames )" (ngModelChange)="writeChoice( keyPath, $event )"
-                                               [nzDisabled]="disabled()" [nzPlaceHolder]="effective( keyPath, p )?.text ?? ''">
+                                               [nzDisabled]="isDisabled( keyPath )" [nzPlaceHolder]="effective( keyPath, p )?.text ?? ''">
                                         @for ( g of offer.groups; track g.feature ) {
                                             <nz-option-group [nzLabel]="'CK.Configurator.ModelForm.ClientTypes.Group' | translate: { feature: g.feature }">
                                                 @for ( t of g.types; track t.typeName ) { <nz-option [nzValue]="t.typeName" [nzLabel]="t.name" /> }
@@ -133,12 +133,12 @@
                                     }
                                 } @else {
                                     <nz-select class="ck-model-form-select" nzMode="tags" [ngModel]="stringList( keyPath, p.typeNames )" (ngModelChange)="writeChoice( keyPath, $event )"
-                                               [nzDisabled]="disabled()" [nzPlaceHolder]="effective( keyPath, p )?.text ?? ''" />
+                                               [nzDisabled]="isDisabled( keyPath )" [nzPlaceHolder]="effective( keyPath, p )?.text ?? ''" />
                                 }
                             }
                             @case ( 'model' ) {
                                 @if ( isFrontier( p ) ) {
-                                    <ck-frontier-editor [value]="frontier( keyPath )" [candidates]="frontierCandidates()" [disabled]="disabled()" [clientApplication]="clientApplication()"
+                                    <ck-frontier-editor [value]="frontier( keyPath )" [candidates]="frontierCandidates()" [disabled]="isDisabled( keyPath )" [clientApplication]="clientApplication()"
                                                         [build]="frontierBuild()( keyPath )" [loadTypes]="loadFrontierTypes()" [report]="sectionReport()( keyPath )" [problems]="sectionProblems()( keyPath )"
                                                         (write)="writeFrontier( keyPath, $event )" />
                                 }
@@ -146,23 +146,23 @@
                             @case ( 'dictionary' ) { }
                             @case ( 'list' ) {
                                 <textarea nz-input rows="2" #t [ngModel]="jsonText( keyPath )" [placeholder]="effective( keyPath, p )?.text ?? '[ ]'"></textarea>
-                                <button nz-button nzSize="small" (click)="t.value.trim() && emitWrite( keyPath, t.value )" [disabled]="disabled()">{{ 'CK.Configurator.Editor.Apply' | translate }}</button>
+                                <button nz-button nzSize="small" (click)="t.value.trim() && emitWrite( keyPath, t.value )" [disabled]="isDisabled( keyPath )">{{ 'CK.Configurator.Editor.Apply' | translate }}</button>
                             }
                             @case ( 'opaque' ) {
                                 <textarea nz-input rows="3" #t [ngModel]="jsonText( keyPath )" [placeholder]="effective( keyPath, p )?.text ?? '{ }'"></textarea>
                                 <span>
-                                    <button nz-button nzSize="small" (click)="t.value.trim() && emitWrite( keyPath, t.value )" [disabled]="disabled()">{{ 'CK.Configurator.Editor.Apply' | translate }}</button>
+                                    <button nz-button nzSize="small" (click)="t.value.trim() && emitWrite( keyPath, t.value )" [disabled]="isDisabled( keyPath )">{{ 'CK.Configurator.Editor.Apply' | translate }}</button>
                                     @if ( p.schemaUri ) { <a [href]="p.schemaUri" target="_blank" rel="noopener">{{ 'CK.Configurator.ModelForm.ItsSchema' | translate }}</a> }
                                 </span>
                             }
                             @case ( 'timespan' ) {
-                                <ck-timespan-editor [path]="keyPath" [value]="value( keyPath )" [effective]="effective( keyPath, p )?.text" [disabled]="disabled()"
+                                <ck-timespan-editor [path]="keyPath" [value]="value( keyPath )" [effective]="effective( keyPath, p )?.text" [disabled]="isDisabled( keyPath )"
                                                     (write)="writeText( keyPath, $event )" />
                             }
                             @default {
                                 <!-- string, uuid, uri: checked by the backend (its problems). -->
                                 <input nz-input #s [ngModel]="value( keyPath ) ?? ''" [placeholder]="effective( keyPath, p )?.text ?? ''"
-                                       (keyup.enter)="writeText( keyPath, s.value )" (blur)="writeText( keyPath, s.value )" [disabled]="disabled()" />
+                                       (keyup.enter)="writeText( keyPath, s.value )" (blur)="writeText( keyPath, s.value )" [disabled]="isDisabled( keyPath )" />
                             }
                         }
                     }
@@ -206,7 +206,7 @@
                                 </legend>
                                 @if ( isFrontier( p ) ) {
                                     <!-- FE5: a named frontier, in its frontier editor. -->
-                                    <ck-frontier-editor [value]="frontier( keyPath + ':' + e )" [candidates]="frontierCandidates()" [disabled]="disabled()" [clientApplication]="clientApplication()"
+                                    <ck-frontier-editor [value]="frontier( keyPath + ':' + e )" [candidates]="frontierCandidates()" [disabled]="isDisabled( keyPath + ':' + e )" [clientApplication]="clientApplication()"
                                                         [loadTypes]="loadFrontierTypes()" [report]="sectionReport()( keyPath + ':' + e )" [problems]="sectionProblems()( keyPath + ':' + e )"
                                                         (write)="writeFrontier( keyPath + ':' + e, $event )" />
                                 } @else {
@@ -221,24 +221,24 @@
                                 <span>{{ e }}</span>
                                 @switch ( p.entryKind ) {
                                     @case ( 'boolean' ) {
-                                        <nz-switch [ngModel]="value( entryPath ) === true" (ngModelChange)="emitWrite( entryPath, $event ? 'true' : 'false' )" [nzDisabled]="disabled()" />
+                                        <nz-switch [ngModel]="value( entryPath ) === true" (ngModelChange)="emitWrite( entryPath, $event ? 'true' : 'false' )" [nzDisabled]="isDisabled( entryPath )" />
                                     }
                                     @case ( 'integer' ) {
-                                        <nz-input-number [ngModel]="value( entryPath )" (ngModelChange)="writeNumber( entryPath, $event )" [nzPrecision]="0" [nzDisabled]="disabled()" />
+                                        <nz-input-number [ngModel]="value( entryPath )" (ngModelChange)="typeNumber( entryPath, $event )" (nzBlur)="leaveNumber( entryPath )" (keydown.enter)="leaveNumber( entryPath )" [nzPrecision]="0" [nzDisabled]="isDisabled( entryPath )" />
                                     }
                                     @case ( 'number' ) {
-                                        <nz-input-number [ngModel]="value( entryPath )" (ngModelChange)="writeNumber( entryPath, $event )" [nzDisabled]="disabled()" />
+                                        <nz-input-number [ngModel]="value( entryPath )" (ngModelChange)="typeNumber( entryPath, $event )" (nzBlur)="leaveNumber( entryPath )" (keydown.enter)="leaveNumber( entryPath )" [nzDisabled]="isDisabled( entryPath )" />
                                     }
                                     @case ( 'enum' ) {
-                                        <nz-select class="ck-model-form-select" [ngModel]="value( entryPath )" (ngModelChange)="writeChoice( entryPath, $event )" [nzDisabled]="disabled()">
+                                        <nz-select class="ck-model-form-select" [ngModel]="value( entryPath )" (ngModelChange)="writeChoice( entryPath, $event )" [nzDisabled]="isDisabled( entryPath )">
                                             @for ( v of p.entryEnumValues; track v ) { <nz-option [nzValue]="v" [nzLabel]="v" /> }
                                         </nz-select>
                                     }
                                     @case ( 'timespan' ) {
-                                        <ck-timespan-editor [path]="entryPath" [value]="value( entryPath )" [disabled]="disabled()" (write)="writeText( entryPath, $event )" />
+                                        <ck-timespan-editor [path]="entryPath" [value]="value( entryPath )" [disabled]="isDisabled( entryPath )" (write)="writeText( entryPath, $event )" />
                                     }
                                     @default {
-                                        <input nz-input #ev [ngModel]="value( entryPath ) ?? ''" (keyup.enter)="writeText( entryPath, ev.value )" (blur)="writeText( entryPath, ev.value )" [disabled]="disabled()" />
+                                        <input nz-input #ev [ngModel]="value( entryPath ) ?? ''" (keyup.enter)="writeText( entryPath, ev.value )" (blur)="writeText( entryPath, ev.value )" [disabled]="isDisabled( entryPath )" />
                                     }
                                 }
                                 @if ( en ) {
@@ -251,7 +251,7 @@
                     <div class="ck-model-form-add">
                         <input nz-input [placeholder]="'CK.Configurator.ModelForm.EntryName' | translate" [ngModel]="newEntry().get( keyPath ) ?? ''"
                                (ngModelChange)="setNewEntry( keyPath, $event )" (keyup.enter)="addEntry( keyPath, p )" />
-                        <button nz-button nzSize="small" (click)="addEntry( keyPath, p )" [disabled]="disabled() || !(newEntry().get( keyPath ) ?? '').trim()">
+                        <button nz-button nzSize="small" (click)="addEntry( keyPath, p )" [disabled]="isDisabled( keyPath ) || !(newEntry().get( keyPath ) ?? '').trim()">
                             {{ 'CK.Configurator.ModelForm.AddEntry' | translate }}
                         </button>
                     </div>

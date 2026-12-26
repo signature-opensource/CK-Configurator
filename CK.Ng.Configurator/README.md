@@ -223,7 +223,10 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   menu: "Remove this entry...") and "Add an entry", the name of a property that is a page as its link (and the links of its entries for a dictionary), the JSON editor
   for another list and an opaque section with a link to its schema), "required", its level (a Compile key is burnt in
   the binary, a Compile secret's value included), secret and per deployment flags, its lock and its origin, its documentation, and for an absent key the value that it takes from a `Defaults`
-  level or the default of the model; the page can hide keys (`hidden`: the ones that it edits elsewhere); the
+  level or the default of the model; the page can hide keys (`hidden`: the ones that it edits elsewhere). While an edit is written only its key is disabled (`writing`): the other
+  fields stay editable, their edits wait for their turn and are done on the new state of the document, and a page that is
+  selected meanwhile is shown once they are emitted. A number is written when its field is left or on Enter, never at each
+  digit. The
   `"SealedSection"` that the schema declares in every object is shown only in a section of a `Defaults` (elsewhere it
   seals nothing), and the catalog's table of the keys never shows it. An edit writes the key (`ISetValueCommand` with
   `CreatePath`); clearing a text, a number, the select of an `enum` or the tags of a list removes it, and "Reset to
