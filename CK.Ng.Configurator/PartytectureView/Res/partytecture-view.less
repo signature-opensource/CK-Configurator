@@ -5,7 +5,7 @@ ck-partytecture-view { display: block; height: 100%; }
     @blue: #1890ff;
     position: relative;
     height: 100%;
-    .ck-partytecture-scroll { height: 100%; overflow: auto; }
+    .ck-partytecture-scroll { height: 100%; overflow: auto; &:focus { outline: none; } &:focus-visible { outline: 1px dotted rgba(128, 128, 128, 0.8); outline-offset: -2px; } }
     svg { display: block; margin: 0 auto; font-size: 12px; user-select: none; }
     svg g, .ck-pty-hit { cursor: pointer; }
     svg text { fill: currentColor; }
@@ -43,7 +43,14 @@ ck-partytecture-view { display: block; height: 100%; }
     svg text.ck-pty-all { fill: @coral; }
     svg text.ck-pty-outdated { opacity: 0.5; }
     .ck-pty-one-sided .ck-pty-stroke { stroke: @coral; stroke-dasharray: 6 4; stroke-width: 1.8; }
-    svg text.ck-pty-missing { fill: @coral; font-size: 11px; font-weight: 600; }
+    svg text.ck-pty-missing { fill: @coral; font-size: 11px; font-weight: 600; cursor: pointer; &:hover { text-decoration: underline; } }
+
+    // A connection is drawn from a handle of a party to another party.
+    .ck-pty-handle { fill: #ffffff; stroke: @blue; stroke-width: 2; cursor: crosshair; opacity: 0; touch-action: none; &:hover { fill: @blue; } }
+    .ck-pty-party:hover .ck-pty-handle, .ck-pty-handle.ck-pty-drawing { opacity: 1; }
+    .ck-pty-drawn { fill: none; stroke: @blue; stroke-width: 2; stroke-dasharray: 5 4; pointer-events: none; }
+    .ck-pty-dimmed { opacity: 0.35; }
+    .ck-pty-party.ck-pty-target .ck-pty-body { stroke: @blue; stroke-width: 3; }
 
     .ck-pty-context.ck-pty-selected > rect, .ck-pty-party.ck-pty-selected .ck-pty-body, .ck-pty-tenant.ck-pty-selected rect,
     .ck-pty-client.ck-pty-selected rect, .ck-pty-external.ck-pty-selected rect, .ck-pty-real-object.ck-pty-selected rect { stroke: @blue; stroke-width: 2.5; }

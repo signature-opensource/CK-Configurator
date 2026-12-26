@@ -324,7 +324,7 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   checkbox): its name selects its configuration (written or not), its package follows in parentheses. The AppContext panel has the same structure, "Configurable Real Objects" (the ones in the computed set of
   one of its Apps, "in $X" when not all its Apps hold it) then "Packages".
 - **The "Partytecture"** (`ck-partytecture-view`, `PartytectureViewComponent`, in any view): the architecture of the System
-  as the parties see it, read-only, in a panel above the panes. The panel is collapsed until its button (next to the one of
+  as the parties see it, in a panel above the panes. The panel is collapsed until its button (next to the one of
   the tree) shows it; its height and whether it is shown are remembered in the browser, another button gives it the whole
   height. The drawing is read by `IGetPartytectureQCommand` when it is shown, then each time the state changes; its layout is computed
   (`layoutPartytecture`), never stored: the most connected party is in the center column, the others on its left then on
@@ -344,7 +344,13 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
     ("AuthCenter", its URL), one of a client or of a tenant domain is an icon in it. A section inherited from a `"Defaults"` has its badge too: its
     tooltip says where it is written. Without a plugin, a real object is a
     simple box and there is no badge.
-  - A connection with a missing side is dashed, with "Missing" at this side.
+  - A connection with a missing side is dashed, with "Missing" at this side: a click on it adds this side (in a deployment too).
+  - In the central view the drawing edits the structure (`[editable]`). When the pointer is on a party, a handle on each side
+    of it draws a connection: dropped on another party (the ones that can't be a target are dimmed), it adds the two
+    remotes in one edit (Undo removes them), or the missing side of a one-sided connection. Escape cancels. A right click
+    opens the menu of the tree for the thing: for an App "Add a remote" and "Add a client", for a connection "Remove this connection..."; on
+    the background, "Add an AppContext". Delete asks to remove the selected connection or client, never an App. The boxes
+    can't be moved. The component edits nothing itself: it emits `connect`, `repair`, `remove` and `menu`.
   - A click selects what the panes edit (a party: its `"Local"`), and the selected property highlights what it belongs to. A click on a label shows
     the commands by package, with links to the frontier (in the page of the `"CrisChannel"` of the remote or of the `"Cris"` of the client,
     written or inherited) and to the "Cris Handling" page.

@@ -1,6 +1,8 @@
+import { TestBed } from '@angular/core/testing';
 import {
-    AppCommands, commandsByPackage, drawnPathOf, hasIcon, layoutPartytecture, shapePath, Partytecture, PartytectureBox, PartytectureConnection, PartytectureFrontier, PartytectureParty
+    AppCommands, commandsByPackage, connectionTargets, drawnPathOf, hasIcon, HttpCrisEndpoint, layoutPartytecture, shapePath, Partytecture, PartytectureBox, PartytectureConnection, PartytectureFrontier, PartytectureParty, PartytectureView
 } from '@local/ck-gen';
+import { appConfig } from './app.config';
 
 // The Partytecture: the layout of the parties, their clients and their connections.
 function app( name: string ): string {
@@ -143,6 +145,100 @@ describe( 'the Partytecture', () => {
         expect( drawnPathOf( l, 'AppContexts:Auth3:SqlServer:DefaultDatabaseConnectionString' ) ).toBe( 'AppContexts:Auth3:SqlServer' );
         // "Worker2" is not in "Worker".
         expect( drawnPathOf( l, app( 'Worker2' ) ) ).toBe( app( 'Worker2' ) );
+    } );
+
+    /** Front and Worker are not connected, Jobs lacks its side with Front. */
+    const editedSystem = () => {
+        const oneSided = connection( 'Front', 'Jobs', { isOneSided: true } );
+        oneSided.to = { partyPath: app( 'Jobs' ) } as typeof oneSided.to;
+        return architecture( [party( 'Auth3' ), party( 'Front', clients( 'Front', 'App' ) ), party( 'Worker' ), party( 'Jobs' )],
+                             [connection( 'Auth3', 'Front' ), connection( 'Auth3', 'Worker' ), oneSided] );
+    };
+
+    it( 'knows what a party can be connected to', () => {
+        const front = app( 'Front' ) + ':AppIdentity:Remotes:Jobs';
+        expect( [...connectionTargets( editedSystem(), app( 'Front' ) )] ).toEqual( [[app( 'Worker' ), undefined], [app( 'Jobs' ), front]] );
+        expect( [...connectionTargets( editedSystem(), app( 'Jobs' ) )] ).toEqual( [[app( 'Auth3' ), undefined], [app( 'Front' ), front], [app( 'Worker' ), undefined]] );
+        expect( [...connectionTargets( editedSystem(), app( 'Auth3' ) )].map( ( [p] ) => p ) ).toEqual( [app( 'Jobs' )] );
+    } );
+
+    async function createView( editable: boolean ) {
+        await TestBed.configureTestingModule( { imports: [PartytectureView], providers: [...appConfig.providers] } ).compileComponents();
+        TestBed.inject( HttpCrisEndpoint ).sendOrThrowAsync = ( async () => editedSystem() ) as never;
+        const f = TestBed.createComponent( PartytectureView );
+        const set = ( name: string, value: unknown ) => { f.componentRef.setInput( name, value ); f.detectChanges(); };
+        set( 'editable', editable );
+        await new Promise( r => setTimeout( r ) );
+        f.detectChanges();
+        const emitted: unknown[] = [];
+        const v = f.componentInstance;
+        v.connect.subscribe( c => emitted.push( ['connect', c.from, c.to] ) );
+        v.repair.subscribe( p => emitted.push( ['repair', p] ) );
+        v.remove.subscribe( p => emitted.push( ['remove', p] ) );
+        v.menu.subscribe( m => emitted.push( ['menu', m.path] ) );
+        const root = f.nativeElement as HTMLElement;
+        const l = v.layout()!;
+        const box = ( name: string ) => l.parties.find( p => p.path === app( name ) )!;
+        const fire = ( e: Element, type: string, x = 0, y = 0 ) => { e.dispatchEvent( new MouseEvent( type, { bubbles: true, cancelable: true, clientX: x, clientY: y } ) ); f.detectChanges(); };
+        /** Drags the right handle of a party to the center of another one (jsdom: the svg is at 0,0, the scale is 1). */
+        const drag = ( from: string, x: number, y: number, drop = true ) => {
+            const handle = root.querySelectorAll( '.ck-pty-party' )[l.parties.indexOf( box( from ) )].querySelectorAll( '.ck-pty-handle' )[1];
+            fire( handle, 'pointerdown' );
+            fire( handle, 'pointermove', x, y );
+            if( drop ) fire( handle, 'pointerup', x, y );
+        };
+        const dragTo = ( from: string, to: string, drop = true ) => { const b = box( to ); drag( from, b.x + b.width / 2, b.y + b.height / 2, drop ); };
+        const key = ( name: string ) => { root.querySelector( '.ck-partytecture-scroll' )!.dispatchEvent( new KeyboardEvent( 'keydown', { key: name, bubbles: true } ) ); f.detectChanges(); };
+        return { v, root, emitted, set, fire, drag, dragTo, key };
+    }
+
+    it( 'draws a connection between two parties, or repairs a one-sided one', async () => {
+        const e = await createView( true );
+        e.dragTo( 'Front', 'Worker', false );
+        expect( [e.root.querySelectorAll( '.ck-pty-drawn' ).length, e.root.querySelectorAll( '.ck-pty-target' ).length, e.root.querySelectorAll( '.ck-pty-dimmed' ).length] ).toEqual( [1, 1, 1] );
+        e.key( 'Escape' );
+        expect( [e.v.drawn(), e.emitted] ).toEqual( [undefined, []] );
+        // Connected already, itself, the background.
+        e.dragTo( 'Front', 'Auth3' );
+        e.dragTo( 'Front', 'Front' );
+        e.drag( 'Front', -50, -50 );
+        expect( e.emitted ).toEqual( [] );
+        e.dragTo( 'Front', 'Worker' );
+        e.dragTo( 'Jobs', 'Front' );
+        const oneSided = app( 'Front' ) + ':AppIdentity:Remotes:Jobs';
+        expect( e.emitted ).toEqual( [['connect', app( 'Front' ), app( 'Worker' )], ['repair', oneSided]] );
+        e.fire( e.root.querySelector( '.ck-pty-missing' )!, 'click' );
+        expect( e.emitted.slice( 2 ) ).toEqual( [['repair', oneSided]] );
+        e.set( 'busy', true );
+        e.dragTo( 'Front', 'Worker' );
+        expect( e.emitted.length ).toBe( 3 );
+    } );
+
+    it( 'opens the menus and removes a connection or a client, never an App', async () => {
+        const e = await createView( true );
+        e.fire( e.root.querySelector( '.ck-pty-party .ck-pty-name' )!, 'contextmenu' );
+        e.fire( e.root.querySelector( '.ck-pty-line .ck-pty-hit' )!, 'contextmenu' );
+        e.fire( e.root.querySelector( '.ck-partytecture-scroll' )!, 'contextmenu' );
+        expect( e.emitted ).toEqual( [['menu', e.v.layout()!.parties[0].path], ['menu', e.v.layout()!.lines[0].paths[0]], ['menu', undefined]] );
+        e.emitted.length = 0;
+        const client = app( 'Front' ) + ':AppIdentity:Local:PartyClient:App';
+        const remote = app( 'Front' ) + ':AppIdentity:Remotes:Auth3';
+        for( const p of [app( 'Front' ) + ':AppIdentity:Local', 'AppContexts:Auth3', client, remote + ':CrisChannel'] ) {
+            e.set( 'selectedPath', p );
+            e.key( 'Delete' );
+        }
+        expect( e.emitted ).toEqual( [['remove', client], ['remove', remote]] );
+    } );
+
+    it( 'only repairs in a deployment', async () => {
+        const e = await createView( false );
+        expect( e.root.querySelectorAll( '.ck-pty-handle' ).length ).toBe( 0 );
+        e.fire( e.root.querySelector( '.ck-pty-party .ck-pty-name' )!, 'contextmenu' );
+        e.set( 'selectedPath', app( 'Front' ) + ':AppIdentity:Remotes:Auth3' );
+        e.key( 'Delete' );
+        expect( e.emitted ).toEqual( [] );
+        e.fire( e.root.querySelector( '.ck-pty-missing' )!, 'click' );
+        expect( e.emitted.length ).toBe( 1 );
     } );
 
     it( 'groups the commands of a frontier by package, the unknown ones last', () => {

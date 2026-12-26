@@ -79,6 +79,7 @@
     "CK.Configurator.Editor.RemoveThis.PartyFeatureOption": "Retirer cette option...",
     "CK.Configurator.Editor.RemoveThis.Client": "Retirer ce client...",
     "CK.Configurator.Editor.RemoveThis.Remote": "Retirer ce distant...",
+    "CK.Configurator.Editor.RemoveThis.Connection": "Retirer cette connexion...",
     "CK.Configurator.Editor.RemoveThis.HostSection": "Retirer cette section de l'hôte...",
     "CK.Configurator.Editor.RemoveThis.ClientFeature": "Retirer cette fonctionnalité du client...",
     "CK.Configurator.Editor.RemoveThis.ClientFeatureOption": "Retirer cette option du client...",

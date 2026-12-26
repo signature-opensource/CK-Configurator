@@ -106,7 +106,10 @@
                 <nz-splitter-panel [nzSize]="partytectureSizes()[0]" [nzMin]="120" [nzCollapsible]="{ end: true }">
                     @if ( partytecture().isOpen ) {
                         <ck-partytecture-view [deployment]="view() ?? undefined" [state]="s" [selectedPath]="selectedPath()" [problems]="problems()"
-                                              (selectPath)="selectInPartytecture( $event )" (selectCrisHandling)="selectCrisHandling( $event )" />
+                                              [editable]="!isDeploymentView()" [busy]="busy()"
+                                              (selectPath)="selectInPartytecture( $event )" (selectCrisHandling)="selectCrisHandling( $event )"
+                                              (connect)="connectAsync( $event )" (repair)="addReverseRemoteAsync( $event )" (remove)="removeInPartytecture( $event )"
+                                              (menu)="openPartytectureMenu( $event, rowMenu, partytectureMenu )" />
                     }
                 </nz-splitter-panel>
                 <nz-splitter-panel [nzSize]="partytectureSizes()[1]">
@@ -947,7 +950,14 @@
                 }
             </ng-template>
 
-            <!-- The contextual menu of a row of the tree. -->
+            <!-- The contextual menu of the background of the "Partytecture". -->
+            <nz-dropdown-menu #partytectureMenu="nzDropdownMenu">
+                <ul nz-menu>
+                    <li nz-menu-item [nzDisabled]="busy() || !state()?.catalogVersion" (click)="startAddAppContext()">{{ 'CK.Configurator.Editor.Structure.AddAppContext' | translate }}</li>
+                </ul>
+            </nz-dropdown-menu>
+
+            <!-- The contextual menu of a row of the tree, or of something in the "Partytecture". -->
             <nz-dropdown-menu #rowMenu="nzDropdownMenu">
                 @if ( menuNode(); as m ) {
                     <ul nz-menu>
@@ -956,6 +966,12 @@
                                 <li nz-menu-item (click)="startAddApp( m.name )">{{ 'CK.Configurator.Editor.Structure.AddApp' | translate }}</li>
                                 <li nz-menu-item (click)="startRename( m.path )">{{ 'CK.Configurator.Editor.Rename.Button' | translate }}</li>
                             } @else if ( m.role === 'App' ) {
+                                @if ( identityOf( m.path ); as identity ) {
+                                    <li nz-menu-item (click)="startAddRemote( identity )">{{ 'CK.Configurator.Editor.Identity.AddRemote' | translate }}</li>
+                                }
+                                @if ( clientsNodeOf( m.path ); as c ) {
+                                    <li nz-menu-item (click)="addEntryDialog.set( { path: c.path, kind: 'Client', name: '' } )">{{ 'CK.Configurator.Editor.Identity.AddClient' | translate }}</li>
+                                }
                                 <li nz-menu-item (click)="startRename( m.path )">{{ 'CK.Configurator.Editor.Rename.Button' | translate }}</li>
                             }
                         }

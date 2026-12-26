@@ -456,6 +456,51 @@ export function drawnPathOf( layout: PartytectureLayout, selected: string | unde
     return best;
 }
 
+/**
+ * The Apps that an App can be connected to: the other ones, without the ones that it is connected to. The value is the path
+ * of the remote whose other side is missing when they have a one-sided connection: it is repaired rather than added.
+ */
+export function connectionTargets( a: Partytecture, appPath: string ): ReadonlyMap<string, string | undefined> {
+    const targets = new Map<string, string | undefined>();
+    for( const p of a.appContexts.flatMap( c => c.parties ) ) {
+        if( p.appPath === appPath ) continue;
+        const c = a.connections.find( c => ( c.from.partyPath === appPath && c.to.partyPath === p.appPath )
+                                           || ( c.from.partyPath === p.appPath && c.to.partyPath === appPath ) );
+        if( !c ) targets.set( p.appPath, undefined );
+        else if( c.isOneSided ) targets.set( p.appPath, c.from.remotePath ?? c.to.remotePath );
+    }
+    return targets;
+}
+
+/** The party of the drawing at a point. */
+export function partyAt( layout: PartytectureLayout, x: number, y: number ): PartytecturePartyBox | undefined {
+    return layout.parties.find( p => x >= p.x && x <= p.x + p.width && y >= p.y && y <= p.y + p.height );
+}
+
+/** A new connection between two Apps (their paths). */
+export interface PartytectureConnect {
+    readonly from: string;
+    readonly to: string;
+}
+
+/** The contextual menu to open: of something (an App, a client, a remote...), or of the background without a path. */
+export interface PartytectureMenu {
+    readonly event: MouseEvent;
+    readonly path?: string;
+}
+
+/** The connection that is being drawn, from the handle of a party to the pointer. */
+interface DrawnConnection {
+    readonly from: string;
+    readonly startX: number;
+    readonly startY: number;
+    readonly x: number;
+    readonly y: number;
+    readonly targets: ReadonlyMap<string, string | undefined>;
+    /** The target under the pointer. */
+    readonly over?: string;
+}
+
 /** The commands of a package that a frontier lets through. */
 export interface PartytecturePackage {
     /** Undefined for the commands that the App doesn't describe (its host relays them) or that the catalog doesn't know. */
@@ -488,10 +533,13 @@ interface OpenedFrontier {
 }
 
 const popoverWidth = 380;
+/** The handles are at the bottom of the sides of a party: the lines end around the middle. */
+const handleOffset = 9;
 
 /**
  * The "Partytecture": the architecture of the System in the view of the editor. It is read when it is shown and each time
- * the state of the editor changes. Read-only: a click selects what the pages of the editor edit.
+ * the state of the editor changes. A click selects what the pages of the editor edit. A connection is drawn from the handle
+ * of a party to another party; this component edits nothing: it emits what to do.
  */
 @Component( {
     selector: 'ck-partytecture-view',
@@ -509,10 +557,22 @@ export class PartytectureView {
     readonly selectedPath = input<string>();
     /** The problems of the view: the ones of a party are counted on it. */
     readonly problems = input<ReadonlyArray<EditorProblem>>( [] );
+    /** Whether the structure can be edited: not in the view of a deployment (only a missing side can be added there). */
+    readonly editable = input( false );
+    /** Whether a command is running: no connection is drawn or repaired. */
+    readonly busy = input( false );
     /** Emits the path of a property to select. */
     readonly selectPath = output<string>();
     /** Emits the path of an App whose "Cris Handling" page must be shown. */
     readonly selectCrisHandling = output<string>();
+    /** Emits the two Apps to connect. */
+    readonly connect = output<PartytectureConnect>();
+    /** Emits the path of the remote whose other side must be added. */
+    readonly repair = output<string>();
+    /** Emits the contextual menu to open. */
+    readonly menu = output<PartytectureMenu>();
+    /** Emits the path of the remote or of the client to remove (the Delete key). */
+    readonly remove = output<string>();
 
     readonly architecture = signal<Partytecture | undefined>( undefined );
     readonly error = signal<string | undefined>( undefined );
@@ -520,6 +580,8 @@ export class PartytectureView {
     readonly drawnPath = computed( () => { const l = this.layout(); return l && drawnPathOf( l, this.selectedPath() ); } );
     readonly opened = signal<OpenedFrontier | undefined>( undefined );
     readonly closeIcon = faXmark;
+    /** The connection that is being drawn. */
+    readonly drawn = signal<DrawnConnection | undefined>( undefined );
     readonly popoverWidth = popoverWidth;
 
     readonly #size = signal<{ width: number, height: number } | undefined>( undefined );
@@ -552,7 +614,10 @@ export class PartytectureView {
         } );
         effect( () => {
             this.deployment();
-            untracked( () => this.opened.set( undefined ) );
+            untracked( () => {
+                this.opened.set( undefined );
+                this.drawn.set( undefined );
+            } );
         } );
     }
 
@@ -599,6 +664,8 @@ export class PartytectureView {
     readonly shapePath = shapePath;
     readonly hasIcon = hasIcon;
     readonly iconSize = iconSize;
+    readonly handleOffset = handleOffset;
+    readonly sides = [-1, 1] as const;
 
     /** The transformation that draws a shape in a square. */
     place( x: number, y: number, size: number ): string {
@@ -620,6 +687,85 @@ export class PartytectureView {
     select( path: string, event: Event ): void {
         event.stopPropagation();
         this.selectPath.emit( path );
+    }
+
+    /** Starts to draw a connection from the handle of a party. */
+    startConnection( p: PartytecturePartyBox, side: -1 | 1, event: PointerEvent ): void {
+        const a = this.architecture();
+        if( event.button !== 0 || !a || this.busy() ) return;
+        event.stopPropagation();
+        this.closeFrontier();
+        // The moves are received outside the handle too.
+        const handle = event.currentTarget as Element;
+        handle.setPointerCapture?.( event.pointerId );
+        const x = side === 1 ? p.x + p.width : p.x;
+        const y = p.y + p.height - handleOffset;
+        this.drawn.set( { from: p.path, startX: x, startY: y, x, y, targets: connectionTargets( a, p.path ) } );
+    }
+
+    moveConnection( event: PointerEvent ): void {
+        const d = this.drawn();
+        const l = this.layout();
+        const svg = ( event.currentTarget as SVGElement ).ownerSVGElement;
+        if( !d || !l || !svg ) return;
+        const r = svg.getBoundingClientRect();
+        const x = ( event.clientX - r.left ) / this.scale();
+        const y = ( event.clientY - r.top ) / this.scale();
+        const over = partyAt( l, x, y )?.path;
+        this.drawn.set( { ...d, x, y, over: over && d.targets.has( over ) ? over : undefined } );
+    }
+
+    /** The drop: on a target it adds the connection, or the missing side of a one-sided one. Elsewhere it does nothing. */
+    endConnection( event: PointerEvent ): void {
+        this.moveConnection( event );
+        const d = this.drawn();
+        this.drawn.set( undefined );
+        if( !d?.over || !this.editable() || this.busy() ) return;
+        const oneSided = d.targets.get( d.over );
+        if( oneSided ) this.repair.emit( oneSided );
+        else this.connect.emit( { from: d.from, to: d.over } );
+    }
+
+    /** The path of the connection that is being drawn. */
+    drawnLine( d: DrawnConnection ): string {
+        return `M ${d.startX} ${d.startY} L ${d.x} ${d.y}`;
+    }
+
+    /** Escape: no more connection being drawn, or no more commands shown. */
+    escape(): void {
+        if( this.drawn() ) this.drawn.set( undefined );
+        else this.closeFrontier();
+    }
+
+    /** The missing side of a one-sided connection is added. */
+    addMissingSide( line: PartytectureLine, event: Event ): void {
+        event.stopPropagation();
+        if( !this.busy() ) this.repair.emit( line.paths[0] );
+    }
+
+    /** The contextual menu of something, or of the background without a path. In a deployment, there is none. */
+    openMenu( event: MouseEvent, path?: string ): void {
+        if( !this.editable() ) return;
+        event.preventDefault();
+        event.stopPropagation();
+        this.closeFrontier();
+        this.menu.emit( { event, path } );
+    }
+
+    /** The Delete key removes the highlighted connection, party outside the solution or client, never an App. */
+    removeSelected( event: Event ): void {
+        const path = this.drawnPath();
+        const l = this.layout();
+        if( !path || !l || !this.editable() || this.busy() ) return;
+        if( !l.clients.some( c => c.path === path ) && !l.lines.some( e => e.paths.includes( path ) ) ) return;
+        event.preventDefault();
+        this.remove.emit( path );
+    }
+
+    /** Selects the frontier whose commands are shown. */
+    selectFrontier( owner: PartytectureFrontierOwner ): void {
+        this.closeFrontier();
+        this.selectPath.emit( owner.frontier.path );
     }
 
     /** An arrow that enters a node: from the side of a line, or from below for a client of the center column. */

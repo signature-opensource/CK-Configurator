@@ -1,5 +1,8 @@
 {
     "CK.Configurator.Partytecture.Missing": "Manquant",
+    "CK.Configurator.Partytecture.AddMissing": "Ajouter ce côté de la connexion",
+    "CK.Configurator.Partytecture.Connect": "Tirer vers un autre party pour les connecter",
+    "CK.Configurator.Partytecture.Edit": "Modifier",
     "CK.Configurator.Partytecture.External": "Hors de la solution",
     "CK.Configurator.Partytecture.NotBuilt": "pas de build",
     "CK.Configurator.Partytecture.Empty": "La configuration n'a pas d'App.",

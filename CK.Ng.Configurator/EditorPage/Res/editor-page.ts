@@ -2267,6 +2267,30 @@ export class EditorPage {
         this.select( this.state()?.parties.some( p => p.appPath === path ) ? path + ':AppIdentity:Local' : path );
     }
 
+    /** Connects two Apps drawn in the "Partytecture": each one gets the other as a remote (one undo). */
+    async connectAsync( c: { readonly from: string, readonly to: string } ): Promise<void> {
+        const to = this.state()?.parties.find( p => p.appPath === c.to );
+        if( !to ) return;
+        const a = new AddRemoteCommand();
+        a.appPath = c.from;
+        a.name = to.remoteKey;
+        await this.runAsync( a );
+        if( !this.error() ) this.select( `${c.from}:AppIdentity:Remotes:${a.name}` );
+    }
+
+    /** The Delete key of the "Partytecture" on a connection or a client: the confirmation of its removal. */
+    removeInPartytecture( path: string ): void {
+        const n = this.#nodesByPath().get( path.toLowerCase() );
+        if( n && this.canDestroy( n ) ) this.startDestroy( n );
+    }
+
+    /** Opens the contextual menu of something in the "Partytecture" (the one of its row in the tree), or of its background. */
+    openPartytectureMenu( m: { readonly event: MouseEvent, readonly path?: string }, rowMenu: NzDropdownMenuComponent, background: NzDropdownMenuComponent ): void {
+        const n = m.path ? this.#allNodesByPath().get( m.path.toLowerCase() ) : undefined;
+        if( n ) this.openMenu( m.event, n, rowMenu );
+        else if( !m.path ) this.#contextMenu.create( m.event, background );
+    }
+
     /** Selects the "Cris Handling" page of an App. */
     selectCrisHandling( appPath: string ): void {
         this.partytectureMaximized.set( false );
@@ -2935,6 +2959,7 @@ export class EditorPage {
 
     /** "Edit as JSON" from the contextual menu: selects the property and opens the section. */
     editAsJson( path: string ): void {
+        this.partytectureMaximized.set( false );
         // A folded key (D3) is opened itself: its JSON, not the one of its owner.
         this.selectedPath.set( path );
         this.jsonOpen.set( true );
@@ -2947,6 +2972,8 @@ export class EditorPage {
     destroyKey( n: EditorNode ): string {
         if( this.isDeploymentView() ) return 'CK.Configurator.Editor.RemoveHere';
         if( this.isStructure( n ) ) return 'CK.Configurator.Editor.Destroy.' + n.role;
+        // A remote that is an App is removed with its other side.
+        if( n.role === 'Remote' && this.connection( n.path ) ) return 'CK.Configurator.Editor.RemoveThis.Connection';
         return 'CK.Configurator.Editor.RemoveThis.' + (n.role && removeRoles.has( n.role ) ? n.role : this.isDictionaryEntry( n ) ? 'Entry' : 'Property');
     }
 
@@ -3390,8 +3417,7 @@ export class EditorPage {
         if( page?.kind === 'Tenants' ) return { kind: 'Tenant' as const, entries: this.#identityEntries( n.path ) };
         // The "PartyClient" feature of a local party, written or implicit (an opt-out feature has its page before
         // anything is written), when it is not turned off.
-        if( n.role === 'PartyFeature' && n.typeName === 'PartyClient' && /:AppIdentity(:Tenants:[^:]+)?:Local:PartyClient$/i.test( n.path )
-            && n.kind !== 'Null' && n.kind !== 'Absent' && !(n.kind === 'Boolean' && n.value === 'false') ) {
+        if( this.#isClientList( n ) ) {
             return { kind: 'Client' as const, entries: this.#identityEntries( n.path ) };
         }
         // A dictionary that is a page (D5): its entries, its "Defaults".
@@ -3401,6 +3427,23 @@ export class EditorPage {
         }
         return undefined;
     } );
+
+    #isClientList( n: EditorNode ): boolean {
+        return n.role === 'PartyFeature' && n.typeName === 'PartyClient' && /:AppIdentity(:Tenants:[^:]+)?:Local:PartyClient$/i.test( n.path )
+               && n.kind !== 'Null' && n.kind !== 'Absent' && !(n.kind === 'Boolean' && n.value === 'false');
+    }
+
+    /** The "PartyClient" of the local party of an App, undefined when the App has no clients. */
+    clientsNodeOf( appPath: string ): EditorNode | undefined {
+        const n = this.#allNodesByPath().get( ( appPath + ':AppIdentity:Local:PartyClient' ).toLowerCase() );
+        return n && this.#isClientList( n ) ? n : undefined;
+    }
+
+    /** The "AppIdentity" of an App. */
+    identityOf( appPath: string ): SelectedIdentity | undefined {
+        const party = this.state()?.parties.find( p => p.appPath === appPath );
+        return party && { path: appPath + ':AppIdentity', party };
+    }
 
     /** The "Defaults" of the selected dictionary (D5): its path, and whether it is written. */
     readonly selectedDictionaryDefaults = computed( () => {
