@@ -1,0 +1,16 @@
+// The documentation of a key: its paragraphs and its lists, then the "More" link.
+.ck-documentation-text {
+    p { margin: 0 0 4px 0; white-space: pre-line; }
+    > :last-child { margin-bottom: 0; }
+    [role="list"] { margin-bottom: 4px; }
+    .ck-documentation-item { display: flex; gap: 6px; }
+    .ck-documentation-more {
+        padding: 0;
+        border: none;
+        background: none;
+        font: inherit;
+        color: inherit;
+        text-decoration: underline;
+        cursor: pointer;
+    }
+}

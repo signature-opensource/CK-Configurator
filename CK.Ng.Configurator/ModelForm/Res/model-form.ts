@@ -9,7 +9,7 @@ import { NzSelectModule } from 'ng-zorro-antd/select';
 import { NzSwitchModule } from 'ng-zorro-antd/switch';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
-import { ClientTypeOffer, crisFrontierModel, describeTimeSpan, EditorDefaultedValue, EditorNode, EditorProblem, EditorReportPreview, EditorSectionReport, FrontierBuild, FrontierCandidates, FrontierEditor, FrontierValue, JsonSchema, ModelProperty, ModelSchema, parseTimeSpan, TimeSpanEditor } from '@local/ck-gen';
+import { ClientTypeOffer, crisFrontierModel, describeTimeSpan, DocumentationText, EditorDefaultedValue, EditorNode, EditorProblem, EditorReportPreview, EditorSectionReport, FrontierBuild, FrontierCandidates, FrontierEditor, FrontierValue, JsonSchema, ModelProperty, ModelSchema, parseTimeSpan, TimeSpanEditor } from '@local/ck-gen';
 
 /** The strings of a list: an array, or a string (one entry for a list of type names, comma separated otherwise). */
 function toStrings( v: unknown, typeNames: boolean ): string[] {
@@ -43,6 +43,7 @@ export interface ModelFormWrite {
 @Component( {
     selector: 'ck-model-form',
     imports: [
+        DocumentationText,
         FormsModule,
         FrontierEditor,
         NgTemplateOutlet,

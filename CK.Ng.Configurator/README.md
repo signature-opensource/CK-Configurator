@@ -216,6 +216,8 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   value (`"d.hh:mm:ss"`) is written once, when the focus leaves the four fields or on Enter, and only when the duration
   changed. The fields of an absent value show in grey the one that applies; emptying the four fields writes nothing. A value
   that the fields can't show (invalid, negative) is edited as a text.
+- **The documentation of a key** (`ck-documentation-text`, `DocumentationTextComponent`), in the form and in the table of the
+  keys of the catalog: its first paragraph, the "More" link opens the other ones and the lists.
 - **The form of a modeled section** (`ck-model-form`, `ModelFormComponent`: the selected section's type has a
   configuration model, its JSON Schema in the catalog): every property of the model, present or not, its editor by
   kind (a switch, a number, a select for an `enum`, tags for a list of strings, the duration editor for a time span, a text for a string, a uuid

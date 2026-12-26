@@ -123,7 +123,7 @@
                                                     @if ( k.schemaUri ) { <a [href]="k.schemaUri" target="_blank" rel="noopener">{{ k.type }}</a> } @else { {{ k.type }} }
                                                 </td>
                                                 <td>@if ( k.defaultValue !== undefined ) { <code>{{ k.defaultValue }}</code> }</td>
-                                                <td>{{ k.description }}</td>
+                                                <td>@if ( k.description ) { <ck-documentation-text [text]="k.description" /> }</td>
                                             </tr>
                                         }
                                     </tbody>

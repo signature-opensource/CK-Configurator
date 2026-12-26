@@ -178,7 +178,7 @@
                         }
                     </div>
                 }
-                @if ( p.description ) { <div [class]="p.reserved ? 'ck-explanation' : 'ck-model-form-doc'">{{ p.description }}</div> }
+                @if ( p.description ) { <div [class]="p.reserved ? 'ck-explanation' : 'ck-model-form-doc'"><ck-documentation-text [text]="p.description" /></div> }
                 }
             </div>
 

@@ -1,0 +1,18 @@
+<div class="ck-documentation-text">
+    @for ( b of blocks(); track $index ) {
+        @if ( b.items ) {
+            <div role="list">
+                @for ( i of b.items; track $index ) {
+                    <div role="listitem" class="ck-documentation-item" [style.margin-left.em]="i.depth * 1.5"><span>{{ i.marker }}</span><span>{{ i.text }}</span></div>
+                }
+            </div>
+        } @else {
+            <p>{{ b.text }}</p>
+        }
+    }
+    @if ( hasMore() ) {
+        <button type="button" class="ck-documentation-more" [attr.aria-expanded]="isOpen()" (click)="isOpen.set( !isOpen() )">
+            {{ ( isOpen() ? 'CK.Configurator.Documentation.Less' : 'CK.Configurator.Documentation.More' ) | translate }}
+        </button>
+    }
+</div>
