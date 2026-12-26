@@ -266,6 +266,7 @@ public static class ConfigurationChecker
         void MissingSecret( string path, string keyPath, string message ) => Problems.Add( new EditorProblemData( path, "Error", message, Fix: EditorProblemData.ConfigureSecretFix, FixArgument: keyPath ) );
         // Its fix writes the same duration, unambiguously.
         void AmbiguousTimeSpan( string path, string message, string text ) => Problems.Add( new EditorProblemData( path, "Warning", message, Fix: EditorPluginReports.SetValueFix, FixArgument: $"\"{text}\"" ) );
+        void BuildOutput( string path, string message ) => Problems.Add( new EditorProblemData( path, "Error", message, Fix: EditorProblemData.RemoveFix ) );
         void Warn( string path, string message ) => Problems.Add( new EditorProblemData( path, "Warning", message ) );
 
         public void Run()
@@ -553,7 +554,7 @@ public static class ConfigurationChecker
             }
             var keys = Children( r.Path ).Where( c => !c.Name.StartsWith( '$' ) ).Select( c => c.Name ).ToHashSet( StringComparer.OrdinalIgnoreCase );
             var ofSpecializations = keys.Where( byKey.ContainsKey ).ToHashSet( StringComparer.OrdinalIgnoreCase );
-            new SchemaChecker( Children, p => _byPath.GetValueOrDefault( p ), Error, this, MissingSecret, AmbiguousTimeSpan )
+            new SchemaChecker( Children, p => _byPath.GetValueOrDefault( p ), Error, this, MissingSecret, AmbiguousTimeSpan, BuildOutput )
                 .Check( r, declaring.ConfigurationSchema!, name, ofSpecializations, checkRequired: !isDefaults, isDefaults );
             foreach( var c in Children( r.Path ).Where( c => ofSpecializations.Contains( c.Name ) ) )
             {
@@ -691,7 +692,7 @@ public static class ConfigurationChecker
                                   .Select( o => o.Configurable!.Name )
                                   .ToHashSet( StringComparer.OrdinalIgnoreCase );
             bool isDefaults = n.Path.StartsWith( "Defaults:", StringComparison.OrdinalIgnoreCase ) || n.Path.Contains( ":Defaults:", StringComparison.OrdinalIgnoreCase );
-            var checker = new SchemaChecker( Children, p => _byPath.GetValueOrDefault( p ), Error, this, MissingSecret, AmbiguousTimeSpan );
+            var checker = new SchemaChecker( Children, p => _byPath.GetValueOrDefault( p ), Error, this, MissingSecret, AmbiguousTimeSpan, BuildOutput );
             if( t.ConfigurationSchema != null )
             {
                 checker.Check( n, t.ConfigurationSchema, t.Configurable.Name, options, checkRequired: !isDefaults, isDefaults );

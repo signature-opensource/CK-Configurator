@@ -70,6 +70,7 @@ sealed class SchemaChecker
     readonly Action<string, string, string>? _missingSecret;
     readonly IWalker? _walker;
     readonly Action<string, string, string>? _ambiguousTimeSpan;
+    readonly Action<string, string>? _buildOutput;
 
     /// <summary>
     /// Initializes a new checker.
@@ -86,12 +87,17 @@ sealed class SchemaChecker
     /// Reports a valid time span whose days are easily read as hours or seconds (<c>"24:00:00"</c>, <c>"7"</c>): the path of
     /// its key, the message and its unambiguous text.
     /// </param>
+    /// <param name="buildOutput">
+    /// Reports a written value that only the build writes (<c>x-ck-buildOutput</c>): its path and the message, its fix removes
+    /// it. Without it, it is an <paramref name="error"/>.
+    /// </param>
     public SchemaChecker( Func<string, IReadOnlyList<EditorNodeData>> children,
                           Func<string, EditorNodeData?> find,
                           Action<string, string> error,
                           IWalker? walker = null,
                           Action<string, string, string>? missingSecret = null,
-                          Action<string, string, string>? ambiguousTimeSpan = null )
+                          Action<string, string, string>? ambiguousTimeSpan = null,
+                          Action<string, string>? buildOutput = null )
     {
         _children = children;
         _find = find;
@@ -99,6 +105,7 @@ sealed class SchemaChecker
         _walker = walker;
         _missingSecret = missingSecret;
         _ambiguousTimeSpan = ambiguousTimeSpan;
+        _buildOutput = buildOutput;
     }
 
     /// <summary>
@@ -169,7 +176,12 @@ sealed class SchemaChecker
                 }
                 if( p.Key == null )
                 {
-                    _error( c.Path, $"Unknown key '{c.Name}' in '{typeName}': its keys are {(properties.Count == 0 ? "none" : $"'{string.Join( "', '", properties.Select( kv => kv.Key ) )}'")}." );
+                    _error( c.Path, $"Unknown key '{c.Name}' in '{typeName}': its keys are {(properties.All( IsBuildOutput ) ? "none" : $"'{string.Join( "', '", properties.Where( kv => !IsBuildOutput( kv ) ).Select( kv => kv.Key ) )}'")}." );
+                    continue;
+                }
+                if( IsBuildOutput( p ) )
+                {
+                    (_buildOutput ?? _error)( c.Path, $"'{c.Name}' is written by the build, never by the configuration: remove it." );
                     continue;
                 }
                 if( isRoot && _isDefaults && p.Value is JsonObject nd && nd["x-ck-noDefaults"]?.GetValue<bool>() == true )
@@ -209,6 +221,9 @@ sealed class SchemaChecker
         }
         _isWhole = wasWhole;
     }
+
+    // A value that the build writes ([ConfigurationBuildOutput]).
+    static bool IsBuildOutput( KeyValuePair<string, JsonNode?> p ) => p.Value is JsonObject o && o["x-ck-buildOutput"]?.GetValue<bool>() == true;
 
     // A model or a property whose section is the one of the nearest level that has it (DefaultsMode.Nearest).
     static bool IsNearestDefaults( JsonObject schema ) => schema["x-ck-nearestDefaults"]?.GetValue<bool>() == true;

@@ -82,7 +82,7 @@ public class ConfiguratorFormsTests
                         FullName = "Sample.Keys",
                         CSharpName = "Keys",
                         Configurable = new ConfigurableType( "PartyFeature", "Keys", false, "Party" ),
-                        ConfigurationSchema = (JsonObject)JsonNode.Parse( """{ "type": "object", "properties": { "Anchors": { "type": "string", "x-ck-noDefaults": true }, "Days": { "type": "integer" } }, "additionalProperties": false }""" )!
+                        ConfigurationSchema = (JsonObject)JsonNode.Parse( """{ "type": "object", "properties": { "Anchors": { "type": "string", "x-ck-noDefaults": true }, "Days": { "type": "integer" }, "Computed": { "type": "string", "readOnly": true, "x-ck-buildOutput": true } }, "additionalProperties": false }""" )!
                     },
                     new TypeAnalysis
                     {
@@ -205,6 +205,22 @@ public class ConfiguratorFormsTests
         p.Path.ShouldBe( path );
         p.Severity.ShouldBe( "Error" );
         p.Message.ShouldContain( message );
+    }
+
+    [Test]
+    public void a_value_that_the_build_writes_is_an_error_with_its_fix()
+    {
+        foreach( var isDefaults in new[] { false, true } )
+        {
+            const string written = """{ "Keys": { "Computed": "x" }, "Endpoint": { "Url": "x" } }""";
+            const string valid = """{ "Endpoint": { "Url": "x" } }""";
+            var p = Check( isDefaults ? valid : written, defaults: isDefaults ? written : "{}" ).Where( p => p.Severity == "Error" ).ShouldHaveSingleItem();
+            p.Path.ShouldEndWith( ":Keys:Computed" );
+            p.Message.ShouldBe( "'Computed' is written by the build, never by the configuration: remove it." );
+            p.Fix.ShouldBe( EditorProblemData.RemoveFix );
+        }
+        // It is not one of the keys that can be written.
+        Check( """{ "Keys": { "Nope": 1 }, "Endpoint": { "Url": "x" } }""" ).Select( p => p.Message ).ShouldContain( m => m.Contains( "its keys are 'Anchors', 'Days'." ) );
     }
 
     [TestCase( "24:00:00", "24.00:00:00" )]

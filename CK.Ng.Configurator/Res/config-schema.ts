@@ -208,11 +208,14 @@ export class ModelSchema {
         return ref?.startsWith( '#/$defs/' ) ? this.#defs[ref.substring( 8 )] : undefined;
     }
 
-    /** The properties of a model (the root by default), in the order of the schema. */
+    /**
+     * The properties of a model (the root by default), in the order of the schema, without the ones that the build writes
+     * ([ConfigurationBuildOutput]): the configuration never has them.
+     */
     properties( model: JsonSchema = this.root ): ReadonlyArray<ModelProperty> {
         const properties: JsonSchema = model['properties'] ?? {};
         const required: ReadonlyArray<string> = model['required'] ?? [];
-        return Object.keys( properties ).map( name => {
+        return Object.keys( properties ).filter( name => !properties[name]['x-ck-buildOutput'] ).map( name => {
             const p: JsonSchema = properties[name];
             const { kind, nested, modelName, schemaUri, typeNames } = this.#kindOf( p );
             // A dictionary of values: the kind of its entries.
@@ -269,7 +272,8 @@ export function schemaKeys( schemaText: string ): ReadonlyArray<SchemaKey> {
         for( const name of Object.keys( properties ) ) {
             const p: JsonSchema = properties[name];
             // "SealedSection" is no key of the model: a "Defaults" seals one of its sections with it.
-            if( p['x-ck-sealedSection'] ) continue;
+            // Nor is what the build writes.
+            if( p['x-ck-sealedSection'] || p['x-ck-buildOutput'] ) continue;
             const flags: string[] = [];
             if( p['x-ck-level'] ) flags.push( p['x-ck-level'] );
             if( p['x-ck-secret'] ) flags.push( p['x-ck-level'] === 'Compile' ? 'secret (burnt in the binary)' : 'secret' );

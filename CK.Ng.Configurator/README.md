@@ -219,7 +219,8 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
 - **The documentation of a key** (`ck-documentation-text`, `DocumentationTextComponent`), in the form and in the table of the
   keys of the catalog: its first paragraph, the "More" link opens the other ones and the lists.
 - **The form of a modeled section** (`ck-model-form`, `ModelFormComponent`: the selected section's type has a
-  configuration model, its JSON Schema in the catalog): every property of the model, present or not, its editor by
+  configuration model, its JSON Schema in the catalog): every property of the model, present or not (never the ones that
+  the build writes, `[ConfigurationBuildOutput]`: the catalog ignores them too), its editor by
   kind (a switch, a number, a select for an `enum`, tags for a list of strings, the duration editor for a time span, a text for a string, a uuid
   or an uri, a fieldset for a flat nested model, one fieldset per entry of a flat dictionary (its name and its "..."
   menu: "Remove this entry...") and "Add an entry", the name of a property that is a page as its link (and the links of its entries for a dictionary), the JSON editor

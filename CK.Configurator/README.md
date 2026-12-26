@@ -340,7 +340,8 @@ into the standard result of the command (`IEditorState` is an `IStandardResultPa
 - **A modeled section** (a configurable type that has a configuration model: its JSON Schema in the catalog) is checked
   against its schema by [`SchemaChecker`](Editor/SchemaChecker.cs): an unknown key is an error (the model is closed), and
   so are a value where a model is expected (an entry, a nested model: its section, `true` or `false`), a value of the
-  wrong type, outside its `enum`, a time span, a uuid or an uri that doesn't parse, and a missing
+  wrong type, outside its `enum`, a time span, a uuid or an uri that doesn't parse, a value that only the build writes
+  (`[ConfigurationBuildOutput]`, `x-ck-buildOutput`: its fix removes it), and a missing
   required key (a valid time span whose days are implicit, `"24:00:00"` is 24 days, is a warning with its fix), looked up along the levels of the section ([`EditorLevels`](Editor/EditorLevels.cs): the party, the
   `Defaults` above it, the central `Defaults:App`; not in a `Defaults` section: the defaults are partial). The names of
   the options of its owner are reserved keys. What only code checks (the model's `Validate`) is the builders'.

@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { EditorNode, ModelForm } from '@local/ck-gen';
+import { EditorNode, ModelForm, ModelSchema, schemaKeys } from '@local/ck-gen';
 import { appConfig } from './app.config';
 
 // The fields stay editable while a value is being written: their edits wait for their turn.
@@ -13,6 +13,12 @@ const schema = JSON.stringify( {
 const node = ( name: string, value: string | undefined, kind: string, depth = 1 ) => ( { path: 'S' + name, name: name.split( ':' ).pop(), kind, value, depth } ) as unknown as EditorNode;
 
 describe( 'the form of a model', () => {
+    it( 'ignores what the build writes', () => {
+        const text = JSON.stringify( { type: 'object', properties: { Frontier: { type: 'string' }, Filter: { type: 'string', readOnly: true, 'x-ck-buildOutput': true } } } );
+        expect( ModelSchema.parse( text )!.properties().map( p => p.name ) ).toEqual( ['Frontier'] );
+        expect( schemaKeys( text ).map( k => k.path ) ).toEqual( ['Frontier'] );
+    } );
+
     async function create() {
         await TestBed.configureTestingModule( { imports: [ModelForm], providers: [...appConfig.providers] } ).compileComponents();
         const f = TestBed.createComponent( ModelForm );
