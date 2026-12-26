@@ -5,21 +5,21 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- The packages of the test profiles (FixturePackages): their versions are the ones of the profiles. -->
-    <PackageReference Include="CK.AppIdentity.PartyClient" Version="4.0.2-0.configurator.1" />
-    <PackageReference Include="CK.AppIdentity.TransportLayer" Version="4.0.2-0.configurator.1" />
+    <PackageReference Include="CK.AppIdentity.PartyClient" Version="4.0.2-0.configurator.1.ci.29" />
+    <PackageReference Include="CK.AppIdentity.TransportLayer" Version="4.0.2-0.configurator.1.ci.27" />
     <!-- Its CrisChannelFeatureDriver has an [AlsoRegisterType]: the requirements that an exclusion breaks. -->
-    <PackageReference Include="CK.AppIdentity.Cris" Version="4.0.2-0.configurator.1" />
-    <PackageReference Include="CK.AppIdentity.HttpEndpoint" Version="25.0.2-0.configurator.1" />
-    <PackageReference Include="CK.IO.DynamicConfiguration" Version="3.0.2-0.configurator.1" />
-    <PackageReference Include="CK.Globalization.Abstractions" Version="4.0.2-0.configurator.1" />
+    <PackageReference Include="CK.AppIdentity.Cris" Version="4.0.2-0.configurator.1.ci.27" />
+    <PackageReference Include="CK.AppIdentity.HttpEndpoint" Version="25.0.2-0.configurator.1.ci.17" />
+    <PackageReference Include="CK.IO.DynamicConfiguration" Version="3.0.2-0.configurator.1.ci.17" />
+    <PackageReference Include="CK.Globalization.Abstractions" Version="4.0.2-0.configurator.1.ci.11" />
     <!-- The plugins of the Cris clients and the Angular engine (it builds a client): a profile with CKonf plugins. -->
-    <PackageReference Include="CK.TypeScript.Cris.CKonf" Version="5.0.0-0.configurator.5" />
+    <PackageReference Include="CK.TypeScript.Cris.CKonf" Version="5.0.0-0.configurator.5.ci.64" />
     <!-- The plugins that draw a real object of the AppContext (with its engine) and a feature of the party. -->
-    <PackageReference Include="CK.SqlServer.Setup.CKonf" Version="37.0.2-0.configurator.1" />
-    <PackageReference Include="CK.SqlServer.Setup.Engine" Version="37.0.2-0.configurator.1" />
-    <PackageReference Include="CK.AppIdentity.HttpEndpoint.CKonf" Version="25.0.2-0.configurator.1" />
-    <PackageReference Include="CK.TS.Angular.Engine" Version="4.0.2-0.configurator.1" />
-    <PackageReference Include="CK.AppIdentity.Cris.Engine" Version="4.0.2-0.configurator.1" />
+    <PackageReference Include="CK.SqlServer.Setup.CKonf" Version="37.0.2-0.configurator.1.ci.19" />
+    <PackageReference Include="CK.SqlServer.Setup.Engine" Version="37.0.2-0.configurator.1.ci.19" />
+    <PackageReference Include="CK.AppIdentity.HttpEndpoint.CKonf" Version="25.0.2-0.configurator.1.ci.17" />
+    <PackageReference Include="CK.TS.Angular.Engine" Version="4.0.2-0.configurator.1.ci.22" />
+    <PackageReference Include="CK.AppIdentity.Cris.Engine" Version="4.0.2-0.configurator.1.ci.27" />
     <PackageReference Include="CK.Testing.Nunit" Version="18.0.1" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.11.0" PrivateAssets="all" />
     <PackageReference Include="NUnit3TestAdapter" Version="6.3.1" />

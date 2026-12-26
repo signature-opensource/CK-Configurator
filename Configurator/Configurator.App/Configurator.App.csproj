@@ -7,12 +7,12 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <PackageReference Include="CK.AppIdentity" Version="4.0.2-0.configurator.1" />
-    <PackageReference Include="CK.AspNet" Version="25.0.2-0.configurator.1" />
+    <PackageReference Include="CK.AppIdentity" Version="4.0.2-0.configurator.1.ci.29" />
+    <PackageReference Include="CK.AspNet" Version="25.0.2-0.configurator.1.ci.17" />
     <!-- The "/.cris" endpoint: the client application sends the commands of the configurator. -->
-    <PackageReference Include="CK.Cris.AspNet" Version="5.0.0-0.configurator.5" />
+    <PackageReference Include="CK.Cris.AspNet" Version="5.0.0-0.configurator.5.ci.64" />
     <!-- Serves the client application (its dev server in Development, its "dist" otherwise). -->
-    <PackageReference Include="CK.TS.AspNet.Clients" Version="4.0.2-0.configurator.1" />
+    <PackageReference Include="CK.TS.AspNet.Clients" Version="4.0.2-0.configurator.1.ci.18" />
     <!-- The catalog page and its backend. -->
     <ProjectReference Include="..\..\CK.Ng.Configurator\CK.Ng.Configurator.csproj" />
     <ProjectReference Include="..\..\CK.Configurator\CK.Configurator.csproj" />
