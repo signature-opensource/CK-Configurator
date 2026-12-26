@@ -207,6 +207,36 @@ public class ConfiguratorFormsTests
         p.Message.ShouldContain( message );
     }
 
+    [TestCase( "24:00:00", "24.00:00:00" )]
+    [TestCase( "99:10:00", "99.10:00:00" )]
+    [TestCase( "7", "7.00:00:00" )]
+    [TestCase( "-7", "-7.00:00:00" )]
+    [TestCase( "23:59:59", null )]
+    [TestCase( "0", null )]
+    [TestCase( "1:30", null )]
+    [TestCase( "1:2:3:4", null )]
+    [TestCase( "7.00:00:00", null )]
+    [TestCase( "00:00:00.5", null )]
+    public void an_ambiguous_time_span_is_a_warning( string text, string? expected )
+    {
+        foreach( var (section, path) in new[] { ($$"""{ "Timeout": "{{text}}" }""", ":Endpoint:Timeout"), ($$"""{ "Lifetimes": { "A": "{{text}}" } }""", ":Endpoint:Lifetimes:A") } )
+        {
+            // Once, where it is written.
+            var problems = Check( """{ "Endpoint": { "Url": "x" } }""", defaults: $$"""{ "Endpoint": {{section}} }""" );
+            if( expected == null )
+            {
+                problems.ShouldBeEmpty();
+                continue;
+            }
+            var p = problems.ShouldHaveSingleItem();
+            p.Path.ShouldBe( "Defaults:App:AppIdentity:Defaults" + path );
+            p.Severity.ShouldBe( "Warning" );
+            p.Message.ShouldContain( "read as days" );
+            p.Fix.ShouldBe( EditorPluginReports.SetValueFix );
+            p.FixArgument.ShouldBe( $"\"{expected}\"" );
+        }
+    }
+
     [Test]
     public void a_model_section_may_be_true_or_false()
     {

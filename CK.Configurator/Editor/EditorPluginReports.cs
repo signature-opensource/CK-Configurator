@@ -60,8 +60,8 @@ sealed class EditorPluginReports
     public const string AddEntryFix = "AddEntry";
 
     /// <summary>
-    /// The fix of a plugin that sets the JSON value (the <see cref="EditorProblemData.FixArgument"/>) at the path of the
-    /// problem.
+    /// The fix of a plugin, or of an ambiguous duration, that sets the JSON value (the
+    /// <see cref="EditorProblemData.FixArgument"/>) at the path of the problem.
     /// </summary>
     public const string SetValueFix = "SetValue";
 

@@ -9,7 +9,7 @@ import { NzSelectModule } from 'ng-zorro-antd/select';
 import { NzSwitchModule } from 'ng-zorro-antd/switch';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
-import { ClientTypeOffer, crisFrontierModel, EditorDefaultedValue, EditorNode, EditorProblem, EditorReportPreview, EditorSectionReport, FrontierBuild, FrontierCandidates, FrontierEditor, FrontierValue, JsonSchema, ModelProperty, ModelSchema } from '@local/ck-gen';
+import { ClientTypeOffer, crisFrontierModel, describeTimeSpan, EditorDefaultedValue, EditorNode, EditorProblem, EditorReportPreview, EditorSectionReport, FrontierBuild, FrontierCandidates, FrontierEditor, FrontierValue, JsonSchema, ModelProperty, ModelSchema, parseTimeSpan, TimeSpanEditor } from '@local/ck-gen';
 
 /** The strings of a list: an array, or a string (one entry for a list of type names, comma separated otherwise). */
 function toStrings( v: unknown, typeNames: boolean ): string[] {
@@ -46,6 +46,7 @@ export interface ModelFormWrite {
         FormsModule,
         FrontierEditor,
         NgTemplateOutlet,
+        TimeSpanEditor,
         TranslatePipe,
         NzButtonModule,
         NzInputModule,
@@ -232,6 +233,13 @@ export class ModelForm {
         if( d ) return { text: d.value ?? '{...}', from: d.from };
         if( p.defaultValue !== undefined ) return { text: JSON.stringify( p.defaultValue ) };
         return undefined;
+    }
+
+    /** The readable text of a duration ("5 min") from its JSON text, returned as is when it is not a duration. */
+    durationText( json: string, dayUnit: string ): string {
+        const v = parseJson( json );
+        const ticks = typeof v === 'string' ? parseTimeSpan( v ) : undefined;
+        return ticks === undefined ? json : describeTimeSpan( ticks, dayUnit );
     }
 
     /** The automatic name of a secret (the builders resolve it: the environment, the domain and the path). */

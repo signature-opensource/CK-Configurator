@@ -22,6 +22,7 @@ namespace CK.Ng.Configurator;
 [Requires<BreadcrumbComponent>]
 [TypeScriptFile( "catalog-source.ts", "CatalogSource" )]
 [TypeScriptFile( "config-schema.ts", "JsonSchema", "SchemaKey", "ModelPropertyKind", "ModelProperty", "ModelSchema", "schemaKeys", "crisFrontierModel", "FrontierValue", "FrontierBuild", "ClientTypeOffer" )]
+[TypeScriptFile( "time-span.ts", "timeSpanUnits", "parseTimeSpan", "checkedTicks", "timeSpanParts", "formatTimeSpan", "describeTimeSpan" )]
 [RegisterTypeScriptType<IGetWorldsQCommand>]
 [RegisterTypeScriptType<IGetBranchesQCommand>]
 [RegisterTypeScriptType<IGetProfilesQCommand>]

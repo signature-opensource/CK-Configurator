@@ -211,9 +211,14 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   object or singleton of the central view is never removed: its section is its configuration, and its exclusion is not
   offered: its consumers would stay. The properties
   are added by the form of the model and the list of a level (its features, its options), or in the JSON text of their object.
+- **The editor of a duration** (`ck-timespan-editor`, `TimeSpanEditorComponent`): the days, hours, minutes and seconds of a
+  `TimeSpan` in four fields. What overflows is carried (90 minutes are 1 h 30 min) and decimals are accepted. The whole
+  value (`"d.hh:mm:ss"`) is written once, when the focus leaves the four fields or on Enter, and only when the duration
+  changed. The fields of an absent value show in grey the one that applies; emptying the four fields writes nothing. A value
+  that the fields can't show (invalid, negative) is edited as a text.
 - **The form of a modeled section** (`ck-model-form`, `ModelFormComponent`: the selected section's type has a
   configuration model, its JSON Schema in the catalog): every property of the model, present or not, its editor by
-  kind (a switch, a number, a select for an `enum`, tags for a list of strings, a text for a string, a time span, a uuid
+  kind (a switch, a number, a select for an `enum`, tags for a list of strings, the duration editor for a time span, a text for a string, a uuid
   or an uri, a fieldset for a flat nested model, one fieldset per entry of a flat dictionary (its name and its "..."
   menu: "Remove this entry...") and "Add an entry", the name of a property that is a page as its link (and the links of its entries for a dictionary), the JSON editor
   for another list and an opaque section with a link to its schema), "required", its level (a Compile key is burnt in

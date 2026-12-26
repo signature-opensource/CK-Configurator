@@ -2681,7 +2681,8 @@ public partial interface IEditorProblem : IPoco
     /// "AddReverseRemote": the App that the remote (the <see cref="Path"/>) is gets the missing side of the connection
     /// (<see cref="IAddReverseRemoteCommand"/>, the argument is the key of the remote to add).
     /// The fixes of the CKonf plugins: "AddEntry" (the argument is added to the list of type names at the <see cref="Path"/>)
-    /// and "SetValue" (the argument is the JSON value written at the <see cref="Path"/>, <see cref="ISetValueCommand"/>).
+    /// and "SetValue" (the argument is the JSON value written at the <see cref="Path"/>, <see cref="ISetValueCommand"/>),
+    /// that is also the one of an ambiguous duration ("24:00:00" is 24 days).
     /// </summary>
     string? Fix { get; set; }
 

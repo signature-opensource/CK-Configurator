@@ -155,22 +155,26 @@
                                     @if ( p.schemaUri ) { <a [href]="p.schemaUri" target="_blank" rel="noopener">{{ 'CK.Configurator.ModelForm.ItsSchema' | translate }}</a> }
                                 </span>
                             }
+                            @case ( 'timespan' ) {
+                                <ck-timespan-editor [path]="keyPath" [value]="value( keyPath )" [effective]="effective( keyPath, p )?.text" [disabled]="disabled()"
+                                                    (write)="writeText( keyPath, $event )" />
+                            }
                             @default {
-                                <!-- string, timespan, uuid, uri: checked by the backend (its problems). -->
+                                <!-- string, uuid, uri: checked by the backend (its problems). -->
                                 <input nz-input #s [ngModel]="value( keyPath ) ?? ''" [placeholder]="effective( keyPath, p )?.text ?? ''"
                                        (keyup.enter)="writeText( keyPath, s.value )" (blur)="writeText( keyPath, s.value )" [disabled]="disabled()" />
-                                @if ( p.kind === 'timespan' ) { <span class="ck-explanation">{{ 'CK.Configurator.ModelForm.TimeSpanHint' | translate }}</span> }
                             }
                         }
                     }
                 </div>
 
                 @if ( !n && !isFrontier( p ) && effective( keyPath, p ); as e ) {
+                    @let effectiveText = p.kind === 'timespan' ? durationText( e.text, 'CK.Configurator.TimeSpan.Days' | translate ) : e.text;
                     <div class="ck-model-form-effective">
                         @if ( e.from ) {
-                            {{ 'CK.Configurator.ModelForm.FromDefaults' | translate: { value: e.text, from: e.from } }}
+                            {{ 'CK.Configurator.ModelForm.FromDefaults' | translate: { value: effectiveText, from: e.from } }}
                         } @else {
-                            {{ 'CK.Configurator.ModelForm.Default' | translate: { value: e.text } }}
+                            {{ 'CK.Configurator.ModelForm.Default' | translate: { value: effectiveText } }}
                         }
                     </div>
                 }
@@ -230,9 +234,11 @@
                                             @for ( v of p.entryEnumValues; track v ) { <nz-option [nzValue]="v" [nzLabel]="v" /> }
                                         </nz-select>
                                     }
+                                    @case ( 'timespan' ) {
+                                        <ck-timespan-editor [path]="entryPath" [value]="value( entryPath )" [disabled]="disabled()" (write)="writeText( entryPath, $event )" />
+                                    }
                                     @default {
                                         <input nz-input #ev [ngModel]="value( entryPath ) ?? ''" (keyup.enter)="writeText( entryPath, ev.value )" (blur)="writeText( entryPath, ev.value )" [disabled]="disabled()" />
-                                        @if ( p.entryKind === 'timespan' ) { <span class="ck-explanation">{{ 'CK.Configurator.ModelForm.TimeSpanHint' | translate }}</span> }
                                     }
                                 }
                                 @if ( en ) {

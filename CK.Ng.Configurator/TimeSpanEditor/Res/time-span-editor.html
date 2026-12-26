@@ -1,0 +1,18 @@
+@if ( isText() ) {
+    <!-- A value that the fields can't show (invalid, negative): its text, the backend checks it. -->
+    <div class="ck-timespan-editor">
+        <input nz-input class="ck-timespan-text" #t [value]="text()" (keyup.enter)="writeText( t.value )" (blur)="writeText( t.value )" [disabled]="disabled()" />
+        <span class="ck-explanation">{{ 'CK.Configurator.TimeSpan.TextHint' | translate }}</span>
+    </div>
+} @else {
+    <div class="ck-timespan-editor" (focusout)="onFocusOut( $event )" (keydown.enter)="commit()">
+        @for ( u of units; track u.name; let i = $index ) {
+            <label>
+                <input nz-input class="ck-timespan-field" inputmode="decimal" autocomplete="off" [value]="fields()[i]" [placeholder]="placeholders()[i]"
+                       [nzStatus]="isInvalid( i ) ? 'error' : ''" [disabled]="disabled()" (input)="edit( i, $event )"
+                       (keydown.arrowup)="step( i, 1, $event )" (keydown.arrowdown)="step( i, -1, $event )" />
+                {{ ('CK.Configurator.TimeSpan.' + u.name) | translate }}
+            </label>
+        }
+    </div>
+}

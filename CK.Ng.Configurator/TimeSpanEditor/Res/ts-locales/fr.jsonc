@@ -1,0 +1,7 @@
+{
+    "CK.Configurator.TimeSpan.Days": "j",
+    "CK.Configurator.TimeSpan.Hours": "h",
+    "CK.Configurator.TimeSpan.Minutes": "min",
+    "CK.Configurator.TimeSpan.Seconds": "s",
+    "CK.Configurator.TimeSpan.TextHint": "hh:mm:ss, ou j.hh:mm:ss"
+}

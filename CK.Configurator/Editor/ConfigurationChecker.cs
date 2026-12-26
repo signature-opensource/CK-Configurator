@@ -264,6 +264,8 @@ public static class ConfigurationChecker
         void Error( string path, string message ) => Problems.Add( new EditorProblemData( path, "Error", message ) );
         // A required secret that is missing (R2): its fix writes its handle, the automatic name.
         void MissingSecret( string path, string keyPath, string message ) => Problems.Add( new EditorProblemData( path, "Error", message, Fix: EditorProblemData.ConfigureSecretFix, FixArgument: keyPath ) );
+        // Its fix writes the same duration, unambiguously.
+        void AmbiguousTimeSpan( string path, string message, string text ) => Problems.Add( new EditorProblemData( path, "Warning", message, Fix: EditorPluginReports.SetValueFix, FixArgument: $"\"{text}\"" ) );
         void Warn( string path, string message ) => Problems.Add( new EditorProblemData( path, "Warning", message ) );
 
         public void Run()
@@ -551,7 +553,7 @@ public static class ConfigurationChecker
             }
             var keys = Children( r.Path ).Where( c => !c.Name.StartsWith( '$' ) ).Select( c => c.Name ).ToHashSet( StringComparer.OrdinalIgnoreCase );
             var ofSpecializations = keys.Where( byKey.ContainsKey ).ToHashSet( StringComparer.OrdinalIgnoreCase );
-            new SchemaChecker( Children, p => _byPath.GetValueOrDefault( p ), Error, this, MissingSecret )
+            new SchemaChecker( Children, p => _byPath.GetValueOrDefault( p ), Error, this, MissingSecret, AmbiguousTimeSpan )
                 .Check( r, declaring.ConfigurationSchema!, name, ofSpecializations, checkRequired: !isDefaults, isDefaults );
             foreach( var c in Children( r.Path ).Where( c => ofSpecializations.Contains( c.Name ) ) )
             {
@@ -567,11 +569,13 @@ public static class ConfigurationChecker
                 foreach( var o in owners )
                 {
                     var errors = new List<(string Path, string Message)>();
-                    new SchemaChecker( Children, p => _byPath.GetValueOrDefault( p ), ( path, message ) => errors.Add( (path, message) ) )
+                    var ambiguous = new List<(string Path, string Message, string Text)>();
+                    new SchemaChecker( Children, p => _byPath.GetValueOrDefault( p ), ( path, message ) => errors.Add( (path, message) ), ambiguousTimeSpan: ( path, message, text ) => ambiguous.Add( (path, message, text) ) )
                         .Check( r, o.Type.ConfigurationSchema!, name, others, checkRequired: false, isDefaults );
                     if( errors.Count == 0 )
                     {
                         refused = null;
+                        foreach( var (path, message, text) in ambiguous ) AmbiguousTimeSpan( path, message, text );
                         break;
                     }
                     refused ??= errors;
@@ -687,7 +691,7 @@ public static class ConfigurationChecker
                                   .Select( o => o.Configurable!.Name )
                                   .ToHashSet( StringComparer.OrdinalIgnoreCase );
             bool isDefaults = n.Path.StartsWith( "Defaults:", StringComparison.OrdinalIgnoreCase ) || n.Path.Contains( ":Defaults:", StringComparison.OrdinalIgnoreCase );
-            var checker = new SchemaChecker( Children, p => _byPath.GetValueOrDefault( p ), Error, this, MissingSecret );
+            var checker = new SchemaChecker( Children, p => _byPath.GetValueOrDefault( p ), Error, this, MissingSecret, AmbiguousTimeSpan );
             if( t.ConfigurationSchema != null )
             {
                 checker.Check( n, t.ConfigurationSchema, t.Configurable.Name, options, checkRequired: !isDefaults, isDefaults );

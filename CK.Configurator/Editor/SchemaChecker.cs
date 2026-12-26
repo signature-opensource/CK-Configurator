@@ -69,6 +69,7 @@ sealed class SchemaChecker
     readonly Action<string, string> _error;
     readonly Action<string, string, string>? _missingSecret;
     readonly IWalker? _walker;
+    readonly Action<string, string, string>? _ambiguousTimeSpan;
 
     /// <summary>
     /// Initializes a new checker.
@@ -81,17 +82,23 @@ sealed class SchemaChecker
     /// Reports a missing required secret (the path of its section, the path of its key, the message): its fix writes its
     /// handle. Without it, the missing secret is an <paramref name="error"/> like any missing required key.
     /// </param>
+    /// <param name="ambiguousTimeSpan">
+    /// Reports a valid time span whose days are easily read as hours or seconds (<c>"24:00:00"</c>, <c>"7"</c>): the path of
+    /// its key, the message and its unambiguous text.
+    /// </param>
     public SchemaChecker( Func<string, IReadOnlyList<EditorNodeData>> children,
                           Func<string, EditorNodeData?> find,
                           Action<string, string> error,
                           IWalker? walker = null,
-                          Action<string, string, string>? missingSecret = null )
+                          Action<string, string, string>? missingSecret = null,
+                          Action<string, string, string>? ambiguousTimeSpan = null )
     {
         _children = children;
         _find = find;
         _error = error;
         _walker = walker;
         _missingSecret = missingSecret;
+        _ambiguousTimeSpan = ambiguousTimeSpan;
     }
 
     /// <summary>
@@ -379,7 +386,14 @@ sealed class SchemaChecker
         }
         else if( p["x-ck-format"]?.GetValue<string>() == "timespan" )
         {
-            if( !TimeSpan.TryParse( value, CultureInfo.InvariantCulture, out _ ) ) _error( n.Path, $"'{n.Name}' is a time span (\"00:05:00\", \"1.00:00:00\")." );
+            if( !TimeSpan.TryParse( value, CultureInfo.InvariantCulture, out var t ) ) _error( n.Path, $"'{n.Name}' is a time span (\"00:05:00\", \"1.00:00:00\")." );
+            else if( _ambiguousTimeSpan != null && t.Days != 0 && !value.Contains( '.' ) && value.Count( c => c == ':' ) < 3 )
+            {
+                // Neither "d.hh:mm:ss" nor "d:hh:mm:ss": a number alone, or "hh:mm:ss" with more than 23 hours that is read "d:hh:mm".
+                var days = Math.Abs( t.Days );
+                var text = t.ToString( "c", CultureInfo.InvariantCulture );
+                _ambiguousTimeSpan( n.Path, $"'{n.Name}' is \"{value}\": its first number is read as days ({days} day{(days > 1 ? "s" : "")}). Write \"{text}\" if this is intended.", text );
+            }
         }
         else if( p["format"]?.GetValue<string>() == "uuid" )
         {

@@ -341,7 +341,7 @@ into the standard result of the command (`IEditorState` is an `IStandardResultPa
   against its schema by [`SchemaChecker`](Editor/SchemaChecker.cs): an unknown key is an error (the model is closed), and
   so are a value where a model is expected (an entry, a nested model: its section, `true` or `false`), a value of the
   wrong type, outside its `enum`, a time span, a uuid or an uri that doesn't parse, and a missing
-  required key, looked up along the levels of the section ([`EditorLevels`](Editor/EditorLevels.cs): the party, the
+  required key (a valid time span whose days are implicit, `"24:00:00"` is 24 days, is a warning with its fix), looked up along the levels of the section ([`EditorLevels`](Editor/EditorLevels.cs): the party, the
   `Defaults` above it, the central `Defaults:App`; not in a `Defaults` section: the defaults are partial). The names of
   the options of its owner are reserved keys. What only code checks (the model's `Validate`) is the builders'.
   [`EditorDefaults`](Editor/EditorDefaults.cs) gives the values that the absent keys of a modeled section take from a
