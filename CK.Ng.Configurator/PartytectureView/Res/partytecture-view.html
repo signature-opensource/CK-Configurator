@@ -9,6 +9,9 @@
                     <g class="ck-pty-context" [class.ck-pty-selected]="isSelected( c.path )" (click)="selectPath.emit( c.path )" (contextmenu)="openMenu( $event, c.path )">
                         <rect [attr.x]="c.x" [attr.y]="c.y" [attr.width]="c.width" [attr.height]="c.height" rx="8" />
                         <text [attr.x]="c.x + 10" [attr.y]="c.y + 16">{{ c.name }}</text>
+                        @if ( editable() && canAdd() ) {
+                            <text class="ck-pty-add" [attr.x]="c.x + c.width - 10" [attr.y]="c.y + 16" text-anchor="end" (click)="add( addParty, c.name, $event )">+<title>{{ 'CK.Configurator.Partytecture.AddPartyTo' | translate: { name: c.name } }}</title></text>
+                        }
                     </g>
                 }
                 <!-- The connections: a click on the line selects the remote of its first party, on a label shows the commands. -->
@@ -80,8 +83,11 @@
                                 <ng-container [ngTemplateOutlet]="icons" [ngTemplateOutletContext]="{ $implicit: t.badges }" />
                             </g>
                         }
-                        <!-- The handles, shown when the pointer is on the party: a connection is drawn from them. -->
+                        <!-- The (+) of a client and the handles, shown when the pointer is on the party: a connection is drawn from the handles. -->
                         @if ( editable() ) {
+                            @if ( canAdd() ) {
+                                <text class="ck-pty-add" [attr.x]="p.x + p.width - 14" [attr.y]="p.y + 35" text-anchor="middle" (click)="add( addClient, p.path, $event )">+<title>{{ 'CK.Configurator.Partytecture.AddClient' | translate }}</title></text>
+                            }
                             @for ( side of sides; track side ) {
                                 <circle class="ck-pty-handle" [class.ck-pty-drawing]="drawn()?.from === p.path" [attr.cx]="side === 1 ? p.x + p.width : p.x" [attr.cy]="p.y + p.height - handleOffset" r="5.5"
                                         (pointerdown)="startConnection( p, side, $event )" (pointermove)="moveConnection( $event )" (pointerup)="endConnection( $event )"
@@ -130,6 +136,7 @@
             </ng-template>
         } @else if ( architecture() ) {
             <span class="sub">{{ 'CK.Configurator.Partytecture.Empty' | translate }}</span>
+            @if ( editable() && canAdd() ) { <a (click)="addParty.emit( undefined )">+ {{ 'CK.Configurator.Partytecture.AddParty' | translate }}</a> }
         }
     </div>
 

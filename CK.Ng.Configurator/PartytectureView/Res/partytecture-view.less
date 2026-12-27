@@ -48,6 +48,9 @@ ck-partytecture-view { display: block; height: 100%; }
     // A connection is drawn from a handle of a party to another party.
     .ck-pty-handle { fill: #ffffff; stroke: @blue; stroke-width: 2; cursor: crosshair; opacity: 0; touch-action: none; &:hover { fill: @blue; } }
     .ck-pty-party:hover .ck-pty-handle, .ck-pty-handle.ck-pty-drawing { opacity: 1; }
+    svg text.ck-pty-add { fill: @blue; font-size: 17px; font-weight: 700; opacity: 0; &:hover { stroke: @blue; stroke-width: 0.6; } }
+    .ck-pty-party:hover .ck-pty-add { opacity: 1; }
+    svg .ck-pty-context > text.ck-pty-add { font-size: 17px; opacity: 1; }
     .ck-pty-drawn { fill: none; stroke: @blue; stroke-width: 2; stroke-dasharray: 5 4; pointer-events: none; }
     .ck-pty-dimmed { opacity: 0.35; }
     .ck-pty-party.ck-pty-target .ck-pty-body { stroke: @blue; stroke-width: 3; }

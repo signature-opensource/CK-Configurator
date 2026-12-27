@@ -750,6 +750,35 @@ public partial interface IAddAppPackagesCommand : ICommand<IEditorState>, IComma
 }
 
 /// <summary>
+/// Adds a client to the party of an App with the packages that it needs, in one edit (one undo): the packages that the App
+/// lacks (as <see cref="IAddAppPackagesCommand"/>), the entry <c>"AppIdentity:Local:PartyClient:{Name}"</c>, and the
+/// "HttpEndpoint" of the party when the client needs one. The central configuration only.
+/// </summary>
+public partial interface IAddClientCommand : ICommand<IEditorState>, ICommandAppPath
+{
+    /// <summary>
+    /// Gets or sets the name of the client.
+    /// </summary>
+    string Name { get; set; }
+
+    /// <summary>
+    /// Gets the packages that the client needs: the ones that the App has already are left as they are.
+    /// </summary>
+    IList<string> PackageIds { get; }
+
+    /// <summary>
+    /// Gets or sets the section of the client (a JSON object: its features).
+    /// </summary>
+    string Json { get; set; }
+
+    /// <summary>
+    /// Gets or sets the section of the "HttpEndpoint" of the party (JSON), null when the client needs none. It is written
+    /// only when the App has no "HttpEndpoint".
+    /// </summary>
+    string? HttpEndpointJson { get; set; }
+}
+
+/// <summary>
 /// Removes a head of an App: the <c>PackageReference</c> of its App project. What only it brings leaves the set
 /// (<see cref="IGetAppPackageImpactQCommand"/> with <see cref="IGetAppPackageImpactQCommand.Removal"/> tells it before).
 /// </summary>
@@ -1229,6 +1258,13 @@ public partial interface IAddAppContextCommand : ICommand<IEditorState>
     /// Gets the packages of its App (at least one).
     /// </summary>
     IList<string> Packages { get; }
+
+    /// <summary>
+    /// Gets or sets whether the parties accept every exchangeable command of their remotes when their configuration says
+    /// nothing else: "AllExchangeable" is written as the frontier of the "CrisChannel" in the central defaults of the Apps
+    /// ("Defaults:App:AppIdentity:Defaults"), unless they have a frontier.
+    /// </summary>
+    bool AcceptAllExchangeable { get; set; }
 }
 
 /// <summary>
@@ -1253,6 +1289,13 @@ public partial interface IAddAppCommand : ICommand<IEditorState>
     /// Gets the packages of the App (at least one).
     /// </summary>
     IList<string> Packages { get; }
+
+    /// <summary>
+    /// Gets or sets whether the parties accept every exchangeable command of their remotes when their configuration says
+    /// nothing else: "AllExchangeable" is written as the frontier of the "CrisChannel" in the central defaults of the Apps
+    /// ("Defaults:App:AppIdentity:Defaults"), unless they have a frontier.
+    /// </summary>
+    bool AcceptAllExchangeable { get; set; }
 }
 
 /// <summary>

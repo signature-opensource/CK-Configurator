@@ -368,7 +368,7 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     /// </summary>
     [CommandHandler]
     public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IAddAppContextCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => RunAsync( monitor, pocos, editor, command, () => editor.AddAppContextAsync( monitor, command.Name, command.Packages.ToList() ) );
+        => RunAsync( monitor, pocos, editor, command, () => editor.AddAppContextAsync( monitor, command.Name, command.Packages.ToList(), command.AcceptAllExchangeable ) );
 
     /// <summary>
     /// Adds a remote to an App (and its reverse, when it is an App).
@@ -389,7 +389,7 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     /// </summary>
     [CommandHandler]
     public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IAddAppCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
-        => RunAsync( monitor, pocos, editor, command, () => editor.AddAppAsync( monitor, command.AppContext, command.Party, command.Packages.ToList() ) );
+        => RunAsync( monitor, pocos, editor, command, () => editor.AddAppAsync( monitor, command.AppContext, command.Party, command.Packages.ToList(), command.AcceptAllExchangeable ) );
 
     /// <summary>
     /// Removes an App.
@@ -908,6 +908,13 @@ public sealed class ConfiguratorEditorHandlers : ISingletonAutoService
     [CommandHandler]
     public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IAddAppPackagesCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
         => RunAsync( monitor, pocos, editor, command, () => editor.AddAppPackagesAsync( monitor, command.Deployment, command.AppPath, command.PackageIds.ToList() ) );
+
+    /// <summary>
+    /// Adds a client to the party of an App, with the packages that it needs.
+    /// </summary>
+    [CommandHandler]
+    public Task<IEditorState> HandleAsync( IActivityMonitor monitor, IAddClientCommand command, ConfiguratorEditorService editor, PocoDirectory pocos )
+        => RunAsync( monitor, pocos, editor, command, () => editor.AddClientAsync( monitor, command.AppPath, command.Name, command.PackageIds.ToList(), command.Json, command.HttpEndpointJson ) );
 
     /// <summary>
     /// Removes a head of an App (a PackageReference of its App project).

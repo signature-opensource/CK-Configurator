@@ -191,8 +191,12 @@ public sealed partial class ConfiguratorEditorService
     /// <param name="monitor">The monitor.</param>
     /// <param name="name">The name of the AppContext (letters, digits, '_' and '-').</param>
     /// <param name="packages">The packages of its App (at least one).</param>
+    /// <param name="acceptAllExchangeable">
+    /// True to write "AllExchangeable" as the frontier of the "CrisChannel" in the central defaults of the Apps, unless they
+    /// have a frontier.
+    /// </param>
     /// <returns>The state.</returns>
-    public System.Threading.Tasks.Task<EditorSnapshot> AddAppContextAsync( IActivityMonitor monitor, string name, IReadOnlyList<string> packages )
+    public System.Threading.Tasks.Task<EditorSnapshot> AddAppContextAsync( IActivityMonitor monitor, string name, IReadOnlyList<string> packages, bool acceptAllExchangeable = false )
     {
         return RunAsync( monitor, null, () =>
         {
@@ -225,6 +229,7 @@ public sealed partial class ConfiguratorEditorService
                                           """,
                                           _comparison );
             } );
+            if( acceptAllExchangeable ) text = WriteDefaultFrontier( monitor, text );
             var appContext = ParseCentral( text ).AppContexts.Single( c => c.Name.Equals( name, _comparison ) );
             var app = appContext.Apps[0];
             var builderFile = BuilderFile( appContext );
@@ -242,6 +247,15 @@ public sealed partial class ConfiguratorEditorService
         } );
     }
 
+    // The default frontier of the remotes of every App, unless there is one.
+    static string WriteDefaultFrontier( IActivityMonitor monitor, string text )
+    {
+        const string path = "Defaults:App:AppIdentity:Defaults:CrisChannel:Frontier";
+        return EditorTree.Parse( text ).Find( path ) != null
+                ? text
+                : Apply( monitor, text, e => WriteInOverlay( monitor, e, path, """{ "Types": [ "AllExchangeable" ] }""" ) );
+    }
+
     /// <summary>
     /// Adds an App to an AppContext: its entry in <c>"Apps"</c>, keyed by its name (the single <c>"App"</c> of an AppContext
     /// becomes the first one, keyed by its name, without its <c>"Name"</c>), its
@@ -253,8 +267,12 @@ public sealed partial class ConfiguratorEditorService
     /// <param name="appContextName">The name of the AppContext.</param>
     /// <param name="party">The party of the App ("Jobs" or "$Jobs": letters, digits, '_' and '-').</param>
     /// <param name="packages">The packages of the App (at least one).</param>
+    /// <param name="acceptAllExchangeable">
+    /// True to write "AllExchangeable" as the frontier of the "CrisChannel" in the central defaults of the Apps, unless they
+    /// have a frontier.
+    /// </param>
     /// <returns>The state.</returns>
-    public System.Threading.Tasks.Task<EditorSnapshot> AddAppAsync( IActivityMonitor monitor, string appContextName, string party, IReadOnlyList<string> packages )
+    public System.Threading.Tasks.Task<EditorSnapshot> AddAppAsync( IActivityMonitor monitor, string appContextName, string party, IReadOnlyList<string> packages, bool acceptAllExchangeable = false )
     {
         return RunAsync( monitor, null, () =>
         {
@@ -287,6 +305,7 @@ public sealed partial class ConfiguratorEditorService
                                 : $"  {JsonSerializer.Serialize( appContext.Apps[0].Name )}: {Indent( first, "  " )},\n  {entry}";
                 return e.AddJsonProperty( monitor, contextPath, "Apps", $"{{\n{items}\n}}", _comparison );
             } );
+            if( acceptAllExchangeable ) text = WriteDefaultFrontier( monitor, text );
             var app = ParseCentral( text ).AllApps.Single( a => a.Name.Equals( appName, _comparison ) );
             var builderFile = BuilderFile( app.AppContext );
             if( !File.Exists( builderFile ) ) Throw.CKException( $"The Builder '{builderFile}' of the AppContext '{appContext.Name}' doesn't exist." );

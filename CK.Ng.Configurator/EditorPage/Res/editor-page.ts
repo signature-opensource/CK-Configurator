@@ -19,7 +19,7 @@ import { NzSwitchModule } from 'ng-zorro-antd/switch';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
 import {
-    AddAppCommand, AddAppContextCommand, AddRemoteCommand, AddReverseRemoteCommand, AlignPackageVersionsCommand, ChangeProfileCommand, GetProfileChangeImpactQCommand, ProfileImpact, ProfileChange, AddAppPackageCommand, SyncBuilderEnginesCommand, AddPropertyCommand, CKliStacks, CKliWorld, CreateCKliSolutionCommand, CreateSolutionCommand,
+    AddAppCommand, AddAppContextCommand, AddClientCommand, newClient, NewClientKind, AddRemoteCommand, AddReverseRemoteCommand, AlignPackageVersionsCommand, ChangeProfileCommand, GetProfileChangeImpactQCommand, ProfileImpact, ProfileChange, AddAppPackageCommand, SyncBuilderEnginesCommand, AddPropertyCommand, CKliStacks, CKliWorld, CreateCKliSolutionCommand, CreateSolutionCommand,
     PartytectureView,
     AppCommands, CrisHandling, GetAppCommandsQCommand, FrontierBuild,
     GetCKliStacksQCommand, GetCKliWorldQCommand, RemoveAppCommand, RemoveAppContextCommand, EditorAppProjects, GetRenameImpactQCommand, GetDomainRenameImpactQCommand, GetValueTextQCommand, OpenSolutionItemCommand, RenameCommand, RenameDomainCommand, RenameImpact, AppPackageCandidate, AppPackageImpact, AddAppPackagesCommand, GetAppPackagesImpactQCommand, CatalogSource,
@@ -273,13 +273,29 @@ export function repositoryName( url: string ): string {
     }
 }
 
-/** The "Add an AppContext" (its first App is "$Name") or "Add an App" dialog: the name and the packages of the App. */
+/**
+ * The "Add an AppContext" (its first App is "$Name"), "Add an App" or "Add a party" dialog (the "Partytecture": the App of a
+ * new AppContext by default, or of the chosen one).
+ */
 export interface StructureDialog {
-    readonly kind: 'AppContext' | 'App';
-    /** The AppContext of a new App. */
+    readonly kind: 'AppContext' | 'App' | 'Party';
+    /** The AppContext of a new App, undefined for a new AppContext. */
     readonly appContext?: string;
     /** The name of the AppContext, or the party of the App. */
     readonly name: string;
+    /** Whether the App has the Cris channel (its package). */
+    readonly hasCrisChannel: boolean;
+    /** Whether "AllExchangeable" is written as the default frontier. */
+    readonly acceptAll: boolean;
+}
+
+/** The "Add a client" dialog of an App (AP10). */
+export interface NewClientDialog {
+    readonly appPath: string;
+    readonly name: string;
+    readonly kind: NewClientKind;
+    /** Whether the party serves the client ("Hosting"). */
+    readonly isHosted: boolean;
 }
 
 /** The confirmation of the removal of an AppContext or of an App ("$Jobs"). */
@@ -409,6 +425,10 @@ export interface RemoveStructureDialog {
 
 /** The package preselected in the packages of a new App. */
 const defaultAppPackage = 'CK.AppIdentity';
+/** The package of the "CrisChannel": it brings CK.AppIdentity. */
+const crisChannelPackage = 'CK.AppIdentity.Cris';
+/** The default frontier of the remotes of every App. */
+const defaultFrontierPath = 'Defaults:App:AppIdentity:Defaults:CrisChannel:Frontier';
 
 /** What the modal of a level edits: the party features of a party, the client features of a client, the options of a feature. */
 export type LevelKind = 'Features' | 'ClientFeatures' | 'Options' | 'ClientOptions';
@@ -489,7 +509,7 @@ function readPartytecturePanel(): PartytecturePanel {
         const p = JSON.parse( localStorage.getItem( partytectureKey ) ?? 'null' ) as PartytecturePanel | null;
         if( p && typeof p.isOpen === 'boolean' && p.height >= 10 && p.height <= 90 ) return p;
     } catch { }
-    return { isOpen: false, height: 40 };
+    return { isOpen: true, height: 40 };
 }
 
 /**
@@ -565,7 +585,7 @@ export class EditorPage {
     readonly treeCollapsed = computed( () => this.paneSizes()?.[0] === '0%' );
     #treeBeforeCollapse = readPanes()?.treeBeforeCollapse ?? 30;
     readonly treeToggleIcon = faBars;
-    /** The "Partytecture" panel above the panes: collapsed until it is asked for. */
+    /** The "Partytecture" panel above the panes: shown until it is collapsed, and each time the solution has no AppContext. */
     readonly partytecture = signal( readPartytecturePanel() );
     /** Whether the panel takes the whole height (not remembered). */
     readonly partytectureMaximized = signal( false );
@@ -693,12 +713,13 @@ export class EditorPage {
     readonly namesDialog = signal<{ identity: SelectedIdentity, fullName: string } | null>( null );
     /** The "Add a client..." dialog of the "PartyClient" feature of a local party (shown when not null): its path. */
     readonly addEntryDialog = signal<AddEntryDialog | null>( null );
+    readonly newClientDialog = signal<NewClientDialog | null>( null );
     readonly addRemoteDialog = signal<{ identity: SelectedIdentity, name: string } | null>( null );
     readonly renameImpact = signal<RenameImpact | null>( null );
     #renameQuery = 0;
     #renameTimer: ReturnType<typeof setTimeout> | undefined;
-    /** The single package of a new App (the first App of a new AppContext too): its other packages are added on its page. */
-    readonly newAppPackage = defaultAppPackage;
+    /** The package of a new App (the first App of a new AppContext too): its other packages are added on its page. */
+    readonly newAppPackage = computed( () => this.structureDialog()?.hasCrisChannel ? crisChannelPackage : defaultAppPackage );
 
     readonly isOpened = computed( () => !!this.state()?.folder );
     readonly documents = computed<ReadonlyArray<EditorDocument>>( () => this.state()?.documents ?? [] );
@@ -2001,6 +2022,11 @@ export class EditorPage {
             if( o?.world === s.catalogWorld && o.version === s.catalogVersion ) return;
             if( untracked( () => this.source.opening() ) ) return;
             void this.openCatalogAsync( s.catalogWorld, s.catalogVersion );
+        } );
+        // A solution without AppContext: the "Partytecture" is where its first party is added (it can be collapsed).
+        const hasNoAppContext = computed( () => { const s = this.state(); return !!s?.folder && s.appContexts.length === 0; } );
+        effect( () => {
+            if( hasNoAppContext() ) untracked( () => this.partytecture.update( p => ( { ...p, isOpen: true } ) ) );
         } );
         // The value input follows the selection; the edit of the comment of a page is dropped when the page changes.
         effect( () => {
@@ -3330,12 +3356,30 @@ export class EditorPage {
 
     /** Opens the "Add an AppContext" dialog (its first App is "$Name"). */
     startAddAppContext(): void {
-        this.structureDialog.set( { kind: 'AppContext', name: '' } );
+        this.#startAddStructure( 'AppContext' );
     }
 
-    /** Opens the "Add an App" dialog of an AppContext: the new App has CK.AppIdentity only (its packages are added once it exists). */
+    /** Opens the "Add a party" dialog of the "Partytecture": in a new AppContext, or in the one whose (+) is clicked. */
+    startAddParty( appContext?: string ): void {
+        this.#startAddStructure( 'Party', appContext );
+    }
+
+    #startAddStructure( kind: StructureDialog['kind'], appContext?: string ): void {
+        this.structureDialog.set( { kind, appContext, name: '', hasCrisChannel: this.canHaveCrisChannel(), acceptAll: false } );
+    }
+
+    /** Whether the catalog has the package of the "CrisChannel". */
+    readonly canHaveCrisChannel = computed( () => this.#packagesById().has( crisChannelPackage.toLowerCase() ) );
+
+    /** Whether the Apps have a default frontier for their remotes. */
+    readonly hasDefaultFrontier = computed( () => this.hasProperty( defaultFrontierPath ) );
+
+    /** The names of the AppContexts. */
+    readonly appContextNames = computed( () => ( this.state()?.appContexts ?? [] ).map( c => c.path.substring( c.path.indexOf( ':' ) + 1 ) ) );
+
+    /** Opens the "Add an App" dialog of an AppContext: its other packages are added once it exists. */
     startAddApp( appContext: string ): void {
-        this.structureDialog.set( { kind: 'App', appContext, name: '' } );
+        this.#startAddStructure( 'App', appContext );
     }
 
     /** Updates the dialog of an AppContext or of an App. */
@@ -3348,19 +3392,23 @@ export class EditorPage {
     async addStructureAsync(): Promise<void> {
         const d = this.structureDialog();
         if( !d || !await this.#saveFirstAsync() ) return;
-        if( d.kind === 'AppContext' ) {
-            const c = new AddAppContextCommand();
-            c.name = d.name.trim();
-            c.packages.push( defaultAppPackage );
-            await this.runAsync( c );
-        } else {
-            const c = new AddAppCommand();
+        const name = d.name.trim().replace( /^\$/, '' );
+        const c = d.appContext ? new AddAppCommand() : new AddAppContextCommand();
+        if( c instanceof AddAppCommand ) {
             c.appContext = d.appContext!;
-            c.party = d.name.trim();
-            c.packages.push( defaultAppPackage );
-            await this.runAsync( c );
+            c.party = name;
+        } else {
+            c.name = name;
         }
-        if( !this.error() ) this.structureDialog.set( null );
+        c.packages.push( d.hasCrisChannel ? crisChannelPackage : defaultAppPackage );
+        c.acceptAllExchangeable = d.hasCrisChannel && d.acceptAll;
+        await this.runAsync( c );
+        if( this.error() ) return;
+        this.structureDialog.set( null );
+        // AP3: the new party is selected (the "Partytecture" scrolls to it).
+        const party = this.state()?.parties.find( p => p.appPath.toLowerCase() === `appcontexts:${d.appContext ?? name}:apps:$${name}`.toLowerCase()
+                                                       || ( !d.appContext && p.appPath.toLowerCase() === `appcontexts:${name}:app`.toLowerCase() ) );
+        if( party ) this.select( party.appPath + ':AppIdentity:Local' );
     }
 
     /**
@@ -3433,10 +3481,58 @@ export class EditorPage {
                && n.kind !== 'Null' && n.kind !== 'Absent' && !(n.kind === 'Boolean' && n.value === 'false');
     }
 
-    /** The "PartyClient" of the local party of an App, undefined when the App has no clients. */
-    clientsNodeOf( appPath: string ): EditorNode | undefined {
-        const n = this.#allNodesByPath().get( ( appPath + ':AppIdentity:Local:PartyClient' ).toLowerCase() );
-        return n && this.#isClientList( n ) ? n : undefined;
+    /** Opens the "Add a client" dialog of an App (AP10): its first client is "App". */
+    startAddClient( appPath: string ): void {
+        this.newClientDialog.set( { appPath, name: this.hasProperty( appPath + ':AppIdentity:Local:PartyClient:App' ) ? '' : 'App', kind: 'Angular', isHosted: false } );
+    }
+
+    /** Updates the "Add a client" dialog. */
+    updateNewClient( change: Partial<NewClientDialog> ): void {
+        const d = this.newClientDialog();
+        if( d ) this.newClientDialog.set( { ...d, ...change } );
+    }
+
+    /** What the client of the dialog needs. */
+    readonly newClient = computed( () => {
+        const d = this.newClientDialog();
+        return d ? newClient( d.kind, d.isHosted, this.state()?.nodes ?? [] ) : undefined;
+    } );
+
+    /** The packages of the client of the dialog that its App lacks. */
+    readonly newClientPackages = computed( () => {
+        const app = this.state()?.apps.find( a => a.appPath === this.newClientDialog()?.appPath );
+        const has = new Set( app?.references.map( p => p.toLowerCase() ) );
+        return ( this.newClient()?.packageIds ?? [] ).filter( p => !has.has( p.toLowerCase() ) );
+    } );
+
+    /** The packages of the client of the dialog that the catalog lacks: it can't be added. */
+    readonly newClientUnknownPackages = computed( () => this.newClientPackages().filter( p => !this.#packagesById().has( p.toLowerCase() ) ) );
+
+    /** The name of the client of the dialog is free and valid, and the catalog has its packages. */
+    readonly newClientValid = computed( () => {
+        const d = this.newClientDialog();
+        const name = d?.name.trim();
+        return !!name && !name.includes( ':' ) && !name.startsWith( '$' ) && name.toLowerCase() !== 'defaults'
+               && this.newClientUnknownPackages().length === 0
+               && !this.hasProperty( `${d!.appPath}:AppIdentity:Local:PartyClient:${name}` );
+    } );
+
+    /** Adds the client of the dialog with its packages (one undo) and selects it. */
+    async addClientAsync(): Promise<void> {
+        const d = this.newClientDialog();
+        const needs = this.newClient();
+        if( !d || !needs || !this.newClientValid() ) return;
+        const c = new AddClientCommand();
+        c.appPath = d.appPath;
+        c.name = d.name.trim();
+        c.packageIds.push( ...this.newClientPackages() );
+        c.json = needs.json;
+        // An inherited "HttpEndpoint" is one too.
+        if( !this.hasProperty( d.appPath + ':AppIdentity:Local:HttpEndpoint' ) ) c.httpEndpointJson = needs.httpEndpointJson;
+        await this.runAsync( c );
+        if( this.error() ) return;
+        this.newClientDialog.set( null );
+        this.select( `${d.appPath}:AppIdentity:Local:PartyClient:${c.name}` );
     }
 
     /** The "AppIdentity" of an App. */
@@ -3480,6 +3576,7 @@ export class EditorPage {
         const page = this.identityPage();
         if( !n ) return;
         if( kind === 'Remote' && page && !page.inTenant ) this.startAddRemote( page.identity );
+        else if( kind === 'Client' && page && !page.inTenant && !this.isDeploymentView() && this.state()?.catalogVersion ) this.startAddClient( page.identity.party.appPath );
         else this.addEntryDialog.set( { path: n.path, kind, name: '' } );
     }
 

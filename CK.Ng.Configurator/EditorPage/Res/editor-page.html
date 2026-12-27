@@ -92,6 +92,9 @@
                             nz-tooltip [nzTooltipTitle]="(partytectureMaximized() ? 'CK.Configurator.Editor.RestorePartytecture' : 'CK.Configurator.Editor.MaximizePartytecture') | translate">
                         <fa-icon [icon]="partytectureSizeIcon()" />
                     </button>
+                    @if ( !isDeploymentView() ) {
+                        <button nz-button nzSize="small" (click)="startAddParty()" [disabled]="busy() || !state()?.catalogVersion"><fa-icon [icon]="addIcon" /> {{ 'CK.Configurator.Partytecture.AddParty' | translate }}</button>
+                    }
                 }
                 <ck-backoffice-breadcrumb [breadcrumbItems]="breadcrumb()" />
                 @if ( selected(); as sn ) {
@@ -101,7 +104,7 @@
                 }
             </div>
 
-            <!-- The "Partytecture" (collapsible, collapsed by default) above the panes. -->
+            <!-- The "Partytecture" (collapsible) above the panes. -->
             <nz-splitter class="ck-editor-body" nzLayout="vertical" (nzResize)="onPartytectureResize( $event )" (nzResizeEnd)="savePartytecture()">
                 <nz-splitter-panel [nzSize]="partytectureSizes()[0]" [nzMin]="120" [nzCollapsible]="{ end: true }">
                     @if ( partytecture().isOpen ) {
@@ -109,6 +112,7 @@
                                               [editable]="!isDeploymentView()" [busy]="busy()"
                                               (selectPath)="selectInPartytecture( $event )" (selectCrisHandling)="selectCrisHandling( $event )"
                                               (connect)="connectAsync( $event )" (repair)="addReverseRemoteAsync( $event )" (remove)="removeInPartytecture( $event )"
+                                              [canAdd]="!!s.catalogVersion" (addParty)="startAddParty( $event )" (addClient)="startAddClient( $event )"
                                               (menu)="openPartytectureMenu( $event, rowMenu, partytectureMenu )" />
                     }
                 </nz-splitter-panel>
@@ -953,6 +957,7 @@
             <!-- The contextual menu of the background of the "Partytecture". -->
             <nz-dropdown-menu #partytectureMenu="nzDropdownMenu">
                 <ul nz-menu>
+                    <li nz-menu-item [nzDisabled]="busy() || !state()?.catalogVersion" (click)="startAddParty()">{{ 'CK.Configurator.Partytecture.AddParty' | translate }}</li>
                     <li nz-menu-item [nzDisabled]="busy() || !state()?.catalogVersion" (click)="startAddAppContext()">{{ 'CK.Configurator.Editor.Structure.AddAppContext' | translate }}</li>
                 </ul>
             </nz-dropdown-menu>
@@ -969,9 +974,7 @@
                                 @if ( identityOf( m.path ); as identity ) {
                                     <li nz-menu-item (click)="startAddRemote( identity )">{{ 'CK.Configurator.Editor.Identity.AddRemote' | translate }}</li>
                                 }
-                                @if ( clientsNodeOf( m.path ); as c ) {
-                                    <li nz-menu-item (click)="addEntryDialog.set( { path: c.path, kind: 'Client', name: '' } )">{{ 'CK.Configurator.Editor.Identity.AddClient' | translate }}</li>
-                                }
+                                <li nz-menu-item [nzDisabled]="busy() || !state()?.catalogVersion" (click)="startAddClient( m.path )">{{ 'CK.Configurator.Editor.Identity.AddClient' | translate }}</li>
                                 <li nz-menu-item (click)="startRename( m.path )">{{ 'CK.Configurator.Editor.Rename.Button' | translate }}</li>
                             }
                         }
@@ -1145,20 +1148,34 @@
         }
     }
 
-    <!-- "Add an AppContext" (its first App is "$Name") or "Add an App": its name (the App has CK.AppIdentity only). -->
+    <!-- "Add an AppContext" (its first App is "$Name"), "Add an App" or "Add a party": its name and its Cris channel. -->
     <nz-modal [nzVisible]="!!structureDialog()"
-              [nzTitle]="(structureDialog()?.kind === 'App' ? 'CK.Configurator.Editor.Structure.AddAppTitle' : 'CK.Configurator.Editor.Structure.AddAppContextTitle') | translate: { name: structureDialog()?.appContext }"
+              [nzTitle]="(structureDialog()?.kind === 'App' ? 'CK.Configurator.Editor.Structure.AddAppTitle' : structureDialog()?.kind === 'Party' ? 'CK.Configurator.Partytecture.AddParty' : 'CK.Configurator.Editor.Structure.AddAppContextTitle') | translate: { name: structureDialog()?.appContext }"
               nzWidth="700px" (nzOnCancel)="structureDialog.set( null )" [nzFooter]="structureFooter">
         <ng-container *nzModalContent>
             <ng-container [ngTemplateOutlet]="modalError" />
             <ng-container [ngTemplateOutlet]="saveFirstNotice" />
             @if ( structureDialog(); as d ) {
                 <div class="ck-editor-structure">
-                    <span>{{ (d.kind === 'App' ? 'CK.Configurator.Editor.Structure.Party' : 'CK.Configurator.Editor.Structure.AppContextName') | translate }}</span>
+                    @if ( d.kind === 'Party' ) {
+                        <span>{{ 'CK.Configurator.Editor.Structure.AppContextOf' | translate }}</span>
+                        <nz-select [ngModel]="d.appContext ?? ''" (ngModelChange)="updateStructure( { appContext: $event || undefined } )">
+                            <nz-option nzValue="" [nzLabel]="'CK.Configurator.Editor.Structure.NewAppContext' | translate" />
+                            @for ( c of appContextNames(); track c ) { <nz-option [nzValue]="c" [nzLabel]="c" /> }
+                        </nz-select>
+                    }
+                    <span>{{ (d.kind !== 'AppContext' ? 'CK.Configurator.Editor.Structure.Party' : 'CK.Configurator.Editor.Structure.AppContextName') | translate }}</span>
                     <input nz-input [ngModel]="d.name" (ngModelChange)="updateStructure( { name: $event } )" />
-                    <span class="ck-explanation">{{ (d.kind === 'App' ? 'CK.Configurator.Editor.Structure.AppHelp' : 'CK.Configurator.Editor.Structure.AppContextHelp') | translate }}</span>
-                    <!-- A new App (the first App of a new AppContext too) has CK.AppIdentity only: its packages are added on its page. -->
-                    <span class="ck-explanation">{{ (d.kind === 'App' ? 'CK.Configurator.Editor.Structure.AppPackages' : 'CK.Configurator.Editor.Structure.FirstAppPackages') | translate: { package: newAppPackage } }}</span>
+                    <span class="ck-explanation">{{ (d.appContext ? 'CK.Configurator.Editor.Structure.AppHelp' : 'CK.Configurator.Editor.Structure.AppContextHelp') | translate }}</span>
+                    @if ( canHaveCrisChannel() ) {
+                        <label nz-checkbox [ngModel]="d.hasCrisChannel" (ngModelChange)="updateStructure( { hasCrisChannel: $event } )">{{ 'CK.Configurator.Editor.Structure.CrisChannel' | translate }}</label>
+                        @if ( d.hasCrisChannel && !hasDefaultFrontier() ) {
+                            <label nz-checkbox [ngModel]="d.acceptAll" (ngModelChange)="updateStructure( { acceptAll: $event } )">{{ 'CK.Configurator.Editor.Structure.AcceptAll' | translate }}</label>
+                            <span class="ck-explanation">{{ 'CK.Configurator.Editor.Structure.AcceptAllInfo' | translate }}</span>
+                        }
+                    }
+                    <!-- A new App (the first App of a new AppContext too) has one package: the other ones are added on its page. -->
+                    <span class="ck-explanation">{{ (d.appContext ? 'CK.Configurator.Editor.Structure.AppPackages' : 'CK.Configurator.Editor.Structure.FirstAppPackages') | translate: { package: newAppPackage() } }}</span>
                     <span class="ck-explanation">{{ 'CK.Configurator.Editor.Structure.WritesFiles' | translate }}</span>
                 </div>
             }
@@ -1491,6 +1508,39 @@
         <ng-template #addEntryFooter>
             <button nz-button (click)="addEntryDialog.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
             <button nz-button nzType="primary" (click)="confirmAddEntryAsync()" [disabled]="busy() || !addEntryValid()">{{ ('CK.Configurator.Editor.Identity.Add' + addEntryDialog()?.kind + 'Confirm') | translate }}</button>
+        </ng-template>
+    </nz-modal>
+
+    <!-- "Add a client" of a party (AP10): its name, its kind, whether its party serves it. -->
+    <nz-modal [nzVisible]="!!newClientDialog()" [nzTitle]="'CK.Configurator.Editor.Identity.AddClientTitle' | translate"
+              (nzOnCancel)="newClientDialog.set( null )" [nzFooter]="newClientFooter">
+        <ng-container *nzModalContent>
+            <ng-container [ngTemplateOutlet]="modalError" />
+            @if ( newClientDialog(); as d ) {
+                <div class="ck-editor-structure">
+                    <input nz-input [ngModel]="d.name" (ngModelChange)="updateNewClient( { name: $event } )"
+                           [placeholder]="'CK.Configurator.Editor.Identity.ClientName' | translate" (keyup.enter)="addClientAsync()" />
+                    <nz-radio-group [ngModel]="d.kind" (ngModelChange)="updateNewClient( { kind: $event } )">
+                        <label nz-radio nzValue="Angular">{{ 'CK.Configurator.Editor.NewClient.Angular' | translate }}</label>
+                        <label nz-radio nzValue="TypeScript">{{ 'CK.Configurator.Editor.NewClient.TypeScript' | translate }}</label>
+                        <label nz-radio nzValue="Empty">{{ 'CK.Configurator.Editor.NewClient.Empty' | translate }}</label>
+                    </nz-radio-group>
+                    @if ( d.kind === 'Angular' ) {
+                        <label nz-checkbox [ngModel]="d.isHosted" (ngModelChange)="updateNewClient( { isHosted: $event } )">{{ 'CK.Configurator.Editor.NewClient.Hosting' | translate }}</label>
+                    }
+                    @if ( newClientPackages(); as p ) {
+                        @if ( p.length > 0 ) { <span class="ck-explanation">{{ 'CK.Configurator.Editor.NewClient.Packages' | translate: { packages: p.join( ', ' ) } }}</span> }
+                    }
+                    @if ( newClientUnknownPackages().length > 0 ) {
+                        <nz-alert nzType="error" [nzMessage]="'CK.Configurator.Editor.NewClient.UnknownPackages' | translate: { packages: newClientUnknownPackages().join( ', ' ) }" />
+                    }
+                    <code class="ck-explanation">"{{ d.name.trim() }}": {{ newClient()?.json }}</code>
+                </div>
+            }
+        </ng-container>
+        <ng-template #newClientFooter>
+            <button nz-button (click)="newClientDialog.set( null )">{{ 'CK.Configurator.Editor.Cancel' | translate }}</button>
+            <button nz-button nzType="primary" (click)="addClientAsync()" [disabled]="busy() || !newClientValid()">{{ 'CK.Configurator.Editor.Identity.AddClientConfirm' | translate }}</button>
         </ng-template>
     </nz-modal>
 

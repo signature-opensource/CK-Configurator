@@ -1380,10 +1380,58 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
         } );
     }
 
+    /// <summary>
+    /// Adds a client to the party of an App, with the packages that it needs, in one edit (one undo): the packages as
+    /// <see cref="AddAppPackagesAsync"/> adds them, the entry of the client in the <c>"PartyClient"</c> of the party and,
+    /// when the App has none, the <c>"HttpEndpoint"</c> of the party. The central configuration only.
+    /// </summary>
+    /// <param name="monitor">The monitor.</param>
+    /// <param name="path">The path of the App or of a property in it.</param>
+    /// <param name="name">The name of the client.</param>
+    /// <param name="packageIds">The packages that the client needs.</param>
+    /// <param name="json">The section of the client (a JSON object).</param>
+    /// <param name="httpEndpointJson">The section of the "HttpEndpoint" that the client needs, or null.</param>
+    /// <returns>The state of the central view.</returns>
+    public Task<EditorSnapshot> AddClientAsync( IActivityMonitor monitor,
+                                                string path,
+                                                string name,
+                                                IReadOnlyList<string> packageIds,
+                                                string json,
+                                                string? httpEndpointJson )
+    {
+        return RunAsync( monitor, null, () =>
+        {
+            name = name?.Trim() ?? "";
+            if( name.Length == 0 || name.Contains( ':' ) || name.StartsWith( '$' ) || name.Equals( "Defaults", _comparison ) )
+            {
+                Throw.CKException( $"Invalid client name '{name}'." );
+            }
+            var (set, catalog) = GetAppSet( monitor, path );
+            // The App may have them all.
+            var packages = packageIds.Count == 0 ? [] : FindPackages( catalog, packageIds );
+            var local = $"{set.AppPath}:AppIdentity:Local";
+            AddPackages( monitor, set, catalog, packages, e =>
+            {
+                var tree = EditorTree.Parse( e.Code.ToString() );
+                if( tree.Find( $"{local}:PartyClient:{name}" ) != null ) Throw.CKException( $"The App '{set.AppName}' already has the client '{name}'." );
+                return WriteInOverlay( monitor, e, $"{local}:PartyClient:{name}", json )
+                       && (httpEndpointJson == null
+                           || tree.Find( $"{local}:HttpEndpoint" ) != null
+                           || WriteInOverlay( monitor, e, $"{local}:HttpEndpoint", httpEndpointJson ));
+            } );
+            return null;
+        } );
+    }
+
     // Adds packages to an App in one edit of the central configuration (their exclusions and their entries of the
     // "Types" removed), of the App project (the PackageReferences of the new heads, the heads that they bring optimized
-    // out) and of the Builder (its engines). False when nothing changes.
-    bool AddPackages( IActivityMonitor monitor, EditorAppSet set, Catalog.Catalog catalog, IReadOnlyList<Catalog.PackageAnalysis> packages )
+    // out) and of the Builder (its engines), with an optional other edit of the central configuration. False when nothing
+    // changes.
+    bool AddPackages( IActivityMonitor monitor,
+                      EditorAppSet set,
+                      Catalog.Catalog catalog,
+                      IReadOnlyList<Catalog.PackageAnalysis> packages,
+                      Func<SourceCodeEditor, bool>? centralEdit = null )
     {
         var excluded = new List<string>();
         var written = new List<string>();
@@ -1404,13 +1452,13 @@ public sealed partial class ConfiguratorEditorService : ISingletonAutoService
             written.AddRange( pWritten );
         }
         var central = GetCentral();
-        var centralText = excluded.Count == 0 && written.Count == 0
+        var centralText = excluded.Count == 0 && written.Count == 0 && centralEdit == null
                             ? central.Text
                             : Apply( monitor, central.Text, e =>
                             {
                                 foreach( var x in excluded ) RemoveAppEntries( monitor, e, set.AppPath, "ExcludedTypes", $"*, {x}" );
                                 foreach( var w in written ) RemoveAppEntries( monitor, e, set.AppPath, "Types", $"*, {w}" );
-                                return true;
+                                return centralEdit == null || centralEdit( e );
                             } );
         var dependencies = EditorAppSets.CatalogDependencies( catalog );
         var newHeads = NewHeads( set, packages, dependencies );

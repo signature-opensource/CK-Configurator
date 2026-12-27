@@ -1,5 +1,8 @@
 {
     "CK.Configurator.Partytecture.Missing": "Missing",
+    "CK.Configurator.Partytecture.AddParty": "Add a party",
+    "CK.Configurator.Partytecture.AddPartyTo": "Add a party to {{name}}",
+    "CK.Configurator.Partytecture.AddClient": "Add a client",
     "CK.Configurator.Partytecture.AddMissing": "Add this side of the connection",
     "CK.Configurator.Partytecture.Connect": "Drag to another party to connect them",
     "CK.Configurator.Partytecture.Edit": "Edit",

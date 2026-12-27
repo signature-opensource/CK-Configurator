@@ -175,6 +175,8 @@ describe( 'the Partytecture', () => {
         v.connect.subscribe( c => emitted.push( ['connect', c.from, c.to] ) );
         v.repair.subscribe( p => emitted.push( ['repair', p] ) );
         v.remove.subscribe( p => emitted.push( ['remove', p] ) );
+        v.addParty.subscribe( c => emitted.push( ['addParty', c] ) );
+        v.addClient.subscribe( p => emitted.push( ['addClient', p] ) );
         v.menu.subscribe( m => emitted.push( ['menu', m.path] ) );
         const root = f.nativeElement as HTMLElement;
         const l = v.layout()!;
@@ -228,6 +230,22 @@ describe( 'the Partytecture', () => {
             e.key( 'Delete' );
         }
         expect( e.emitted ).toEqual( [['remove', client], ['remove', remote]] );
+    } );
+
+    it( 'adds a client to a party and a party to a drawn AppContext, once the catalog is opened', async () => {
+        const e = await createView( true );
+        expect( e.root.querySelectorAll( '.ck-pty-add' ).length ).toBe( 0 );
+        e.set( 'canAdd', true );
+        e.fire( e.root.querySelector( '.ck-pty-party .ck-pty-add' )!, 'click' );
+        expect( e.emitted ).toEqual( [['addClient', e.v.layout()!.parties[0].path]] );
+        const contexts = e.v.layout()!.appContexts;
+        expect( e.root.querySelectorAll( '.ck-pty-context .ck-pty-add' ).length ).toBe( contexts.length );
+        if( contexts.length > 0 ) {
+            e.fire( e.root.querySelector( '.ck-pty-context .ck-pty-add' )!, 'click' );
+            expect( e.emitted[1] ).toEqual( ['addParty', contexts[0].name] );
+        }
+        e.set( 'editable', false );
+        expect( e.root.querySelectorAll( '.ck-pty-add' ).length ).toBe( 0 );
     } );
 
     it( 'only repairs in a deployment', async () => {

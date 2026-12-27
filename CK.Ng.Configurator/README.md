@@ -325,12 +325,19 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   checkbox): its name selects its configuration (written or not), its package follows in parentheses. The AppContext panel has the same structure, "Configurable Real Objects" (the ones in the computed set of
   one of its Apps, "in $X" when not all its Apps hold it) then "Packages".
 - **The "Partytecture"** (`ck-partytecture-view`, `PartytectureViewComponent`, in any view): the architecture of the System
-  as the parties see it, in a panel above the panes. The panel is collapsed until its button (next to the one of
-  the tree) shows it; its height and whether it is shown are remembered in the browser, another button gives it the whole
+  as the parties see it, in a panel above the panes. The panel is shown until its button (next to the one of
+  the tree) collapses it, and each time the solution has no AppContext; its height and whether it is shown are remembered in the browser, another button gives it the whole
   height. The drawing is read by `IGetPartytectureQCommand` when it is shown, then each time the state changes; its layout is computed
   (`layoutPartytecture`), never stored: the most connected party is in the center column, the others on its left then on
   its right, in document order.
 
+  - "+ Add a party" (next to the buttons of the panel, and in the menu of the background) opens the dialog of a new App: in a
+    new AppContext by default, or in an existing one. The "+" of a drawn AppContext chooses it. The new party is selected.
+  - The "+" of a party (and "Add a client" of its menu) adds a client: "Angular" (`NgApp`, with the `TypeScript` that it
+    requires), "TypeScript only" or "Empty". An Angular client can be served by its party (`Hosting`: its party gets an
+    `HttpEndpoint` when it has none). `newClient` ([new-client.ts](Res/new-client.ts)) computes what is written and the packages
+    that it needs; `IAddClientCommand` writes them in one edit.
+  - Both need the opened catalog and the central view.
   - A party is a box with its tenant domains, a stacked one for a fleet (`× 2..4`), dashed for a party outside the
     solution. A red number counts its errors. Its clients are the small nodes. An AppContext is drawn around its Apps when it
     has several ones or a configured real object (known once the catalog is opened).
@@ -435,8 +442,9 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
   page of the `"AppContexts"` node, that lists the AppContexts with their Apps as the home does; not in the contextual
   menu), "+ Add an App" and "Destroy this AppContext..."/"Destroy this App..." (the detail pane and
   the contextual menu of an AppContext or an App) are dialogs:
-  a name (a new App, the first App of a new AppContext too, references CK.AppIdentity only: its other packages are
-  added on its page), or a confirmation. They write the projects at once (the server refuses unsaved edits): opened
+  a name (a new App, the first App of a new AppContext too, references CK.AppIdentity.Cris, or CK.AppIdentity only
+  without the `"CrisChannel"`: its other packages are added on its page; when the central defaults have no frontier, the
+  dialog offers to write `AllExchangeable` there), or a confirmation. They write the projects at once (the server refuses unsaved edits): opened
   with unsaved edits, such a dialog says so at its top and its button is "Save and add", "Save and rename" or "Save and
   destroy" (the save of "Save", then the operation; a failed save, a file changed on disk, keeps the dialog open with
   what was typed and the error). The impact of a rename is computed with unsaved edits (on the documents of the editor).

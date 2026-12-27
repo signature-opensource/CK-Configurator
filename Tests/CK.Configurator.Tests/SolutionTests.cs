@@ -296,6 +296,28 @@ public class SolutionTests
             frontProjects.HostProject.ShouldBe( Path.Combine( folder, "Front", "Front.Host", "Front.Host.csproj" ) );
             frontProjects.HostExists.ShouldBeTrue();
 
+            // A client with its package, and the "HttpEndpoint" that it needs: one edit (one undo).
+            var appFile = Path.Combine( folder, "Front", "Front.App", "Front.App.csproj" );
+            const string local = "AppContexts:Front:App:AppIdentity:Local";
+            s = await editor.AddClientAsync( TestHelper.Monitor, "AppContexts:Front:App", "App", ["CK.Sample.Model"], """{ "TypeScript": true }""", """{ "Urls": "http://localhost:5001" }""" );
+            s.Nodes.ShouldContain( n => n.Path == $"{local}:PartyClient:App:TypeScript" );
+            s.Nodes.Single( n => n.Path == $"{local}:HttpEndpoint:Urls" ).Value.ShouldBe( "\"http://localhost:5001\"" );
+            s.Apps.Single().References.ShouldContain( "CK.Sample.Model" );
+            // Its name is free, and the "HttpEndpoint" is kept.
+            (await Should.ThrowAsync<CKException>( () => editor.AddClientAsync( TestHelper.Monitor, "AppContexts:Front:App", "app", [], "{}", null ) ))
+                .Message.ShouldContain( "already has the client" );
+            await Should.ThrowAsync<CKException>( () => editor.AddClientAsync( TestHelper.Monitor, "AppContexts:Front:App", "A:B", [], "{}", null ) );
+            s = await editor.AddClientAsync( TestHelper.Monitor, "AppContexts:Front:App", "Admin", ["CK.Sample.Model"], "{}", """{ "Urls": "http://localhost:5002" }""" );
+            s.Nodes.Single( n => n.Path == $"{local}:HttpEndpoint:Urls" ).Value.ShouldBe( "\"http://localhost:5001\"" );
+            // An unknown package: nothing is written.
+            await Should.ThrowAsync<CKException>( () => editor.AddClientAsync( TestHelper.Monitor, "AppContexts:Front:App", "Other", ["CK.Unknown"], "{}", null ) );
+            s = await editor.UndoAsync( TestHelper.Monitor );
+            s.Nodes.ShouldNotContain( n => n.Path == $"{local}:PartyClient:Admin" || n.Path == $"{local}:PartyClient:Other" );
+            s = await editor.UndoAsync( TestHelper.Monitor );
+            s.Nodes.ShouldNotContain( n => n.Path.StartsWith( $"{local}:" ) );
+            s.IsDirty.ShouldBeFalse();
+            File.ReadAllText( appFile ).ShouldNotContain( "CK.Sample.Model" );
+
             // L10': the engines of the Builder follow the packages of the Apps, in the same edit as the App project.
             s = await editor.AddAppPackageAsync( TestHelper.Monitor, null, "AppContexts:Front:App", "CK.Other.Model" );
             s = await editor.SaveAsync( TestHelper.Monitor, null, overwrite: false );
@@ -315,8 +337,10 @@ public class SolutionTests
 
             // A second App: the single "App" becomes the first of the "Apps" (keyed by its name), the Builder references the
             // new App project and gets the engine that it lacks (CK.Sample.Engine: it has CK.AppIdentity.Engine).
-            s = await editor.AddAppAsync( TestHelper.Monitor, "Front", "$Jobs", ["CK.Sample.Model"] );
+            s = await editor.AddAppAsync( TestHelper.Monitor, "Front", "$Jobs", ["CK.Sample.Model"], acceptAllExchangeable: true );
             Log( s );
+            ReadJson( folder ).GetProperty( "Defaults" ).GetProperty( "App" ).GetProperty( "AppIdentity" ).GetProperty( "Defaults" ).GetProperty( "CrisChannel" )
+                              .GetProperty( "Frontier" ).GetProperty( "Types" )[0].GetString().ShouldBe( "AllExchangeable" );
             var apps = ReadJson( folder ).GetProperty( "AppContexts" ).GetProperty( "Front" );
             apps.TryGetProperty( "App", out _ ).ShouldBeFalse();
             var items = apps.GetProperty( "Apps" ).EnumerateObject().ToList();

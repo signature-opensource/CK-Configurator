@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, input, output, signal, untracked } from '@angular/core';
+import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, input, output, OutputEmitterRef, signal, untracked } from '@angular/core';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { faXmark } from '@fortawesome/free-solid-svg-icons';
 import { TranslatePipe } from '@ngx-translate/core';
@@ -559,6 +559,8 @@ export class PartytectureView {
     readonly problems = input<ReadonlyArray<EditorProblem>>( [] );
     /** Whether the structure can be edited: not in the view of a deployment (only a missing side can be added there). */
     readonly editable = input( false );
+    /** Whether parties and clients can be added: they need the catalog. */
+    readonly canAdd = input( false );
     /** Whether a command is running: no connection is drawn or repaired. */
     readonly busy = input( false );
     /** Emits the path of a property to select. */
@@ -567,6 +569,10 @@ export class PartytectureView {
     readonly selectCrisHandling = output<string>();
     /** Emits the two Apps to connect. */
     readonly connect = output<PartytectureConnect>();
+    /** Emits the name of the AppContext that must have a new party, undefined for any one. */
+    readonly addParty = output<string | undefined>();
+    /** Emits the path of the App that must have a new client. */
+    readonly addClient = output<string>();
     /** Emits the path of the remote whose other side must be added. */
     readonly repair = output<string>();
     /** Emits the contextual menu to open. */
@@ -611,6 +617,14 @@ export class PartytectureView {
             const deployment = this.deployment();
             this.state();
             untracked( () => void this.#readAsync( deployment ) );
+        } );
+        // What becomes highlighted is made visible: a new party, or what is selected in the tree.
+        let visible: string | undefined;
+        effect( () => {
+            const path = this.drawnPath();
+            if( path === visible ) return;
+            visible = path;
+            if( path ) setTimeout( () => host.nativeElement.querySelector( '.ck-pty-selected' )?.scrollIntoView?.( { block: 'nearest', inline: 'nearest' } ) );
         } );
         effect( () => {
             this.deployment();
@@ -687,6 +701,12 @@ export class PartytectureView {
     select( path: string, event: Event ): void {
         event.stopPropagation();
         this.selectPath.emit( path );
+    }
+
+    /** The (+) of an AppContext (a party) or of a party (a client). */
+    add( to: OutputEmitterRef<string | undefined> | OutputEmitterRef<string>, target: string, event: Event ): void {
+        event.stopPropagation();
+        if( !this.busy() ) to.emit( target );
     }
 
     /** Starts to draw a connection from the handle of a party. */
