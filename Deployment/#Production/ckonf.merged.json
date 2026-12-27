@@ -43,7 +43,6 @@
             },
             "PartyClient": {
               "App": {
-                "TypeScript": true,
                 "NgApp": {
                   "RequestPath": "/",
                   "DevServerPort": 4500,

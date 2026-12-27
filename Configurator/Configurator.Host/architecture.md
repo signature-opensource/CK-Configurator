@@ -86,28 +86,6 @@ Package: `CK.AppIdentity.PartyClient`
 
 ## The client 'App' of '$Configurator'
 
-### Client feature `TypeScript`
-
-Package: `CK.TypeScript`
-
-Build time:
-
-| Key | Value |
-|---|---|
-| TargetProjectPath | *(none)* *(default)* |
-| DefaultTypeScriptVersion | *(none)* *(default)* |
-| IntegrationMode | *(none)* *(default)* |
-| InstallYarn | *(none)* *(default)* |
-| GitIgnoreCKGenFolder | *(none)* *(default)* |
-| AutoInstallJest | *(none)* *(default)* |
-| EnableTSProjectReferences | *(none)* *(default)* |
-| DefaultCulture | *(none)* *(default)* |
-| ActiveCultures | *(none)* *(default)* |
-| Barrels | *(none)* *(default)* |
-| LibraryVersions | *(none)* *(default)* |
-| IgnoreVersionsBound | *(none)* *(default)* |
-| GenerateDocumentation | *(none)* *(default)* |
-
 ### Client feature `NgApp`
 
 Package: `CK.TS.Angular`
@@ -132,6 +110,10 @@ Build time:
 | Key | Value |
 |---|---|
 | Frontier | `{"Types":["Editor"],"ExcludedTypes":[]}` |
+
+### Client feature `TypeScript`
+
+Required by `NgApp`.
 
 ## The Cris commands
 
