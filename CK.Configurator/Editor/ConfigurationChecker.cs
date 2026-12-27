@@ -1130,7 +1130,8 @@ public static class ConfigurationChecker
                     continue;
                 }
                 // A party feature is the one of the party of the owner (a local party, a remote: by its key there, as
-                // CK.AppIdentity's PartyComponentOptionInfo.FindMissingFeature), a client feature the one of its client.
+                // CK.AppIdentity's PartyComponentOptionDirectory.FindMissingRequirement), a client feature the one of its client,
+                // an option of another feature must be enabled in the section of this feature, there.
                 switch( target.Configurable.Kind )
                 {
                     case "PartyFeature":
@@ -1143,9 +1144,32 @@ public static class ConfigurationChecker
                     case "PartyClientFeature":
                         if( client != null && !IsActive( target, Lookup( client, name ) ) ) return ($"the client feature '{name}'", name);
                         break;
+                    case "PartyFeatureOption":
+                    {
+                        var owners = Owners( target ).Select( o => (Type: o, Key: KeyOf( o, scopes.IsRemote )) ).ToList();
+                        if( !owners.Any( o => o.Key != null && IsActiveIn( scopes, o.Type ) && IsActive( target, Lookup( scopes.Party, $"{o.Key}:{name}" ) ) ) )
+                        {
+                            return ($"the option '{name}' of the party feature '{string.Join( "' or '", owners.Select( o => o.Key ?? o.Type.Configurable!.Name ) )}'", name);
+                        }
+                        break;
+                    }
+                    case "PartyClientFeatureOption":
+                    {
+                        var owners = Owners( target ).Select( o => (Type: o, Key: o.Configurable!.Name) ).ToList();
+                        if( client != null
+                            && !owners.Any( o => IsActive( o.Type, Lookup( client, o.Key ) ) && IsActive( target, Lookup( client, $"{o.Key}:{name}" ) ) ) )
+                        {
+                            return ($"the option '{name}' of the client feature '{string.Join( "' or '", owners.Select( o => o.Key ) )}'", name);
+                        }
+                        break;
+                    }
                 }
             }
             return null;
+
+            List<TypeAnalysis> Owners( TypeAnalysis o ) => o.OptionOwners.Select( n => _catalog.FindType( n )?.Type )
+                                                                         .Where( t => t?.Configurable != null )
+                                                                         .ToList()!;
         }
 
         // The "$LOCK", "$PER_DEPLOYMENT" and "$SECRET" of the whole document.

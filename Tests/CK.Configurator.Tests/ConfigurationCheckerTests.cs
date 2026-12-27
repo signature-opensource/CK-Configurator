@@ -846,7 +846,11 @@ public class ConfigurationCheckerTests
                     TestAppIdentity.Type,
                     Configurable( "Sample.PartyClient", "PartyFeature", "PartyClient", schema: TestAppIdentity.PartyClientSchema ),
                     Configurable( "Sample.HttpEndpoint", "PartyFeature", "HttpEndpoint" ),
+                    Option( "Sample.InProcess", "PartyFeatureOption", "InProcess", "Sample.HttpEndpoint" ),
                     Configurable( "Sample.TypeScript", "PartyClientFeature", "TypeScript" ),
+                    Option( "Sample.Strict", "PartyClientFeatureOption", "Strict", "Sample.TypeScript" ),
+                    Option( "Sample.DesktopNgApp", "PartyClientFeatureOption", "DesktopNgApp", "Sample.NgApp", "Sample.InProcess" ),
+                    Option( "Sample.Checked", "PartyClientFeatureOption", "Checked", "Sample.NgApp", "Sample.Strict" ),
                     new TypeAnalysis
                     {
                         FullName = "Sample.NgApp",
@@ -860,6 +864,34 @@ public class ConfigurationCheckerTests
             }
         }
     ] );
+
+    static TypeAnalysis Option( string fullName, string kind, string name, string owner, params string[] requires ) => new TypeAnalysis
+    {
+        FullName = fullName,
+        CSharpName = fullName,
+        Configurable = new ConfigurableType( kind, name, false, null ),
+        OptionOwners = [owner],
+        Relations = [.. requires.Select( r => new TypeRelation( "Requires", r, IsOptional: false ) )]
+    };
+
+    [Test]
+    public void an_option_requires_the_option_of_another_feature()
+    {
+        const string admin = "AppContexts:B:App:AppIdentity:Local:PartyClient:Admin";
+        const string desktop = """{ "NgApp": { "DesktopNgApp": true } }""";
+        // An option of the party, for an option of a client.
+        CheckFeatures( desktop, """ "HttpEndpoint": { "InProcess": true }, """ ).ShouldBeEmpty();
+        foreach( var local in new[] { "", """ "HttpEndpoint": true, """, """ "HttpEndpoint": false, """, """ "HttpEndpoint": { "InProcess": false }, """ } )
+        {
+            var p = CheckFeatures( desktop, local ).Where( x => x.Severity == "Error" ).ShouldHaveSingleItem();
+            p.Path.ShouldBe( $"{admin}:NgApp:DesktopNgApp" );
+            p.Message.ShouldBe( "The option 'DesktopNgApp' requires the option 'InProcess' of the party feature 'HttpEndpoint' that is disabled." );
+        }
+        // An option of another feature of the client.
+        CheckFeatures( """{ "NgApp": { "Checked": true }, "TypeScript": { "Strict": true } }""" ).ShouldBeEmpty();
+        CheckFeatures( """{ "NgApp": { "Checked": true } }""" ).ShouldHaveSingleItem()
+            .Message.ShouldBe( "The option 'Checked' requires the option 'Strict' of the client feature 'TypeScript' that is disabled." );
+    }
 
     static EditorProblemData[] CheckFeatures( string client, string local = "" )
     {
