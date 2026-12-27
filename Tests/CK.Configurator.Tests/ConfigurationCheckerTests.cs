@@ -875,16 +875,17 @@ public class ConfigurationCheckerTests
     public void a_feature_requires_its_requirements_in_its_scope()
     {
         const string admin = "AppContexts:B:App:AppIdentity:Local:PartyClient:Admin";
-        // NgApp without TypeScript: the error of the build, the fix declares TypeScript next to it.
-        var p = CheckFeatures( """{ "NgApp": true }""" ).ShouldHaveSingleItem();
+        // NgApp brings the TypeScript that it requires.
+        CheckFeatures( """{ "NgApp": true }""" ).ShouldBeEmpty();
+        // TypeScript turned off: the error of the build, the fix declares TypeScript next to it.
+        var p = CheckFeatures( """{ "NgApp": true, "TypeScript": false }""" ).ShouldHaveSingleItem();
         p.Path.ShouldBe( $"{admin}:NgApp" );
         p.Severity.ShouldBe( "Error" );
         p.Message.ShouldBe( "The client feature 'NgApp' requires the client feature 'TypeScript' that the client 'Admin' doesn't have." );
         p.Fix.ShouldBe( EditorProblemData.DeclareFix );
         p.FixArgument.ShouldBe( $"{admin}:TypeScript" );
         CheckFeatures( """{ "NgApp": true, "TypeScript": true }""" ).ShouldBeEmpty();
-        // Turned off, it is missing; a feature turned off is not checked.
-        CheckFeatures( """{ "NgApp": true, "TypeScript": false }""" ).ShouldHaveSingleItem().Severity.ShouldBe( "Error" );
+        // A feature turned off is not checked.
         CheckFeatures( """{ "NgApp": false }""" ).ShouldBeEmpty();
 
         // Hosting requires the party feature HttpEndpoint (its party has it) and an IWebAppBuild (a feature of the client
@@ -895,7 +896,7 @@ public class ConfigurationCheckerTests
             ("The client feature 'Hosting' requires the party feature 'HttpEndpoint' that the client 'Admin' doesn't have.", "AppContexts:B:App:AppIdentity:Local:HttpEndpoint"),
             ("The client feature 'Hosting' requires IWebAppBuild (NgApp) that the client 'Admin' doesn't have: a feature that implements it.", $"{admin}:NgApp")
         ], ignoreOrder: true );
-        CheckFeatures( """{ "Hosting": true, "NgApp": true, "TypeScript": true }""", local: """ "HttpEndpoint": true, """ ).ShouldBeEmpty();
+        CheckFeatures( """{ "Hosting": true, "NgApp": true }""", local: """ "HttpEndpoint": true, """ ).ShouldBeEmpty();
     }
 
     // The spaces of the clients (DS5): TypeScript covers the TypeScript space, NgApp the Angular space and the TypeScript

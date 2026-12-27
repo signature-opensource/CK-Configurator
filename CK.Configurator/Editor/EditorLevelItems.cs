@@ -78,6 +78,13 @@ static class EditorLevelItems
                                               .GroupBy( d => d.TypeName, StringComparer.Ordinal )
                                               .ToDictionary( g => g.Key, g => g.First().Requirement, StringComparer.Ordinal )
                         : null;
+        // The client features that the ones of the client require: they are on without being written.
+        var requiredBy = typeKind == "PartyClientFeature" && EditorRequirements.IsClient( path )
+                            ? EditorRequirements.RequiredClientFeatures( catalog, byPath.Values.Where( n => n.Path.Length > path.Length
+                                                                                                            && n.Path.StartsWith( path + ":", StringComparison.OrdinalIgnoreCase )
+                                                                                                            && n.Path.IndexOf( ':', path.Length + 1 ) < 0 ) )
+                                                .ToDictionary( r => r.Type.FullName, r => r.RequiredBy, StringComparer.Ordinal )
+                            : null;
         var seen = new HashSet<string>( StringComparer.Ordinal );
         foreach( var t in catalog.Packages.SelectMany( p => p.Types ) )
         {
@@ -113,6 +120,8 @@ static class EditorLevelItems
                         ? new EditorLevelItem( t.FullName, on ? "On" : "Off", "Here", null, inheritedOn, null )
                         : inherited != null
                             ? new EditorLevelItem( t.FullName, on ? "On" : "Off", "Defaults", inherited.Path, inheritedOn, null )
+                            : requiredBy != null && requiredBy.TryGetValue( t.FullName, out var by )
+                                ? new EditorLevelItem( t.FullName, "On", "RequiredBy", null, inheritedOn, null ) { RequiredBy = by }
                             : disabled != null && disabled.TryGetValue( t.FullName, out var requirement )
                                 // Nothing declares it: enabled by default, a requirement that is off disables it (plugging
                                 // it writes it, with its requirement).
@@ -140,7 +149,8 @@ static class EditorLevelItems
 /// </param>
 /// <param name="Source">
 /// Where the state comes from: "Here" (written on the level), "Defaults" (a level above: <paramref name="From"/>),
-/// "Type" (opt-out: on, opt-in: off) or "Requirement" (an option enabled by default that a requirement that is off
+/// "Type" (opt-out: on, opt-in: off), "RequiredBy" (a client feature that another feature of the client requires:
+/// <see cref="RequiredBy"/>) or "Requirement" (an option enabled by default that a requirement that is off
 /// disables: <see cref="DisabledBy"/>).
 /// </param>
 /// <param name="From">The path of the property of the level above that gives the state, when <paramref name="Source"/> is "Defaults".</param>
@@ -161,4 +171,10 @@ public sealed record EditorLevelItem( string TypeName, string State, string Sour
     /// default is disabled with its requirement (the run time does the same).
     /// </summary>
     public string? DisabledBy { get; init; }
+
+    /// <summary>
+    /// Gets the name of the feature that requires this one when <see cref="Source"/> is "RequiredBy": it is on as long as
+    /// this feature is.
+    /// </summary>
+    public string? RequiredBy { get; init; }
 }

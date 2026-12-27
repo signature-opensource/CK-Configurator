@@ -2171,8 +2171,9 @@ public partial interface IEditorLevelItem : IPoco
 
     /// <summary>
     /// Gets or sets where the state comes from: "Here" (written on the level), "Defaults" (a level above:
-    /// <see cref="From"/>), "Type" (opt-out: on, opt-in: off) or "Requirement" (an option enabled by default that a
-    /// requirement that is off disables: <see cref="DisabledBy"/>).
+    /// <see cref="From"/>), "Type" (opt-out: on, opt-in: off), "RequiredBy" (a client feature that another feature of the
+    /// client requires: <see cref="RequiredBy"/>) or "Requirement" (an option enabled by default that a requirement that
+    /// is off disables: <see cref="DisabledBy"/>).
     /// </summary>
     string Source { get; set; }
 
@@ -2192,6 +2193,12 @@ public partial interface IEditorLevelItem : IPoco
     /// by default is disabled with its requirement, as the run time does).
     /// </summary>
     string? DisabledBy { get; set; }
+
+    /// <summary>
+    /// Gets or sets the name of the feature that requires this one when <see cref="Source"/> is "RequiredBy": it is on
+    /// without being written, as long as this feature is.
+    /// </summary>
+    string? RequiredBy { get; set; }
 
     /// <summary>
     /// Gets or sets the entry of the "ExcludedTypes" that excludes it, null when its package is cut by another exclusion

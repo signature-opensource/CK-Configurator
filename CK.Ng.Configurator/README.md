@@ -333,8 +333,8 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
 
   - "+ Add a party" (next to the buttons of the panel, and in the menu of the background) opens the dialog of a new App: in a
     new AppContext by default, or in an existing one. The "+" of a drawn AppContext chooses it. The new party is selected.
-  - The "+" of a party (and "Add a client" of its menu) adds a client: "Angular" (`NgApp`, with the `TypeScript` that it
-    requires), "TypeScript only" or "Empty". An Angular client can be served by its party (`Hosting`: its party gets an
+  - The "+" of a party (and "Add a client" of its menu) adds a client: "Angular" (`NgApp`: the
+    `TypeScript` that it requires comes with it), "TypeScript only" or "Empty". An Angular client can be served by its party (`Hosting`: its party gets an
     `HttpEndpoint` when it has none). `newClient` ([new-client.ts](Res/new-client.ts)) computes what is written and the packages
     that it needs; `IAddClientCommand` writes them in one edit.
   - Both need the opened catalog and the central view.
@@ -407,7 +407,8 @@ a view (`IEditorState`, see [CK.IO.Configurator](../CK.IO.Configurator/README.md
 - **The list of a level** (the page of a party, a remote, a `"Defaults"` of parties or a client: its features; of a
   feature or a client feature: its options): the configurable types of its kind that the App has (in its set, every
   type of the catalog when the set is not computed; a party lists the features of its side: a local party never has a
-  feature of the remotes) and the excluded ones, each with what it requires ("requires TypeScript"), its problems and
+  feature of the remotes) and the excluded ones, each with what it requires ("requires TypeScript": a client
+  feature that another one requires is on without being written, "required by NgApp", and can't be unplugged), its problems and
   a link to its property when it is written or active (an implicit feature, in a local party or a remote). A declared
   feature, or an active one that is not written, whose requirement is
   missing has an error with "Plug TypeScript", that declares it (`true`) where its scope has it. A party (or a feature,

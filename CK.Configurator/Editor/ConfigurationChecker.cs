@@ -843,8 +843,27 @@ public static class ConfigurationChecker
                 var path = $"{scope.Levels[0]}:{relative}";
                 return new EditorNodeData( path, relative, path.Count( c => c == ':' ), EditorAppSets.ImplicitKind, null, null );
             }
+            if( RequiredFeatures( scope ).FirstOrDefault( n => n.Equals( relative, StringComparison.OrdinalIgnoreCase ) ) is { } required )
+            {
+                var path = $"{scope.Levels[0]}:{required}";
+                return new EditorNodeData( path, required, path.Count( c => c == ':' ), EditorAppSets.ImplicitKind, null, null );
+            }
             return null;
         }
+
+        // The client features that the ones of a client require: it has them without writing them. Empty for a party.
+        IReadOnlyList<string> RequiredFeatures( Scope scope )
+        {
+            var path = scope.Levels[0];
+            if( !EditorRequirements.IsClient( path ) ) return [];
+            if( !_requiredFeatures.TryGetValue( path, out var names ) )
+            {
+                names = EditorRequirements.RequiredClientFeatures( _catalog, Children( path ) ).Select( r => r.Type.Configurable!.Name ).ToList();
+                _requiredFeatures.Add( path, names );
+            }
+            return names;
+        }
+        readonly Dictionary<string, IReadOnlyList<string>> _requiredFeatures = new( StringComparer.OrdinalIgnoreCase );
 
         // Whether the features active without being written in a scope are known (the set of its App is computed).
         bool IsKnown( Scope scope ) => _implicit != null && _implicit.ContainsKey( scope.Levels[0] );
@@ -981,6 +1000,7 @@ public static class ConfigurationChecker
             var names = scope.Levels.SelectMany( Children )
                                     .Select( n => n.Name )
                                     .Concat( _implicit?.GetValueOrDefault( scope.Levels[0] ) ?? [] )
+                                    .Concat( RequiredFeatures( scope ) )
                                     .Distinct( StringComparer.OrdinalIgnoreCase );
             foreach( var name in names )
             {
@@ -1030,7 +1050,8 @@ public static class ConfigurationChecker
         // R1: the requirements of a declared feature, as the build and the run time check them (CK.AppIdentity's
         // PartyComponentDirectory.CheckScope): a required feature is in the scope of the feature (a client, a party: a
         // local party or a remote) or, for a client, a party feature of its party; a required abstraction is implemented
-        // by a feature of the scope (or of the party of a client). A missing one fails the build: an error, with the fix
+        // by a feature of the scope (or of the party of a client). A client has the client features that its features require
+        // (RequiredFeatures): one is missing only when it is turned off. A missing one fails the build: an error, with the fix
         // that declares it (R2) when it is a feature, or an abstraction that one feature implements.
         void CheckFeatureRequirements( AppScopes scopes, Scope? client, string? clientName, EditorNodeData declaration, TypeAnalysis feature )
         {

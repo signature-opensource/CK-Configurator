@@ -98,11 +98,28 @@ public class EditorPlugImpactTests
             c => c.LevelPath.ShouldBe( _front ),
             c => c.Requirement.ShouldBe( "IBuild (Ng, Vite)" ),
             c => c.Candidates.Select( x => x.TypeName ).ShouldBe( ["Sample.Ng", "Sample.Vite"] ) );
-        // Choosing Ng plugs it and what it requires in turn (TypeScript).
+        // Choosing Ng plugs it: the TypeScript that it requires comes with it, nothing is written.
         hosting = Compute( nodes, _front, "PartyClientFeature", "Sample.Hosting", true, "Sample.Ng" );
         hosting.Choices.ShouldBeEmpty();
-        hosting.Edits.Select( e => e.Path ).ShouldBe( [_front + ":Hosting", _front + ":Ng", _front + ":TypeScript"] );
+        hosting.Edits.Select( e => e.Path ).ShouldBe( [_front + ":Hosting", _front + ":Ng"] );
         hosting.Edits.ShouldAllBe( e => e.Json == "true" );
+        // A TypeScript that is turned off is plugged.
+        nodes = [Node( _local, "Object" ), Node( _front, "Object", role: "Client" ), Node( _front + ":TypeScript", "Boolean", "false" )];
+        Compute( nodes, _front, "PartyClientFeature", "Sample.Ng", true ).Edits.Select( e => (e.Path, e.Json) )
+            .ShouldBe( [(_front + ":Ng", "true"), (_front + ":TypeScript", "true")] );
+    }
+
+    [Test]
+    public void a_required_client_feature_is_on_without_being_written()
+    {
+        IReadOnlyList<EditorNodeData> nodes = [Node( _local, "Object" ), Node( _front, "Object", role: "Client" ), Node( _front + ":Ng", "Boolean", "true" )];
+        var item = EditorLevelItems.Compute( nodes, _catalog, null, _front, "PartyClientFeature", null ).Single( i => i.TypeName == "Sample.TypeScript" );
+        (item.State, item.Source, item.RequiredBy).ShouldBe( ("On", "RequiredBy", "Ng") );
+        // It leaves with the feature that requires it.
+        Compute( nodes, _front, "PartyClientFeature", "Sample.Ng", false ).Edits.Select( e => (e.Path, e.Json) ).ShouldBe( [(_front + ":Ng", null)] );
+        // Written, it is its own.
+        nodes = [.. nodes, Node( _front + ":TypeScript", "Boolean", "true" )];
+        EditorLevelItems.Compute( nodes, _catalog, null, _front, "PartyClientFeature", null ).Single( i => i.TypeName == "Sample.TypeScript" ).Source.ShouldBe( "Here" );
     }
 
     [Test]

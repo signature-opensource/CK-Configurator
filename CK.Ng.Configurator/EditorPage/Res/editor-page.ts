@@ -447,15 +447,18 @@ export interface LevelItem {
     readonly state: 'On' | 'Off' | 'Excluded' | 'Package';
     /**
      * Where the state comes from: written on the level, a "Defaults" above it, the type (opt-out: on, opt-in: off), or a
-     * requirement that is off (an option enabled by default is disabled with it: see disabledBy).
+     * requirement that is off (an option enabled by default is disabled with it: see disabledBy), or a feature of the
+     * client that requires it (it is on as long as this feature is: see requiredBy).
      */
-    readonly source: 'Here' | 'Defaults' | 'Type' | 'Requirement';
+    readonly source: 'Here' | 'Defaults' | 'Type' | 'Requirement' | 'RequiredBy';
     /** The property of the level above that gives the state, when the source is 'Defaults'. */
     readonly from?: string | null;
     /** The state without what the level writes (a "Defaults" above, the type, or a requirement that is off). */
     readonly inheritedOn: boolean;
     /** The name of the requirement that is off, when the source is 'Requirement'. */
     readonly disabledBy?: string | null;
+    /** The name of the feature that requires it, when the source is 'RequiredBy'. */
+    readonly requiredBy?: string | null;
     /** The entry of the "ExcludedTypes" that excludes it (null when its package is cut by another exclusion). */
     readonly excludedBy?: string | null;
     /** What the type requires (R4): required features, abstractions with the features that implement them. */
@@ -1720,7 +1723,7 @@ export class EditorPage {
         return items.flatMap( i => {
             const type = types.get( i.typeName );
             return type ? [{ type, state: i.state as LevelItem['state'], source: i.source as LevelItem['source'], from: i.from ?? null,
-                             inheritedOn: i.inheritedOn, excludedBy: i.excludedBy ?? null, disabledBy: i.disabledBy ?? null,
+                             inheritedOn: i.inheritedOn, excludedBy: i.excludedBy ?? null, disabledBy: i.disabledBy ?? null, requiredBy: i.requiredBy ?? null,
                              requires: i.requires }] : [];
         } );
     }
@@ -3035,6 +3038,8 @@ export class EditorPage {
     menuPlug( n: EditorNode ): 'Plug' | 'Unplug' | undefined {
         const level = this.levelNodeOf( n );
         if( !level || this.isDefaultsLevel( level ) ) return undefined;
+        // A client feature that another one requires is not unplugged: it leaves with the one that requires it.
+        if( n.kind === 'Implicit' && n.role === 'ClientFeature' ) return undefined;
         return n.kind === 'Boolean' && n.value === 'false' ? 'Plug' : 'Unplug';
     }
 

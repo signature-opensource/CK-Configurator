@@ -328,6 +328,7 @@
     "CK.Configurator.Editor.Level.Cause.HereOff": "unplugged here",
     "CK.Configurator.Editor.Level.Cause.Excluded": "excluded by the App",
     "CK.Configurator.Editor.Level.Cause.Requirement": "requires {{name}}, which is off",
+    "CK.Configurator.Editor.Level.Cause.RequiredBy": "required by {{name}}",
     "CK.Configurator.Editor.Level.State.Inherit": "not declared",
     "CK.Configurator.Editor.Level.State.On": "on",
     "CK.Configurator.Editor.Level.State.Off": "off",

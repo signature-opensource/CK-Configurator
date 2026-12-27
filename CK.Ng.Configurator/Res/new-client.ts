@@ -1,6 +1,6 @@
 /**
- * What "Add a client" writes for each kind of client: its packages, its features and what they require (a feature doesn't
- * write the ones that it requires: the build refuses a client that misses one).
+ * What "Add a client" writes for each kind of client: its packages and its features. A client has the client features that
+ * its features require ("NgApp" is enough to have "TypeScript"): they are not written.
  */
 
 /** The kinds of a new client. */
@@ -37,7 +37,7 @@ export function newClient( kind: NewClientKind, isHosted: boolean, nodes: Readon
         if( /:DevServerPort$/i.test( n.path ) ) ports.add( Number( n.value ) );
         else if( /:HttpEndpoint:/i.test( n.path ) ) for( const m of ( n.value ?? '' ).matchAll( /:(\d+)/g ) ) ports.add( Number( m[1] ) );
     }
-    const ngApp = `"TypeScript": true, "NgApp": { "DevServerPort": ${freePort( 4200, ports )} }`;
+    const ngApp = `"NgApp": { "DevServerPort": ${freePort( 4200, ports )} }`;
     if( !isHosted ) return { packageIds: ['CK.TS.Angular'], json: `{ ${ngApp} }` };
     return {
         packageIds: ['CK.TS.Angular', 'CK.TS.AspNet.Clients'],

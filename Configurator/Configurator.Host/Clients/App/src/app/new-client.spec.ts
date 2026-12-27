@@ -2,10 +2,10 @@ import { newClient } from '@local/ck-gen';
 
 // What "Add a client" writes for each kind of client.
 describe( 'a new client', () => {
-    it( 'is an NgApp with the TypeScript that it requires', () => {
+    it( 'is an NgApp: the TypeScript that it requires is not written', () => {
         const c = newClient( 'Angular', false, [] );
         expect( c.packageIds ).toEqual( ['CK.TS.Angular'] );
-        expect( JSON.parse( c.json ) ).toEqual( { TypeScript: true, NgApp: { DevServerPort: 4200 } } );
+        expect( JSON.parse( c.json ) ).toEqual( { NgApp: { DevServerPort: 4200 } } );
         expect( c.httpEndpointJson ).toBeUndefined();
     } );
 
@@ -17,7 +17,7 @@ describe( 'a new client', () => {
         ];
         const c = newClient( 'Angular', true, nodes );
         expect( c.packageIds ).toEqual( ['CK.TS.Angular', 'CK.TS.AspNet.Clients'] );
-        expect( JSON.parse( c.json ) ).toEqual( { TypeScript: true, NgApp: { DevServerPort: 4201 }, Hosting: true } );
+        expect( JSON.parse( c.json ) ).toEqual( { NgApp: { DevServerPort: 4201 }, Hosting: true } );
         expect( JSON.parse( c.httpEndpointJson! ) ).toEqual( { Urls: 'http://localhost:5002' } );
     } );
 

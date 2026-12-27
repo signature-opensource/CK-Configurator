@@ -1049,7 +1049,9 @@
                         <nz-option nzValue="Off" [nzLabel]="'CK.Configurator.Editor.Level.State.Off' | translate" />
                     </nz-select>
                 } @else {
-                    @if ( i.state === 'On' ) {
+                    @if ( i.source === 'RequiredBy' ) {
+                        <span class="ck-editor-level-plug"></span>
+                    } @else if ( i.state === 'On' ) {
                         <button nz-button nzSize="small" class="ck-editor-level-plug" (click)="unplugAsync( level, i )" [disabled]="busy()">{{ 'CK.Configurator.Editor.Level.Unplug' | translate }}</button>
                     } @else {
                         <button nz-button nzSize="small" nzType="primary" nzGhost class="ck-editor-level-plug" (click)="plugAsync( level, i )" [disabled]="busy() || i.state === 'Excluded'">{{ 'CK.Configurator.Editor.Level.Plug' | translate }}</button>
@@ -1092,6 +1094,9 @@
                                 <code class="sub">{{ shortPath( i.from ) }}</code>
                             }
                         }
+                    }
+                    @case ( 'RequiredBy' ) {
+                        <span class="sub">{{ 'CK.Configurator.Editor.Level.Cause.RequiredBy' | translate: { name: i.requiredBy } }}</span>
                     }
                     @case ( 'Requirement' ) {
                         <span class="sub">{{ 'CK.Configurator.Editor.Level.Cause.Requirement' | translate: { name: i.disabledBy } }}</span>

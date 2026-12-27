@@ -1039,7 +1039,8 @@ sealed class EditorAppSets
 
     /// <summary>
     /// Adds to the properties of a view the structure of the "AppIdentity" of each App and the party features that are
-    /// active in its parties without being written there (<see cref="ImplicitKind"/>): each one has its page.
+    /// active in its parties without being written there (<see cref="ImplicitKind"/>), with the client features that the
+    /// ones of a client require: each one has its page.
     /// <list type="bullet">
     ///   <item>
     ///   The structure: the "AppIdentity" (written or implicit) has its "Local" (role "Party"), its "Remotes" and its
@@ -1094,6 +1095,24 @@ sealed class EditorAppSets
             result.InsertRange( SubtreeEnd( i ),
                                 features.Select( f => new EditorNodeData( $"{p.Path}:{f.Key}", f.Key, p.Depth + 1, ImplicitKind, null, null,
                                                                           Role: "PartyFeature", TypeName: f.Type.Name ) ) );
+            changed = true;
+        }
+        // The client features that the ones of a client require, at the end of their client.
+        foreach( var client in nodes.Where( n => n.Kind == "Object" && n.Origin != EditorTree.RemovedOrigin && EditorRequirements.IsClient( n.Path ) ) )
+        {
+            if( sets.FirstOrDefault( s => client.Path.StartsWith( $"{s.AppPath}:AppIdentity:", _comparison ) ) is not { Result: not null } set ) continue;
+            var written = nodes.Where( n => n.Depth == client.Depth + 1
+                                            && n.Kind != ImplicitKind
+                                            && n.Kind != EditorAnnotations.AbsentKind
+                                            && n.Origin != EditorTree.RemovedOrigin
+                                            && n.Path.StartsWith( client.Path + ":", _comparison ) );
+            var required = EditorRequirements.RequiredClientFeatures( catalog, written ).Where( r => set.ConfigurableTypes.Contains( r.Type.FullName ) ).ToList();
+            int i = required.Count > 0 ? IndexOf( client.Path ) : -1;
+            if( i < 0 ) continue;
+            result.InsertRange( SubtreeEnd( i ),
+                                required.Select( r => r.Type.Configurable!.Name )
+                                        .Select( name => new EditorNodeData( $"{client.Path}:{name}", name, client.Depth + 1, ImplicitKind, null, null,
+                                                                             Role: "ClientFeature", TypeName: name ) ) );
             changed = true;
         }
         return changed ? result : nodes;

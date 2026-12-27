@@ -328,6 +328,7 @@
     "CK.Configurator.Editor.Level.Cause.HereOff": "débranché ici",
     "CK.Configurator.Editor.Level.Cause.Excluded": "exclu par l'App",
     "CK.Configurator.Editor.Level.Cause.Requirement": "requiert {{name}}, qui est inactif",
+    "CK.Configurator.Editor.Level.Cause.RequiredBy": "requis par {{name}}",
     "CK.Configurator.Editor.Level.State.Inherit": "non déclaré",
     "CK.Configurator.Editor.Level.State.On": "actif",
     "CK.Configurator.Editor.Level.State.Off": "inactif",

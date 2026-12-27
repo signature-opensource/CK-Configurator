@@ -147,19 +147,25 @@ static class EditorPlugImpact
             // The requirements that are not on: the single available node, or the chosen one, is planned (and its own
             // requirements); the others are to be chosen.
             var planned = new List<Node> { start };
+            var implied = new List<Node>();
             var queue = new Queue<Node>();
             queue.Enqueue( start );
             while( queue.TryDequeue( out var y ) )
             {
                 foreach( var (name, satisfiers) in RequirementsOf( y ) )
                 {
-                    if( satisfiers.Any( s => on.Contains( s ) || planned.Contains( s ) ) ) continue;
+                    if( satisfiers.Any( s => on.Contains( s ) || planned.Contains( s ) || implied.Contains( s ) ) ) continue;
                     var available = satisfiers.Where( s => s.Item.State == "Off" ).ToList();
                     var pick = available.FirstOrDefault( s => chosen.Contains( s.Item.TypeName ) )
                                ?? (available.Count == 1 ? available[0] : null);
                     if( pick != null )
                     {
-                        planned.Add( pick );
+                        // A client has the client features that its features require: nothing to write, unless it is turned off.
+                        bool isImplied = pick.Level.Kind == "PartyClientFeature"
+                                         && !byPath.ContainsKey( $"{pick.Level.Path}:{pick.Name}" )
+                                         && catalog.FindType( y.Item.TypeName )?.Type is { } t
+                                         && EditorRequirements.Of( t, catalog ).Any( r => r.Type?.FullName == pick.Item.TypeName );
+                        (isImplied ? implied : planned).Add( pick );
                         queue.Enqueue( pick );
                     }
                     else if( !choices.Any( c => c.LevelPath == y.Level.Path && c.Requirement == name ) )

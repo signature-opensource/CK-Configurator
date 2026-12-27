@@ -36,6 +36,48 @@ static class EditorRequirements
             if( implementations.Count > 0 ) yield return new EditorRequirement( r.Target, null, implementations );
         }
     }
+
+    /// <summary>
+    /// Gets the client features that a client has without writing them: the ones that its features require, transitively
+    /// ("NgApp" is enough to have "TypeScript"), as the build and the run time enable them (CK.AppIdentity.PartyClient's
+    /// <c>ClientConfiguration.GetEnabledFeatures</c>). A feature that is written (false too) is not here.
+    /// </summary>
+    /// <param name="catalog">The catalog.</param>
+    /// <param name="written">The properties that the client writes.</param>
+    /// <returns>The required features with the name of the feature that requires each of them.</returns>
+    public static IReadOnlyList<(TypeAnalysis Type, string RequiredBy)> RequiredClientFeatures( CatalogModel catalog, IEnumerable<EditorNodeData> written )
+    {
+        var names = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
+        var queue = new Queue<TypeAnalysis>();
+        foreach( var n in written )
+        {
+            names.Add( n.Name );
+            if( n.Kind == "Null" || (n.Kind == "Boolean" && n.Value == "false") ) continue;
+            if( catalog.FindConfigurable( n.Name ).Where( c => c.Type.Configurable!.Kind == "PartyClientFeature" ).Select( c => c.Type ).FirstOrDefault() is { } t ) queue.Enqueue( t );
+        }
+        var result = new List<(TypeAnalysis, string)>();
+        while( queue.TryDequeue( out var t ) )
+        {
+            foreach( var r in Of( t, catalog ) )
+            {
+                if( r.Type?.Configurable is not { Kind: "PartyClientFeature" } c || !names.Add( c.Name ) ) continue;
+                result.Add( (r.Type, t.Configurable!.Name) );
+                queue.Enqueue( r.Type );
+            }
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Gets whether a path is the one of a client of a local party ("...:PartyClient:App").
+    /// </summary>
+    /// <param name="path">The path.</param>
+    /// <returns>True for a client.</returns>
+    public static bool IsClient( string path )
+    {
+        int name = path.LastIndexOf( ':' );
+        return name > 0 && path.AsSpan( 0, name ).EndsWith( ":PartyClient", StringComparison.OrdinalIgnoreCase );
+    }
 }
 
 /// <summary>
